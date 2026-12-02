@@ -88,6 +88,7 @@ git push -u origin feature/login-hdg
 - PR 작성자 본인은 자기 PR을 승인할 수 없습니다.
 - 승인 뒤에 새 커밋을 올리면 승인이 취소되므로 다시 받아야 합니다.
 - 리뷰 코멘트가 모두 해결(Resolve)돼야 머지됩니다.
+- 머지 방식은 **Merge commit만** 사용합니다(`작업 브랜치 → dev`, `dev → main` 모두). Squash와 Rebase는 꺼져 있습니다.
 
 ## 기능 담당
 
