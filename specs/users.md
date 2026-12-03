@@ -1,0 +1,38 @@
+# 회원 (users)
+
+> **담당: 팀장** · 로그인 기능의 설계는 팀장이 관리하고, 이 문서에는 **다른 기능이 회원을 가리키거나 보여 줄 때 알아야 할 것**만 적습니다. 코드 규칙은 [CONVENTIONS.md](../CONVENTIONS.md)에 있습니다.
+
+## 다른 기능에서 회원을 가리킬 때
+
+- **테이블**: 회원을 가리키는 컬럼은 `BIGINT NOT NULL REFERENCES users (id)`로 만듭니다. 이름은 `user_id`, 또는 역할에 맞게 `author_id`, `sender_id`처럼 붙입니다.
+- **엔티티**: 읽기용 연관 관계로만 참조합니다. 회원의 값을 바꾸거나 `UserRepository`를 직접 부르지 않습니다 (규칙 검사가 막음).
+  ```java
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "author_id", nullable = false)
+  private User author;
+  ```
+  id만 필요하면 연관 관계 없이 `@Column(name = "author_id") private Long authorId;`로 둬도 됩니다.
+- **회원은 지워지지 않습니다.** 탈퇴하면 같은 행이 남고 이메일·비밀번호·닉네임만 비워집니다. 그래서 외래 키가 깨지지 않고, 내 기능의 기록을 따로 지울 필요도 없습니다. 탈퇴 때 지워야 하는 데이터가 따로 있는 기능(섬, 지갑, 하루 기록)은 [CONVENTIONS.md의 맞물리는 곳](../CONVENTIONS.md#roles)에 있습니다.
+
+## 이름을 화면에 보여 줄 때
+
+- **`user.displayName()`**을 씁니다. 탈퇴한 회원이면 `"탈퇴한 사용자"`, 아니면 닉네임을 돌려줍니다.
+- `user.getNickname()`을 직접 쓰면 탈퇴한 회원에서 `null`이 나옵니다.
+- "나간 섬원"처럼 기능마다 다른 표시는 각 기능에서 정합니다 (예: 일정 작성자가 지금 섬원이 아니면 "나간 섬원").
+
+## 테이블 구조
+
+| 컬럼 | 내용 |
+|---|---|
+| `id` | `BIGINT` 자동 증가 |
+| `email` | 자체 가입 회원의 로그인 ID. 소문자·앞뒤 공백 제거한 값만 저장. 구글로만 가입했거나 탈퇴했으면 `NULL` |
+| `password_hash` | BCrypt 해시. 이메일과 항상 함께 있거나 함께 없음 |
+| `nickname` | 2~12자. 앞뒤 공백 제거와 NFC 정규화를 한 값. **대소문자를 무시하고 중복 불가** (`Minsu`와 `minsu`는 같은 닉네임). 화면에는 입력한 모양 그대로. 탈퇴하면 `NULL` |
+| `role` | `USER` / `ADMIN` (`common.security.Role`) |
+| `status` | `ACTIVE` / `SUSPENDED` / `WITHDRAWN` (`auth.domain.UserStatus`) |
+| `suspended_until` | 정지 기한. 정지 상태일 때만 있음. 정지인데 비어 있으면 기한 없는 정지 |
+| `withdrawn_at` | 탈퇴 시각 |
+| `created_at`, `updated_at` | 만든·고친 시각 |
+
+- 잘못된 상태(탈퇴했는데 닉네임이 남음, 정지가 아닌데 정지 기한이 있음 등)는 DB 제약이 막습니다.
+- 닉네임이나 이메일로 회원을 찾을 때는 `UserRepository`의 `findByNickname`, `existsByNickname`, `findByEmail`을 씁니다. 사용자가 입력한 값을 그대로 넘기면 저장할 때와 같은 방식으로 정규화해서 찾습니다. 다른 기능에서 필요하면 팀장이 `AuthFacade`에 메서드를 엽니다 (예: A의 닉네임 초대).

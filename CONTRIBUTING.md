@@ -40,7 +40,7 @@ haru-island 팀이 브랜치, PR, 커밋을 같은 방식으로 다루기 위한
 
 - 외부 서비스 키(구글, Gemini, 토스, LiveKit, 카카오맵)는 맡은 사람이 발급합니다. 비밀값은 `.env`에만 두고, 새로 추가하면 `.env.example`에 이름만 적습니다.
 - 첫 마이그레이션 파일을 만들 때 파일 이름 규칙(`V{yyyyMMdd_HHmmss}__{할_일}.sql`)을 꼭 지킵니다. CI가 확인합니다.
-- `users` 테이블이 머지되기 전에 다른 테이블을 만들면, 회원을 가리키는 컬럼(`user_id` 등)은 `BIGINT NOT NULL`로만 두고 외래 키(`REFERENCES users`)는 `users`가 머지된 뒤 새 마이그레이션 파일로 붙입니다.
+- 회원을 가리키는 컬럼(`user_id` 등)은 `BIGINT NOT NULL REFERENCES users (id)`로 만듭니다. 자세한 방법과 이름을 보여 주는 법은 [specs/users.md](specs/users.md)에 있습니다.
 
 ### 막혔을 때
 
