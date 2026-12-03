@@ -5,7 +5,7 @@
 ## 다른 기능에서 회원을 가리킬 때
 
 - **테이블**: 회원을 가리키는 컬럼은 `BIGINT NOT NULL REFERENCES users (id)`로 만듭니다. 이름은 `user_id`, 또는 역할에 맞게 `author_id`, `sender_id`처럼 붙입니다.
-- **엔티티**: 읽기용 연관 관계로만 참조합니다. 회원의 값을 바꾸거나 `UserRepository`를 직접 부르지 않습니다 (규칙 검사가 막음).
+- **엔티티**: 읽기용 연관 관계로만 참조합니다. 부를 수 있는 것은 조회 메서드(`getId()`, `getStatus()`, `displayName()`처럼 get·is·has·display로 시작)뿐이고, 회원을 만들거나 값을 바꾸는 메서드, `UserRepository`는 쓰지 않습니다. 둘 다 규칙 검사가 막습니다.
   ```java
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "author_id", nullable = false)

@@ -694,7 +694,7 @@ export function MemoList({ islandId }: { islandId: number }) {
 - 여러 기능이 같이 쓰는 것은 백엔드 `common`, 프론트 `src/shared`에 둡니다. 특정 기능에만 필요한 코드는 두지 않습니다.
 - **다른 기능의 하위 패키지(`controller`, `service`, `repository`, `dto`)를 직접 쓰지 않습니다.** 기능끼리 얽히면 한쪽을 고칠 때 다른 쪽이 깨집니다. `XxxFacade`와 그것이 주고받는 record·이벤트만 씁니다.
   - 예: 가입할 때 `ShopFacade.createWallet(userId)`, AI 일정 조회는 `CalendarFacade.findSchedules(islandId, from, to)`.
-  - 예외: 다른 기능의 **엔티티와 enum은 읽기용으로** 참조할 수 있습니다 (예: 일정의 작성자 `@ManyToOne(fetch = LAZY) User`). 그 엔티티의 값을 바꾸거나 그 기능의 리포지토리를 부르지 않습니다.
+  - 예외: 다른 기능의 **엔티티와 enum은 읽기용으로** 참조할 수 있습니다 (예: 일정의 작성자 `@ManyToOne(fetch = LAZY) User`). 다른 기능의 엔티티에서 부를 수 있는 것은 **조회 메서드(get·is·has·display로 시작)뿐**이고, 만들거나 값을 바꾸는 메서드와 그 기능의 리포지토리는 쓰지 않습니다 (규칙 검사가 막음).
 - **섬 멤버 확인을 각자 만들지 않습니다.** 확인 방법이 여러 벌이면 한 곳만 빠뜨려도 남의 섬이 열립니다.
 
 **ID**
@@ -869,4 +869,4 @@ DB를 바꾼 뒤에 따라오는 Redis 정리, WebSocket 종료, 알림, LiveKit
 | 로그 | 요청 ID와 사용자 ID가 모든 로그 줄에 찍힘 |
 | 공개 주소 | Actuator는 `health`만, Swagger는 `local`에서만 |
 | 로컬 `.env` | 저장소 맨 위 폴더의 `.env`를 백엔드가 읽음 (`backend/`에서 실행해도 읽힘) |
-| 자동 검사 | 백엔드: Spotless, `ArchitectureRulesTest`(규칙 10개), 에러 코드 중복 검사, 마이그레이션 파일 검사. 프론트: 타입 검사, ESLint(기능 경계·`axios`·`any`), Prettier |
+| 자동 검사 | 백엔드: Spotless, `ArchitectureRulesTest`(규칙 11개), 에러 코드 중복 검사, 마이그레이션 파일 검사. 프론트: 타입 검사, ESLint(기능 경계·`axios`·`any`), Prettier |
