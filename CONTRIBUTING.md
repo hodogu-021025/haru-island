@@ -39,7 +39,7 @@ haru-island 팀이 브랜치, PR, 커밋을 같은 방식으로 다루기 위한
 | fhxjzk | |
 | weenybeeny03 | |
 | Leedong77 | |
-| donggu1121 | |
+| donggu1121 | `dgu` |
 
 비어 있는 칸은 각자 정해서 이 표에 채워 주세요.
 
