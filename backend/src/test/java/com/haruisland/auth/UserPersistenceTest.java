@@ -21,6 +21,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -63,6 +64,22 @@ class UserPersistenceTest {
         assertThat(saved.getCreatedAt()).isEqualTo(Instant.parse("2026-12-03T10:00:00Z"));
         assertThat(saved.hasPassword()).isTrue();
         assertThat(saved.displayName()).isEqualTo("민수");
+    }
+
+    @Test
+    @DisplayName("비밀번호는 해시로 저장되고 passwordMatches로만 확인한다")
+    void passwordIsCheckedThroughEntity() {
+        BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(4);
+        User saved = userRepository.saveAndFlush(
+                User.signUpWithEmail("pw@example.com", encoder.encode("correct-horse"), "비번확인"));
+        User google = userRepository.saveAndFlush(User.signUpWithGoogle("구글전용"));
+
+        String stored = jdbcTemplate.queryForObject(
+                "SELECT password_hash FROM users WHERE id = ?", String.class, saved.getId());
+        assertThat(stored).startsWith("$2a$").doesNotContain("correct-horse");
+        assertThat(saved.passwordMatches("correct-horse", encoder)).isTrue();
+        assertThat(saved.passwordMatches("wrong", encoder)).isFalse();
+        assertThat(google.passwordMatches("anything", encoder)).isFalse();
     }
 
     @Test

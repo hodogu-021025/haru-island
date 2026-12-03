@@ -17,6 +17,7 @@ import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 /**
  * 회원.
@@ -44,7 +45,12 @@ public class User extends BaseTimeEntity {
     @Column(length = 255)
     private String email;
 
-    /** BCrypt 해시. 자체 가입 회원만 있다. */
+    /**
+     * BCrypt 해시. 자체 가입 회원만 있다.
+     *
+     * <p>다른 기능도 이 엔티티를 참조할 수 있어서 getter를 두지 않는다. 비밀번호 확인은 {@link #passwordMatches}로만 한다.
+     */
+    @Getter(AccessLevel.NONE)
     @Column(name = "password_hash", length = 100)
     private String passwordHash;
 
@@ -116,6 +122,16 @@ public class User extends BaseTimeEntity {
     /** 화면에 보여 줄 이름. 탈퇴한 회원이면 "탈퇴한 사용자". */
     public String displayName() {
         return status == UserStatus.WITHDRAWN ? WITHDRAWN_DISPLAY_NAME : nickname;
+    }
+
+    /**
+     * 입력한 비밀번호가 맞는지. 비밀번호가 없는 회원(구글로만 가입)은 항상 false.
+     *
+     * @param rawPassword 사용자가 입력한 비밀번호
+     * @param encoder 가입할 때 해시를 만든 것과 같은 인코더 (BCrypt)
+     */
+    public boolean passwordMatches(String rawPassword, PasswordEncoder encoder) {
+        return passwordHash != null && encoder.matches(rawPassword, passwordHash);
     }
 
     /** 이메일·비밀번호로 로그인할 수 있는 회원인지. */
