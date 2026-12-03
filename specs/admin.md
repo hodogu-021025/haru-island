@@ -1,0 +1,137 @@
+<a id="admin"></a>
+# ⑧ 관리자
+
+> **담당: E (신고·경고·채팅 관리는 C, 문의·공지와 결제·재화 관리는 F)** · 팀장의 설계에서 이 기능 부분을 옮긴 문서입니다. 설계를 바꿔야 하면 팀장과 상의한 뒤 이 파일을 PR로 고칩니다. 코드 규칙은 [CONVENTIONS.md](../CONVENTIONS.md)에 있습니다.
+
+팀원 제안서(2026-12-03)를 바탕으로 정리했습니다. 우선순위는 1순위부터 만들고, 아래 원칙은 순위와 관계없이 처음부터 지킵니다.
+
+## 기본 원칙
+
+**권한**
+- `users.role`: `USER` / `ADMIN`. Access Token에 `role` 클레임을 넣고, **`/api/admin/**`은 서버에서 `ADMIN`만 허용**합니다. 프론트의 `/admin` 화면은 같은 React 앱 안의 페이지이고, 메뉴를 숨기는 것은 편의일 뿐 권한 판단은 서버가 합니다.
+- 관리자 계정은 회원가입으로 만들지 않습니다. 일반 회원으로 가입한 뒤 **처음 관리자 지정만** DB에서 직접 `role`을 바꿉니다. 바뀐 권한은 다음 토큰 발급부터 반영됩니다.
+- **관리자 권한 회수는 즉시 반영합니다.** `role`은 토큰에 들어 있어서 그냥 DB만 바꾸면 남은 Access Token으로 최대 30분 동안 관리자 API를 쓸 수 있습니다. 그래서 회수는 DB를 직접 고치지 않고 **권한 변경 API로만** 하고, 이 API는 [강제 로그아웃](#force-logout)을 함께 실행합니다. 권한 변경 API(3순위)를 만들기 전에 회수해야 하면, DB 수정 후 서버의 같은 처리를 부르는 관리용 명령을 씁니다.
+
+**관리자도 개인 기록은 보지 못합니다**
+- 일정 제목·내용, [여행 계획](trip.md#trip), [하루 기록](record.md#daily-record), 귓속말·근접 말풍선(원래 저장 안 함)은 관리자 화면에서 조회할 수 없습니다. **건수 같은 통계까지만** 봅니다.
+- 예외는 신고된 전체 채팅이고, 신고할 때 복사해 둔 원문만 봅니다.
+- 관리자 API에 일정·하루 기록 내용을 돌려주는 경로를 **처음부터 만들지 않습니다** (하루 기록 API에 `userId`가 없는 것과 같은 방식).
+
+**신고 대상은 저장되는 것만**
+- 근접 말풍선과 귓속말은 서버에 저장하지 않으므로 신고 대상이 아닙니다. 대상은 **사용자(닉네임·프로필)와 전체 채팅 메시지**입니다.
+- 신고할 때 메시지 내용을 신고 기록에 함께 복사해 두어, 원본이 지워져도 처리할 수 있게 합니다.
+
+**운영 규칙**
+- **관리자 보호**: 관리자는 자기 자신이나 다른 관리자를 정지·경고할 수 없습니다 (`403 ADMIN_TARGET_FORBIDDEN`).
+- **정지 해제**: `status`를 `ACTIVE`로, `suspended_until`을 비우고 **Redis `suspended:{userId}`도 함께 지웁니다.** 지우지 않으면 TTL이 끝날 때까지 계속 403이 납니다.
+- **중복 신고 방지**: 같은 사람이 같은 대상을 다시 신고할 수 없습니다 (`(reporter_id, target_type, target_id)` unique, `409 ALREADY_REPORTED`). 신고와 문의 작성은 **사용자별 호출 횟수도 제한**합니다 (예: 1시간 10건, `429`). 관리자 화면을 도배하는 것을 막기 위해서입니다.
+- **경고**: 신고 처리에서 "경고"를 고르면 `warnings`에 쌓입니다. 알림 기능(3순위)이 생기기 전에는 **로그인 후 첫 화면 배너**로 보여 주고, 사용자가 확인을 눌러야 사라집니다. 접속 중이면 `/user/queue/notifications`로 바로 띄웁니다. **경고 3회가 되면 자동으로 7일 정지**합니다 (횟수·기간은 설정값, 팀에서 조정).
+- **환불**: 재화 패키지만 환불할 수 있고, 충전한 재화를 쓰지 않았을 때만 됩니다. 재화를 먼저 회수한 뒤 토스에 취소를 요청하고, 토스가 거절하면 되돌립니다 ([⑦ 결제와 상점](shop.md#payment)).
+- **조치 이력**: 정지, 해제, 경고, 신고 처리, 메시지 가리기, 금칙어 변경, 공지 작성·수정·삭제, 문의 답변, 환불, 재화 지급·회수, 권한 변경, 강제 접속 종료를 모두 `admin_actions`(관리자, 대상, 종류, 사유, 시각)에 남깁니다. 이 테이블은 **수정·삭제 API가 없습니다.**
+- **섬은 관리자가 지우지 않습니다.** 섬을 지우면 섬원 모두의 공유 일정이 함께 사라지기 때문입니다. 섬은 섬장이 회원 탈퇴할 때만 함께 삭제됩니다 (제안서의 "비활성 섬 정리"와 "강제 해체"는 넣지 않음).
+
+## 기능과 우선순위
+| 순위 | 기능 | 사용자 | 관리자 |
+|---|---|---|---|
+| **1** | 계정 관리 | 내 정보 보기(`GET /api/me`), 회원 탈퇴 | 회원 검색·목록·상세(닉네임, 가입일, 상태, 경고 수, 소속 섬 수), 정지(기간·사유)·해제 |
+| **1** | 신고 | 사용자 또는 전체 채팅 메시지 신고 (사유 선택 + 설명) | 신고 목록(미처리 먼저), 처리: 기각 / 경고 / 정지, 복사된 원문 확인 |
+| **1** | 문의 | 문의 작성, 내 문의와 답변 보기 | 문의 목록, 답변, 처리 상태(`OPEN` / `ANSWERED` / `CLOSED`) |
+| **1** | 공지사항 | 공지 목록·상세, 안 읽은 새 공지 표시 | 공지 작성·수정·삭제, 상단 고정 |
+| **1** | 대시보드 | - | 가입자 수, 오늘 접속자, 섬 수, 미처리 신고·문의 건수, 오늘 AI 호출 수·사용률 |
+| **1** | 조치 이력 | - | `admin_actions` 조회 (관리자·종류·기간으로 거르기) |
+| **2** | AI 섬지기 사용량 | [⑨](ai.md#ai) | 오늘·최근 7일 호출 수, 결과별 건수, **무료 한도 대비 사용률**, 실패 로그 |
+| **2** | 결제와 재화 | [⑦](shop.md#payment) | 결제 내역, 환불, 재화 지급·회수(사유 필수), 사용자별 재화 내역 |
+| **2** | 채팅 관리 | 전체 채팅 보내기 | 메시지 가리기, 금칙어 등록·삭제 |
+| **3** | 섬 조회 | - | 섬 목록·멤버 목록 (일정·여행 계획·채팅 내용은 볼 수 없음) |
+| **3** | 접속 세션 | - | 현재 접속자 목록, 강제 접속 종료 |
+| **3** | 권한 | - | 관리자 권한 부여·회수 (회수 즉시 반영) |
+| **3** | 이용약관, 알림, 공통 코드, 로그, 탈퇴 분석 | 약관 동의, 알림 받기, 탈퇴 사유 선택 | 약관 버전 관리, 전체 알림, 신고 사유·문의 유형 관리, 에러 로그, 탈퇴 사유 통계 |
+
+- **공지사항**: `notices` (제목, 내용, 상단 고정 여부, 작성 관리자, 만든·고친 시각). 내용은 **일반 텍스트로만 보여 주고 HTML로 그리지 않습니다** (관리자 계정이 털려도 공지로 스크립트를 심지 못하게). 새 공지 표시는 마지막으로 본 공지 시각을 프론트(localStorage)에 두고 비교하는 정도로 충분합니다.
+- **대시보드 오늘 접속자**: 섬 입장 메시지를 받을 때 Redis HyperLogLog `dau:{yyyyMMdd}`에 `PFADD userId`로 넣고 `PFCOUNT`로 셉니다. 사람 수만 세고 누가 들어왔는지는 남기지 않습니다 (TTL 8일).
+- **메시지 가리기**: `chat_messages.blinded = true`로 바꾸고 원문은 지우지 않습니다 (신고 처리 근거). 기록 조회 API는 가린 메시지의 내용 대신 "관리자가 가린 메시지입니다"를 돌려주고, 접속 중인 섬원에게는 `/topic/island/{islandId}/chat`으로 `{ "type": "BLINDED", "messageId": 99 }`를 보내 화면에서도 바로 가립니다.
+- **금칙어**: `banned_words`를 서버 메모리에 캐시하고 바꿀 때 다시 읽습니다. 전체 채팅·근접 말풍선·귓속말을 보낼 때 금칙어를 `***`로 바꿔서 전달합니다 (막지 않고 가림). 닉네임은 가입할 때 `400 INVALID_INPUT`으로 거부합니다 (닉네임 변경 기능은 범위 밖).
+
+<a id="force-logout"></a>
+## 강제 로그아웃과 강제 접속 종료
+정지 외에도 **남은 Access Token까지 바로 막아야 하는 경우**가 있습니다: 관리자 권한 회수, 회원 탈퇴. 둘 다 같은 처리를 씁니다.
+
+| 처리 | 내용 |
+|---|---|
+| Refresh Token 삭제 | Redis `refresh:{userId}` 삭제 → 재발급 401, WebSocket 재접속도 familyId 불일치로 거부 |
+| 남은 Access Token 차단 | Redis `token-revoked-before:{userId}` = 지금 시각 (TTL = Access Token 최대 수명 30분). JWT 필터가 토큰의 `iat`가 이 값 이하면 **401 `ACCESS_TOKEN_INVALID`** → 로그인 화면 |
+| 접속 중인 연결 | close **4005 `LOGGED_OUT`**으로 닫음 |
+
+- JWT 필터는 `suspended:{userId}`와 `token-revoked-before:{userId}`를 **`MGET` 한 번**으로 같이 읽어서 Redis 왕복을 늘리지 않습니다 (로그인 기능).
+- DB를 바꾼 뒤에 따라오는 Redis 정리, 연결 종료, 알림은 **커밋된 뒤에만** 실행합니다 ([커밋 뒤에 실행할 일](../CONVENTIONS.md#after-commit)).
+- **강제 접속 종료**(3순위)는 이것과 다릅니다. 로그인은 그대로 두고 지금 연결만 close **4008 `FORCE_DISCONNECTED`**로 닫습니다. 프론트는 "관리자에 의해 접속이 종료되었습니다"를 보여 주고 **자동으로 재연결하지 않습니다** (새로고침하면 다시 들어올 수 있음). 멈춘 세션이나 유령 아바타를 정리하는 용도이고, 사람을 막으려면 정지를 씁니다.
+
+## 정지
+정지는 **즉시** 효과가 있어야 합니다. Access Token은 서버에 저장하지 않아 만료(최대 30분)까지 유효하므로, 다음처럼 막습니다.
+
+| 시점 | 처리 |
+|---|---|
+| 정지하는 순간 | `users.status = SUSPENDED`, `users.suspended_until` 기록 → **커밋 후**([규칙](../CONVENTIONS.md#after-commit)) Redis Refresh Token 삭제, Redis에 `suspended:{userId}` 기록(TTL = 정지 기간), 접속 중이면 WebSocket을 **close 4007 `ACCOUNT_SUSPENDED`**로 닫음 |
+| 남아 있는 Access Token으로 API 호출 | JWT 필터가 `suspended:{userId}`를 확인해 **403 `ACCOUNT_SUSPENDED`** |
+| 남아 있는 Access Token으로 WebSocket 재접속 | STOMP CONNECT 검사에서도 같은 키를 확인해 거부. 이게 없으면 닫힌 직후 다시 붙을 수 있음 |
+| 로그인 · 구글 로그인 · 재발급 | 403 `ACCOUNT_SUSPENDED` (구글 로그인은 `/login?error=ACCOUNT_SUSPENDED`) |
+| 정지 기간이 끝남 (기한 없는 정지는 TTL 없이 기록) | Redis 키가 TTL로 사라지고, 다음 로그인 때 `suspended_until`이 지났으면 `status`를 `ACTIVE`로 되돌림 |
+| 관리자가 해제 | `ACTIVE`로 바꾸고 `suspended_until`을 비우고 **Redis 키 삭제** |
+
+- 섬장이 정지돼도 섬은 그대로 두고 섬원은 계속 씁니다 ([⑥](island.md#island)).
+
+인증 쪽 처리(남은 토큰 막기, 연결 종료)는 로그인 담당(팀장)이 만듭니다. 관리자 기능은 정지·권한 변경을 DB에 반영하고 이벤트를 발행하는 데까지 맡습니다.
+
+## 데이터
+| 테이블 | 내용 | 제약 |
+|---|---|---|
+| `reports` | 신고 (신고자, 대상 종류 `USER`/`CHAT_MESSAGE`, 대상 id, 사유, 설명, **복사한 원문**, 상태 `OPEN`/`DISMISSED`/`WARNED`/`SUSPENDED`, 처리 관리자·시각) | `(reporter_id, target_type, target_id)` unique |
+| `warnings` | 경고 (대상, 사유, 신고 id, 확인 시각) | |
+| `inquiries` | 문의 (작성자, 유형, 제목, 내용, 답변, 답변 관리자, 상태) | |
+| `notices` | 공지 (제목, 내용, 상단 고정, 작성 관리자) | |
+| `banned_words` | 금칙어 | 단어 unique |
+| `admin_actions` | 조치 이력 (관리자, 대상 종류·id, 조치 종류, 사유, 시각) | 수정·삭제 없음 |
+
+## API
+사용자 쪽 (로그인 필요)
+
+| 메서드 | 경로 | 하는 일 |
+|---|---|---|
+| GET | `/api/notices` · `/api/notices/{id}` | 공지 목록(고정 먼저) · 상세 |
+| POST | `/api/reports` | 신고 (`targetType`, `targetId`, 사유, 설명). 메시지 신고면 서버가 원문을 복사 |
+| POST | `/api/inquiries` | 문의 작성 |
+| GET | `/api/inquiries/me` · `/api/inquiries/{id}` | 내 문의 목록 · 상세 (남의 문의는 404) |
+| GET | `/api/me/warnings?unconfirmed=true` | 확인 안 한 경고 (배너용) |
+| POST | `/api/me/warnings/{id}/confirm` | 경고 확인 |
+
+관리자 (`/api/admin/**`, `ADMIN`만)
+
+| 메서드 | 경로 | 하는 일 | 순위 |
+|---|---|---|---|
+| GET | `/api/admin/stats` | 대시보드 통계 | 1 |
+| GET | `/api/admin/members?query=&status=` · `/api/admin/members/{id}` | 회원 검색·목록 · 상세 | 1 |
+| POST | `/api/admin/members/{id}/suspension` | 정지 (기간·사유) | 1 |
+| DELETE | `/api/admin/members/{id}/suspension` | 정지 해제 | 1 |
+| GET | `/api/admin/reports?status=` | 신고 목록 | 1 |
+| POST | `/api/admin/reports/{id}/resolve` | 신고 처리 (`DISMISS` / `WARN` / `SUSPEND` + 정지 기간) | 1 |
+| GET | `/api/admin/inquiries?status=` | 문의 목록 | 1 |
+| POST | `/api/admin/inquiries/{id}/answer` | 문의 답변 (상태 `ANSWERED`) | 1 |
+| PATCH | `/api/admin/inquiries/{id}` | 처리 상태 변경 | 1 |
+| POST | `/api/admin/notices` | 공지 작성 | 1 |
+| PUT · DELETE | `/api/admin/notices/{id}` | 공지 수정 · 삭제 | 1 |
+| GET | `/api/admin/actions?adminId=&type=&from=&to=` | 조치 이력 (`from`·`to`는 날짜) | 1 |
+| GET | `/api/admin/ai-usage?days=7` | AI 호출 수·결과별 건수·한도 대비 사용률 | 2 |
+| GET | `/api/admin/ai-usage/failures` | AI 실패 로그 | 2 |
+| GET | `/api/admin/payments?userId=&status=` | 결제 내역 | 2 |
+| POST | `/api/admin/payments/{id}/refund` | 환불 (재화 회수 포함) | 2 |
+| GET | `/api/admin/members/{id}/wallet` | 사용자 재화 잔액·내역 | 2 |
+| POST | `/api/admin/members/{id}/wallet/grant` · `/revoke` | 재화 지급 · 회수 (수량·사유) | 2 |
+| POST | `/api/admin/chat-messages/{id}/blind` | 메시지 가리기 | 2 |
+| GET · POST | `/api/admin/banned-words` | 금칙어 목록 · 등록 | 2 |
+| DELETE | `/api/admin/banned-words/{id}` | 금칙어 삭제 | 2 |
+| GET | `/api/admin/islands` · `/api/admin/islands/{id}/members` | 섬 목록 · 멤버 | 3 |
+| GET | `/api/admin/sessions` | 현재 접속자 | 3 |
+| DELETE | `/api/admin/sessions/{userId}` | 강제 접속 종료 (4008) | 3 |
+| PUT | `/api/admin/members/{id}/role` | 권한 부여·회수 (회수면 강제 로그아웃) | 3 |
+
+- 정지·해제는 `suspend` / `unsuspend` 동사 대신 **정지라는 자원을 만들고 지우는** 형태로 둬서, 다른 관리자 API와 모양을 맞췄습니다.

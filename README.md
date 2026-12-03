@@ -1,6 +1,11 @@
 # haru-island
 
-지인끼리 3D 섬에 모여 일정을 함께 쓰는 서비스입니다. 협업 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)를 참고하세요.
+지인끼리 3D 섬에 모여 일정을 함께 쓰는 서비스입니다.
+
+- 처음이라면: [CONTRIBUTING.md의 처음 시작하기](CONTRIBUTING.md#getting-started)
+- 브랜치·PR·커밋 규칙과 기능 담당: [CONTRIBUTING.md](CONTRIBUTING.md)
+- 공통 코드 규칙과 역할 분담: [CONVENTIONS.md](CONVENTIONS.md)
+- 기능별 명세 (규칙, 테이블, API, 에러 코드): [specs/](specs/README.md)
 
 ## 폴더
 
