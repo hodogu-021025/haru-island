@@ -1,21 +1,69 @@
 # 공통 코드 규칙과 역할 분담
 
-7명이 같은 모양으로 코드를 쓰고, 서로 기다리지 않고 개발하기 위한 규칙입니다. 브랜치·PR·커밋 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md), 실행 방법은 [README.md](README.md)에 있습니다.
+7명이 같은 모양으로 코드를 쓰고, 서로 기다리지 않고 개발하기 위한 문서입니다.
 
-- 이 문서의 규칙을 바꾸려면 PR로 고치고, 팀장(hodogu-021025)의 승인을 받습니다.
+| 알고 싶은 것 | 볼 곳 |
+|---|---|
+| 처음 무엇부터 하나 | [CONTRIBUTING.md의 처음 시작하기](CONTRIBUTING.md#getting-started) |
+| 브랜치·PR·커밋 규칙 | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| 실행 방법 | [README.md](README.md) |
+| 내 기능의 설계 (규칙, 테이블, API, 에러 코드) | [specs/](specs/README.md) |
+| 코드를 어떻게 써야 하나 | 이 문서 |
+
+**이 문서를 읽는 법**: [1. 꼭 지킬 것](#must)과 [3. 기능 하나 만드는 순서](#howto)만 먼저 읽으면 시작할 수 있습니다. 나머지는 해당 코드를 쓸 때 찾아봅니다.
+
 - 규칙과 다르게 짜야 할 이유가 생기면 혼자 정하지 말고 PR이나 팀 채팅에서 먼저 이야기합니다.
-- API 명세는 각 담당이 만들면서 Swagger(로컬 `http://localhost:8080/swagger-ui.html`)로 공유합니다. 다른 담당이 쓸 API는 구현보다 **명세(경로, 요청·응답 모양)를 먼저** 올려 둡니다.
+- 규칙을 바꾸려면 이 문서를 PR로 고치고 팀장(hodogu-021025)의 승인을 받습니다.
 
 ## 목차
-1. [역할 분담](#roles)
-2. [공통 코드 규칙](#code-rules)
-3. [에러 응답 형식](#error-format)
-4. [커밋 뒤에 실행할 일](#after-commit)
+1. [꼭 지킬 것 (한 장 요약)](#must)
+2. [역할 분담](#roles)
+3. [기능 하나 만드는 순서](#howto)
+4. [규칙 상세](#code-rules)
+5. [에러 응답 형식](#error-format)
+6. [커밋 뒤에 실행할 일](#after-commit)
+7. [이미 설정돼 있는 것](#preset)
+
+<a id="must"></a>
+## 1. 꼭 지킬 것 (한 장 요약)
+
+"자동"은 어기면 CI가 실패해서 머지되지 않는 규칙이고, "리뷰"는 사람이 확인하는 규칙입니다. 자동 검사가 실패하면 어떤 규칙을 왜 어겼는지 한국어로 알려 줍니다.
+
+| # | 규칙 | 확인 |
+|---|---|---|
+| 1 | 다른 기능은 **공개 입구로만** 씁니다. 백엔드는 그 기능 패키지 바로 아래의 `XxxFacade`, 프론트는 그 기능 폴더의 `index.ts` | 자동 |
+| 2 | 섬 멤버 확인은 **`IslandFacade.requireMember(islandId, userId)` 하나로만** 합니다 | 리뷰 |
+| 3 | 로그인한 사용자는 **`@AuthenticationPrincipal AuthUser`에서만** 꺼냅니다. 요청 본문·경로·쿼리로 받은 내 `userId`는 믿지 않습니다 | 리뷰 |
+| 4 | 현재 시각과 오늘 날짜는 **`AppTime`에서만** 꺼냅니다. 시각은 `Instant`, 날짜는 `LocalDate`. `LocalDateTime`은 쓰지 않습니다 | 자동 |
+| 5 | 테이블은 **Flyway 파일로만** 만듭니다. 이름은 `V{yyyyMMdd_HHmmss}__{할_일}.sql`. 이미 `dev`에 머지된 파일은 고치지 않습니다 | 자동 |
+| 6 | 엔티티: enum은 `@Enumerated(EnumType.STRING)`, 연관 관계는 `fetch = LAZY`, setter 없음(`@Setter`·`@Data` 금지), `BaseTimeEntity` 상속 | 자동 (상속은 리뷰) |
+| 7 | 요청·응답은 **`record`**로 만들고 엔티티를 그대로 내보내지 않습니다. 목록은 `{ "items": [...] }` | 리뷰 |
+| 8 | 에러는 기능별 **`ErrorCode` enum + `BusinessException`**. 컨트롤러에서 try/catch로 에러 응답을 만들지 않습니다 | 코드 이름 중복은 자동 |
+| 9 | `@Transactional`은 **서비스에만**. 토스·Gemini·LiveKit 호출은 트랜잭션 **밖에서** | 컨트롤러는 자동 |
+| 10 | 로그에 비밀번호, 토큰, 채팅·AI 입력·하루 기록 내용을 남기지 않습니다. `System.out.println` 대신 `log` | `System.out`은 자동 |
+| 11 | 비밀값은 `.env`에만 둡니다. 새로 추가하면 `.env.example`에 **이름만** 적습니다 | 리뷰 |
+| 12 | 프론트: API는 **`apiClient`로만** 부르고(`axios` 직접 금지), `any`를 쓰지 않습니다 | 자동 |
+| 13 | 프론트: 서버 데이터는 **TanStack Query**로만 다루고 Zustand에 복사하지 않습니다. 날짜 문자열은 `toDateString()`으로 만듭니다 (`toISOString()` 금지) | 리뷰 |
+| 14 | 커밋 전에 코드 모양을 정렬합니다 (아래 명령) | 자동 |
+
+**커밋 전에 돌릴 것**
+
+```bash
+# 백엔드 (backend/ 에서). Docker Desktop이 켜져 있어야 테스트가 돕니다.
+./gradlew spotlessApply   # 코드 모양 자동 정렬
+./gradlew build           # 테스트 + 규칙 검사 (CI와 같음)
+
+# 프론트 (frontend/ 에서)
+npm run format            # 코드 모양 자동 정렬
+npm run typecheck && npm run lint
+```
+
+---
 
 <a id="roles"></a>
-## 역할 분담
+## 2. 역할 분담
 
-7명이 기능별로 나눠 맡습니다. 실제 이름과 이니셜은 [CONTRIBUTING.md](CONTRIBUTING.md)의 기능 담당 표에 적습니다.
+7명이 기능별로 나눠 맡습니다. 실제 이름과 이니셜은 [CONTRIBUTING.md](CONTRIBUTING.md)의 기능 담당 표에 있고, 각 기능의 설계(규칙, 테이블, API, 에러 코드)는 [specs/](specs/README.md)에 있습니다.
 
 | 담당 | 맡는 일 | 시작 시점 |
 |---|---|---|
@@ -48,7 +96,7 @@
 
 | 3D 쪽 (팀장) | 이어지는 기능 | 그 담당이 내보낼 것 |
 |---|---|---|
-| 게시판 센서, 화면 구석 바로가기 버튼 | 캘린더 (D) | 캘린더 모달 컴포넌트 (열림 여부와 닫기만 받음). 여행 탭이 열리면 3D를 멈추라고 알려 주기  |
+| 게시판 센서, 화면 구석 바로가기 버튼 | 캘린더 (D) | 캘린더 모달 컴포넌트 (열림 여부와 닫기만 받음). 여행 탭이 열리면 3D를 멈추라고 알려 주기 |
 | 섬지기 NPC 센서, AI 버튼 | AI 섬지기 (E) | AI 창 컴포넌트 |
 | 아바타 머리 위 말풍선·이름표, 화면 아래 채팅창 자리 | 채팅 (C) | 아바타별 최근 메시지를 읽는 훅, 채팅창 컴포넌트 |
 | 내 아바타 좌표 보내기, 다른 아바타 그리기 | 실시간 동기화 (B) | 접속자 목록·좌표 스토어, 좌표를 보내는 함수 |
@@ -65,13 +113,570 @@
 
 ---
 
+<a id="howto"></a>
+## 3. 기능 하나 만드는 순서
+
+예시로 "섬 메모" 기능을 만든다고 가정합니다 (실제 기능이 아니라 설명용입니다). 아래 코드는 모두 이 프로젝트에서 컴파일과 테스트, 규칙 검사를 통과한 것입니다. 자기 기능을 만들 때 이름만 바꿔 따라 쓰면 됩니다.
+
+### 백엔드
+
+패키지는 이렇게 나눕니다. **기능 패키지 바로 아래에는 다른 기능에 공개할 것만** 둡니다.
+
+```
+com.haruisland.memo
+├─ MemoFacade.java          다른 기능이 부르는 유일한 입구
+├─ controller/              API
+├─ service/                 규칙과 트랜잭션
+├─ domain/                  엔티티, enum, 에러 코드
+├─ repository/              DB 접근
+└─ dto/                     요청·응답 record
+```
+
+**① 테이블: Flyway 파일** (`backend/src/main/resources/db/migration/`)
+
+<details>
+<summary>V20261203_153012__create_memos.sql</summary>
+
+```sql
+CREATE TABLE memos (
+    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    island_id  BIGINT       NOT NULL,
+    author_id  BIGINT       NOT NULL,
+    content    VARCHAR(200) NOT NULL,
+    status     VARCHAR(20)  NOT NULL,
+    created_at TIMESTAMPTZ  NOT NULL,
+    updated_at TIMESTAMPTZ  NOT NULL,
+    CONSTRAINT ck_memos_status CHECK (status IN ('ACTIVE', 'ARCHIVED'))
+);
+
+CREATE INDEX idx_memos_island_id ON memos (island_id, id);
+```
+
+</details>
+
+- 파일 이름의 시각은 파일을 만드는 지금 시각으로 씁니다. `id`는 `BIGINT GENERATED ALWAYS AS IDENTITY`, 시각은 `TIMESTAMPTZ`, enum은 `VARCHAR`.
+- 제약 이름은 `ck_`·`uk_`·`fk_`·`idx_` + 테이블 + 컬럼으로 붙입니다.
+
+**② 엔티티와 enum** (`domain/`)
+
+<details>
+<summary>Memo.java</summary>
+
+```java
+package com.haruisland.memo.domain;
+
+import com.haruisland.common.jpa.BaseTimeEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+@Entity
+@Table(name = "memos")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class Memo extends BaseTimeEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "island_id", nullable = false)
+    private Long islandId;
+
+    @Column(name = "author_id", nullable = false)
+    private Long authorId;
+
+    @Column(nullable = false, length = 200)
+    private String content;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private MemoStatus status;
+
+    public Memo(Long islandId, Long authorId, String content) {
+        this.islandId = islandId;
+        this.authorId = authorId;
+        this.content = content;
+        this.status = MemoStatus.ACTIVE;
+    }
+
+    public boolean isWrittenBy(Long userId) {
+        return authorId.equals(userId);
+    }
+
+    public void changeContent(String content) {
+        this.content = content;
+    }
+}
+```
+
+</details>
+
+- `BaseTimeEntity`를 상속하면 `created_at`, `updated_at`이 자동으로 채워집니다.
+- 값은 `changeContent(...)`처럼 뜻이 있는 메서드로만 바꿉니다. setter를 두지 않습니다.
+
+**③ 에러 코드** (`domain/`)
+
+<details>
+<summary>MemoErrorCode.java</summary>
+
+```java
+package com.haruisland.memo.domain;
+
+import com.haruisland.common.error.ErrorCode;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import lombok.experimental.Accessors;
+import org.springframework.http.HttpStatus;
+
+@Getter
+@Accessors(fluent = true)
+@RequiredArgsConstructor
+public enum MemoErrorCode implements ErrorCode {
+    MEMO_NOT_FOUND(HttpStatus.NOT_FOUND, "메모를 찾을 수 없습니다"),
+    MEMO_FORBIDDEN(HttpStatus.FORBIDDEN, "작성자만 고칠 수 있습니다");
+
+    private final HttpStatus status;
+    private final String message;
+}
+```
+
+</details>
+
+- `@Accessors(fluent = true)`가 있어야 `status()`, `message()`가 만들어집니다. 빠뜨리면 컴파일되지 않습니다.
+- 코드 이름은 다른 기능과 겹치면 안 됩니다 (테스트가 확인). 새 코드는 [specs/errors.md](specs/errors.md)에도 적습니다.
+
+**④ 리포지토리와 요청·응답** (`repository/`, `dto/`)
+
+<details>
+<summary>MemoRepository.java, MemoRequest.java, MemoResponse.java, MemoListResponse.java</summary>
+
+```java
+package com.haruisland.memo.repository;
+
+import com.haruisland.memo.domain.Memo;
+import java.util.List;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface MemoRepository extends JpaRepository<Memo, Long> {
+
+    List<Memo> findByIslandIdOrderByIdDesc(Long islandId);
+
+    long countByIslandId(Long islandId);
+}
+
+// ------------------------------------------------------------
+package com.haruisland.memo.dto;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+public record MemoRequest(@NotBlank @Size(max = 200) String content) {}
+
+// ------------------------------------------------------------
+package com.haruisland.memo.dto;
+
+import com.haruisland.memo.domain.Memo;
+import java.time.Instant;
+
+public record MemoResponse(Long id, Long authorId, String content, Instant createdAt) {
+
+    public static MemoResponse from(Memo memo) {
+        return new MemoResponse(memo.getId(), memo.getAuthorId(), memo.getContent(), memo.getCreatedAt());
+    }
+}
+
+// ------------------------------------------------------------
+package com.haruisland.memo.dto;
+
+import java.util.List;
+
+/** 목록은 배열을 그대로 주지 않고 items로 감싼다. */
+public record MemoListResponse(List<MemoResponse> items) {}
+```
+
+</details>
+
+- 입력값 검사(`@NotBlank`, `@Size`)는 요청 record에 붙입니다. 목록 응답은 `items`로 감쌉니다.
+
+**⑤ 서비스** (`service/`)
+
+<details>
+<summary>MemoService.java</summary>
+
+```java
+package com.haruisland.memo.service;
+
+import com.haruisland.common.error.BusinessException;
+import com.haruisland.island.IslandFacade;
+import com.haruisland.memo.domain.Memo;
+import com.haruisland.memo.domain.MemoErrorCode;
+import com.haruisland.memo.dto.MemoListResponse;
+import com.haruisland.memo.dto.MemoRequest;
+import com.haruisland.memo.dto.MemoResponse;
+import com.haruisland.memo.repository.MemoRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class MemoService {
+
+    private final MemoRepository memoRepository;
+    private final IslandFacade islandFacade;
+
+    @Transactional(readOnly = true)
+    public MemoListResponse list(Long islandId, Long userId) {
+        islandFacade.requireMember(islandId, userId);
+        return new MemoListResponse(memoRepository.findByIslandIdOrderByIdDesc(islandId).stream()
+                .map(MemoResponse::from)
+                .toList());
+    }
+
+    @Transactional
+    public MemoResponse create(Long islandId, Long userId, MemoRequest request) {
+        islandFacade.requireMember(islandId, userId);
+        Memo memo = memoRepository.save(new Memo(islandId, userId, request.content()));
+        return MemoResponse.from(memo);
+    }
+
+    @Transactional
+    public MemoResponse update(Long islandId, Long memoId, Long userId, MemoRequest request) {
+        islandFacade.requireMember(islandId, userId);
+        Memo memo = memoRepository
+                .findById(memoId)
+                .filter(found -> found.getIslandId().equals(islandId))
+                .orElseThrow(() -> new BusinessException(MemoErrorCode.MEMO_NOT_FOUND));
+        if (!memo.isWrittenBy(userId)) {
+            throw new BusinessException(MemoErrorCode.MEMO_FORBIDDEN);
+        }
+        memo.changeContent(request.content());
+        return MemoResponse.from(memo);
+    }
+}
+```
+
+</details>
+
+- 섬에 속한 데이터를 다루는 메서드는 **맨 먼저 `islandFacade.requireMember`**를 부릅니다.
+- 규칙을 어긴 요청은 `throw new BusinessException(에러코드)`. 응답으로 바꾸는 일은 공통 처리기가 합니다.
+- 조회만 하면 `@Transactional(readOnly = true)`.
+
+**⑥ 컨트롤러** (`controller/`)
+
+<details>
+<summary>MemoController.java</summary>
+
+```java
+package com.haruisland.memo.controller;
+
+import com.haruisland.common.security.AuthUser;
+import com.haruisland.memo.dto.MemoListResponse;
+import com.haruisland.memo.dto.MemoRequest;
+import com.haruisland.memo.dto.MemoResponse;
+import com.haruisland.memo.service.MemoService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/api/islands/{islandId}/memos")
+public class MemoController {
+
+    private final MemoService memoService;
+
+    @GetMapping
+    MemoListResponse list(@PathVariable Long islandId, @AuthenticationPrincipal AuthUser user) {
+        return memoService.list(islandId, user.userId());
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    MemoResponse create(
+            @PathVariable Long islandId,
+            @AuthenticationPrincipal AuthUser user,
+            @Valid @RequestBody MemoRequest request) {
+        return memoService.create(islandId, user.userId(), request);
+    }
+
+    @PatchMapping("/{memoId}")
+    MemoResponse update(
+            @PathVariable Long islandId,
+            @PathVariable Long memoId,
+            @AuthenticationPrincipal AuthUser user,
+            @Valid @RequestBody MemoRequest request) {
+        return memoService.update(islandId, memoId, user.userId(), request);
+    }
+}
+```
+
+</details>
+
+- 로그인한 사용자는 `@AuthenticationPrincipal AuthUser user`로 받습니다. 생성은 `201`.
+- 컨트롤러는 서비스만 부릅니다. 리포지토리를 직접 쓰지 않고, `@Transactional`도 붙이지 않습니다.
+
+**⑦ 다른 기능에 공개할 것** (기능 패키지 바로 아래)
+
+<details>
+<summary>MemoFacade.java</summary>
+
+```java
+package com.haruisland.memo;
+
+import com.haruisland.memo.repository.MemoRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 다른 기능이 메모 기능을 쓸 때 부르는 유일한 입구. */
+@Component
+@RequiredArgsConstructor
+public class MemoFacade {
+
+    private final MemoRepository memoRepository;
+
+    @Transactional(readOnly = true)
+    public long countByIsland(Long islandId) {
+        return memoRepository.countByIslandId(islandId);
+    }
+}
+```
+
+</details>
+
+- 다른 기능이 필요로 하는 것만 메서드로 엽니다. 엔티티나 리포지토리를 그대로 넘기지 않습니다.
+- 다른 담당이 내 기능을 기다리고 있다면, **메서드 모양(이름, 인자, 반환)부터 먼저 PR로 올립니다.**
+
+**⑧ 테스트** (`backend/src/test/java/com/haruisland/memo/`)
+
+<details>
+<summary>MemoApiTest.java</summary>
+
+```java
+package com.haruisland.memo;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.haruisland.common.error.BusinessException;
+import com.haruisland.common.error.CommonErrorCode;
+import com.haruisland.common.security.WithAuthUser;
+import com.haruisland.island.IslandFacade;
+import com.haruisland.support.IntegrationTest;
+import com.haruisland.support.MutableClock;
+import java.time.Instant;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+@IntegrationTest
+class MemoApiTest {
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @Autowired
+    MutableClock clock;
+
+    // 다른 기능(섬)이 아직 없거나, 그 기능과 상관없이 내 기능만 확인하고 싶을 때 가짜로 바꾼다.
+    @MockitoBean
+    IslandFacade islandFacade;
+
+    @AfterEach
+    void resetClock() {
+        clock.reset();
+    }
+
+    @Test
+    @WithAuthUser(userId = 7)
+    @DisplayName("섬원이 메모를 쓰면 201과 만든 메모를 돌려준다")
+    void create() throws Exception {
+        clock.fixAt(Instant.parse("2026-12-03T10:00:00Z"));
+
+        mockMvc.perform(post("/api/islands/1/memos")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\": \"장 보기\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").isNumber())
+                .andExpect(jsonPath("$.authorId").value(7))
+                .andExpect(jsonPath("$.createdAt").value("2026-12-03T10:00:00Z"));
+
+        mockMvc.perform(get("/api/islands/1/memos"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].content").value("장 보기"));
+    }
+
+    @Test
+    @WithAuthUser
+    @DisplayName("내용이 비어 있으면 400이고 어느 입력칸인지 알려 준다")
+    void rejectsBlankContent() throws Exception {
+        mockMvc.perform(post("/api/islands/1/memos")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\": \"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("content"));
+    }
+
+    @Test
+    @WithAuthUser
+    @DisplayName("섬원이 아니면 거부한다")
+    void rejectsNonMember() throws Exception {
+        doThrow(new BusinessException(CommonErrorCode.ACCESS_DENIED))
+                .when(islandFacade)
+                .requireMember(any(), any());
+
+        mockMvc.perform(get("/api/islands/1/memos")).andExpect(status().isForbidden());
+    }
+}
+```
+
+</details>
+
+- `@IntegrationTest`: 실제 PostgreSQL·Redis로 앱을 띄웁니다. Flyway 파일이 틀리면 여기서 걸립니다.
+- `@WithAuthUser(userId = 7)`: 로그인한 요청을 만듭니다 (Spring의 `@WithMockUser`는 쓰지 않습니다).
+- `MutableClock.fixAt(...)`: 시각을 고정합니다. 테스트가 끝나면 `reset()`.
+- `@MockitoBean`: 아직 없는 다른 기능이나 외부 서비스(토스, Gemini, LiveKit)를 가짜로 바꿉니다. **테스트는 실제 외부 서비스를 부르지 않습니다.**
+
+### 프론트
+
+```
+src/features/memo
+├─ index.ts        다른 기능에 공개할 것만 내보냄
+├─ api.ts          API 함수와 타입
+├─ queries.ts      TanStack Query 훅과 쿼리 키
+├─ MemoList.tsx    컴포넌트
+└─ DevPage.tsx     개발용 화면 (/dev/memo)
+```
+
+<details>
+<summary>api.ts</summary>
+
+```ts
+import { apiClient } from '@/shared/api'
+
+export type Memo = {
+  id: number
+  authorId: number
+  content: string
+  createdAt: string
+}
+
+export async function fetchMemos(islandId: number): Promise<Memo[]> {
+  // 목록 응답은 { items: [...] } 모양이다.
+  const { data } = await apiClient.get<{ items: Memo[] }>(`/islands/${islandId}/memos`)
+  return data.items
+}
+
+export async function createMemo(islandId: number, content: string): Promise<Memo> {
+  const { data } = await apiClient.post<Memo>(`/islands/${islandId}/memos`, { content })
+  return data
+}
+```
+
+</details>
+
+<details>
+<summary>queries.ts</summary>
+
+```ts
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { createMemo, fetchMemos } from './api'
+
+// 쿼리 키는 한 파일에 모은다. 조회와 무효화가 같은 키를 쓰게 하기 위해서다.
+export const memoKeys = {
+  list: (islandId: number) => ['memos', islandId] as const,
+}
+
+export function useMemos(islandId: number) {
+  return useQuery({
+    queryKey: memoKeys.list(islandId),
+    queryFn: () => fetchMemos(islandId),
+  })
+}
+
+export function useCreateMemo(islandId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (content: string) => createMemo(islandId, content),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: memoKeys.list(islandId) }),
+  })
+}
+```
+
+</details>
+
+<details>
+<summary>MemoList.tsx</summary>
+
+```tsx
+import { getApiError } from '@/shared/api'
+import { useCreateMemo, useMemos } from './queries'
+
+export function MemoList({ islandId }: { islandId: number }) {
+  const memos = useMemos(islandId)
+  const createMemo = useCreateMemo(islandId)
+
+  if (memos.isPending) return <p>불러오는 중</p>
+  // 에러는 code로 분기하고, message는 화면에 보여 주기만 한다.
+  if (memos.isError) return <p>{getApiError(memos.error)?.message ?? '불러오지 못했습니다'}</p>
+
+  return (
+    <section>
+      <button onClick={() => createMemo.mutate('새 메모')} disabled={createMemo.isPending}>
+        메모 추가
+      </button>
+      <ul>
+        {memos.data.map((memo) => (
+          <li key={memo.id}>{memo.content}</li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+```
+
+</details>
+
+- `index.ts`에서 `export { MemoList } from './MemoList'`처럼 **공개할 것만** 내보냅니다.
+- 화면은 `DevPage.tsx`에 붙여 `http://localhost:5173/dev/{기능}`에서 확인합니다. 3D 화면에 붙이는 일은 팀장이 합니다.
+- 백엔드 API가 아직 없으면 `api.ts`의 함수가 정해진 모양의 가짜 데이터를 돌려주게 해 두고 화면부터 만듭니다.
+
+---
+
 <a id="code-rules"></a>
-## 공통 코드 규칙
+## 4. 규칙 상세
 
-7명이 각자 짜기 시작하면 나중에 맞추기 어려운 규칙이라, 코드를 쓰기 전에 정해 둡니다.
+**패키지와 기능끼리 부르는 방법**
 
-**패키지**
-- 기본 패키지는 **`com.haruisland`**입니다. 그 아래를 기능별로 나누고, **백엔드 패키지와 프론트 폴더(`src/features`)는 같은 이름**을 씁니다.
+기본 패키지는 `com.haruisland`이고, 백엔드 패키지와 프론트 폴더(`src/features`)는 같은 이름을 씁니다.
 
 | 이름 | 백엔드 | 프론트 |
 |---|---|---|
@@ -86,166 +691,123 @@
 | `record` | 하루 기록 | 하루 기록 입력·표시 |
 | `admin` | 관리자 API, 그리고 신고·문의·공지·경고의 사용자 쪽 API (`/api/reports`, `/api/inquiries`, `/api/notices`, `/api/me/warnings`) | `/admin` 화면, 신고·문의·공지 화면 |
 
-- 여러 기능이 같이 쓰는 것(에러 응답, 시간, 설정, 요청 ID)은 백엔드 `common`, 프론트 `src/shared`에 둡니다.
-- **다른 기능의 내부 클래스를 직접 쓰지 않습니다** (모듈러 모놀리스: 나중에 기능을 서비스로 떼어내기 쉽게). 다른 기능이 필요하면 아래 방법으로만 부릅니다.
-  - 기능마다 패키지 바로 아래에 **공개 클래스 하나**(`IslandFacade`, `ShopFacade`, `CalendarFacade` 등)를 두고, 다른 기능은 이것과 이것이 주고받는 record·이벤트만 씁니다. 하위 패키지(`controller`, `service`, `domain`, `repository`, `dto`)는 그 기능 안에서만 씁니다.
-  - 예: 가입할 때 `ShopFacade.createWallet(userId)`, 테마를 적용할 때 `ShopFacade.ownsItem(userId, itemId)`, AI 일정 조회는 `CalendarFacade.findSchedules(islandId, from, to)`.
-  - **섬 멤버 확인은 `IslandFacade.requireMember(islandId, userId)` 하나로만** 합니다. 일정·채팅·AI·LiveKit이 각자 멤버 테이블을 조회하지 않습니다. 확인 방법이 여러 벌이면 한 곳만 빠뜨려도 남의 섬이 열립니다.
-  - 다른 기능의 엔티티는 **읽기용 연관 관계로만** 참조할 수 있습니다 (예: 일정의 작성자 `@ManyToOne User`). 그 엔티티의 값을 바꾸거나 그 기능의 repository를 직접 부르지 않습니다.
-  - 뼈대를 만들 때 이 규칙을 ArchUnit 테스트로 자동 검사하는 것을 검토합니다 (다른 기능의 하위 패키지를 import하면 실패).
+- 여러 기능이 같이 쓰는 것은 백엔드 `common`, 프론트 `src/shared`에 둡니다. 특정 기능에만 필요한 코드는 두지 않습니다.
+- **다른 기능의 하위 패키지(`controller`, `service`, `repository`, `dto`)를 직접 쓰지 않습니다.** 기능끼리 얽히면 한쪽을 고칠 때 다른 쪽이 깨집니다. `XxxFacade`와 그것이 주고받는 record·이벤트만 씁니다.
+  - 예: 가입할 때 `ShopFacade.createWallet(userId)`, AI 일정 조회는 `CalendarFacade.findSchedules(islandId, from, to)`.
+  - 예외: 다른 기능의 **엔티티와 enum은 읽기용으로** 참조할 수 있습니다 (예: 일정의 작성자 `@ManyToOne(fetch = LAZY) User`). 그 엔티티의 값을 바꾸거나 그 기능의 리포지토리를 부르지 않습니다.
+- **섬 멤버 확인을 각자 만들지 않습니다.** 확인 방법이 여러 벌이면 한 곳만 빠뜨려도 남의 섬이 열립니다.
 
 **ID**
-- 테이블 기본 키는 **`BIGINT` 자동 증가**입니다. Flyway SQL은 `id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY`, 엔티티는 `Long` + `@GeneratedValue(strategy = GenerationType.IDENTITY)`.
+- 기본 키는 `BIGINT` 자동 증가입니다. SQL은 `id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY`, 엔티티는 `Long` + `@GeneratedValue(strategy = GenerationType.IDENTITY)`.
 - 번호가 드러나도 괜찮습니다. 남의 섬·일정에 접근할 수 있는지는 번호가 아니라 서버의 권한 확인으로 막습니다.
-- 추측할 수 없어야 하는 값(초대 토큰, 주문 ID, Refresh Token, 티켓 ID)은 지금처럼 **ID와 따로** 무작위 값을 만듭니다.
+- 추측할 수 없어야 하는 값(초대 토큰, 주문 ID)은 ID와 따로 무작위 값을 만듭니다.
 
 **시간**
+
 | 종류 | DB | 자바 | API (JSON) |
 |---|---|---|---|
 | 시각 (일정 시작·끝, 결제·정지 시각, 만든·고친 시각) | `timestamptz` | `Instant` | ISO 8601, UTC: `"2026-12-03T10:00:00Z"` |
 | 날짜만 (종일 일정, 하루 기록 날짜) | `date` | `LocalDate` | `"2026-12-03"` |
 
-- 서버는 시각을 **UTC(`Z`)로** 보내고, 프론트는 **브라우저 현지 시간**으로 보여 줍니다 (FullCalendar 기본값. 한국에서 쓰면 한국 시간이고, 시간대 플러그인이 필요 없음). 서버가 받는 시각은 **시간대가 붙은 값만** 받고, `"2026-12-03T19:00:00"`처럼 시간대가 없으면 `400 INVALID_INPUT`입니다.
-- EC2·RDS·컨테이너의 기본 시간대는 UTC라서, 시간대 없는 `LocalDateTime`을 쓰면 9시간 밀립니다. 그래서 시각에는 `LocalDateTime`을 쓰지 않습니다.
-- "오늘", "이번 주", 하루 기록의 날짜처럼 **한국 날짜가 필요한 계산만** `Asia/Seoul`로 합니다. 현재 시각과 오늘 날짜는 `common`의 **`AppTime`**에서만 꺼냅니다. `LocalDate.now()`·`Instant.now()`를 곳곳에서 직접 부르지 않습니다.
-  - `Clock` 빈은 `Clock.systemUTC()`로 하나만 등록하고, `AppTime`이 그 빈을 받아 `now()`(`Instant`)와 `today()`(`LocalDate.now(clock.withZone(ZoneId.of("Asia/Seoul")))`, 한국 날짜)를 제공합니다. 서비스는 `Clock`이 아니라 `AppTime`을 주입받습니다.
-  - UTC `Clock`으로 `LocalDate.now(clock)`를 부르면 **UTC 날짜**가 나와서, 한국 시간 오전 0~9시에는 하루 전 날짜가 됩니다. 시간대 변환을 각자 하다 실수하지 않게 `today()` 한 곳에 모읍니다.
-  - 테스트에서는 `Clock.fixed(...)`만 바꾸면 "한국 시간 자정 직전", "월요일" 같은 경우를 확인할 수 있습니다.
-  - `now()`는 **마이크로초까지만** 돌려줍니다 (`truncatedTo(ChronoUnit.MICROS)`). PostgreSQL이 마이크로초까지만 저장해서, 자르지 않으면 저장하기 전 값과 다시 읽은 값이 달라 테스트가 깨집니다.
-  - 한국 날짜를 시각 범위로 바꾸는 것(예: "오늘 0시~내일 0시")도 `AppTime`의 메서드(`startOfDay(LocalDate)`)로 합니다.
-- **한국 날짜가 들어가는 곳은 모두 `AppTime.today()`를 씁니다**: Redis 날짜 키(`dau:{yyyyMMdd}`, `ai:calls:{yyyyMMdd}`), 하루 호출 제한, 하루 기록의 "오늘".
-- **정해진 시각에 도는 작업은 `@Scheduled(cron = "...", zone = "Asia/Seoul")`처럼 시간대를 꼭 적습니다.** 컨테이너 시간대가 UTC라서, 적지 않으면 "매일 새벽 4시" 작업이 한국 시간 오후 1시에 돕니다.
-- `spring.jpa.properties.hibernate.jdbc.time_zone: UTC`를 공통 설정에 둡니다. 서버 PC의 시간대 설정에 따라 저장 값이 달라지지 않게 합니다.
-- 프론트에서 **날짜 문자열을 `toISOString()`으로 만들지 않습니다.** UTC 날짜가 나와서 한국 시간 오전 9시 전에는 전날이 됩니다. 종일 일정·하루 기록의 날짜는 FullCalendar가 주는 `startStr`이나 현지 날짜 기준 함수(`src/shared`의 `toDateString(date)`)로 만듭니다. 시각을 보낼 때는 `toISOString()`을 써도 됩니다.
-- **종일 일정은 날짜로 저장합니다.** 시각으로 저장하면 시간대에 따라 하루 앞뒤로 밀려 보입니다. 끝 날짜는 FullCalendar와 같이 **포함하지 않습니다** (12월 3일 하루짜리는 `startDate=2026-12-03`, `endDate=2026-12-04`).
-
-**코드 스타일**
-- 백엔드는 **Spotless + palantir-java-format**(4칸 들여쓰기)으로 자동 정렬합니다. 커밋 전에 `./gradlew spotlessApply`를 돌리고, CI에서 `spotlessCheck`가 실패하면 PR을 머지하지 않습니다. 모양은 도구에 맡기고 리뷰에서는 다루지 않습니다.
-- 프론트는 ESLint + Prettier입니다.
+- `AppTime`을 주입받아 `now()`(현재 시각), `today()`(한국 날짜의 오늘), `startOfDay(date)`(그 날 0시)를 씁니다. 서버·DB·컨테이너의 시간대가 UTC라서, `LocalDate.now()`를 직접 부르면 한국 시간 오전 0~9시에 하루 전 날짜가 나옵니다.
+- Redis 키에 날짜를 넣을 때(`dau:{yyyyMMdd}`, `ai:calls:{yyyyMMdd}`)와 "하루 N번" 제한도 `AppTime.today()`를 씁니다.
+- 정해진 시각에 도는 작업은 `@Scheduled(cron = "...", zone = "Asia/Seoul")`처럼 **시간대를 꼭 적습니다.** 적지 않으면 "매일 새벽 4시" 작업이 한국 시간 오후 1시에 돕니다.
+- 서버는 시각을 UTC(`Z`)로 보내고, 프론트는 브라우저 현지 시간으로 보여 줍니다. 서버가 받는 시각은 시간대가 붙은 값만 받고, `"2026-12-03T19:00:00"`처럼 시간대가 없으면 `400 INVALID_INPUT`입니다.
+- **종일 일정은 날짜로 저장**하고, 끝 날짜는 포함하지 않습니다 (12월 3일 하루짜리는 `startDate=2026-12-03`, `endDate=2026-12-04`). 기간 조회의 `from`·`to`도 날짜이고 `to`는 포함하지 않습니다.
+- 프론트에서 날짜 문자열을 `toISOString()`으로 만들지 않습니다. UTC 날짜가 나와서 오전 9시 전에는 전날이 됩니다. `@/shared/lib`의 `toDateString(date)`를 씁니다. 시각을 보낼 때는 `toISOString()`을 써도 됩니다.
 
 **DB 마이그레이션 (Flyway)**
-- 파일 이름은 **날짜·시각 버전**으로 씁니다: `V{yyyyMMdd_HHmmss}__{할 일}.sql`, 초까지 씁니다 (예: `V20261203_153012__create_wallets.sql`). 일련번호(`V3__`)는 두 사람이 동시에 같은 번호를 만들기 쉬워서 쓰지 않습니다.
-- **이미 `dev`에 머지된 파일은 고치지 않습니다.** 고치면 체크섬이 달라져 이미 적용한 DB에서 앱이 뜨지 않습니다. 바꿀 것이 있으면 새 파일을 만듭니다.
-- 늦게 머지된 PR의 파일 시각이 `dev`에 이미 있는 파일보다 이르면, 이미 적용된 DB에서는 Flyway가 그 파일을 순서가 어긋났다고 보고 앱이 뜨지 않습니다. 새 DB로 도는 테스트로는 잡히지 않으므로, **CI에 "PR에서 새로 추가한 마이그레이션의 버전이 `dev`의 가장 큰 버전보다 큰지" 확인하는 단계**를 둡니다. 실패하면 파일 이름의 시각만 지금으로 바꿔 다시 올립니다.
-  - 스크립트는 먼저 새 파일 이름이 `^V\d{8}_\d{6}__[a-z0-9_]+\.sql$` 형식인지 확인합니다 (자리수가 다르면 비교가 틀어지므로 형식이 다르면 실패).
-  - 버전은 `V`와 `__` 사이를 꺼내 `_`를 지운 **정수**(`20261203153012`)로 비교합니다. 파일 이름을 문자열로 비교하지 않습니다.
-- 위 CI 확인에는 빈틈이 있습니다. PR B가 CI를 통과한 뒤 버전이 더 늦은 PR A가 먼저 머지되면, B는 다시 검사받지 않고 순서가 뒤집힌 채 머지됩니다. 그래서 **`spring.flyway.out-of-order: true`**를 공통 설정에 켜서, 순서가 뒤집혀도 Flyway가 빠진 파일을 적용하고 앱이 뜨게 합니다. CI 확인은 순서를 되도록 맞추는 보조 수단입니다.
-- **모든 프로필에서 `ddl-auto`는 `validate`**입니다. 로컬에서도 `update`·`create`를 쓰지 않고 테이블은 Flyway로만 만듭니다. 로컬에서만 자동 생성을 켜면 마이그레이션 파일 없이 PR이 올라옵니다.
-- 로컬 DB가 꼬이면(머지 전에 파일 이름을 바꿨거나 브랜치를 오가다 적용 기록이 어긋남) `docker compose down -v`로 지우고 다시 띄웁니다. 로컬 DB에는 지켜야 할 데이터를 두지 않습니다.
-- **서비스가 돌아가는 데 필요한 기준 데이터**(재화 패키지, 테마 아이템, 기본 금칙어)는 Flyway 파일로 넣습니다. 개발용 가짜 데이터(테스트 회원, 샘플 일정)는 마이그레이션에 넣지 않습니다.
-- **마이그레이션은 바로 전 버전 코드가 그대로 돌아갈 수 있게 씁니다.** 배포가 실패하면 앱만 이전 버전으로 되돌리고 DB는 그대로 두기 때문입니다 (배포 후 확인).
-  - 테이블·컬럼을 **추가**하는 것은 괜찮습니다. 새 컬럼은 `NULL`을 허용하거나 `DEFAULT`를 줍니다 (`NOT NULL`만 붙이면 이전 버전의 INSERT가 실패).
-  - 컬럼·테이블을 **지우거나 이름을 바꾸는 것**은 두 번에 나눕니다. 먼저 그 컬럼을 쓰지 않는 코드를 배포하고, 다음 배포에서 지웁니다.
-  - `spring.flyway.ignore-migration-patterns: "*:future,*:missing"`을 둡니다. 이전 버전 이미지에는 새 마이그레이션 파일이 없어서, 이 설정이 없으면 Flyway가 "적용 기록은 있는데 파일이 없다"며 이전 버전도 뜨지 않습니다.
-- Flyway 10부터 PostgreSQL 지원이 따로 떨어져 있어서 `flyway-database-postgresql` 의존성을 함께 넣습니다.
-- 부분 unique 인덱스와 `CHECK` 제약은 JPA 애노테이션으로 만들 수 없으므로 SQL에 직접 씁니다 (예: `CREATE UNIQUE INDEX ... WHERE status = 'PENDING'`). `ddl-auto=validate`는 인덱스를 확인하지 않으므로 Testcontainers 통합 테스트로 확인합니다. 제약 이름은 `uk_`(unique), `ck_`(check), `fk_`(외래 키), `idx_`(인덱스) + 테이블 + 컬럼으로 붙여서(예: `uk_user_items_user_item`), 제약 위반 예외에서 어떤 규칙에 걸렸는지 알 수 있게 합니다.
+- 파일 이름: `V{yyyyMMdd_HHmmss}__{할_일}.sql` (예: `V20261203_153012__create_wallets.sql`). 일련번호(`V3__`)는 두 사람이 같은 번호를 만들기 쉬워서 쓰지 않습니다.
+- **이미 `dev`에 머지된 파일은 고치지 않습니다.** 고치면 이미 적용한 DB에서 앱이 뜨지 않습니다. 바꿀 것이 있으면 새 파일을 만듭니다.
+- CI가 파일 이름 형식, 머지된 파일을 고쳤는지, 새 파일의 시각이 `dev`의 가장 늦은 파일보다 늦은지 확인합니다. 마지막 검사에 걸리면 파일 이름의 시각만 지금으로 바꿔 다시 올립니다.
+- **바로 전 버전 코드가 그대로 돌아갈 수 있게 씁니다.** 배포가 실패하면 앱만 이전 버전으로 되돌리고 DB는 그대로 두기 때문입니다.
+  - 테이블·컬럼 **추가**는 괜찮습니다. 새 컬럼은 `NULL`을 허용하거나 `DEFAULT`를 줍니다.
+  - **삭제나 이름 변경**은 두 번에 나눕니다. 먼저 그 컬럼을 쓰지 않는 코드를 배포하고, 다음 배포에서 지웁니다.
+- 부분 unique 인덱스와 `CHECK` 제약은 JPA 애노테이션으로 만들 수 없으므로 SQL에 직접 쓰고(예: `CREATE UNIQUE INDEX ... WHERE status = 'PENDING'`), 통합 테스트로 확인합니다.
+- 서비스가 돌아가는 데 필요한 기준 데이터(재화 패키지, 테마 아이템, 기본 금칙어)는 Flyway 파일로 넣습니다. 개발용 가짜 데이터는 넣지 않습니다.
+- 로컬 DB가 꼬이면 `docker compose down -v`로 지우고 다시 띄웁니다. 로컬 DB에는 지켜야 할 데이터를 두지 않습니다.
 
 **엔티티와 요청·응답**
-- **enum은 이름(문자열)으로 저장합니다**: `@Enumerated(EnumType.STRING)`, DB 컬럼은 `varchar`. 기본값(`ORDINAL`, 순서 번호)은 값 하나를 중간에 끼우기만 해도 기존 데이터의 뜻이 바뀝니다. PostgreSQL의 enum 타입은 값 추가가 번거로워 쓰지 않습니다.
-- **엔티티를 API 응답으로 바로 내보내지 않습니다.** 요청·응답은 Java `record`로 만들고 이름은 `XxxRequest`, `XxxResponse`로 맞춥니다. 엔티티를 그대로 내보내면 비밀번호 해시 같은 필드가 새거나, 연관 관계를 따라 끝없이 직렬화됩니다.
-- `spring.jpa.open-in-view=false`로 둡니다. 컨트롤러·JSON 변환 중에 몰래 쿼리가 나가지 않게 하고, 필요한 데이터는 서비스 안에서 다 꺼내 응답 record로 바꿉니다.
-- `@ManyToOne`, `@OneToOne`은 모두 **`fetch = FetchType.LAZY`**로 둡니다 (JPA 기본은 즉시 로딩). 목록 화면처럼 연관 데이터가 함께 필요하면 fetch join이나 `@EntityGraph`로 한 번에 꺼내서, 행마다 쿼리가 하나씩 더 나가는 N+1을 막습니다. `@OneToMany` 컬렉션은 꼭 필요할 때만 둡니다.
-- 안전망으로 공통 `application.yml`에 `spring.jpa.properties.hibernate.default_batch_fetch_size: 100`을 켭니다. 응답 record로 바꾸다가 연관 엔티티(`schedule.getAuthor().getNickname()`)를 건드려도, 행마다 쿼리가 나가는 대신 `IN` 쿼리로 묶여 나갑니다. 운영에서도 같은 효과가 필요하므로 프로필별이 아니라 공통 설정에 둡니다. 다만 안전망일 뿐이라 목록 조회는 계속 fetch join·`@EntityGraph`로 짭니다.
-- `local` 프로필에서는 SQL 로그를 켜서, 화면 하나에 쿼리가 몇 번 나가는지 개발하면서 확인합니다.
-- **Lombok은 범위를 정해서 씁니다.** 쓰는 것: `@Getter`, `@RequiredArgsConstructor`, `@NoArgsConstructor(access = AccessLevel.PROTECTED)`(엔티티), `@Builder`(생성자에만), `@Slf4j`. 쓰지 않는 것: `@Setter`, `@Data`, `@AllArgsConstructor`, 엔티티의 `@ToString`·`@EqualsAndHashCode`. 엔티티 값은 `changeTitle(...)`처럼 뜻이 있는 메서드로만 바꿉니다. 요청·응답 record에는 Lombok이 필요 없습니다.
-- **만든·고친 시각은 공통 부모 엔티티로 처리합니다.** `common`의 `BaseTimeEntity`(`created_at`, `updated_at`, 둘 다 `Instant`)를 상속하고, JPA Auditing(`@CreatedDate`, `@LastModifiedDate`)이 채웁니다. Auditing이 쓰는 시각도 `AppTime.now()`에서 오도록 `DateTimeProvider`를 연결합니다. 엔티티마다 직접 `Instant.now()`를 넣지 않습니다.
+- **enum은 이름(문자열)으로 저장합니다**: `@Enumerated(EnumType.STRING)`, 컬럼은 `varchar`. 붙이지 않으면 순서 번호로 저장돼서, 값 하나를 중간에 끼우기만 해도 기존 데이터의 뜻이 바뀝니다.
+- `@ManyToOne`, `@OneToOne`은 모두 `fetch = FetchType.LAZY`. 목록처럼 연관 데이터가 함께 필요하면 fetch join이나 `@EntityGraph`로 한 번에 꺼내서, 행마다 쿼리가 하나씩 더 나가는 문제(N+1)를 막습니다. `local`에서는 SQL 로그가 켜져 있으니 화면 하나에 쿼리가 몇 번 나가는지 확인합니다.
+- **엔티티를 API 응답으로 내보내지 않습니다.** 비밀번호 해시 같은 필드가 새거나 연관 관계를 따라 끝없이 직렬화됩니다. 요청·응답은 `record`로 만들고 이름은 `XxxRequest`, `XxxResponse`.
+- Lombok은 `@Getter`, `@RequiredArgsConstructor`, `@NoArgsConstructor(access = AccessLevel.PROTECTED)`(엔티티), `@Builder`(생성자에만), `@Slf4j`만 씁니다. `@Setter`, `@Data`, `@AllArgsConstructor`, 엔티티의 `@ToString`·`@EqualsAndHashCode`는 쓰지 않습니다.
 - 재화·금액은 정수(`long`, DB `bigint`)만 씁니다.
-- 기본은 실제 삭제입니다. 남겨야 하는 경우(탈퇴 회원 익명화, 나간 섬원의 일정)는 각 설계에 적힌 대로만 합니다.
-
-**로그인 사용자와 권한**
-- JWT 필터가 인증 객체에 `AuthUser(userId, role)`를 넣고, 컨트롤러는 **`@AuthenticationPrincipal AuthUser user`**로 받습니다.
-- `AuthUser`는 모든 기능의 컨트롤러가 쓰므로 `auth`가 아니라 **`common`에 둡니다** (`auth` 안에 두면 다른 기능이 `auth`의 내부 클래스를 쓰게 됨). 테스트에서는 `common`의 `@WithAuthUser(userId = 1, role = Role.USER)`로 로그인한 요청을 만듭니다. Spring의 `@WithMockUser`는 `AuthUser`가 아닌 다른 객체를 넣어서 `@AuthenticationPrincipal AuthUser`가 `null`이 됩니다.
-- **내 `userId`는 요청 본문·경로·쿼리에서 받지 않습니다.** 사용자가 고칠 수 있는 값이라, 받으면 남의 계정으로 행동할 수 있습니다. 경로의 `userId`는 "대상"(예: 내보낼 섬원)일 때만 쓰고, 그때도 권한을 서버가 확인합니다.
-- WebSocket에서는 CONNECT 때 넣은 `Principal`에서 같은 `userId`를 꺼냅니다.
+- 기본은 실제 삭제입니다. 남겨야 하는 경우(탈퇴 회원, 나간 섬원의 일정)는 [specs/](specs/README.md)에 적힌 대로만 합니다.
 
 **트랜잭션**
-- `@Transactional`은 **서비스 계층에만** 둡니다. 조회만 하는 메서드는 `@Transactional(readOnly = true)`.
-- **외부 호출(토스, Gemini, LiveKit)은 트랜잭션 밖에서** 합니다. 응답을 기다리는 몇 초 동안 DB 연결을 붙잡으면, 연결 풀(기본 10개)이 금방 바닥나 다른 요청까지 멈춥니다. 외부 호출 → 결과를 짧은 트랜잭션으로 저장하는 순서로 짭니다.
-- **돈이나 재화가 걸린 외부 호출은 우리 쪽 상태를 먼저 "처리 중"으로 커밋한 뒤에** 부릅니다. 확인 → 외부 호출 → 반영 순서로 짜면, 외부 응답을 기다리는 사이에 상태가 바뀔 수 있습니다. 환불이 그 예입니다: 재화를 먼저 회수해 커밋하고 → 토스 취소 → 실패하면 되돌립니다.
+- `@Transactional`은 서비스 계층에만 둡니다. 조회만 하면 `readOnly = true`.
+- **외부 호출(토스, Gemini, LiveKit)은 트랜잭션 밖에서** 합니다. 응답을 기다리는 몇 초 동안 DB 연결을 붙잡으면 연결 10개가 금방 바닥나 다른 요청까지 멈춥니다.
+- **돈이나 재화가 걸린 외부 호출은 우리 쪽 상태를 먼저 "처리 중"으로 커밋한 뒤에** 부릅니다. 환불이 그 예입니다: 재화를 먼저 회수해 커밋하고 → 토스 취소 → 실패하면 되돌립니다.
 - 커밋된 뒤에만 해야 하는 일(WebSocket 끊기, LiveKit 내보내기, Redis 정리)은 [커밋 뒤 실행 규칙](#after-commit)을 따릅니다.
-- 같은 클래스 안에서 `this.메서드()`로 부르면 `@Transactional`이 적용되지 않습니다. 트랜잭션 경계가 다르면 다른 빈으로 나눕니다.
+- 같은 클래스 안에서 `this.메서드()`로 부르면 `@Transactional`이 적용되지 않습니다. 트랜잭션 경계가 다르면 다른 클래스로 나눕니다.
 
 **이름**
+
 | 대상 | 규칙 | 예 |
 |---|---|---|
-| API 경로 | `/api/`로 시작, kebab-case, 버전(`/v1`)은 붙이지 않음. 여러 개인 것은 복수형, 하나뿐인 것은 단수, 조회·생성·수정·삭제로 표현하기 어려운 동작은 동사 | `/api/islands/{islandId}/schedules`, `/api/islands/{islandId}/theme`, `/api/me`, `/api/admin/payments/{id}/refund` |
-| 경로·쿼리 변수 | camelCase. 기간은 `from`·`to`에 **날짜**를 넣고 `to`는 포함하지 않음 | `{islandId}`, `?before=&size=`, `?from=2026-12-01&to=2027-01-01` |
+| API 경로 | `/api/`로 시작, kebab-case, 버전(`/v1`) 없음. 여러 개인 것은 복수형, 하나뿐인 것은 단수, 조회·생성·수정·삭제로 표현하기 어려운 동작은 동사 | `/api/islands/{islandId}/schedules`, `/api/islands/{islandId}/theme`, `/api/me`, `/api/admin/payments/{id}/refund` |
+| 경로·쿼리 변수, JSON 필드 | camelCase | `{islandId}`, `?before=&size=`, `startAt` |
 | enum 값, WebSocket 메시지 `type` | UPPER_SNAKE_CASE | `"status": "PENDING"`, `"type": "MESSAGE"` |
-| JSON 필드 | camelCase | `startAt`, `islandId` |
-| DB 테이블·컬럼 | snake_case, 테이블은 복수형 (셀 수 없는 것만 단수: `currency_ledger`) | `island_invites.created_at` |
+| DB 테이블·컬럼 | snake_case, 테이블은 복수형 | `island_invites.created_at` |
 | 환경변수 | UPPER_SNAKE_CASE | `GEMINI_API_KEY` |
 
 **성공 응답**
-- **데이터를 감싸지 않고 그대로** 줍니다 (`{ data: ... }` 같은 겉 포장을 두지 않음). 성공했는지는 HTTP 상태로 판단합니다.
+
+데이터를 감싸지 않고 그대로 줍니다 (`{ data: ... }` 같은 겉 포장 없음). 성공했는지는 HTTP 상태로 판단합니다.
 
 | 경우 | 상태 | 본문 |
 |---|---|---|
 | 조회, 수정 | `200` | 결과 객체 |
-| 생성 | `201` | 만든 것 (id 포함). 프론트가 다시 조회하지 않아도 되게 함 |
+| 생성 | `201` | 만든 것 (id 포함) |
 | 삭제처럼 돌려줄 것이 없음 | `204` | 없음 |
 
-- **목록은 배열을 그대로 주지 않고 `{ "items": [...] }`로** 줍니다. 나중에 `hasMore` 같은 값을 덧붙여도 프론트 코드가 깨지지 않습니다.
-- 값이 없는 필드는 빼지 않고 `null`로 줍니다. 프론트 타입이 "있을 수도 없을 수도"가 아니라 "`null`일 수 있음"으로 분명해집니다.
-- 에러 응답은 에러 응답 형식을 따릅니다.
+- 목록은 배열을 그대로 주지 않고 `{ "items": [...] }`로 줍니다. 나중에 `hasMore` 같은 값을 덧붙여도 프론트 코드가 깨지지 않습니다.
+- 값이 없는 필드는 빼지 않고 `null`로 줍니다.
 
 **예외와 입력 검증**
-- 기능마다 에러 코드 enum(예: `IslandErrorCode`)을 두고, 모두 `common`의 `ErrorCode` 인터페이스(HTTP 상태, 코드, 기본 메시지)를 구현합니다. 서비스는 `throw new BusinessException(IslandErrorCode.NOT_ISLAND_MEMBER)`처럼 던집니다.
-- 응답 변환은 `common`의 `@RestControllerAdvice` 한 곳에서 하고(에러 응답 형식), **컨트롤러에서 try/catch로 에러 응답을 만들지 않습니다.**
-- 형식 검사(빈 값, 길이, 범위)는 요청 record에 Bean Validation(`@NotBlank`, `@Size` 등)을 붙이고 컨트롤러에서 `@Valid`로 검사합니다. 실패하면 `400 INVALID_INPUT` + `fieldErrors`. 권한·중복 같은 규칙은 서비스에서, 마지막 방어선은 DB 제약입니다.
-- 공통 `@RestControllerAdvice`는 우리 예외 말고 아래도 같은 형식으로 바꿉니다. 빠뜨리면 Spring 기본 에러 모양이 그대로 나가 프론트가 `code`를 읽지 못합니다.
+- 형식 검사(빈 값, 길이, 범위)는 요청 record에 Bean Validation을 붙이고 컨트롤러에서 `@Valid`. 권한·중복 같은 규칙은 서비스에서 `BusinessException`. 마지막 방어선은 DB 제약입니다.
+- 아래는 공통 처리기가 알아서 [에러 응답 형식](#error-format)으로 바꿉니다. 직접 처리하지 않아도 됩니다.
 
 | 상황 | 응답 |
 |---|---|
-| JSON 형식 오류, 시간대 없는 시각, 타입이 안 맞는 값, 빠진 파라미터 | `400 INVALID_INPUT` |
-| 없는 경로, 지원하지 않는 메서드 (**로그인한 요청일 때**. 로그인하지 않았으면 보안 필터에서 먼저 `401`이 나가서, 어떤 경로가 있는지 밖에서 알 수 없음) | `404 NOT_FOUND`, `405 METHOD_NOT_ALLOWED` |
-| DB 제약 위반 (`DataIntegrityViolationException`) | `409 CONFLICT`. 기능별로 더 정확한 코드가 있으면 서비스에서 잡아 그 코드로 바꿈 (예: 로그인 기능의 가입·연결 동시 요청) |
-| 예상하지 못한 예외 | `500 INTERNAL_ERROR`. 예외 메시지·스택은 **응답에 넣지 않고** 로그(ERROR)에만 남김 |
+| `@Valid` 실패, JSON 형식 오류, 시간대 없는 시각, 타입이 안 맞는 값, 빠진 파라미터 | `400 INVALID_INPUT` (입력칸 오류는 `fieldErrors` 포함) |
+| 로그인하지 않은 요청 | `401 ACCESS_TOKEN_INVALID` |
+| 없는 경로, 지원하지 않는 메서드 (로그인한 요청일 때) | `404 NOT_FOUND`, `405 METHOD_NOT_ALLOWED` |
+| DB 제약 위반 | `409 CONFLICT`. 더 정확한 코드가 있으면 서비스에서 잡아 `BusinessException`으로 바꿈 |
+| 예상하지 못한 예외 | `500 INTERNAL_ERROR`. 예외 메시지는 응답에 넣지 않고 로그에만 남김 |
 
-- Spring Security 필터에서 나는 401·403은 이 클래스를 거치지 않으므로 `AuthenticationEntryPoint`·`AccessDeniedHandler`에서 같은 형식으로 응답합니다 ([에러 응답 형식](#error-format)).
+- 여러 기능이 같이 쓰는 코드는 `CommonErrorCode`에 있습니다: `INVALID_INPUT`, `ACCESS_DENIED`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `CONFLICT`, `TOO_MANY_REQUESTS`, `INTERNAL_ERROR`.
 - WebSocket(STOMP) 메시지 처리 중 예외는 `@MessageExceptionHandler`로 잡아 `/user/queue/errors`에 같은 `code`를 보냅니다.
-- 컨트롤러까지 오지 못하고 `/error`로 넘어온 오류(보안 필터가 거부한 요청, 필터에서 난 예외)도 `common`의 `JsonErrorController`가 같은 형식으로 바꿉니다. 이를 위해 보안 설정은 오류를 `/error`로 넘기는 경우(ERROR 디스패치)를 로그인 없이 통과시킵니다. 막으면 400·500이 모두 401로 바뀌어 원래 오류가 가려집니다.
-- 여러 기능이 같이 쓰는 코드(`INVALID_INPUT`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `CONFLICT`, `ACCESS_DENIED`, `TOO_MANY_REQUESTS`, `INTERNAL_ERROR`)는 `common`의 `CommonErrorCode`에만 둡니다. 코드 문자열이 기능끼리 겹치지 않는지 테스트 하나로 확인하고, 새 코드를 만들면 설계 문서의 에러 표에도 추가합니다.
 
 **로그**
-- `@Slf4j`(SLF4J)로 남깁니다. `System.out.println`은 쓰지 않습니다.
-- 레벨: **ERROR**는 사람이 고쳐야 하는 것(5xx, 재시도 후에도 실패한 외부 호출, 커밋 뒤 실행 실패), **WARN**은 예상했지만 눈여겨볼 것(외부 호출 재시도, 원본 비밀 헤더 불일치), **INFO**는 상태 변화(결제 승인·취소, 관리자 조치, 정지), **DEBUG**는 로컬에서만.
-- **로그에 넣지 않는 것**: 비밀번호, Access·Refresh Token, 쿠키, `Authorization` 헤더, 티켓 ID, AI 입력 문장과 LLM 응답, 채팅 내용, 하루 기록 내용. 이메일은 앞 두 글자만 남기고 가립니다.
-- 요청마다 ID를 붙여 MDC(`requestId`)에 넣고 모든 로그 줄에 찍습니다. CloudFront를 거친 요청은 CloudFront가 붙이는 `X-Amz-Cf-Id`를, 없으면 새 UUID를 씁니다. 응답 헤더 `X-Request-Id`로도 돌려줘서, 사용자가 겪은 오류를 로그에서 바로 찾게 합니다. 헤더 값은 길이와 문자(영문·숫자·`-`·`_`·`=`)를 확인하고, 맞지 않으면 새 UUID를 씁니다.
-- 인증이 끝나면 `userId`도 MDC에 넣습니다. 요청이 끝날 때 MDC를 비웁니다 (스레드를 다시 쓰므로 비우지 않으면 다음 요청 로그에 남의 `userId`가 찍힘).
-- Actuator는 `health`만 엽니다. `env`, `beans`, `heapdump` 같은 주소는 환경변수와 메모리 내용이 그대로 보이므로 열지 않습니다.
-- 운영에서는 SQL 로그와 DEBUG를 켜지 않습니다. 로그는 표준 출력으로만 내고, 파일 크기 제한은 Docker가 합니다.
+- `@Slf4j`의 `log`를 씁니다. 모든 로그 줄에 요청 ID가 자동으로 찍히고, 응답 헤더 `X-Request-Id`로도 나가서 사용자가 겪은 오류를 로그에서 바로 찾을 수 있습니다.
+- 레벨: **ERROR**는 사람이 고쳐야 하는 것(5xx, 재시도 후에도 실패한 외부 호출), **WARN**은 예상했지만 눈여겨볼 것(외부 호출 재시도), **INFO**는 상태 변화(결제 승인·취소, 관리자 조치, 정지), **DEBUG**는 로컬에서만.
+- **로그에 넣지 않는 것**: 비밀번호, Access·Refresh Token, 쿠키, `Authorization` 헤더, AI 입력 문장과 LLM 응답, 채팅 내용, 하루 기록 내용. 이메일은 앞 두 글자만 남기고 가립니다.
 
 **설정과 비밀값**
-- 프로필은 `local`(내 PC), `test`(테스트, Testcontainers), `prod`(운영) 세 개입니다. 공통 값은 `application.yml`, 프로필별 값은 `application-{프로필}.yml`.
-- 프로필을 지정하지 않으면 `local`로 뜨게 합니다 (`spring.profiles.default: local`). 운영은 EC2의 `.env`에 `SPRING_PROFILES_ACTIVE=prod`를 적고, 테스트는 `@ActiveProfiles("test")`를 붙입니다.
-- 설정 파일은 **비밀값 없이 커밋**하고, 비밀값은 `${GEMINI_API_KEY}`처럼 환경변수로만 받습니다. 로컬 비밀값은 `.env`(커밋 안 함)에 두고, 저장소에는 **이름만 적은 `.env.example`**을 둡니다. 새 비밀값을 추가한 PR은 `.env.example`도 함께 고칩니다.
-- **Spring은 `.env`를 자동으로 읽지 않습니다.** IntelliJ에서 실행해도 읽히도록 `application-local.yml`의 `spring.config.import`에 넣습니다. 이 설정이 없으면 환경변수가 없다는 오류로 서버가 뜨지 않습니다.
-  - `.env`는 **저장소 맨 위 폴더에 하나만** 둡니다 (로컬 Docker Compose와 같이 씀). 그런데 백엔드는 `backend/` 아래라, 어디서 실행하느냐에 따라 `.env`의 상대 위치가 달라집니다. 그래서 **두 경로를 모두** 적습니다: `optional:file:.env[.properties]`(맨 위 폴더에서 실행)와 `optional:file:../.env[.properties]`(`backend/`에서 `./gradlew bootRun`).
-- `application-test.yml`에는 **가짜 값**(예: 테스트용 JWT 비밀키, `dummy` API 키)을 적어 커밋합니다. 테스트는 실제 토스·Gemini·LiveKit·구글을 부르지 않고 가짜 객체(`@MockitoBean`)로 바꿉니다. 저장소가 Public이라 CI에 비밀값을 넣지 않아도 테스트가 돌아야 합니다.
-- 프론트의 `VITE_`로 시작하는 환경변수는 **빌드 결과에 그대로 들어가 누구나 볼 수 있습니다.** 공개해도 되는 값(토스 클라이언트 키, LiveKit 주소, 카카오맵 JavaScript 키)만 넣고 비밀값은 넣지 않습니다. 카카오 REST API 키·Admin 키는 프론트에 넣지 않습니다.
-- 우리 앱 설정은 `app.` 아래에 두고(예: `app.ai.daily-limit`) `@ConfigurationProperties` record로 묶어 읽습니다. 곳곳에서 `@Value`로 꺼내지 않습니다.
-  - record는 자동으로 빈이 되지 않으므로, 메인 클래스(`HaruIslandApplication`)에 **`@ConfigurationPropertiesScan`**을 붙입니다.
-  - 기능별로 record를 나누고(예: `AiProperties`는 `app.ai`, `JwtProperties`는 `app.jwt`), 중첩된 값도 안쪽 record로 선언합니다. **안쪽 record 필드에는 `@Valid`를 붙여야** 그 안의 값까지 검증됩니다.
-  - record에 **`@Validated`**와 검증 애노테이션(`@NotBlank`, `@Positive` 등)을 붙입니다.
-  - **비어 있는지만 검사하면 안 됩니다.** 환경변수가 빠지면 Spring은 값을 비우지 않고 `${JWT_SECRET}` 글자를 그대로 넣어서 `@NotBlank`를 통과합니다. 뼈대에서 실제로 `prod` 설정이 빠진 채 앱이 뜨고 health도 `UP`인 것을 확인했습니다. 그래서 **형식이나 범위를 검사**합니다 (주소는 `@Pattern`, 숫자는 `@Positive`·`@Min`, 비밀키는 최소 길이와 `${`로 시작하지 않는지). 환경변수(예: `JWT_SECRET`)가 빠지면 요청이 들어온 뒤가 아니라 **서버가 뜰 때 바로 실패**해서, 설정이 빠진 채로 배포되는 일을 막습니다.
+- 프로필은 `local`(내 PC, 기본값), `test`(테스트), `prod`(운영)입니다.
+- 설정 파일은 비밀값 없이 커밋하고, 비밀값은 `${GEMINI_API_KEY}`처럼 환경변수로만 받습니다. 로컬 값은 저장소 맨 위 폴더의 `.env`(커밋 안 함)에 넣고, **새 비밀값을 추가한 PR은 `.env.example`에 이름을 함께 추가합니다.**
+- `application-test.yml`에는 가짜 값만 적습니다. 저장소가 Public이라 CI에는 비밀값이 없고, 그래도 테스트가 돌아야 합니다.
+- 우리 앱 설정은 `app.` 아래에 두고(예: `app.ai.daily-limit`) 기능별 `@ConfigurationProperties` record로 읽습니다 (`common/config/AppProperties.java` 참고). 곳곳에서 `@Value`로 꺼내지 않습니다.
+  - record에 `@Validated`를 붙이고 **형식이나 범위를 검사**합니다 (주소는 `@Pattern`, 숫자는 `@Positive`). 비어 있는지만 검사하면 안 됩니다: 환경변수가 빠지면 Spring은 `${JWT_SECRET}` 글자를 그대로 넣어서 `@NotBlank`를 통과합니다.
+  - 중첩된 record 필드에는 `@Valid`를 붙여야 안쪽 값까지 검사됩니다.
+- 프론트의 `VITE_`로 시작하는 환경변수는 **빌드 결과에 그대로 들어가 누구나 볼 수 있습니다.** 공개해도 되는 값(토스 클라이언트 키, 카카오맵 JavaScript 키)만 넣습니다.
 
 **프론트**
-- 폴더는 **기능별**로 나눕니다: `src/features/{auth, island, world, calendar, chat, media, ai, shop, record, admin}` (맨 위 [패키지](#code-rules) 표와 같은 이름). 기능 폴더 안에 그 기능의 컴포넌트·훅·API 함수를 모으고, 다른 기능은 그 폴더의 `index.ts`가 내보낸 것만 씁니다. 여러 기능이 같이 쓰는 것(Axios 인스턴스, STOMP 클라이언트, 공통 UI, 유틸)은 `src/shared`에 둡니다.
-- **서버 데이터는 TanStack Query 훅으로만** 다룹니다 (예: `useSchedules(islandId, range)`). 쿼리 키는 기능마다 한 파일에 모아 무효화할 때 같은 키를 씁니다.
-- **Zustand에는 화면 상태만** 둡니다 (모달 열림, 조이스틱 입력, 접속자 좌표처럼 WebSocket으로 자주 바뀌는 값, 메모리에만 두는 Access Token). 서버에서 받은 일정·섬 정보를 Zustand에 복사하지 않습니다.
-- **WebSocket으로 받은 서버 데이터는 TanStack Query 캐시에 반영합니다.** 채팅은 REST로 받은 기록과 WebSocket으로 온 새 메시지를 같은 쿼리 캐시에 붙이고(`setQueryData`), 일정은 알림을 받으면 다시 불러옵니다(`invalidateQueries`). 같은 데이터를 두 곳에 두지 않습니다.
-- **3D 화면에서 매 프레임 바뀌는 값은 React 상태로 다루지 않습니다.** `useFrame` 안에서 `setState`나 Zustand `set`을 부르면 초당 60번 다시 그립니다. 아바타 좌표는 ref에 두고 `useFrame`에서 직접 옮기며, 스토어 값이 필요하면 구독(`useStore(...)`)하지 않고 `useStore.getState()`로 읽습니다.
-- API 호출은 `src/shared`의 Axios 인스턴스 하나로만 합니다. 토큰 재발급과 에러 코드 처리를 그 한 곳에서 합니다. 이 인스턴스에는 `withCredentials: true`를 기본으로 넣어 Refresh 쿠키가 함께 가게 합니다.
-- Node는 **24**로 맞춥니다. `frontend/.nvmrc`에 적어 두고 CI도 이 파일을 읽어서, 로컬과 CI가 같은 버전을 씁니다.
+- 다른 기능은 그 폴더의 `index.ts`가 내보낸 것만 씁니다 (`@/features/chat`). 같은 기능 안에서는 상대 경로로 가져옵니다.
+- 서버 데이터는 TanStack Query 훅으로만 다룹니다. 쿼리 키는 기능마다 한 파일에 모읍니다.
+- Zustand에는 화면 상태만 둡니다 (모달 열림, 조이스틱 입력, 접속자 좌표처럼 WebSocket으로 자주 바뀌는 값). 서버에서 받은 일정·섬 정보를 Zustand에 복사하지 않습니다.
+- WebSocket으로 받은 서버 데이터는 TanStack Query 캐시에 반영합니다. 채팅은 새 메시지를 같은 쿼리 캐시에 붙이고(`setQueryData`), 일정은 알림을 받으면 다시 불러옵니다(`invalidateQueries`).
+- **3D 화면에서 매 프레임 바뀌는 값은 React 상태로 다루지 않습니다.** `useFrame` 안에서 `setState`나 Zustand `set`을 부르면 초당 60번 다시 그립니다. 좌표는 ref에 두고, 스토어 값은 구독하지 않고 `useStore.getState()`로 읽습니다.
 - 컴포넌트 파일은 PascalCase(`CalendarModal.tsx`), 훅은 `use`로 시작합니다.
-- TypeScript는 `strict`를 켜고 `any`를 쓰지 않습니다. CI에서 타입 검사(`tsc --noEmit`), ESLint, Prettier 검사(`prettier --check`)를 돌리고 실패하면 머지하지 않습니다.
 
 ---
 
 <a id="error-format"></a>
-## 에러 응답 형식
+## 5. 에러 응답 형식
 
-모든 기능의 에러 응답은 아래 형식을 공통으로 씁니다. 에러 코드는 기능마다 `ErrorCode` enum으로 만들고, 이름은 기능끼리 겹치면 안 됩니다 (테스트가 확인함). 새 코드를 만들면 그 기능의 Swagger 명세에도 적습니다.
+모든 기능의 에러 응답은 아래 형식을 공통으로 씁니다. 에러 코드는 기능마다 `ErrorCode` enum으로 만들고, 이름은 기능끼리 겹치면 안 됩니다 (테스트가 확인함). 새 코드를 만들면 [specs/errors.md](specs/errors.md)의 표에 추가합니다.
 
 ```json
 {
@@ -283,9 +845,28 @@
 ---
 
 <a id="after-commit"></a>
-## 커밋 뒤에 실행할 일
+## 6. 커밋 뒤에 실행할 일
 
 DB를 바꾼 뒤에 따라오는 Redis 정리, WebSocket 종료, 알림, LiveKit 내보내기는 **트랜잭션이 커밋된 뒤에만** 실행합니다. 서비스 메서드는 DB만 바꾸고 이벤트(예: `MemberSuspendedEvent`, `MemberWithdrawnEvent`, `IslandMemberRemovedEvent`, `RoleRevokedEvent`)를 발행하고, `@TransactionalEventListener(phase = AFTER_COMMIT)`가 받아서 처리합니다.
 - 서비스 메서드 안에서 바로 부르면, 뒤에서 DB가 롤백됐는데 로그아웃·연결 종료만 먼저 일어나는 사고가 납니다 (정지되지 않았는데 쫓겨남).
-- 반대로 커밋은 됐는데 Redis 처리가 실패할 수 있습니다. 리스너는 실패를 로그로 남기고 한 번 다시 시도합니다. 그래도 실패하면 **DB가 기준**이라 피해가 최대 30분(Access Token 수명)으로 끝납니다: 재발급은 DB의 정지·탈퇴 상태를 확인하고, 새 Access Token의 `role`은 DB에서 다시 읽기 때문입니다 .
+- 반대로 커밋은 됐는데 Redis 처리가 실패할 수 있습니다. 리스너는 실패를 로그로 남기고 한 번 다시 시도합니다. 그래도 실패하면 **DB가 기준**이라 피해가 최대 30분(Access Token 수명)으로 끝납니다: 재발급은 DB의 정지·탈퇴 상태를 확인하고, 새 Access Token의 `role`은 DB에서 다시 읽기 때문입니다.
 - 정지, 정지 해제, 권한 회수, 탈퇴, 섬 나가기·내보내기, 신고 처리(정지)에 모두 같은 방식을 씁니다.
+
+---
+
+<a id="preset"></a>
+## 7. 이미 설정돼 있는 것
+
+뼈대에 들어 있어서 따로 할 일이 없습니다. **바꿔야 할 것 같으면 팀장과 먼저 이야기합니다.**
+
+| 설정 | 내용 |
+|---|---|
+| 보안 | 기본은 로그인 필요. 로그인 없이 여는 경로는 `SecurityConfig`의 목록에만 있음. `/api/admin/**`은 `ADMIN`만 |
+| JPA | `open-in-view=false`(컨트롤러에서 지연 로딩 안 됨), `ddl-auto=validate`(로컬에서도 테이블 자동 생성 안 함), 묶음 조회 크기 100 |
+| Flyway | 순서가 뒤집힌 파일도 적용(`out-of-order`), 되돌린 버전에서도 뜨게 하는 설정 |
+| 시간 | DB 연결 시간대 UTC, 만든·고친 시각은 `AppTime`을 따름 |
+| 에러 | 공통 예외 처리기, 보안 필터의 401·403, `/error`로 넘어온 오류까지 같은 형식 |
+| 로그 | 요청 ID와 사용자 ID가 모든 로그 줄에 찍힘 |
+| 공개 주소 | Actuator는 `health`만, Swagger는 `local`에서만 |
+| 로컬 `.env` | 저장소 맨 위 폴더의 `.env`를 백엔드가 읽음 (`backend/`에서 실행해도 읽힘) |
+| 자동 검사 | 백엔드: Spotless, `ArchitectureRulesTest`(규칙 10개), 에러 코드 중복 검사, 마이그레이션 파일 검사. 프론트: 타입 검사, ESLint(기능 경계·`axios`·`any`), Prettier |
