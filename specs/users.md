@@ -31,18 +31,20 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class WalletOnSignup {
 
-    private final WalletRepository walletRepository;
+    private final WalletService walletService;
 
     // 가입과 같은 트랜잭션에서 바로 실행된다. 여기서 예외가 나면 가입도 취소된다.
     @EventListener
     void createWallet(UserSignedUpEvent event) {
-        walletRepository.save(Wallet.empty(event.userId()));
+        walletService.createWallet(event.userId());
     }
 }
 ```
 
 - **`@EventListener`를 씁니다.** `@TransactionalEventListener`(커밋 뒤 실행)를 쓰면 가입은 됐는데 지갑·섬이 없는 회원이 생길 수 있습니다.
 - 리스너 안에서 예외가 나면 가입 전체가 취소됩니다. 그래서 리스너는 빠르고 실패하지 않을 일만 합니다 (외부 서비스 호출 금지).
+- 리스너는 서비스를 부르고, 서비스 메서드에는 `@Transactional(propagation = Propagation.MANDATORY)`를 붙입니다. 가입 트랜잭션 밖에서 불리면 바로 실패해서, 가입과 따로 커밋되는 일을 막습니다.
+- **지갑처럼 기본 키를 직접 정하는 엔티티**(`user_id`가 PK)는 `Persistable`을 구현해 `isNew()`를 알려 줍니다 (예: 만든 시각이 없으면 새 엔티티). 그러지 않으면 `save()`가 INSERT 대신 merge를 해서, 같은 회원에게 다시 만들 때 에러 없이 **기존 잔액이 0으로 덮입니다.** 자동 증가 id를 쓰는 엔티티(내 섬 등)는 해당하지 않습니다.
 - 테스트에서는 이벤트를 직접 발행해 확인합니다: `ApplicationEventPublisher`를 주입받아 `publishEvent(new UserSignedUpEvent(userId, "닉네임"))`.
 - 가입 API가 머지되기 전에도 이 리스너는 만들고 테스트할 수 있습니다. 가입 API가 들어오면 따로 연결할 것 없이 바로 동작합니다.
 
