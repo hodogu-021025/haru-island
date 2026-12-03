@@ -1,0 +1,40 @@
+package com.haruisland.island.service;
+
+import com.haruisland.common.error.BusinessException;
+import com.haruisland.island.domain.Island;
+import com.haruisland.island.domain.IslandErrorCode;
+import com.haruisland.island.domain.IslandMember;
+import com.haruisland.island.repository.IslandMemberRepository;
+import com.haruisland.island.repository.IslandRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class IslandService {
+
+    private final IslandRepository islandRepository;
+    private final IslandMemberRepository islandMemberRepository;
+
+    /**
+     * 내 섬과 섬장 소속을 만든다. 회원 생성과 같은 트랜잭션이어야 하므로 이미 열린 트랜잭션 안에서만 부를 수 있다 (MANDATORY).
+     *
+     * <p>같은 사람에게 두 번 부르면 uk_islands_owner_id 위반으로 실패하고, 가입 트랜잭션 전체가 롤백된다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Long createMyIsland(Long userId, String nickname) {
+        Island island = islandRepository.save(Island.createFor(userId, nickname));
+        islandMemberRepository.save(IslandMember.ownerOf(island));
+        return island.getId();
+    }
+
+    @Transactional(readOnly = true)
+    public void requireMember(Long islandId, Long userId) {
+        // 없는 섬도 같은 403으로 답한다. 섬 번호가 있는지 없는지를 밖에서 알 수 없게 하기 위해서다.
+        if (islandId == null || userId == null || !islandMemberRepository.existsByIslandIdAndUserId(islandId, userId)) {
+            throw new BusinessException(IslandErrorCode.NOT_ISLAND_MEMBER);
+        }
+    }
+}
