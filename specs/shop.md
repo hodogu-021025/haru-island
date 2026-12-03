@@ -1,0 +1,91 @@
+<a id="payment"></a>
+# ⑦ 결제와 상점 (재화 → 아이템)
+
+> **담당: F** · 팀장의 설계에서 이 기능 부분을 옮긴 문서입니다. 설계를 바꿔야 하면 팀장과 상의한 뒤 이 파일을 PR로 고칩니다. 코드 규칙은 [CONVENTIONS.md](../CONVENTIONS.md)에 있습니다.
+
+프리미엄 이용권 대신 **재화를 사서, 재화로 추가 아이템을 사는** 구조로 갑니다. 돈이 오가는 곳(재화 충전)과 아이템을 사는 곳(재화 사용)을 나눠서, 토스 결제는 충전 한 곳에만 붙입니다. 테스트 모드라 실제 돈은 나가지 않습니다.
+
+- **재화**: 이름은 팀에서 정합니다 (예: "조개"). 토스 테스트 결제로 **재화 패키지**(예: 조개 100개 = 1,000원)를 사면 지갑에 들어옵니다.
+- **아이템**: 재화로 삽니다. 종류는 **섬 테마**(하늘·바다·조명 색 묶음. 섬장이 내 섬에 적용), **아바타 꾸미기**(모자, 옷 색 등. 다른 사람에게도 보임), **섬 꾸미기**(소품, 섬장이 내 섬에 놓음)입니다. 한 번 사면 계속 갖는 단건 아이템만 두고, 써서 없어지는 아이템은 두지 않습니다.
+- **첫 아이템은 섬 테마로 시작합니다.** 놓을 위치를 저장할 필요가 없어서, 섬 꾸미기 배치 방식이 정해지기 전에도 충전 → 구매 → 적용 → 다른 섬원에게 보임까지 끝까지 확인할 수 있습니다. 처음에는 패키지 1개와 테마 2~3개(예: 노을, 밤바다)만 넣어 둡니다.
+- 아바타·섬 꾸미기 아이템 목록·가격과 섬 꾸미기 배치 방식은 섬 꾸미기를 설계할 때 정합니다.
+
+## 재화 충전 (토스 결제)
+```
+1. 프론트 ──(packageId)──▶ POST /api/payments/orders
+      서버: 패키지 가격으로 주문 생성 (orderId = 추측할 수 없는 값, 금액, 재화 수량, 상태 READY)
+2. 프론트: 토스 결제위젯으로 결제창 열기 (orderId, 금액, successUrl, failUrl)
+3. 결제 성공 ──▶ 토스가 프론트 /payments/success?paymentKey=...&orderId=...&amount=... 로 이동
+4. 프론트 ──(paymentKey, orderId, amount)──▶ POST /api/payments/confirm
+      서버: ├─ 주문이 내 것이고 READY인지 확인
+            ├─ amount가 1번에서 저장한 금액과 같은지 확인 ──(다름)──▶ 400 PAYMENT_AMOUNT_MISMATCH
+            ├─ 토스 승인 API 호출 (시크릿 키, Idempotency-Key = orderId)
+            │     └─ 토스가 거절 (카드 한도 등) ──▶ 주문 FAILED → 502 PAYMENT_CONFIRM_FAILED (재화 안 넣음)
+            └─ 성공 ──▶ 한 트랜잭션에서: 주문을 READY → DONE으로 바꿈 (READY일 때만 바뀌는 조건부 UPDATE)
+                          ├─ 바뀜 ──▶ paymentKey·승인 시각 저장, 지갑 += 재화, 재화 내역(CHARGE) 기록
+                          └─ 안 바뀜 (다른 요청이 먼저 처리함) ──▶ 재화를 넣지 않고 409 PAYMENT_ALREADY_PROCESSED
+```
+
+- **금액과 재화 수량은 서버가 정하고 서버가 확인합니다.** successUrl의 `amount`는 사용자가 주소를 고쳐 바꿀 수 있어서, 주문 생성 때 저장한 금액과 다르면 승인하지 않습니다. 재화 수량도 주문에 저장한 값으로 넣습니다.
+- **승인 API는 서버에서만** 호출하고, 토스 시크릿 키는 환경변수로 관리합니다. 프론트에는 클라이언트 키만 둡니다.
+- 성공 화면에서 새로고침해 confirm이 두 번 오면, 상태(이미 DONE)로 막고 `409 PAYMENT_ALREADY_PROCESSED`를 줍니다. 재화도 두 번 들어가지 않습니다. 토스 승인 API에도 `Idempotency-Key`를 붙여 중복 승인을 막습니다.
+- **맨 앞의 READY 확인만으로는 부족합니다.** 토스 호출이 트랜잭션 밖이라, 두 요청이 거의 동시에 오면 둘 다 READY 확인을 통과하고 토스도 같은 키라 둘 다 성공을 돌려줍니다. 그래서 재화를 넣는 트랜잭션에서 `UPDATE payments SET status = 'DONE' ... WHERE order_id = ? AND status = 'READY'`로 바꾸고, **바뀐 행이 1개일 때만** 재화를 넣습니다.
+- 승인 요청이 시간 초과로 끝나면 결과를 모르는 상태이므로, 토스 결제 조회 API로 실제 상태를 확인한 뒤 반영합니다.
+- successUrl·failUrl은 프론트가 결제창을 열 때 `window.location.origin`으로 만듭니다. 서버가 만드는 주소가 아니므로 CloudFront 뒤의 주소 문제와 무관하고, 결제 API도 `/api/*` 아래라 CloudFront 설정을 더 할 것이 없습니다.
+- 실제 결제(운영 키)로 바꾸려면 사업자 계약이 필요하므로 이 프로젝트 범위 밖입니다.
+
+## 아이템 구매 (재화 사용)
+```
+프론트 ──▶ POST /api/shop/items/{itemId}/purchase
+      서버 (한 트랜잭션):
+        ├─ 판매 중인 아이템인지 ──(아님)──▶ 404 NOT_FOUND
+        ├─ 내 지갑 행을 SELECT ... FOR UPDATE로 잠금
+        ├─ 이미 가진 아이템인지 ──(예)──▶ 409 ITEM_ALREADY_OWNED
+        ├─ 잔액 ≥ 가격인지 ──(부족)──▶ 409 INSUFFICIENT_BALANCE
+        └─ 잔액 차감, 재화 내역(PURCHASE) 기록, user_items 추가 ──▶ 새 잔액 응답
+```
+
+- **가격은 서버의 `items` 값만 씁니다.** 요청에 가격을 받지 않습니다.
+- 두 탭에서 동시에 사도 지갑 행 잠금 때문에 잔액이 음수가 되지 않습니다. 마지막 방어선으로 `wallets.balance >= 0` CHECK 제약과 `user_items (user_id, item_id)` unique 제약을 둡니다.
+- 산 아이템은 환불하지 않습니다 (재화로 산 것이라 돈이 오간 것이 아님).
+- **섬 테마 적용**: 섬장이 자기가 가진 테마를 `PUT /api/islands/{islandId}/theme`(본문 `itemId`, 기본 테마로 되돌릴 때는 `null`)으로 적용합니다. 서버는 섬장인지(아니면 `403 NOT_ISLAND_OWNER`), 그 테마를 가졌는지(아니면 `404 NOT_FOUND`) 확인하고 `islands.theme_item_id`를 바꾼 뒤 presence 채널로 `THEME` 이벤트를 보냅니다. 섬 입장 스냅샷에도 테마를 넣습니다. 테마는 프론트에 정의한 색 묶음의 이름(예: `sunset`)이라, 3D 담당은 그 이름에 맞는 하늘·바다·조명 값만 읽어 적용하면 됩니다.
+- 아바타 꾸미기를 착용하면 다른 섬원에게 보여야 하므로, 착용 정보는 섬 입장 스냅샷과 `JOIN`에 함께 넣고 바꿀 때 presence 채널로 알립니다. 자세한 형식은 섬 꾸미기 설계 때 정합니다.
+
+## 환불과 관리자 지급 ([⑧ 관리자](admin.md#admin))
+- **환불은 재화 패키지만**, 그리고 **충전한 재화를 쓰지 않았을 때만** 됩니다. 이미 써서 잔액이 모자라면 `409 REFUND_NOT_ALLOWED`입니다. 탈퇴한 회원은 지갑이 지워져 회수할 재화가 없으므로 같은 코드로 거절합니다.
+- **환불은 재화를 먼저 회수한 뒤 토스에 취소를 요청합니다.** 잔액 확인 → 토스 취소 → 회수 순서로 하면, 토스 응답을 기다리는 사이에 사용자가 재화를 써서 돈은 돌려받고 재화도 쓴 상태가 됩니다.
+  ```
+  1. 트랜잭션: 지갑 행을 FOR UPDATE로 잠금 → 주문이 DONE이고 잔액 ≥ 패키지 수량인지 확인
+               → 재화 회수(REFUND 내역), 주문 상태 REFUNDING → 커밋
+  2. 토스 결제 취소 API 호출 (트랜잭션 밖, Idempotency-Key 사용)
+  3. 성공        ──▶ 트랜잭션: 주문 CANCELED, 취소 시각 저장
+     토스가 거절 ──▶ 트랜잭션: 재화를 되돌림(REFUND_ROLLBACK 내역), 주문 DONE
+     결과를 모름 ──▶ REFUNDING으로 둔 채 토스 결제 조회 API로 실제 상태를 확인한 뒤 위 둘 중 하나로 반영
+  ```
+  `REFUNDING`으로 남은 주문은 관리자 결제 화면에 "환불 확인 필요"로 보여 주고, 같은 주문에 환불을 다시 누르면 3번(조회 후 반영)부터 이어서 처리합니다. 그사이 회원이 탈퇴해 지갑이 없어졌으면, 토스가 거절했을 때 재화를 되돌리지 않고 주문만 `DONE`으로 돌립니다.
+- 관리자는 사유를 적고 재화를 지급(ADMIN_GRANT)하거나 회수(ADMIN_REVOKE)할 수 있습니다. 회수해도 잔액은 0 밑으로 내려가지 않습니다. 모두 `admin_actions`에 남습니다.
+
+## 데이터
+| 테이블 | 내용 | 제약 |
+|---|---|---|
+| `currency_packages` | 재화 패키지 (이름, 재화 수량, 가격, 판매 여부) | |
+| `payments` | 주문·결제 (`order_id`, `user_id`, `package_id`, 금액, 재화 수량, 상태 `READY`/`DONE`/`FAILED`/`REFUNDING`/`CANCELED`, `payment_key`, 승인·취소 시각) | `order_id` unique |
+| `wallets` | 지갑 (`user_id`, 잔액) | `user_id` PK, `balance >= 0` |
+| `currency_ledger` | 재화 내역 (`user_id`, 변화량 ±, 사유 `CHARGE`/`PURCHASE`/`REFUND`/`REFUND_ROLLBACK`/`ADMIN_GRANT`/`ADMIN_REVOKE`, 관련 주문·아이템·조치 id, 시각) | 추가만 하고 고치지 않음 |
+| `items` | 아이템 (이름, 종류 `THEME`/`AVATAR`/`ISLAND`, 가격(재화), 모델·이미지 경로 또는 테마 이름, 판매 여부) | |
+| `user_items` | 보유 아이템 (`user_id`, `item_id`, 산 시각, 착용·배치 상태) | `(user_id, item_id)` unique |
+
+- 지갑 잔액은 `currency_ledger`의 합과 항상 같아야 합니다. 잔액을 바꾸는 코드는 **내역 기록과 같은 트랜잭션**에서만 실행합니다.
+- 지갑은 회원 가입 때(섬 생성과 같은 트랜잭션) 잔액 0으로 만듭니다. 그래서 결제 담당은 1단계 회원가입이 머지되기 전에 **`wallets` 테이블 마이그레이션과 "지갑 만들기" 메서드(`ShopFacade.createWallet`)를 먼저** 올려 두고, 로그인 담당은 그 메서드만 부릅니다 ([기능끼리 부르는 방법](../CONVENTIONS.md#code-rules)). 나머지 결제·상점 기능은 병행으로 진행합니다.
+
+## API
+| 메서드 | 경로 | 하는 일 |
+|---|---|---|
+| GET | `/api/shop/packages` | 재화 패키지 목록 |
+| POST | `/api/payments/orders` | 충전 주문 생성 (`packageId`) |
+| POST | `/api/payments/confirm` | 결제 승인 + 재화 지급 |
+| GET | `/api/payments/me` | 내 결제 내역 |
+| GET | `/api/me/wallet` | 내 잔액과 최근 재화 내역 |
+| GET | `/api/shop/items` | 아이템 목록 (내가 가진 것 표시) |
+| POST | `/api/shop/items/{itemId}/purchase` | 아이템 구매 |
+| GET | `/api/me/items` | 내 아이템 |
