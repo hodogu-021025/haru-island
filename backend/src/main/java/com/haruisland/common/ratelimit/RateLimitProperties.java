@@ -1,0 +1,31 @@
+package com.haruisland.common.ratelimit;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
+
+/**
+ * 호출 횟수 제한의 한도 ({@code app.rate-limit.*}). 숫자를 바꿀 때는 application.yml만 고칩니다 (specs/rate-limit.md).
+ *
+ * <p>값이 빠지면 서버가 뜰 때 바로 실패합니다.
+ *
+ * @param publicApi 닉네임 확인·회원가입·구글 가입·로그인 요청, IP 기준
+ * @param loginFailure 로그인 실패: {@code window} 안에 {@code limit}번 실패하면 {@code window} 동안 막음, 이메일+IP 기준
+ * @param inviteLink 초대 링크 정보 조회, IP 기준
+ * @param aiPerMinute AI 초안·조회, 사용자 기준
+ * @param aiPerDay AI 초안·조회의 하루 횟수, 사용자 기준 (날짜는 한국 날짜)
+ * @param report 신고 작성, 사용자 기준
+ * @param inquiry 문의 작성, 사용자 기준
+ */
+@Validated
+@ConfigurationProperties(prefix = "app.rate-limit")
+public record RateLimitProperties(
+        @Valid @NotNull RateLimit publicApi,
+        @Valid @NotNull RateLimit loginFailure,
+        @Valid @NotNull RateLimit inviteLink,
+        @Valid @NotNull RateLimit aiPerMinute,
+        @Positive int aiPerDay,
+        @Valid @NotNull RateLimit report,
+        @Valid @NotNull RateLimit inquiry) {}

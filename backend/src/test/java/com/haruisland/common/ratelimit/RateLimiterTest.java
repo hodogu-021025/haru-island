@@ -6,88 +6,195 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
 import com.haruisland.support.IntegrationTest;
+import com.haruisland.support.MutableClock;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-/** 실제 Redis(Testcontainers)로 확인한다. Lua 스크립트는 가짜 객체로는 확인할 수 없다. */
+/** 실제 Redis(Testcontainers)로 확인한다. Lua 스크립트와 TTL은 가짜 객체로는 확인할 수 없다. */
 @IntegrationTest
 class RateLimiterTest {
+
+    private static final RateLimit THREE_PER_MINUTE = new RateLimit(3, Duration.ofMinutes(1));
+    private static final RateLimit ONE_PER_MINUTE = new RateLimit(1, Duration.ofMinutes(1));
 
     @Autowired
     RateLimiter rateLimiter;
 
     @Autowired
+    RateLimitProperties limits;
+
+    @Autowired
     StringRedisTemplate redisTemplate;
 
+    @Autowired
+    MutableClock clock;
+
+    @AfterEach
+    void resetClock() {
+        clock.reset();
+    }
+
     @Test
-    void 한도까지는_통과하고_넘으면_429() {
-        RateLimitRule rule = RateLimitRule.perMinute(uniqueName(), 3);
+    void 한도까지는_통과하고_다음_요청은_429() {
+        String name = uniqueName();
 
         for (int i = 0; i < 3; i++) {
-            rateLimiter.checkUser(rule, 7L);
+            rateLimiter.checkUser(name, 7L, THREE_PER_MINUTE);
         }
 
-        assertThatThrownBy(() -> rateLimiter.checkUser(rule, 7L))
+        assertThatThrownBy(() -> rateLimiter.checkUser(name, 7L, THREE_PER_MINUTE))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(CommonErrorCode.TOO_MANY_REQUESTS);
     }
 
     @Test
-    void 사용자마다_따로_센다() {
-        RateLimitRule rule = RateLimitRule.perMinute(uniqueName(), 1);
+    void 사용자마다_이름마다_따로_센다() {
+        String signup = uniqueName();
+        String login = uniqueName();
 
-        rateLimiter.checkUser(rule, 1L);
-        rateLimiter.checkUser(rule, 2L);
+        rateLimiter.checkUser(signup, 1L, ONE_PER_MINUTE);
+        rateLimiter.checkUser(signup, 2L, ONE_PER_MINUTE);
+        rateLimiter.checkUser(login, 1L, ONE_PER_MINUTE);
 
-        assertThatThrownBy(() -> rateLimiter.checkUser(rule, 1L)).isInstanceOf(BusinessException.class);
-    }
-
-    @Test
-    void 규칙마다_따로_센다() {
-        RateLimitRule signup = RateLimitRule.perMinute(uniqueName(), 1);
-        RateLimitRule login = RateLimitRule.perMinute(uniqueName(), 1);
-
-        rateLimiter.checkUser(signup, 1L);
-        rateLimiter.checkUser(login, 1L);
+        assertThatThrownBy(() -> rateLimiter.checkUser(signup, 1L, ONE_PER_MINUTE))
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test
     void IP_기준으로_센다() {
-        RateLimitRule rule = RateLimitRule.perMinute(uniqueName(), 1);
-        MockHttpServletRequest a = new MockHttpServletRequest();
-        a.setRemoteAddr("10.0.0.1");
-        MockHttpServletRequest b = new MockHttpServletRequest();
-        b.setRemoteAddr("10.0.0.2");
+        String name = uniqueName();
+        MockHttpServletRequest a = requestFrom("10.0.0.1");
+        MockHttpServletRequest b = requestFrom("10.0.0.2");
 
-        rateLimiter.checkIp(rule, a);
-        rateLimiter.checkIp(rule, b);
+        rateLimiter.checkIp(name, a, ONE_PER_MINUTE);
+        rateLimiter.checkIp(name, b, ONE_PER_MINUTE);
 
-        assertThatThrownBy(() -> rateLimiter.checkIp(rule, a)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> rateLimiter.checkIp(name, a, ONE_PER_MINUTE)).isInstanceOf(BusinessException.class);
     }
 
     @Test
-    void 키에는_만료가_걸려_있다() {
-        RateLimitRule rule = new RateLimitRule(uniqueName(), 5, Duration.ofSeconds(30));
+    void 모든_키에_만료가_걸린다() {
+        String name = uniqueName();
 
-        rateLimiter.checkUser(rule, 9L);
+        rateLimiter.checkUser(name, 9L, new RateLimit(5, Duration.ofSeconds(30)));
 
-        Long ttl = redisTemplate.getExpire("rate:" + rule.name() + ":user:9");
-        assertThat(ttl).isBetween(1L, 30L);
+        assertThat(redisTemplate.getExpire("rate:" + name + ":user:9")).isBetween(1L, 30L);
     }
 
     @Test
-    void 창이_지나면_다시_0부터_센다() throws InterruptedException {
-        RateLimitRule rule = new RateLimitRule(uniqueName(), 1, Duration.ofMillis(300));
+    void 기간이_지나면_다시_된다() throws InterruptedException {
+        String name = uniqueName();
+        RateLimit shortWindow = new RateLimit(1, Duration.ofMillis(300));
 
-        rateLimiter.checkUser(rule, 3L);
-        Thread.sleep(500);
+        rateLimiter.checkUser(name, 3L, shortWindow);
+        assertThat(rateLimiter.tryAcquire(name, "user:3", shortWindow)).isFalse();
 
-        rateLimiter.checkUser(rule, 3L);
+        Thread.sleep(500); // Redis TTL이라 MutableClock으로 앞당길 수 없다
+
+        assertThat(rateLimiter.tryAcquire(name, "user:3", shortWindow)).isTrue();
+    }
+
+    @Test
+    void 동시에_여러_요청이_와도_한도를_넘지_않는다() throws Exception {
+        String name = uniqueName();
+        RateLimit fivePerMinute = new RateLimit(5, Duration.ofMinutes(1));
+        int threads = 20;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Callable<Boolean>> tasks = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            tasks.add(() -> {
+                start.await();
+                return rateLimiter.tryAcquire(name, "user:1", fivePerMinute);
+            });
+        }
+
+        List<Future<Boolean>> futures = new ArrayList<>();
+        for (Callable<Boolean> task : tasks) {
+            futures.add(pool.submit(task));
+        }
+        start.countDown();
+        int allowed = 0;
+        for (Future<Boolean> future : futures) {
+            if (future.get()) {
+                allowed++;
+            }
+        }
+        pool.shutdown();
+
+        assertThat(allowed).isEqualTo(5);
+    }
+
+    @Test
+    void 하루_한도는_한국_날짜가_바뀌면_다시_센다() {
+        String name = uniqueName();
+        clock.fixAt(Instant.parse("2026-12-03T14:59:00Z")); // 한국 12월 3일 23:59
+
+        rateLimiter.checkUserDaily(name, 5L, 1);
+        assertThatThrownBy(() -> rateLimiter.checkUserDaily(name, 5L, 1)).isInstanceOf(BusinessException.class);
+
+        clock.fixAt(Instant.parse("2026-12-03T15:00:00Z")); // 한국 12월 4일 00:00
+
+        rateLimiter.checkUserDaily(name, 5L, 1);
+        assertThat(redisTemplate.hasKey("rate:" + name + ":user:5:20261204")).isTrue();
+    }
+
+    @Test
+    void 실패가_한도만큼_쌓이면_막히고_성공하면_풀린다() {
+        String name = uniqueName();
+        String subject = "a@b.com:10.0.0.1";
+        RateLimit fiveFailures = new RateLimit(5, Duration.ofMinutes(15));
+
+        for (int i = 0; i < 4; i++) {
+            rateLimiter.recordFailure(name, subject, fiveFailures);
+        }
+        assertThat(rateLimiter.isBlocked(name, subject, fiveFailures)).isFalse();
+
+        rateLimiter.recordFailure(name, subject, fiveFailures);
+        assertThat(rateLimiter.isBlocked(name, subject, fiveFailures)).isTrue();
+        assertThat(rateLimiter.isBlocked(name, "a@b.com:10.0.0.2", fiveFailures))
+                .as("다른 IP는 막히지 않는다")
+                .isFalse();
+
+        rateLimiter.clearFailures(name, subject);
+        assertThat(rateLimiter.isBlocked(name, subject, fiveFailures)).isFalse();
+    }
+
+    @Test
+    void 이름에는_소문자_숫자_하이픈만_쓴다() {
+        assertThatThrownBy(() -> rateLimiter.checkUser("Sign Up", 1L, ONE_PER_MINUTE))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 설정의_시작값이_specs와_같다() {
+        assertThat(limits.publicApi()).isEqualTo(new RateLimit(20, Duration.ofMinutes(1)));
+        assertThat(limits.loginFailure()).isEqualTo(new RateLimit(5, Duration.ofMinutes(15)));
+        assertThat(limits.inviteLink()).isEqualTo(new RateLimit(20, Duration.ofMinutes(1)));
+        assertThat(limits.aiPerMinute()).isEqualTo(new RateLimit(5, Duration.ofMinutes(1)));
+        assertThat(limits.aiPerDay()).isEqualTo(50);
+        assertThat(limits.report()).isEqualTo(new RateLimit(10, Duration.ofHours(1)));
+        assertThat(limits.inquiry()).isEqualTo(new RateLimit(10, Duration.ofHours(1)));
+    }
+
+    private static MockHttpServletRequest requestFrom(String ip) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr(ip);
+        return request;
     }
 
     private static String uniqueName() {

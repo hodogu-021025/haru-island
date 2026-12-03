@@ -2,9 +2,13 @@ package com.haruisland.common.ratelimit;
 
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
+import com.haruisland.common.time.AppTime;
 import com.haruisland.common.web.ClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.Duration;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
@@ -13,27 +17,42 @@ import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
 /**
- * Redis로 호출 횟수를 세고, 넘으면 {@code 429 TOO_MANY_REQUESTS}를 던집니다.
+ * 여러 기능이 같이 쓰는 호출 횟수 제한 (specs/rate-limit.md). 한도는 {@link RateLimitProperties}에서 꺼내 넘깁니다.
  *
- * <p>사용 예 (컨트롤러나 서비스 맨 앞에서):
+ * <p><b>호출 제한</b> — 넘으면 {@code 429 TOO_MANY_REQUESTS}:
  *
  * <pre>{@code
- * rateLimiter.checkIp(RateLimitRules.SIGNUP, request);        // 로그인 전 API: IP 기준
- * rateLimiter.checkUser(RateLimitRules.REPORT, user.userId()); // 로그인 후 API: 사용자 기준
+ * rateLimiter.checkIp("signup", request, limits.publicApi());          // 로그인 전 API: IP 기준
+ * rateLimiter.checkUser("report", user.userId(), limits.report());     // 로그인 후 API: 사용자 기준
+ * rateLimiter.checkUserDaily("ai", user.userId(), limits.aiPerDay());  // 하루 N번 (한국 날짜)
  * }</pre>
  *
- * <p>방식은 고정 창(fixed window)입니다. 첫 호출 때 키를 만들고 {@code window} 뒤에 키가 사라지면 다시 0부터 셉니다. Redis 키:
- * {@code rate:{규칙 이름}:ip:{IP}} 또는 {@code rate:{규칙 이름}:user:{userId}}. 모든 키에 TTL이 있어서 Redis
- * {@code noeviction} 설정에서도 메모리가 쌓이지 않습니다.
+ * <p><b>실패 횟수 제한</b> — 실패할 때만 세고, 성공하면 지움 (로그인 실패 5회 → 15분 차단):
  *
- * <p>Redis에 문제가 생기면 <b>막지 않고 통과</b>시킵니다 (호출 제한은 보조 방어선이라, Redis 장애 때문에 가입·로그인까지 막히지 않게).
+ * <pre>{@code
+ * String subject = email + ":" + clientIp;
+ * if (rateLimiter.isBlocked("login-fail", subject, limits.loginFailure())) throw ...TOO_MANY_REQUESTS;
+ * ... 비밀번호 틀림 → rateLimiter.recordFailure("login-fail", subject, limits.loginFailure());
+ * ... 성공         → rateLimiter.clearFailures("login-fail", subject);
+ * }</pre>
+ *
+ * <p>Redis 키는 {@code rate:{이름}:{기준}}이고 모두 TTL이 있습니다 (운영 Redis가 {@code noeviction}이라 TTL 없는 키는 쌓이기만 함).
+ * 이름은 API마다 다르게 지어 서로 횟수를 나눠 쓰지 않게 합니다.
+ *
+ * <p>Redis에 문제가 생기면 <b>막지 않고 통과</b>시킵니다. 호출 제한은 보조 방어선이라, Redis 장애로 가입·로그인까지 막히지 않게 합니다.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class RateLimiter {
 
-    /** INCR과 만료 설정을 한 번에 처리해서, 키가 만료 없이 남는 일이 없게 함 */
+    private static final Pattern NAME = Pattern.compile("[a-z0-9-]+");
+    private static final DateTimeFormatter DAY = DateTimeFormatter.BASIC_ISO_DATE; // yyyyMMdd
+
+    /** 하루 키는 날짜가 키에 들어가므로, 날짜가 바뀐 뒤 확실히 사라지도록 이틀 동안만 둔다. */
+    private static final Duration DAILY_KEY_TTL = Duration.ofDays(2);
+
+    /** 세는 것과 만료를 거는 것을 한 번에 처리한다. 따로 하면 그 사이에 서버가 죽었을 때 키가 만료 없이 남는다. */
     private static final RedisScript<Long> INCREMENT_SCRIPT = RedisScript.of("""
             local count = redis.call('INCR', KEYS[1])
             if count == 1 then
@@ -44,31 +63,80 @@ public class RateLimiter {
 
     private final StringRedisTemplate redisTemplate;
     private final ClientIpResolver clientIpResolver;
+    private final AppTime appTime;
 
-    public void checkIp(RateLimitRule rule, HttpServletRequest request) {
-        check(rule, "ip:" + clientIpResolver.resolve(request));
+    // ---------------------------------------------------------------- 호출 제한
+
+    public void checkIp(String name, HttpServletRequest request, RateLimit limit) {
+        check(name, "ip:" + clientIpResolver.resolve(request), limit);
     }
 
-    public void checkUser(RateLimitRule rule, long userId) {
-        check(rule, "user:" + userId);
+    public void checkUser(String name, long userId, RateLimit limit) {
+        check(name, "user:" + userId, limit);
     }
 
-    private void check(RateLimitRule rule, String subject) {
-        if (!tryAcquire(rule, subject)) {
+    /** 하루 {@code dailyLimit}번까지. 날짜는 한국 날짜라 한국 자정에 다시 0부터 센다. */
+    public void checkUserDaily(String name, long userId, int dailyLimit) {
+        String subject = "user:" + userId + ":" + appTime.today().format(DAY);
+        check(name, subject, new RateLimit(dailyLimit, DAILY_KEY_TTL));
+    }
+
+    /** 이번 호출을 세고, 한도를 넘었으면 429. */
+    public void check(String name, String subject, RateLimit limit) {
+        if (!tryAcquire(name, subject, limit)) {
             throw new BusinessException(CommonErrorCode.TOO_MANY_REQUESTS);
         }
     }
 
-    /** 이번 호출을 세고, 아직 한도 안이면 true */
-    boolean tryAcquire(RateLimitRule rule, String subject) {
-        String key = "rate:" + rule.name() + ":" + subject;
+    /** 이번 호출을 세고, 아직 한도 안이면 true. 예외 대신 직접 처리할 때 쓴다 (예: WebSocket 채팅은 연결을 끊지 않고 오류 큐로 알림). */
+    public boolean tryAcquire(String name, String subject, RateLimit limit) {
+        Long count = increment(key(name, subject), limit.window());
+        return count == null || count <= limit.limit();
+    }
+
+    // ---------------------------------------------------------------- 실패 횟수 제한
+
+    /** 실패가 이미 {@code limit}번 쌓였으면 true. 세지는 않는다. */
+    public boolean isBlocked(String name, String subject, RateLimit limit) {
         try {
-            Long count = redisTemplate.execute(
-                    INCREMENT_SCRIPT, List.of(key), String.valueOf(rule.window().toMillis()));
-            return count == null || count <= rule.limit();
+            String value = redisTemplate.opsForValue().get(key(name, subject));
+            return value != null && Long.parseLong(value) >= limit.limit();
         } catch (DataAccessException e) {
-            log.warn("호출 제한 확인 실패, 통과시킴: rule={}", rule.name(), e);
-            return true;
+            log.warn("실패 횟수 확인 실패, 통과시킴: name={}", name, e);
+            return false;
+        }
+    }
+
+    /** 실패를 1번 센다. 첫 실패부터 {@code window}가 지나면 횟수가 사라져 다시 시도할 수 있다. */
+    public void recordFailure(String name, String subject, RateLimit limit) {
+        increment(key(name, subject), limit.window());
+    }
+
+    /** 성공하면 실패 횟수를 지운다. */
+    public void clearFailures(String name, String subject) {
+        try {
+            redisTemplate.delete(key(name, subject));
+        } catch (DataAccessException e) {
+            log.warn("실패 횟수 삭제 실패: name={}", name, e);
+        }
+    }
+
+    // ---------------------------------------------------------------- 내부
+
+    private static String key(String name, String subject) {
+        if (name == null || !NAME.matcher(name).matches()) {
+            throw new IllegalArgumentException("이름은 소문자·숫자·'-'만 씁니다: " + name);
+        }
+        return "rate:" + name + ":" + subject;
+    }
+
+    /** Redis 장애면 null (통과). */
+    private Long increment(String key, Duration window) {
+        try {
+            return redisTemplate.execute(INCREMENT_SCRIPT, List.of(key), String.valueOf(window.toMillis()));
+        } catch (DataAccessException e) {
+            log.warn("호출 횟수 증가 실패, 통과시킴", e);
+            return null;
         }
     }
 }
