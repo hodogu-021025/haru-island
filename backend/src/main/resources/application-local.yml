@@ -1,0 +1,35 @@
+# 내 PC에서 실행할 때 쓰는 설정. 비밀값은 저장소 맨 위 폴더의 .env에 둔다.
+spring:
+  config:
+    import:
+      # Spring은 .env를 자동으로 읽지 않는다. 어디서 실행하든 읽히도록 두 경로를 모두 적는다.
+      - optional:file:.env[.properties]      # 저장소 맨 위 폴더에서 실행
+      - optional:file:../.env[.properties]   # backend/에서 ./gradlew bootRun
+  datasource:
+    url: jdbc:postgresql://localhost:5432/haru_island
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  data:
+    redis:
+      host: localhost
+      port: 6379
+  jpa:
+    properties:
+      hibernate:
+        format_sql: true
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+logging:
+  level:
+    # 화면 하나에 쿼리가 몇 번 나가는지 개발하면서 확인한다.
+    org.hibernate.SQL: debug
+
+app:
+  allowed-origins:
+    - http://localhost:5173
+  front-base-url: http://localhost:5173
