@@ -34,8 +34,25 @@ public class MutableClock extends Clock {
         return ZoneOffset.UTC;
     }
 
+    /** 시간대만 바꾼 시계도 같은 시각을 따르게 한다 (고정하면 함께 고정됨). */
     @Override
     public Clock withZone(ZoneId zone) {
-        throw new UnsupportedOperationException("시간대 변환은 AppTime에서만 한다");
+        MutableClock source = this;
+        return new Clock() {
+            @Override
+            public Instant instant() {
+                return source.instant();
+            }
+
+            @Override
+            public ZoneId getZone() {
+                return zone;
+            }
+
+            @Override
+            public Clock withZone(ZoneId other) {
+                return source.withZone(other);
+            }
+        };
     }
 }

@@ -60,8 +60,9 @@ class ErrorResponseFormatTest {
     }
 
     @Test
-    @DisplayName("test 프로필에서는 API 문서 화면이 닫혀 있다")
-    void apiDocsAreClosedOutsideLocal() throws Exception {
-        mockMvc.perform(get("/v3/api-docs")).andExpect(status().isUnauthorized());
+    @WithAuthUser
+    @DisplayName("local이 아닌 프로필에서는 API 문서 화면이 꺼져 있다")
+    void apiDocsAreDisabledOutsideLocal() throws Exception {
+        mockMvc.perform(get("/v3/api-docs")).andExpect(status().isNotFound());
     }
 }
