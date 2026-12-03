@@ -153,6 +153,9 @@ class UserPersistenceTest {
                 Arguments.of("탈퇴가 아닌데 닉네임이 없음", "NULL, NULL, NULL, 'USER', 'ACTIVE', NULL, NULL"),
                 Arguments.of("탈퇴했는데 닉네임이 남아 있음", "NULL, NULL, '닉네임', 'USER', 'WITHDRAWN', NULL, now()"),
                 Arguments.of("탈퇴했는데 탈퇴 시각이 없음", "NULL, NULL, NULL, 'USER', 'WITHDRAWN', NULL, NULL"),
+                Arguments.of("탈퇴했는데 이메일·비밀번호가 남아 있음", "'a@b.com', 'hash', NULL, 'USER', 'WITHDRAWN', NULL, now()"),
+                Arguments.of("탈퇴가 아닌데 탈퇴 시각이 있음", "NULL, NULL, '닉네임', 'USER', 'ACTIVE', NULL, now()"),
+                Arguments.of("탈퇴했는데 정지 기한이 남아 있음", "NULL, NULL, NULL, 'USER', 'WITHDRAWN', now(), now()"),
                 Arguments.of("정지가 아닌데 정지 기한이 있음", "NULL, NULL, '닉네임', 'USER', 'ACTIVE', now(), NULL"),
                 Arguments.of("정해지지 않은 권한", "NULL, NULL, '닉네임', 'OWNER', 'ACTIVE', NULL, NULL"),
                 Arguments.of("정해지지 않은 상태", "NULL, NULL, '닉네임', 'USER', 'DELETED', NULL, NULL"));
