@@ -11,13 +11,13 @@
 
 | 담당 | 내 기능 | 함께 읽을 것 |
 |---|---|---|
-| 팀장 | 로그인, 3D 장면, 배포 (명세는 팀장이 따로 관리) | 전부 |
-| A | [⑥ 섬과 멤버](island.md), [호출 횟수 제한](rate-limit.md) | [②의 섬 입장·퇴장](world.md), [⑦의 섬 테마](shop.md) |
-| B | [② 이동 동기화와 WebSocket 연결](world.md), [⑤ 근접 음성/화상](media.md) | [⑥의 섬 입장](island.md#island-enter), [⑧의 강제 접속 종료](admin.md#force-logout) |
-| C | [③ 실시간 채팅](chat.md), [⑧ 관리자](admin.md) 중 신고·경고·채팅 관리 | [②의 WebSocket 연결](world.md), [호출 횟수 제한](rate-limit.md) |
-| D | [④ 공유 캘린더](calendar.md), [⑩ 하루 기록](record.md), [⑪ 여행 계획](trip.md) | [⑨의 일정 조회](ai.md#ai-query) (AI가 일정 조회를 가져다 씀) |
-| E | [⑨ AI 섬지기](ai.md), [⑧ 관리자](admin.md) 중 화면 틀·대시보드·회원 정지·조치 이력 | [④의 일정 API](calendar.md), [호출 횟수 제한](rate-limit.md) |
-| F | [⑦ 결제와 상점](shop.md), [⑧ 관리자](admin.md) 중 문의·공지와 결제·재화 관리 | [⑥의 섬 테마 적용](island.md) |
+| 팀장 (hodogu-021025) | 로그인, 3D 장면, 배포 (명세는 팀장이 따로 관리) | 전부 |
+| A (donggu1121) | [⑥ 섬과 멤버](island.md), [호출 횟수 제한](rate-limit.md) | [②의 섬 입장·퇴장](world.md), [⑦의 섬 테마](shop.md) |
+| B (kpj9218) | [② 이동 동기화와 WebSocket 연결](world.md), [⑤ 근접 음성/화상](media.md) | [⑥의 섬 입장](island.md#island-enter), [⑧의 강제 접속 종료](admin.md#force-logout) |
+| C (weenybeeny03) | [③ 실시간 채팅](chat.md), [⑧ 관리자](admin.md) 중 신고·경고·채팅 관리 | [②의 WebSocket 연결](world.md), [호출 횟수 제한](rate-limit.md) |
+| D (fhxjzk) | [④ 공유 캘린더](calendar.md), [⑩ 하루 기록](record.md), [⑪ 여행 계획](trip.md) | [⑨의 일정 조회](ai.md#ai-query) (AI가 일정 조회를 가져다 씀) |
+| E (DOHYEON0330) | [⑨ AI 섬지기](ai.md), [⑧ 관리자](admin.md) 중 화면 틀·대시보드·회원 정지·조치 이력 | [④의 일정 API](calendar.md), [호출 횟수 제한](rate-limit.md) |
+| F (Leedong77) | [⑦ 결제와 상점](shop.md), [⑧ 관리자](admin.md) 중 문의·공지와 결제·재화 관리 | [⑥의 섬 테마 적용](island.md) |
 
 ## 모두 읽을 문서
 
