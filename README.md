@@ -96,5 +96,7 @@ npm run build         # 빌드 (CI는 위 셋과 format:check, build를 돌림)
 | 만든·고친 시각 | 엔티티가 `BaseTimeEntity`를 상속 |
 | 로그인 사용자 | 컨트롤러에서 `@AuthenticationPrincipal AuthUser user`. 테스트에서는 `@WithAuthUser` |
 | 통합 테스트 | 테스트 클래스에 `@IntegrationTest` (실제 PostgreSQL·Redis, MockMvc, 고정할 수 있는 시계) |
+| 호출 횟수 제한 | `RateLimiter`를 주입받아 `checkIp(RateLimitRules.SIGNUP, request)` 또는 `checkUser(RateLimitRules.REPORT, user.userId())`. 넘으면 `429 TOO_MANY_REQUESTS`. 규칙 숫자는 `RateLimitRules` 한 곳에 둠 |
+| 사용자 IP | `ClientIpResolver.resolve(request)`. CloudFront 뒤에서는 `CloudFront-Viewer-Address`의 IP (원본 비밀 헤더 검사 필터가 `TRUSTED_PROXY_ATTRIBUTE`를 넣은 요청만) |
 
 DB 테이블은 Flyway 마이그레이션으로만 만듭니다. 규칙은 [backend/src/main/resources/db/migration/README.md](backend/src/main/resources/db/migration/README.md)에 있습니다.
