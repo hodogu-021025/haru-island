@@ -14,6 +14,38 @@
   id만 필요하면 연관 관계 없이 `@Column(name = "author_id") private Long authorId;`로 둬도 됩니다.
 - **회원은 지워지지 않습니다.** 탈퇴하면 같은 행이 남고 이메일·비밀번호·닉네임만 비워집니다. 그래서 외래 키가 깨지지 않고, 내 기능의 기록을 따로 지울 필요도 없습니다. 탈퇴 때 지워야 하는 데이터가 따로 있는 기능(섬, 지갑, 하루 기록)은 [CONVENTIONS.md의 맞물리는 곳](../CONVENTIONS.md#roles)에 있습니다.
 
+<a id="signup-event"></a>
+## 회원이 가입했을 때 할 일이 있으면 (가입 이벤트)
+
+회원가입(자체 가입, 구글 가입)은 회원을 저장한 직후 **`UserSignedUpEvent(userId, nickname)`**를 발행합니다. 가입 때 함께 만들어야 하는 것(A의 내 섬, F의 지갑)은 각 기능이 이 이벤트를 받아 만듭니다. 로그인 기능은 섬·상점 코드를 부르지 않습니다.
+
+```java
+package com.haruisland.shop.service;
+
+import com.haruisland.auth.UserSignedUpEvent;
+import lombok.RequiredArgsConstructor;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Component;
+
+@Component
+@RequiredArgsConstructor
+class WalletOnSignup {
+
+    private final WalletRepository walletRepository;
+
+    // 가입과 같은 트랜잭션에서 바로 실행된다. 여기서 예외가 나면 가입도 취소된다.
+    @EventListener
+    void createWallet(UserSignedUpEvent event) {
+        walletRepository.save(Wallet.empty(event.userId()));
+    }
+}
+```
+
+- **`@EventListener`를 씁니다.** `@TransactionalEventListener`(커밋 뒤 실행)를 쓰면 가입은 됐는데 지갑·섬이 없는 회원이 생길 수 있습니다.
+- 리스너 안에서 예외가 나면 가입 전체가 취소됩니다. 그래서 리스너는 빠르고 실패하지 않을 일만 합니다 (외부 서비스 호출 금지).
+- 테스트에서는 이벤트를 직접 발행해 확인합니다: `ApplicationEventPublisher`를 주입받아 `publishEvent(new UserSignedUpEvent(userId, "닉네임"))`.
+- 가입 API가 머지되기 전에도 이 리스너는 만들고 테스트할 수 있습니다. 가입 API가 들어오면 따로 연결할 것 없이 바로 동작합니다.
+
 ## 이름을 화면에 보여 줄 때
 
 - **`user.displayName()`**을 씁니다. 탈퇴한 회원이면 `"탈퇴한 사용자"`, 아니면 닉네임을 돌려줍니다.
