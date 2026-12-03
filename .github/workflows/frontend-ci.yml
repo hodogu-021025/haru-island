@@ -1,0 +1,47 @@
+name: frontend-ci
+
+# 바뀐 폴더와 관계없이 PR마다 돌립니다 (backend-ci.yml과 같은 이유: 필수 검사로 걸 수 있게).
+on:
+  pull_request:
+  push:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: frontend build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      # Node 버전은 frontend/.nvmrc 한 곳에서 정합니다. 로컬과 CI가 같은 버전을 씁니다.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 의존성 설치 (package-lock.json 그대로)
+        run: npm ci
+
+      - name: 타입 검사
+        run: npm run typecheck
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: 코드 모양 확인 (Prettier)
+        run: npm run format:check
+
+      - name: 빌드
+        run: npm run build
