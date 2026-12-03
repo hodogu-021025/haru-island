@@ -37,9 +37,10 @@ public class GlobalExceptionHandler {
 
     private final AppTime appTime;
 
+    // 규칙에 따른 거부와 잘못된 요청은 정상 흐름이라 DEBUG로 남긴다 (로그 레벨 규칙: INFO는 상태 변화만).
     @ExceptionHandler(BusinessException.class)
     ResponseEntity<ErrorResponse> handleBusiness(BusinessException e) {
-        log.info("요청 거부: {}", e.getErrorCode().code());
+        log.debug("요청 거부: {}", e.getErrorCode().code());
         return respond(e.getErrorCode(), e.getMessage(), null);
     }
 
@@ -80,7 +81,7 @@ public class GlobalExceptionHandler {
         MissingServletRequestPartException.class
     })
     ResponseEntity<ErrorResponse> handleBadRequest(Exception e) {
-        log.info("잘못된 요청: {}", e.getClass().getSimpleName());
+        log.debug("잘못된 요청: {}", e.getClass().getSimpleName());
         return respond(CommonErrorCode.INVALID_INPUT, null);
     }
 
@@ -130,7 +131,7 @@ public class GlobalExceptionHandler {
     ResponseEntity<ErrorResponse> handleUnexpected(Exception e) {
         if (e instanceof org.springframework.web.ErrorResponse springError
                 && springError.getStatusCode().is4xxClientError()) {
-            log.info("잘못된 요청: {}", e.getClass().getSimpleName());
+            log.debug("잘못된 요청: {}", e.getClass().getSimpleName());
             return respond(toErrorCode(springError.getStatusCode()), null);
         }
         log.error("처리하지 못한 예외", e);
