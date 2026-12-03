@@ -89,9 +89,15 @@ public class GlobalExceptionHandler {
         return respond(CommonErrorCode.NOT_FOUND, null);
     }
 
+    /** 405. 이 경로가 받는 메서드를 Allow 헤더로 함께 알려 준다. */
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     ResponseEntity<ErrorResponse> handleMethodNotAllowed(HttpRequestMethodNotSupportedException e) {
-        return respond(CommonErrorCode.METHOD_NOT_ALLOWED, null);
+        return ResponseEntity.status(CommonErrorCode.METHOD_NOT_ALLOWED.status())
+                .headers(e.getHeaders())
+                .body(ErrorResponse.of(
+                        CommonErrorCode.METHOD_NOT_ALLOWED,
+                        CommonErrorCode.METHOD_NOT_ALLOWED.message(),
+                        appTime.now()));
     }
 
     /**

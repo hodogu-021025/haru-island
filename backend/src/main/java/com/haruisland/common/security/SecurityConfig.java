@@ -1,6 +1,7 @@
 package com.haruisland.common.security;
 
 import com.haruisland.common.config.AppProperties;
+import jakarta.servlet.DispatcherType;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -67,6 +68,9 @@ public class SecurityConfig {
                 .exceptionHandling(handling -> handling.authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
                 .authorizeHttpRequests(authorize -> {
+                    // 오류를 /error로 넘길 때(ERROR 디스패치)는 막지 않는다. 막으면 400·500이 모두 401로 바뀌어 원래 오류가 가려진다.
+                    // 주소로 /error를 직접 부르는 요청(REQUEST 디스패치)은 여전히 로그인이 필요하다.
+                    authorize.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll();
                     authorize.requestMatchers(PUBLIC_PATHS).permitAll();
                     if (apiDocsEnabled) {
                         authorize.requestMatchers(API_DOCS_PATHS).permitAll();
