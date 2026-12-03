@@ -7,7 +7,7 @@
 | 폴더 | 내용 |
 |---|---|
 | `backend/` | Spring Boot (Java 21, Gradle) |
-| `frontend/` | React + Vite (추가 예정) |
+| `frontend/` | React + Vite + TypeScript |
 | `docker-compose.yml` | 로컬 개발용 PostgreSQL·Redis |
 
 ## 로컬에서 백엔드 실행하기
@@ -47,6 +47,43 @@ docker compose down -v    # 데이터까지 지우고 처음부터 (로컬 DB가
 | `.env`의 비밀번호를 바꿨는데 접속이 안 됨 | DB는 처음 만들 때의 비밀번호를 기억합니다. `docker compose down -v` 후 다시 띄우세요 |
 | 테스트가 `Could not find a valid Docker environment`로 실패 | Docker Desktop이 꺼져 있습니다 |
 | `spotlessJavaCheck` 실패 | `./gradlew spotlessApply`를 돌리고 다시 커밋하세요 |
+
+## 로컬에서 프론트 실행하기
+
+필요한 것: **Node 24** (`frontend/.nvmrc`. nvm을 쓰면 `nvm use`).
+
+```bash
+cd frontend
+npm ci        # package-lock.json 그대로 설치 (npm install은 lock 파일을 바꿀 수 있음)
+npm run dev
+```
+
+- 라이브러리를 새로 추가할 때만 `npm install 패키지이름`을 쓰고, 바뀐 `package-lock.json`을 함께 커밋합니다.
+
+- <http://localhost:5173> 에서 열립니다.
+- `/api`, `/ws`, 구글 로그인 경로는 Vite가 백엔드(`localhost:8080`)로 넘겨 줍니다. API를 쓰는 화면을 보려면 백엔드도 함께 띄웁니다.
+
+### 자주 쓰는 명령
+
+```bash
+npm run format        # 커밋 전: 코드 모양 자동 정렬 (Prettier)
+npm run typecheck     # 타입 검사
+npm run lint          # ESLint
+npm run build         # 빌드 (CI는 위 셋과 format:check, build를 돌림)
+```
+
+## 프론트 구조
+
+| 폴더 | 내용 |
+|---|---|
+| `src/app/` | 앱 전체 준비물 (TanStack Query, 라우터), 첫 화면 |
+| `src/features/{기능}/` | 기능별 컴포넌트·훅·API 함수. 기능 이름은 백엔드 패키지와 같습니다 |
+| `src/shared/` | 여러 기능이 같이 쓰는 것: `api`(Axios 인스턴스, 에러 응답, QueryClient), `lib`(날짜 함수 등) |
+
+- 다른 기능은 그 기능 폴더의 `index.ts`가 내보낸 것만 씁니다 (`@/features/chat`). 안쪽 파일을 직접 가져오면 ESLint가 막습니다.
+- API는 `@/shared/api`의 `apiClient`로만 부릅니다. `axios`를 직접 가져오면 ESLint가 막습니다.
+- 서버 데이터는 TanStack Query로만 다루고, Zustand에는 화면 상태(모달 열림, 조이스틱 입력 등)만 둡니다.
+- 날짜를 서버에 보낼 때는 `toDateString(date)`를 씁니다. `toISOString()`은 UTC 날짜라 한국 시간 오전 9시 전에는 전날이 됩니다.
 
 ## 백엔드 구조
 
