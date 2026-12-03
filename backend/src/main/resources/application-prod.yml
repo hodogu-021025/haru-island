@@ -1,0 +1,14 @@
+# 운영 설정. 값은 EC2의 .env에서 컨테이너 환경변수로 들어온다.
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+
+app:
+  allowed-origins: ${APP_ALLOWED_ORIGINS}
+  front-base-url: ${APP_FRONT_BASE_URL}

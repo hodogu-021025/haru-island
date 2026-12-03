@@ -1,1 +1,63 @@
 # haru-island
+
+지인끼리 3D 섬에 모여 일정을 함께 쓰는 서비스입니다. 협업 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)를 참고하세요.
+
+## 폴더
+
+| 폴더 | 내용 |
+|---|---|
+| `backend/` | Spring Boot (Java 21, Gradle) |
+| `frontend/` | React + Vite (추가 예정) |
+| `docker-compose.yml` | 로컬 개발용 PostgreSQL·Redis |
+
+## 로컬에서 백엔드 실행하기
+
+필요한 것: **JDK 21**, **Docker Desktop**. Gradle은 설치하지 않아도 됩니다 (`gradlew`가 받아 옵니다).
+
+```bash
+# 1. 비밀값 파일 만들기 (처음 한 번). DB_PASSWORD에 아무 값이나 넣습니다.
+cp .env.example .env
+
+# 2. PostgreSQL과 Redis 띄우기
+docker compose up -d
+
+# 3. 백엔드 실행 (프로필을 지정하지 않으면 local)
+cd backend
+./gradlew bootRun
+```
+
+- 떴는지 확인: <http://localhost:8080/actuator/health> 에서 `{"status":"UP"}`
+- API 문서(Swagger): <http://localhost:8080/swagger-ui.html> (local 프로필에서만 열립니다)
+- IntelliJ에서는 `HaruIslandApplication`을 그대로 실행하면 됩니다. `.env`는 저장소 맨 위 폴더에 두면 어디서 실행하든 읽힙니다.
+
+### 자주 쓰는 명령
+
+```bash
+./gradlew spotlessApply   # 커밋 전: 코드 모양 자동 정렬
+./gradlew build           # 빌드 + 테스트 + 코드 모양 확인 (CI와 같음. Docker가 켜져 있어야 함)
+docker compose down       # DB·Redis 내리기
+docker compose down -v    # 데이터까지 지우고 처음부터 (로컬 DB가 꼬였을 때)
+```
+
+### 문제가 생기면
+
+| 증상 | 원인과 해결 |
+|---|---|
+| `password authentication failed for user "${DB_USERNAME}"` | `.env`가 없거나 값이 비어 있습니다. 1번을 다시 확인하세요 |
+| `.env`의 비밀번호를 바꿨는데 접속이 안 됨 | DB는 처음 만들 때의 비밀번호를 기억합니다. `docker compose down -v` 후 다시 띄우세요 |
+| 테스트가 `Could not find a valid Docker environment`로 실패 | Docker Desktop이 꺼져 있습니다 |
+| `spotlessJavaCheck` 실패 | `./gradlew spotlessApply`를 돌리고 다시 커밋하세요 |
+
+## 백엔드 구조
+
+`com.haruisland` 아래를 기능별 패키지로 나눕니다: `auth`, `island`, `world`, `calendar`, `chat`, `media`, `ai`, `shop`, `record`, `admin`. 여러 기능이 같이 쓰는 코드는 `common`에 있습니다.
+
+| `common`에 있는 것 | 쓰는 법 |
+|---|---|
+| 에러 응답 | 기능마다 `ErrorCode`를 구현한 enum을 만들고 `throw new BusinessException(코드)` |
+| 시간 | `AppTime`을 주입받아 `now()`, `today()` 사용. `Instant.now()`, `LocalDate.now()`를 직접 부르지 않음 |
+| 만든·고친 시각 | 엔티티가 `BaseTimeEntity`를 상속 |
+| 로그인 사용자 | 컨트롤러에서 `@AuthenticationPrincipal AuthUser user`. 테스트에서는 `@WithAuthUser` |
+| 통합 테스트 | 테스트 클래스에 `@IntegrationTest` (실제 PostgreSQL·Redis, MockMvc, 고정할 수 있는 시계) |
+
+DB 테이블은 Flyway 마이그레이션으로만 만듭니다. 규칙은 [backend/src/main/resources/db/migration/README.md](backend/src/main/resources/db/migration/README.md)에 있습니다.

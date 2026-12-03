@@ -1,0 +1,46 @@
+# 모든 프로필이 함께 쓰는 설정. 비밀값은 넣지 않는다.
+spring:
+  application:
+    name: haru-island
+  profiles:
+    # 프로필을 지정하지 않으면 local로 뜬다. 운영은 SPRING_PROFILES_ACTIVE=prod.
+    default: local
+  jpa:
+    # 컨트롤러·JSON 변환 중에 몰래 쿼리가 나가지 않게 한다.
+    open-in-view: false
+    hibernate:
+      # 테이블은 Flyway로만 만든다. 로컬에서도 update/create를 쓰지 않는다.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        # 연관 엔티티를 행마다 따로 조회하는 대신 IN 쿼리로 묶는 안전망.
+        default_batch_fetch_size: 100
+        jdbc:
+          time_zone: UTC
+  flyway:
+    # 늦게 머지된 마이그레이션의 버전이 더 이르더라도 적용하고 앱이 뜨게 한다.
+    out-of-order: true
+    # 배포 실패로 이전 버전 이미지로 되돌렸을 때, 새 마이그레이션 파일이 없어도 뜨게 한다.
+    ignore-migration-patterns: "*:future,*:missing"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # health만 연다. env, beans, heapdump는 환경변수와 메모리 내용이 보인다.
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+# API 문서 화면은 local 프로필에서만 켠다.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  pattern:
+    # 모든 로그 줄에 요청 ID와 사용자 ID를 찍는다.
+    level: "%5p [%X{requestId:-},%X{userId:-}]"
