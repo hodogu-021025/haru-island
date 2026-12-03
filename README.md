@@ -20,6 +20,10 @@
 필요한 것: **JDK 21**, **Docker Desktop**. Gradle은 설치하지 않아도 됩니다 (`gradlew`가 받아 옵니다).
 
 ```bash
+# 0. 저장소 받기 (처음 한 번)
+git clone https://github.com/hodogu-021025/haru-island.git
+cd haru-island
+
 # 1. 비밀값 파일 만들기 (처음 한 번). DB_PASSWORD에 아무 값이나 넣습니다.
 cp .env.example .env
 
@@ -33,7 +37,9 @@ cd backend
 
 - 떴는지 확인: <http://localhost:8080/actuator/health> 에서 `{"status":"UP"}`
 - API 문서(Swagger): <http://localhost:8080/swagger-ui.html> (local 프로필에서만 열립니다)
-- IntelliJ에서는 `HaruIslandApplication`을 그대로 실행하면 됩니다. `.env`는 저장소 맨 위 폴더에 두면 어디서 실행하든 읽힙니다.
+- **Windows PowerShell**에서는 `./gradlew` 대신 `.\gradlew bootRun`처럼 씁니다 (`gradlew.bat`이 실행됨). 나머지 명령은 같습니다.
+- **IntelliJ**: `backend` 폴더를 열면 Gradle 프로젝트로 인식합니다. 저장소 맨 위 폴더를 열었다면 오른쪽 아래 "Load Gradle Project" 알림을 누릅니다. 그다음 `HaruIslandApplication`을 그대로 실행하면 됩니다. Lombok 때문에 "annotation processing을 켜겠냐"고 물으면 켭니다.
+- `.env`는 저장소 맨 위 폴더에 두면 어디서 실행하든 읽힙니다.
 
 ### 자주 쓰는 명령
 
@@ -49,7 +55,7 @@ docker compose down -v    # 데이터까지 지우고 처음부터 (로컬 DB가
 | 증상 | 원인과 해결 |
 |---|---|
 | `password authentication failed for user "${DB_USERNAME}"` | `.env`가 없거나 값이 비어 있습니다. 1번을 다시 확인하세요 |
-| `.env`의 비밀번호를 바꿨는데 접속이 안 됨 | DB는 처음 만들 때의 비밀번호를 기억합니다. `docker compose down -v` 후 다시 띄우세요 |
+| `password authentication failed for user "haru"` | DB는 처음 만들 때의 비밀번호를 기억합니다. `.env`의 비밀번호를 바꿨거나 저장소를 다른 폴더에 다시 받았다면 `docker compose down -v` 후 다시 띄우세요 (로컬 DB 데이터가 지워집니다) |
 | 테스트가 `Could not find a valid Docker environment`로 실패 | Docker Desktop이 꺼져 있습니다 |
 | `spotlessJavaCheck` 실패 | `./gradlew spotlessApply`를 돌리고 다시 커밋하세요 |
 
@@ -63,10 +69,9 @@ npm ci        # package-lock.json 그대로 설치 (npm install은 lock 파일�
 npm run dev
 ```
 
-- 라이브러리를 새로 추가할 때만 `npm install 패키지이름`을 쓰고, 바뀐 `package-lock.json`을 함께 커밋합니다.
-
-- <http://localhost:5173> 에서 열립니다.
+- <http://localhost:5173> 에서 열립니다. 기능별 개발 화면은 <http://localhost:5173/dev> 에 모여 있습니다 (개발 서버에서만).
 - `/api`, `/ws`, 구글 로그인 경로는 Vite가 백엔드(`localhost:8080`)로 넘겨 줍니다. API를 쓰는 화면을 보려면 백엔드도 함께 띄웁니다.
+- 라이브러리를 새로 추가할 때만 `npm install 패키지이름`을 쓰고, 바뀐 `package-lock.json`을 함께 커밋합니다.
 
 ### 자주 쓰는 명령
 
