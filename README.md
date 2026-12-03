@@ -54,9 +54,11 @@ docker compose down -v    # 데이터까지 지우고 처음부터 (로컬 DB가
 
 ```bash
 cd frontend
-npm install
+npm ci        # package-lock.json 그대로 설치 (npm install은 lock 파일을 바꿀 수 있음)
 npm run dev
 ```
+
+- 라이브러리를 새로 추가할 때만 `npm install 패키지이름`을 쓰고, 바뀐 `package-lock.json`을 함께 커밋합니다.
 
 - <http://localhost:5173> 에서 열립니다.
 - `/api`, `/ws`, 구글 로그인 경로는 Vite가 백엔드(`localhost:8080`)로 넘겨 줍니다. API를 쓰는 화면을 보려면 백엔드도 함께 띄웁니다.
