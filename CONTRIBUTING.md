@@ -58,6 +58,36 @@ haru-island 팀이 브랜치, PR, 커밋을 같은 방식으로 다루기 위한
 - 관련 이슈가 있으면 본문에 `closes #이슈번호`를 적습니다. 머지되면 이슈가 자동으로 닫힙니다.
 - PR 대상(base)은 항상 `dev`입니다. `hotfix`만 `main`으로 보내고, 머지 후 `dev`에도 반영합니다.
 
+## 커밋 메시지
+
+**형식**: `<타입>: <요약>`
+
+```
+feat: 로그인 폼 UI 추가
+fix: 회원가입 시 이메일 중복 검사 누락 수정
+docs: README에 로컬 실행 방법 추가
+```
+
+| 타입 | 용도 |
+|---|---|
+| `feat` | 새 기능 |
+| `fix` | 버그 수정 |
+| `refactor` | 동작 변화 없는 코드 개선 |
+| `test` | 테스트 추가·수정 |
+| `docs` | 문서 |
+| `chore` | 설정, 패키지, 빌드, CI, 포맷팅만 바꾼 것 |
+
+- 타입은 **영어 소문자**로 쓰고, 요약은 한국어나 영어 중 편한 쪽으로 씁니다.
+- 헷갈리기 쉬운 경우는 타입을 늘리지 않고 아래처럼 정합니다.
+  - GitHub Actions 워크플로, `build.gradle`, `package.json`, `Dockerfile` 수정 → `chore` (예: `chore: GitHub Actions CI 워크플로 추가`)
+  - 포맷팅만 바꾼 것(Prettier·Spotless 적용, ESLint 경고 정리, 들여쓰기) → `chore`. 동작은 같고 구조를 바꾼 것은 `refactor`
+  - `hotfix` 브랜치의 커밋 → `fix`
+- 요약은 **무엇을 했는지** 50자 안쪽으로 쓰고 끝에 마침표를 찍지 않습니다. "수정", "작업 중"처럼 내용을 알 수 없는 메시지는 쓰지 않습니다.
+- **커밋 하나에는 한 가지 일만** 담습니다. 기능 추가와 상관없는 코드 정리가 섞이면 커밋을 나눕니다.
+- 이유를 남길 필요가 있으면 요약 아래 한 줄을 비우고 본문에 **왜** 바꿨는지 적습니다.
+- 머지 방식이 Merge commit이라 작업 브랜치의 커밋이 `dev` 기록에 그대로 남습니다. 나중에 `git log`로 찾아볼 수 있게 **PR에 들어가는 모든 커밋**이 위 형식을 지켜야 합니다.
+- 작업 중에 `임시 저장` 같은 커밋을 만들었다면 **push하기 전에** `git commit --amend`나 `git rebase -i`로 합치거나 메시지를 고칩니다. 이미 push해서 리뷰가 시작된 커밋은 다시 쓰지 않습니다 (force push가 필요하고, 리뷰어가 보던 커밋이 사라집니다).
+
 ## 작업 흐름
 
 ```bash
@@ -70,7 +100,7 @@ git switch -c feature/login-hdg
 
 # 3. 작업하고 커밋
 git add .
-git commit -m "로그인 폼 UI 추가"
+git commit -m "feat: 로그인 폼 UI 추가"
 
 # 4. 올리기
 git push -u origin feature/login-hdg
