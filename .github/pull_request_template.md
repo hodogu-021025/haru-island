@@ -17,6 +17,9 @@
 - [ ] 대상 브랜치가 `dev`다 (hotfix는 `main`)
 - [ ] Reviewers에 리뷰어를 1명 이상 지정했다 (hodogu-021025는 자동 지정)
 - [ ] 로컬에서 실행해 보고 동작을 확인했다
+- [ ] 커밋 전에 정렬과 검사를 돌렸다 (백엔드 `./gradlew spotlessApply build`, 프론트 `npm run format && npm run typecheck && npm run lint`)
+- [ ] 명세(`specs/`)와 다르게 만든 부분이 있으면 명세도 함께 고쳤다
+- [ ] 새 에러 코드는 `specs/errors.md`에, 새 비밀값 이름은 `.env.example`에 적었다 (없으면 체크)
 
 ## 스크린샷 (UI 변경 시)
 
