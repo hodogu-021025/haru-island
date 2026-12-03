@@ -3,5 +3,5 @@
  * 개발 서버에서만 열리고 배포 빌드에는 주소가 없다.
  */
 export function DevPage() {
-  return <h1>상점 개발 화면</h1>
+  return <h1>상점 개발 화면 (재화 충전·아이템 구매)</h1>
 }
