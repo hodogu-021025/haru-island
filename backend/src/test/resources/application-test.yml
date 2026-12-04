@@ -4,3 +4,10 @@ app:
   allowed-origins:
     - http://localhost:5173
   front-base-url: http://localhost:5173
+
+spring:
+  ai:
+    google:
+      genai:
+        # 가짜 키. Gemini를 부르는 부분은 테스트에서 @MockitoBean으로 바꾼다.
+        api-key: test-dummy-key

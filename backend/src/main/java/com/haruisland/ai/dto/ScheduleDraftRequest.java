@@ -1,0 +1,13 @@
+package com.haruisland.ai.dto;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+/** 일정 초안 요청. 브라우저가 음성을 글자로 바꾼 뒤 사용자가 고친 텍스트. 서버는 이 텍스트를 저장하거나 로그에 남기지 않는다. */
+public record ScheduleDraftRequest(
+        @NotBlank @Size(max = ScheduleDraftRequest.MAX_TEXT_LENGTH)
+        String text) {
+
+    /** 입력 길이 제한. 프론트의 MAX_INPUT_LENGTH와 같다. */
+    public static final int MAX_TEXT_LENGTH = 200;
+}
