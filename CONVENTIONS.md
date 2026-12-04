@@ -868,6 +868,7 @@ DB를 바꾼 뒤에 따라오는 Redis 정리, WebSocket 종료, 알림, LiveKit
 | 시간 | DB 연결 시간대 UTC, 만든·고친 시각은 `AppTime`을 따름 |
 | 에러 | 공통 예외 처리기, 보안 필터의 401·403, `/error`로 넘어온 오류까지 같은 형식 |
 | 로그 | 요청 ID와 사용자 ID가 모든 로그 줄에 찍힘 |
+| Redis | 응답은 2초까지만 기다리고, 연결이 끊긴 동안에는 기다리지 않고 바로 예외(`DataAccessException`)를 던짐. Redis 장애 때 통과시킬지 막을지는 기능이 정함 ([rate-limit.md](specs/rate-limit.md)) |
 | 공개 주소 | Actuator는 `health`만, Swagger는 `local`에서만 |
 | 로컬 `.env` | 저장소 맨 위 폴더의 `.env`를 백엔드가 읽음 (`backend/`에서 실행해도 읽힘) |
 | 자동 검사 | 백엔드: Spotless, `ArchitectureRulesTest`(규칙 11개), 에러 코드 중복 검사, 마이그레이션 파일 검사. 프론트: 타입 검사, ESLint(기능 경계·`axios`·`any`), Prettier |

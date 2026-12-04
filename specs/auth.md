@@ -2,7 +2,7 @@
 
 > **담당: 팀장** · 로그인 기능의 설계는 팀장이 관리하고, 이 문서에는 **다른 기능과 프론트가 알아야 할 것**만 적습니다. 회원 테이블과 가입 이벤트는 [users.md](users.md), 에러 코드 전체는 [errors.md](errors.md#errors)에 있습니다.
 >
-> **초안입니다.** 지금은 회원가입과 닉네임 중복 확인까지 들어와 있습니다. 로그인, 토큰, `GET /api/me`는 다음 PR에서 만들면서 이 문서를 채웁니다. "(다음 PR)"이라고 적힌 것은 아직 코드에 없습니다.
+> 지금은 회원가입, 닉네임 중복 확인, 로그인까지 들어와 있습니다. Access Token 확인(로그인 필터)과 `GET /api/me`는 다음 PR, 재발급과 로그아웃은 그다음 PR에서 만듭니다. "(다음 PR)"이라고 적힌 것은 아직 코드에 없습니다.
 
 ## API
 
@@ -10,8 +10,8 @@
 |---|---|---|---|---|
 | POST | `/api/auth/signup` | 불필요 | 회원가입 | 있음 |
 | GET | `/api/auth/check-nickname?nickname=` | 불필요 | 닉네임 중복 확인 | 있음 |
-| POST | `/api/auth/login` | 불필요 | 로그인, 토큰 발급 | 다음 PR |
-| GET | `/api/me` | Access Token | 내 정보 (닉네임, 이메일, 권한, 비밀번호 유무). 구글 연결 여부는 구글 로그인 PR에서 필드를 추가 | 다음 PR |
+| POST | `/api/auth/login` | 불필요 | 로그인, 토큰 발급 | 있음 |
+| GET | `/api/me` | Access Token | 내 정보 (회원 번호, 이메일, 닉네임, 권한, 비밀번호 유무) | 다음 PR |
 | POST | `/api/auth/refresh` | Refresh 쿠키 | Access Token 재발급 | 그다음 PR |
 | POST | `/api/auth/logout` | Refresh 쿠키 | 로그아웃 | 그다음 PR |
 
@@ -58,6 +58,32 @@ GET /api/auth/check-nickname?nickname=하루섬
 - 입력하는 동안 보여 주는 안내용입니다. 확인한 뒤 가입하기 전에 다른 사람이 먼저 가져갈 수 있으므로, 가입 API가 다시 확인해서 `409 DUPLICATE_NICKNAME`을 줄 수 있습니다.
 - 이메일 중복 확인 API는 없습니다. 가입 여부를 알아내는 통로가 하나 더 생기기 때문입니다. 이메일 중복은 가입할 때 `409 DUPLICATE_EMAIL`로 알려 줍니다.
 
+<a id="login"></a>
+### 로그인
+
+```http
+POST /api/auth/login
+Content-Type: application/json
+
+{ "email": "minsu@example.com", "password": "password1!" }
+```
+
+```http
+200 OK
+Set-Cookie: refresh_token=<Refresh Token>; Path=/api/auth; Max-Age=1209600; Secure; HttpOnly; SameSite=Lax
+
+{ "accessToken": "<Access Token>", "accessTokenExpiresAt": "2026-12-04T03:30:00Z" }
+```
+
+- 입력값은 **비어 있는지와 길이만** 봅니다 (이메일 254자, 비밀번호 72자 이하: 가입할 수 있는 값은 모두 통과하는 넉넉한 상한). 형식이 틀린 이메일이나 짧은 비밀번호는 400이 아니라 `401 LOGIN_FAILED`입니다.
+- 이메일은 대소문자와 앞뒤 공백을 구분하지 않습니다.
+- 없는 이메일과 틀린 비밀번호는 **같은 응답**(`401 LOGIN_FAILED`, 문구 "이메일 또는 비밀번호가 올바르지 않습니다")입니다. 프론트도 둘을 구분해서 안내하지 않습니다.
+- **같은 이메일과 IP로 5번 틀리면 15분 동안** `429 TOO_MANY_REQUESTS`입니다. 이 동안에는 맞는 비밀번호도 429입니다. 로그인에 성공하면 횟수가 0으로 돌아갑니다.
+- 정지된 계정은 비밀번호가 맞을 때만 `403 ACCOUNT_SUSPENDED`를 받습니다. 문구에 정지 기한이 들어 있습니다 (예: "이용이 정지된 계정입니다 (2026년 12월 11일 09:00까지)", 기한 없는 정지는 괄호 없음). 정지 기한이 지난 뒤 로그인하면 정지가 풀립니다.
+- 로그인하면 **다른 기기의 로그인은 무효**가 됩니다 (동시 로그인 불가). 먼저 로그인한 기기는 다음 재발급 때 로그인 화면으로 갑니다.
+- `Authorization` 헤더에 만료된 토큰이 붙어 있어도 로그인·가입·닉네임 확인은 막히지 않습니다.
+- Redis에 문제가 있는 동안 **로그인은 `500 INTERNAL_ERROR`**입니다. Refresh Token을 저장하지 못하면 로그인을 성공시키지 않습니다.
+
 ### 에러와 프론트 동작
 
 에러 응답 형식은 [CONVENTIONS.md의 에러 응답 형식](../CONVENTIONS.md#error-format)과 같습니다. 입력값 오류는 `fieldErrors`에 입력칸 이름과 문구가 들어 있으니, 문구를 그대로 그 입력칸 아래에 보여 주면 됩니다.
@@ -67,10 +93,12 @@ GET /api/auth/check-nickname?nickname=하루섬
 | 400 | `INVALID_INPUT` | 입력 규칙 위반 | `fieldErrors[].field` 입력칸에 `message` 표시 |
 | 409 | `DUPLICATE_EMAIL` | 이미 가입된 이메일 | 이메일 입력칸에 표시 |
 | 409 | `DUPLICATE_NICKNAME` | 이미 쓰는 닉네임 (대소문자 무시) | 닉네임 입력칸에 표시 |
-| 429 | `TOO_MANY_REQUESTS` | IP 호출 한도 초과 | "잠시 후 다시 시도해 주세요" |
+| 401 | `LOGIN_FAILED` | 이메일 또는 비밀번호가 틀림 | 로그인 폼에 `message` 표시 |
+| 403 | `ACCOUNT_SUSPENDED` | 정지된 계정의 로그인 | `message`(정지 기한 포함) 안내 + 로그인 화면. 재발급하지 않음 |
+| 429 | `TOO_MANY_REQUESTS` | IP 호출 한도 초과, 로그인 5번 실패 | "잠시 후 다시 시도해 주세요" |
 | 500 | `INTERNAL_ERROR` | 서버 오류 (가입 이벤트 리스너 실패 포함) | "잠시 후 다시 시도해 주세요" |
 
-로그인·토큰 쪽 코드(`LOGIN_FAILED`, `ACCESS_TOKEN_EXPIRED` 등)와 무한 재발급을 막는 규칙은 [errors.md의 인증 쪽 에러 코드](errors.md)에 있습니다. **401 중에 재발급을 시도하는 것은 `ACCESS_TOKEN_EXPIRED` 하나뿐**이고, 나머지 401은 바로 로그인 화면으로 보냅니다.
+토큰 쪽 코드(`ACCESS_TOKEN_EXPIRED` 등)와 무한 재발급을 막는 규칙은 [errors.md의 인증 쪽 에러 코드](errors.md)에 있습니다. **401 중에 재발급을 시도하는 것은 `ACCESS_TOKEN_EXPIRED` 하나뿐**이고, 나머지 401은 바로 로그인 화면으로 보냅니다.
 
 <a id="auth-user"></a>
 ## 내 기능에서 로그인한 사용자 쓰기
@@ -98,7 +126,7 @@ List<ScheduleResponse> list(@AuthenticationPrincipal AuthUser user, @PathVariabl
   ```
 - `/api/admin/**`는 `ADMIN`만 부를 수 있고, 그 밖의 새 API는 따로 설정하지 않아도 로그인이 필요합니다 ([security.md](security.md)).
 
-## 토큰 (다음 PR)
+## 토큰
 
 | | Access Token | Refresh Token |
 |---|---|---|
@@ -106,10 +134,10 @@ List<ScheduleResponse> list(@AuthenticationPrincipal AuthUser user, @PathVariabl
 | 보내는 법 | `Authorization: Bearer <토큰>` | 브라우저가 재발급·로그아웃 요청에 자동으로 실음 |
 | 기간 | 30분. 만료 1~2분 전에 미리 재발급 | 마지막으로 쓴 날부터 14일 (재발급할 때마다 연장) |
 
-- 로그인 응답은 `{ "accessToken": "...", "accessTokenExpiresAt": "2026-12-04T03:30:00Z" }`입니다. 만료 시각은 UTC(`Z`)입니다.
-- 새로고침하면 메모리의 Access Token이 사라지므로, 앱이 처음 뜰 때 재발급을 한 번 불러 로그인 상태를 되살립니다.
-- 같은 계정으로 다른 기기에서 로그인하면 먼저 로그인한 기기는 다음 재발급 때 로그인 화면으로 갑니다 (동시 로그인 불가).
-- 로그인 실패는 이메일과 비밀번호 중 무엇이 틀렸는지 구분하지 않고 `401 LOGIN_FAILED` 하나로 줍니다 (문구 "이메일 또는 비밀번호가 올바르지 않습니다"). 같은 이메일과 IP로 5번 실패하면 15분 동안 `429 TOO_MANY_REQUESTS`입니다.
+- 로그인 응답의 `accessTokenExpiresAt`은 UTC(`Z`)이고 토큰 안의 만료 시각과 같습니다. 프론트는 이 값으로 미리 재발급할 때를 정합니다.
+- 새로고침하면 메모리의 Access Token이 사라지므로, 앱이 처음 뜰 때 재발급을 한 번 불러 로그인 상태를 되살립니다 (그다음 PR).
+- Access Token에는 회원 번호, 권한, 로그인을 구분하는 ID만 들어 있고 닉네임·이메일은 없습니다. 프론트는 토큰을 풀어서 쓰지 않고, 내 정보는 `GET /api/me`(다음 PR)로 받습니다.
+- 서버는 토큰을 `HS256`으로 서명합니다. 키는 환경변수 `JWT_SECRET`(32바이트 이상)이고, 없거나 짧으면 서버가 뜨지 않습니다.
 
 <a id="redis-keys"></a>
 ## 다른 기능이 쓰는 Redis 키 (다음 PR)
