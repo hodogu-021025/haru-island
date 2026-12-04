@@ -46,6 +46,11 @@ springdoc:
     enabled: false
 
 app:
+  jwt:
+    # 토큰 서명 키. 비밀값이라 환경변수로만 받는다 (32바이트 이상, 없으면 서버가 뜨지 않는다).
+    secret: ${JWT_SECRET}
+    access-token-ttl: 30m
+    refresh-token-ttl: 14d
   # 호출 횟수 제한 한도 (specs/rate-limit.md의 시작값). 코드를 고치지 않고 여기 숫자만 바꾼다.
   rate-limit:
     public-api: { limit: 20, window: 1m }     # 닉네임 확인·가입·구글 가입·로그인, IP당
