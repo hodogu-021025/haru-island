@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.haruisland.auth.UserSignedUpEvent;
+import com.haruisland.shop.service.WalletService;
 import com.haruisland.support.IntegrationTest;
 import com.haruisland.support.MutableClock;
 import java.time.Instant;
@@ -45,6 +46,9 @@ class WalletOnSignupTest {
     @Autowired
     MutableClock clock;
 
+    @Autowired
+    WalletService walletService;
+
     @AfterEach
     void resetClock() {
         clock.reset();
@@ -72,11 +76,10 @@ class WalletOnSignupTest {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         Long userId = tx.execute(status -> insertUser());
         try {
-            tx.executeWithoutResult(status -> events.publishEvent(new UserSignedUpEvent(userId, "하루")));
+            tx.executeWithoutResult(status -> walletService.createWallet(userId));
             jdbcTemplate.update("UPDATE wallets SET balance = 500 WHERE user_id = ?", userId);
 
-            assertThatThrownBy(() ->
-                            tx.executeWithoutResult(status -> events.publishEvent(new UserSignedUpEvent(userId, "하루"))))
+            assertThatThrownBy(() -> tx.executeWithoutResult(status -> walletService.createWallet(userId)))
                     .isInstanceOf(DataIntegrityViolationException.class);
             assertThat(jdbcTemplate.queryForObject("SELECT balance FROM wallets WHERE user_id = ?", Long.class, userId))
                     .isEqualTo(500L);
@@ -107,7 +110,7 @@ class WalletOnSignupTest {
     @Test
     @DisplayName("DB가 없는 회원의 지갑을 막는다")
     void rejectsUnknownUser() {
-        assertThatThrownBy(() -> events.publishEvent(new UserSignedUpEvent(Long.MAX_VALUE, "하루")))
+        assertThatThrownBy(() -> walletService.createWallet(Long.MAX_VALUE))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("fk_wallets_user_id");
     }

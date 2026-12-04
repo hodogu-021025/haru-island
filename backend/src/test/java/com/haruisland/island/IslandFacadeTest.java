@@ -95,12 +95,16 @@ class IslandFacadeTest {
     }
 
     @Test
-    @DisplayName("DB가 없는 회원의 섬과 소속을 막는다")
-    void rejectsUnknownUser() {
+    @DisplayName("DB가 없는 회원의 섬을 막는다")
+    void rejectsIslandOfUnknownUser() {
         assertThatThrownBy(() -> islandService.createMyIsland(Long.MAX_VALUE, "하루"))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("fk_islands_owner_id");
+    }
 
+    @Test
+    @DisplayName("DB가 없는 회원의 소속을 막는다")
+    void rejectsMembershipOfUnknownUser() {
         Long islandId = createIsland(insertUser());
         assertThatThrownBy(() -> insertMember(islandId, Long.MAX_VALUE, "MEMBER"))
                 .isInstanceOf(DataIntegrityViolationException.class)
