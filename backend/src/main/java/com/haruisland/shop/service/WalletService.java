@@ -28,6 +28,18 @@ public class WalletService {
         walletRepository.saveAndFlush(Wallet.emptyFor(userId));
     }
 
+    /**
+     * 탈퇴하는 회원의 지갑을 지운다. 탈퇴 처리와 같은 트랜잭션이어야 하므로 이미 열린 트랜잭션 안에서만 부를 수 있다 (MANDATORY).
+     *
+     * <p>지갑이 없으면 아무것도 하지 않는다. 남은 재화는 돌려주지 않는다 (specs/shop.md: 탈퇴한 회원은 환불할 재화가 없음).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void deleteWallet(Long userId) {
+        walletRepository.deleteById(userId);
+        // 탈퇴 처리의 다음 단계가 SQL로 조회해도 지워진 상태가 보이게 바로 DB에 보낸다.
+        walletRepository.flush();
+    }
+
     /** 내 잔액과 최근 재화 내역. */
     @Transactional(readOnly = true)
     public WalletResponse getMyWallet(Long userId) {
