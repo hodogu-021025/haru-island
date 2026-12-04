@@ -1,0 +1,107 @@
+package com.haruisland.shop;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.haruisland.shop.service.WalletService;
+import com.haruisland.support.IntegrationTest;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** 탈퇴 때 상점 데이터를 지우는 입구를 확인한다. 테스트마다 트랜잭션을 열고 끝나면 롤백한다 (탈퇴 서비스가 트랜잭션 안에서 부르는 상황). */
+@IntegrationTest
+@Transactional
+class ShopFacadeTest {
+
+    private static final AtomicInteger NICKNAMES = new AtomicInteger();
+
+    @Autowired
+    ShopFacade shopFacade;
+
+    // 지갑만 만들려고 서비스를 직접 부른다. 가입 이벤트는 섬 리스너도 함께 실행한다.
+    @Autowired
+    WalletService walletService;
+
+    @Autowired
+    JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
+
+    @Test
+    @DisplayName("탈퇴하는 회원의 지갑만 지우고 다른 회원의 지갑은 남긴다")
+    void deletesOnlyThatUsersWallet() {
+        long leavingUserId = insertUserWithWallet();
+        long otherUserId = insertUserWithWallet();
+
+        shopFacade.deleteUserData(leavingUserId);
+
+        assertThat(countWallets(leavingUserId)).isZero();
+        assertThat(countWallets(otherUserId)).isOne();
+    }
+
+    @Test
+    @DisplayName("지갑이 없거나 이미 지웠어도 실패하지 않는다")
+    void deleteIsIdempotent() {
+        long userId = insertUserWithWallet();
+        long userWithoutWallet = insertUser();
+
+        shopFacade.deleteUserData(userId);
+
+        assertThatCode(() -> shopFacade.deleteUserData(userId)).doesNotThrowAnyException();
+        assertThatCode(() -> shopFacade.deleteUserData(userWithoutWallet)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("트랜잭션 밖에서 부르면 거부하고, 탈퇴가 롤백되면 지갑도 남는다")
+    void requiresWithdrawalTransaction() {
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        Long userId = tx.execute(status -> insertUserWithWallet());
+        try {
+            assertThatThrownBy(() -> shopFacade.deleteUserData(userId))
+                    .isInstanceOf(IllegalTransactionStateException.class);
+
+            // 탈퇴 처리 중 다른 단계가 실패해 롤백되는 경우
+            assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+                        shopFacade.deleteUserData(userId);
+                        throw new IllegalStateException("탈퇴의 다른 단계가 실패함");
+                    }))
+                    .isInstanceOf(IllegalStateException.class);
+
+            assertThat(countWallets(userId)).isOne();
+        } finally {
+            // 이 테스트는 실제로 커밋하므로 직접 지운다.
+            jdbcTemplate.update("DELETE FROM wallets WHERE user_id = ?", userId);
+            jdbcTemplate.update("DELETE FROM users WHERE id = ?", userId);
+        }
+    }
+
+    private long countWallets(long userId) {
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM wallets WHERE user_id = ?", Long.class, userId);
+    }
+
+    private long insertUserWithWallet() {
+        long userId = insertUser();
+        walletService.createWallet(userId);
+        return userId;
+    }
+
+    // 가입 API를 거치지 않고 회원 행을 직접 넣는다. 제약이 가장 적은 "구글로만 가입한 회원" 모양 (이메일·비밀번호 없음).
+    private long insertUser() {
+        return jdbcTemplate.queryForObject(
+                "INSERT INTO users (nickname, role, status, created_at, updated_at)"
+                        + " VALUES (?, 'USER', 'ACTIVE', now(), now()) RETURNING id",
+                Long.class,
+                "상점" + NICKNAMES.incrementAndGet());
+    }
+}

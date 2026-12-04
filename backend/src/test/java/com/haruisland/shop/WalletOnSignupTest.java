@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.haruisland.auth.UserSignedUpEvent;
+import com.haruisland.shop.service.WalletService;
 import com.haruisland.support.IntegrationTest;
 import com.haruisland.support.MutableClock;
 import java.time.Instant;
@@ -36,6 +37,10 @@ class WalletOnSignupTest {
     @Autowired
     ApplicationEventPublisher events;
 
+    // 지갑의 DB 동작만 볼 때는 서비스를 직접 부른다. 가입 이벤트는 섬 리스너도 함께 실행해서 결과가 섞인다.
+    @Autowired
+    WalletService walletService;
+
     @Autowired
     JdbcTemplate jdbcTemplate;
 
@@ -56,7 +61,7 @@ class WalletOnSignupTest {
         clock.fixAt(Instant.parse("2026-12-03T10:00:00Z"));
         long userId = insertUser();
 
-        events.publishEvent(new UserSignedUpEvent(userId, "하루"));
+        publishSignup(userId);
 
         Map<String, Object> wallet = jdbcTemplate.queryForMap(
                 "SELECT balance, created_at = TIMESTAMPTZ '2026-12-03T10:00:00Z' AS created_at_matches"
@@ -72,11 +77,10 @@ class WalletOnSignupTest {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         Long userId = tx.execute(status -> insertUser());
         try {
-            tx.executeWithoutResult(status -> events.publishEvent(new UserSignedUpEvent(userId, "하루")));
+            tx.executeWithoutResult(status -> walletService.createWallet(userId));
             jdbcTemplate.update("UPDATE wallets SET balance = 500 WHERE user_id = ?", userId);
 
-            assertThatThrownBy(() ->
-                            tx.executeWithoutResult(status -> events.publishEvent(new UserSignedUpEvent(userId, "하루"))))
+            assertThatThrownBy(() -> tx.executeWithoutResult(status -> walletService.createWallet(userId)))
                     .isInstanceOf(DataIntegrityViolationException.class);
             assertThat(jdbcTemplate.queryForObject("SELECT balance FROM wallets WHERE user_id = ?", Long.class, userId))
                     .isEqualTo(500L);
@@ -94,8 +98,7 @@ class WalletOnSignupTest {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         Long userId = tx.execute(status -> insertUser());
         try {
-            assertThatThrownBy(() -> events.publishEvent(new UserSignedUpEvent(userId, "하루")))
-                    .isInstanceOf(IllegalTransactionStateException.class);
+            assertThatThrownBy(() -> publishSignup(userId)).isInstanceOf(IllegalTransactionStateException.class);
             assertThat(jdbcTemplate.queryForObject(
                             "SELECT count(*) FROM wallets WHERE user_id = ?", Long.class, userId))
                     .isZero();
@@ -105,9 +108,29 @@ class WalletOnSignupTest {
     }
 
     @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("지갑 리스너가 실패하면 같은 트랜잭션의 회원 생성도 함께 취소된다")
+    void signupRollsBackWhenWalletFails() {
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        String nickname = nextNickname();
+
+        // 가입 서비스처럼 한 트랜잭션 안에서 회원을 넣고 가입 이벤트를 발행한다.
+        // 지갑을 미리 만들어 두어 리스너가 기본 키 위반으로 실패하게 한다.
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+                    long userId = insertUser(nickname);
+                    walletService.createWallet(userId);
+                    publishSignup(userId);
+                }))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM users WHERE nickname = ?", Long.class, nickname))
+                .isZero();
+    }
+
+    @Test
     @DisplayName("DB가 없는 회원의 지갑을 막는다")
     void rejectsUnknownUser() {
-        assertThatThrownBy(() -> events.publishEvent(new UserSignedUpEvent(Long.MAX_VALUE, "하루")))
+        assertThatThrownBy(() -> walletService.createWallet(Long.MAX_VALUE))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("fk_wallets_user_id");
     }
@@ -116,7 +139,7 @@ class WalletOnSignupTest {
     @DisplayName("DB가 잔액이 음수가 되는 것을 막는다")
     void balanceCannotBeNegative() {
         long userId = insertUser();
-        events.publishEvent(new UserSignedUpEvent(userId, "하루"));
+        publishSignup(userId);
 
         assertThatThrownBy(() -> jdbcTemplate.update("UPDATE wallets SET balance = -1 WHERE user_id = ?", userId))
                 .isInstanceOf(DataIntegrityViolationException.class)
@@ -125,10 +148,23 @@ class WalletOnSignupTest {
 
     // 가입 API가 아직 없으므로 회원 행을 직접 넣는다. 제약이 가장 적은 "구글로만 가입한 회원" 모양 (이메일·비밀번호 없음).
     private long insertUser() {
+        return insertUser(nextNickname());
+    }
+
+    private long insertUser(String nickname) {
         return jdbcTemplate.queryForObject(
                 "INSERT INTO users (nickname, role, status, created_at, updated_at)"
                         + " VALUES (?, 'USER', 'ACTIVE', now(), now()) RETURNING id",
                 Long.class,
-                "지갑" + NICKNAMES.incrementAndGet());
+                nickname);
+    }
+
+    private static String nextNickname() {
+        return "지갑" + NICKNAMES.incrementAndGet();
+    }
+
+    // 가입 서비스가 회원을 저장한 직후 발행하는 이벤트. 섬 리스너도 함께 실행된다.
+    private void publishSignup(long userId) {
+        events.publishEvent(new UserSignedUpEvent(userId, "하루"));
     }
 }
