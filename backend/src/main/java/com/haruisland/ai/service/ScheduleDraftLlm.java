@@ -157,7 +157,7 @@ public class ScheduleDraftLlm {
                 - 시각이 있으면 allDay는 false, startAt·endAt에 +09:00을 붙인다. 끝 시각을 말하지 않았으면 endAt은 null이다.
                 - "저녁 7시"는 19:00, "오후 3시"는 15:00, "밤 11시"는 23:00, "아침 9시"·"오전 9시"는 09:00이다.
                 - 시각이 없으면 allDay는 true, startDate·endDate를 쓴다. endDate는 마지막 날이고, 하루짜리면 startDate와 같다.
-                - title은 일정 이름만 짧게 쓰고 날짜·시각 표현은 뺀다.
+                - title은 일정 이름만 짧게(50자 이내) 쓰고 날짜·시각 표현은 뺀다.
                 """.formatted(
                 NOW_FORMAT.format(now), today.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.KOREAN), calendar);
     }

@@ -16,8 +16,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class ScheduleDraftParser {
 
-    /** 일정 제목 최대 길이. */
-    static final int TITLE_MAX = 100;
+    /** 일정 제목 최대 길이. 일정 테이블의 {@code Schedule.TITLE_MAX_LENGTH}(VARCHAR(50))와 같게 둔다. */
+    static final int TITLE_MAX = 50;
 
     /** 끝 시각을 말하지 않은 시간 일정의 길이. */
     static final Duration DEFAULT_DURATION = Duration.ofHours(1);
@@ -66,7 +66,12 @@ public class ScheduleDraftParser {
         if (title.isEmpty()) {
             throw AiCallException.parseFailed("제목이 비어 있음");
         }
-        return title.length() <= TITLE_MAX ? title : title.substring(0, TITLE_MAX);
+        if (title.codePointCount(0, title.length()) <= TITLE_MAX) {
+            return title;
+        }
+        // 글자(코드 포인트) 수로 자른다: 이모지를 반으로 가르지 않고, DB의 char_length와 같은 기준이다.
+        // 잘린 끝에 공백이 남으면 일정 테이블 제약(앞뒤 공백 없음)에 걸리므로 다시 다듬는다.
+        return title.substring(0, title.offsetByCodePoints(0, TITLE_MAX)).strip();
     }
 
     private static void requireNear(LocalDate date, LocalDate today) {

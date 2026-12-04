@@ -15,6 +15,9 @@ export type DraftForm = {
   savedTimes: { start: string; end: string } | null
 }
 
+/** 일정 제목 최대 길이. 일정 테이블(schedules.title, VARCHAR(50))과 서버 초안 파서와 같게 둔다. */
+export const TITLE_MAX_LENGTH = 50
+
 const DEFAULT_TIMES = { start: '09:00', end: '10:00' }
 
 function pad(value: number): string {
