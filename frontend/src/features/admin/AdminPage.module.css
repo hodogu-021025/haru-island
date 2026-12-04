@@ -1,0 +1,247 @@
+/* 관리자 화면. 3D 섬과 따로 쓰는 업무 화면이라 차분한 색과 촘촘한 간격을 쓴다. 색은 AI 창과 같은 계열. */
+
+.shell {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    'topbar topbar'
+    'nav main';
+  min-height: 100vh;
+  /* 한국어 단어 중간에서 줄이 바뀌지 않게 한다. */
+  word-break: keep-all;
+}
+
+.topbar {
+  grid-area: topbar;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-bottom: 1px solid #e4e7eb;
+  background: #fff;
+}
+
+.brand {
+  font-weight: 700;
+  color: #1f2933;
+}
+
+.me {
+  font-size: 0.875rem;
+  color: #52606d;
+}
+
+.nav {
+  grid-area: nav;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 12px;
+  border-right: 1px solid #e4e7eb;
+  background: #fff;
+}
+
+.navGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.navGroupLabel {
+  padding: 0 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #7b8794;
+}
+
+.navList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.navLink,
+.navLinkActive {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  color: #3e4c59;
+  text-decoration: none;
+}
+
+.navLink:hover {
+  background: #f0f4f8;
+}
+
+.navLink:focus-visible,
+.navLinkActive:focus-visible {
+  outline: 2px solid #2f5d9e;
+  outline-offset: 1px;
+}
+
+.navLinkActive {
+  background: #e4ecf7;
+  color: #2f5d9e;
+  font-weight: 600;
+}
+
+.navBadge {
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: #7b8794;
+}
+
+.main {
+  grid-area: main;
+  min-width: 0;
+  padding: 24px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1080px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.statGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.statCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  border: 1px solid #e4e7eb;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.statLabel {
+  font-size: 0.875rem;
+  color: #52606d;
+}
+
+.statValue {
+  font-size: 1.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #9aa5b1;
+}
+
+.statSource {
+  font-size: 0.75rem;
+  color: #9aa5b1;
+}
+
+.placeholder {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 24px;
+  border: 1px dashed #cbd2d9;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.placeholderText {
+  margin: 0;
+  color: #3e4c59;
+}
+
+.placeholderMeta,
+.hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #7b8794;
+}
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 100vh;
+  padding: 24px;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.noticeTitle {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.noticeText {
+  margin: 0;
+  color: #52606d;
+}
+
+.noticeLink {
+  margin-top: 8px;
+  color: #2f5d9e;
+}
+
+/* 좁은 화면: 메뉴를 위쪽 가로 줄로 옮긴다. */
+@media (max-width: 720px) {
+  .shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      'topbar'
+      'nav'
+      'main';
+  }
+
+  .nav {
+    flex-direction: row;
+    gap: 4px;
+    padding: 8px 12px;
+    overflow-x: auto;
+    border-right: none;
+    border-bottom: 1px solid #e4e7eb;
+  }
+
+  .navGroup {
+    flex-direction: row;
+    flex-shrink: 0;
+  }
+
+  .navGroupLabel {
+    display: none;
+  }
+
+  .navList {
+    flex-direction: row;
+  }
+
+  .navLink,
+  .navLinkActive {
+    white-space: nowrap;
+  }
+
+  .main {
+    padding: 16px;
+  }
+}
