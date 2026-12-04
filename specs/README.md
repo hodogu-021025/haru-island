@@ -11,7 +11,7 @@
 
 | 담당 | 내 기능 | 함께 읽을 것 |
 |---|---|---|
-| 팀장 (hodogu-021025) | 로그인, 3D 장면, 배포 (명세는 팀장이 따로 관리) | 전부 |
+| 팀장 (hodogu-021025) | [회원가입·로그인](auth.md), 3D 장면, 배포 | 전부 |
 | donggu1121 | [⑥ 섬과 멤버](island.md), [호출 횟수 제한](rate-limit.md) | [②의 섬 입장·퇴장](world.md), [⑦의 섬 테마](shop.md) |
 | kpj9218 | [② 이동 동기화와 WebSocket 연결](world.md), [⑤ 근접 음성/화상](media.md) | [⑥의 섬 입장](island.md#island-enter), [⑧의 강제 접속 종료](admin.md#force-logout) |
 | weenybeeny03 | [③ 실시간 채팅](chat.md), [⑧ 관리자](admin.md) 중 신고·경고·채팅 관리 | [②의 WebSocket 연결](world.md), [호출 횟수 제한](rate-limit.md) |
@@ -26,6 +26,7 @@
 | [에러 코드](errors.md) | 기능별 에러 코드 표. **새 코드를 만들면 여기에 추가합니다** |
 | [보안 정리](security.md) | 무엇을 서버가 판단해야 하는지. 프론트에서 숨기는 것은 권한이 아닙니다 |
 | [회원](users.md) | 다른 기능에서 회원을 가리키는 법(외래 키, 엔티티 참조)과 이름을 보여 주는 법(`displayName()`) |
+| [회원가입·로그인](auth.md) | 컨트롤러에서 로그인한 사용자 꺼내기(`AuthUser`), 테스트의 `@WithAuthUser`, 가입·로그인 API |
 
 ## 전체 목록
 
@@ -42,7 +43,7 @@
 | ⑩ | [하루 기록](record.md) | fhxjzk |
 | ⑪ | [여행 계획](trip.md) | fhxjzk |
 | - | [호출 횟수 제한 공통 기능](rate-limit.md) | donggu1121 |
-| - | [회원](users.md) | 팀장 |
+| - | [회원](users.md), [회원가입·로그인](auth.md) | 팀장 |
 | - | [에러 코드](errors.md), [보안 정리](security.md) | 모두 |
 
 ①(아바타 이동·충돌·센서 같은 3D 장면)은 팀장이 맡아서 이 폴더에 없습니다.
