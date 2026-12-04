@@ -115,13 +115,17 @@ class WalletOnSignupTest {
         String nickname = nextNickname();
 
         // 가입 서비스처럼 한 트랜잭션 안에서 회원을 넣고 가입 이벤트를 발행한다.
-        // 지갑을 미리 만들어 두어 리스너가 기본 키 위반으로 실패하게 한다.
+        // 지갑을 SQL로 미리 넣어 두어 리스너의 INSERT가 DB의 wallets 기본 키 위반으로 실패하게 한다.
+        // (JPA로 미리 만들면 영속성 컨텍스트가 먼저 중복을 잡아서 DB 제약까지 가지 않는다.)
         assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
                     long userId = insertUser(nickname);
-                    walletService.createWallet(userId);
+                    jdbcTemplate.update(
+                            "INSERT INTO wallets (user_id, balance, created_at, updated_at) VALUES (?, 0, now(), now())",
+                            userId);
                     publishSignup(userId);
                 }))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("wallets_pkey");
 
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM users WHERE nickname = ?", Long.class, nickname))
                 .isZero();
@@ -146,7 +150,7 @@ class WalletOnSignupTest {
                 .hasMessageContaining("ck_wallets_balance");
     }
 
-    // 가입 API가 아직 없으므로 회원 행을 직접 넣는다. 제약이 가장 적은 "구글로만 가입한 회원" 모양 (이메일·비밀번호 없음).
+    // 가입 API를 거치지 않고 회원 행을 직접 넣는다. 제약이 가장 적은 "구글로만 가입한 회원" 모양 (이메일·비밀번호 없음).
     private long insertUser() {
         return insertUser(nextNickname());
     }
