@@ -61,10 +61,15 @@
                                                       ├─ 연결 시점에 JWT 검증 ──(실패)──▶ 연결 거부 (TOKEN_EXPIRED / TOKEN_INVALID)
                                                       ├─ Redis에 현재 familyId가 없거나 토큰의 familyId와 다름 ──▶ 연결 거부 (TOKEN_EXPIRED)
                                                       ├─ Redis에 suspended:{userId} 있음 ──▶ 연결 거부 (ACCOUNT_SUSPENDED)
+                                                      ├─ 강제 로그아웃(권한 회수·탈퇴) 전에 발급된 토큰 ──▶ 연결 거부 (TOKEN_INVALID)
                                                       └─ 세션에 userId 기록 → 이후 섬 입장 메시지로 섬에 들어감
 ```
 
 **CONNECT 때 familyId를 확인하는 이유**: Access Token은 로그아웃하거나 다른 기기에서 로그인한 뒤에도 만료(최대 30분)까지 유효합니다. 확인하지 않으면 밀려난 기기(또는 탈취된 토큰)가 그 토큰으로 다시 CONNECT해서 **지금 쓰는 기기의 연결을 `REPLACED`로 끊을 수 있습니다.** REST와 달리 WebSocket은 연결할 때 한 번만 확인하면 되므로 Redis 조회 부담이 없습니다. 사유는 `TOKEN_EXPIRED`로 줍니다. 프론트가 재발급을 시도해서, 같은 브라우저의 다른 탭에서 다시 로그인한 경우면 새 토큰으로 붙고, 밀려난 기기면 재발급이 401이라 로그인 화면으로 갑니다.
+
+**Redis를 읽지 못하면 familyId·정지 확인을 건너뛰고 연결을 받습니다.** REST의 정지·강제 로그아웃 확인과 같은 방향입니다. 막으면 Redis 장애가 곧 실시간 기능 전체의 장애가 됩니다. 장애 동안에는 밀려난 기기가 남은 토큰(최대 30분)으로 다시 연결할 수 있지만, 그동안은 로그인·재발급도 되지 않아 새 토큰이 나오지 않습니다.
+
+구현은 로그인 기능(`auth`)이 `common.websocket.StompTokenVerifier`를 구현해 둡니다. 지금 familyId가 로그인 기능의 Refresh Token 저장소(`refresh:{userId}`)에 있기 때문입니다.
 
 어느 섬에 들어갈지는 CONNECT가 아니라 **섬 입장 메시지**(`/app/island/{islandId}/enter`)로 정합니다 ([섬 입장](island.md#island-enter)).
 
