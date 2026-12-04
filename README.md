@@ -24,7 +24,7 @@
 git clone https://github.com/hodogu-021025/haru-island.git
 cd haru-island
 
-# 1. 비밀값 파일 만들기 (처음 한 번). DB_PASSWORD에 아무 값이나 넣습니다.
+# 1. 비밀값 파일 만들기 (처음 한 번). DB_PASSWORD에는 아무 값이나, JWT_SECRET에는 32자 이상 아무 값이나 넣습니다.
 cp .env.example .env
 
 # 2. PostgreSQL과 Redis 띄우기
@@ -55,6 +55,7 @@ docker compose down -v    # 데이터까지 지우고 처음부터 (로컬 DB가
 | 증상 | 원인과 해결 |
 |---|---|
 | `password authentication failed for user "${DB_USERNAME}"` | `.env`가 없거나 값이 비어 있습니다. 1번을 다시 확인하세요 |
+| 서버가 뜨지 않고 `app.jwt.secret은 32바이트 이상이어야 합니다` | `.env`에 `JWT_SECRET`이 없거나 32자보다 짧습니다. [.env.example](.env.example)을 보고 한 줄을 추가하세요 |
 | `password authentication failed for user "haru"` | DB는 처음 만들 때의 비밀번호를 기억합니다. `.env`의 비밀번호를 바꿨거나 저장소를 다른 폴더에 다시 받았다면 `docker compose down -v` 후 다시 띄우세요 (로컬 DB 데이터가 지워집니다) |
 | 테스트가 `Could not find a valid Docker environment`로 실패 | Docker Desktop이 꺼져 있습니다 |
 | `spotlessJavaCheck` 실패 | `./gradlew spotlessApply`를 돌리고 다시 커밋하세요 |

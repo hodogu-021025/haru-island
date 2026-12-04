@@ -7,15 +7,18 @@ import lombok.experimental.Accessors;
 import org.springframework.http.HttpStatus;
 
 /**
- * 보안 필터가 쓰는 에러 코드.
+ * 보안 필터가 쓰는 에러 코드. 로그인도 {@link #ACCOUNT_SUSPENDED}를 같이 쓴다 (코드 이름은 한 곳에만 둔다).
  *
- * <p>지금은 "로그인하지 않은 요청" 하나만 있다. 만료·재발급 같은 나머지 401 코드는 로그인 기능에서 JWT 필터를 붙일 때 추가한다.
+ * <p>프론트는 401 중에 {@link #ACCESS_TOKEN_EXPIRED}일 때만 재발급을 시도하고, 나머지는 로그인 화면으로 보낸다 (specs/errors.md).
+ * Refresh Token 쪽 코드는 재발급 기능에서 추가한다.
  */
 @Getter
 @Accessors(fluent = true)
 @RequiredArgsConstructor
 public enum SecurityErrorCode implements ErrorCode {
-    ACCESS_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다");
+    ACCESS_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다"),
+    ACCESS_TOKEN_EXPIRED(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다"),
+    ACCOUNT_SUSPENDED(HttpStatus.FORBIDDEN, "이용이 정지된 계정입니다");
 
     private final HttpStatus status;
     private final String message;

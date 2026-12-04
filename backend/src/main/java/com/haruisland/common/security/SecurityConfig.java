@@ -16,6 +16,7 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -23,7 +24,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 /**
  * 보안 설정의 틀. "기본은 로그인 필요, 아래 목록만 예외"로 짠다.
  *
- * <p>새 API를 만들면 따로 손대지 않아도 로그인이 필요한 상태가 된다. JWT 인증 필터는 로그인 기능에서 붙인다 (지금은 모든 보호 경로가 401).
+ * <p>새 API를 만들면 따로 손대지 않아도 로그인이 필요한 상태가 된다. 로그인한 사용자는 {@link JwtAuthenticationFilter}가 Access Token을
+ * 확인해 등록한다.
  */
 @Configuration
 @EnableWebSecurity
@@ -55,6 +57,8 @@ public class SecurityConfig {
             HttpSecurity http,
             JsonAuthenticationEntryPoint authenticationEntryPoint,
             JsonAccessDeniedHandler accessDeniedHandler,
+            AccessTokenVerifier accessTokenVerifier,
+            AccessBlockChecker accessBlockChecker,
             @Value("${springdoc.api-docs.enabled:false}") boolean apiDocsEnabled)
             throws Exception {
         http
@@ -67,6 +71,9 @@ public class SecurityConfig {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable)
+                .addFilterBefore(
+                        new JwtAuthenticationFilter(accessTokenVerifier, accessBlockChecker),
+                        UsernamePasswordAuthenticationFilter.class)
                 .exceptionHandling(handling -> handling.authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
                 .authorizeHttpRequests(authorize -> {

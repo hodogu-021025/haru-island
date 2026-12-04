@@ -4,3 +4,5 @@ app:
   allowed-origins:
     - http://localhost:5173
   front-base-url: http://localhost:5173
+  jwt:
+    secret: test-only-jwt-secret-0123456789-abcdefghijklmnop
