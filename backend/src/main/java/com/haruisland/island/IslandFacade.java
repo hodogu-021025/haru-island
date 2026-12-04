@@ -1,6 +1,7 @@
 package com.haruisland.island;
 
 import com.haruisland.island.service.IslandService;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -23,5 +24,23 @@ public class IslandFacade {
      */
     public void requireMember(Long islandId, Long userId) {
         islandService.requireMember(islandId, userId);
+    }
+
+    /**
+     * 그 섬의 섬장인지. 멤버 확인은 하지 않으므로 {@link #requireMember}를 먼저 부른 뒤에 쓴다. 없는 섬이면 false.
+     *
+     * <p>예: 일정·여행은 작성자 말고 섬장도 지울 수 있다.
+     */
+    public boolean isOwner(Long islandId, Long userId) {
+        return islandService.isOwner(islandId, userId);
+    }
+
+    /**
+     * 지금 그 섬에 속한 회원 id (섬장 포함). 멤버 확인은 하지 않으므로 {@link #requireMember}를 먼저 부른 뒤에 쓴다.
+     *
+     * <p>예: 일정 작성자가 섬을 나갔으면 "나간 섬원"으로 보여 준다.
+     */
+    public Set<Long> memberIds(Long islandId) {
+        return islandService.memberIds(islandId);
     }
 }
