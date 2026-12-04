@@ -1,4 +1,5 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
+import { AdminPage } from '@/features/admin'
 import { DevIndexPage } from './DevIndexPage'
 import { devPages } from './devRoutes'
 import { HomePage } from './HomePage'
@@ -19,6 +20,8 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
  */
 export const router = createBrowserRouter([
   { path: '/', element: <HomePage /> },
+  // 메뉴는 하위 경로가 아니라 ?menu= 로 바꾼다 (features/admin/sections.tsx). 권한 판단은 서버가 한다.
+  { path: '/admin', element: <AdminPage /> },
   ...devRoutes,
   { path: '*', element: <NotFoundPage /> },
 ])
