@@ -28,7 +28,7 @@ class AccessBlockCheckerTest {
 
         AccessBlockChecker checker = new AccessBlockChecker(redisTemplate, new AppTime(Clock.systemUTC()));
 
-        assertThatCode(() -> checker.check(new AccessToken(1L, Role.USER, "family", Instant.EPOCH)))
+        assertThatCode(() -> checker.check(new AccessToken(1L, Role.USER, "family", Instant.EPOCH, Instant.EPOCH)))
                 .doesNotThrowAnyException();
     }
 }

@@ -32,11 +32,22 @@ public class RefreshTokenStore {
             redis.call('PEXPIRE', KEYS[1], ARGV[3])
             """);
 
+    private static final String FAMILY_ID = "familyId";
+
     private final StringRedisTemplate redisTemplate;
     private final JwtProperties jwtProperties;
 
     public static String key(long userId) {
         return "refresh:" + userId;
+    }
+
+    /**
+     * 지금 로그인의 familyId. 로그인한 적이 없거나, 로그아웃했거나, Refresh Token이 만료됐으면 null.
+     *
+     * <p>WebSocket CONNECT가 예전 로그인의 Access Token을 걸러 낼 때 쓴다 (specs/world.md의 연결 인증).
+     */
+    public String currentFamilyId(long userId) {
+        return (String) redisTemplate.opsForHash().get(key(userId), FAMILY_ID);
     }
 
     /** 새 로그인으로 바꾼다. 이 순간 다른 기기의 Refresh Token은 무효가 된다. 수명은 Refresh Token과 같다. */
