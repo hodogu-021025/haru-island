@@ -64,9 +64,9 @@ class SignupServiceTest {
     }
 
     @Test
-    @DisplayName("가입 요청을 문자열로 바꿔도 비밀번호는 보이지 않는다 (로그에 남지 않게)")
-    void requestHidesPassword() {
-        assertThat(request.toString()).doesNotContain("password1!").contains("a@b.com", "하루");
+    @DisplayName("가입 요청을 문자열로 바꿔도 비밀번호와 이메일은 보이지 않는다 (로그에 남지 않게)")
+    void requestHidesPasswordAndEmail() {
+        assertThat(request.toString()).doesNotContain("password1!", "a@b.com").contains("하루");
     }
 
     private void failSaveWith(String constraint) {

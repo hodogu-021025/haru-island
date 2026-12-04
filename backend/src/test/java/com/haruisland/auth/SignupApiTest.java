@@ -165,6 +165,23 @@ class SignupApiTest {
     }
 
     @Test
+    @DisplayName("전각 공백(U+3000)만 넣은 입력칸도 빈 칸으로 보고 '입력해 주세요' 하나만 알려 준다")
+    void treatsFullWidthSpaceAsBlank() throws Exception {
+        String blank = "　".repeat(8);
+        signUp(uniqueEmail(), blank, blank)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.length()").value(2))
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'password')].message")
+                        .value("비밀번호를 입력해 주세요"))
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'nickname')].message")
+                        .value("닉네임을 입력해 주세요"));
+        checkNickname(blank)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.length()").value(1))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("닉네임을 입력해 주세요"));
+    }
+
+    @Test
     @DisplayName("한 IP에서 1분에 20번 넘게 가입을 부르면 429. 입력값이 틀린 요청도 센다")
     void limitsSignupPerIp() throws Exception {
         String ip = uniqueIp();

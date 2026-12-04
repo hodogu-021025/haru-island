@@ -30,9 +30,12 @@ public record SignupRequest(
         nickname = nickname == null ? null : User.normalizeNickname(nickname);
     }
 
-    /** record 기본 toString은 비밀번호까지 그대로 보여 줘서, 실수로 로그에 찍혀도 남지 않게 가린다. */
+    /**
+     * record 기본 toString은 모든 값을 그대로 보여 줘서, 실수로 로그에 찍혀도 남지 않게 비밀번호와 이메일(개인 정보)을 가린다. 공통 에러 처리기도
+     * 같은 이유로 저장하려던 값을 로그에 남기지 않는다.
+     */
     @Override
     public String toString() {
-        return "SignupRequest[email=" + email + ", password=****, nickname=" + nickname + "]";
+        return "SignupRequest[email=****, password=****, nickname=" + nickname + "]";
     }
 }
