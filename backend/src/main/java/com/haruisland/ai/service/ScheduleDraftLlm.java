@@ -50,7 +50,13 @@ public class ScheduleDraftLlm {
     private final AiProperties properties;
     private final BeanOutputConverter<LlmScheduleDraft> converter = new BeanOutputConverter<>(LlmScheduleDraft.class);
 
-    /** 제한 시간을 걸기 위해 LLM 호출을 따로 실행한다. 요청마다 가벼운 가상 스레드 하나를 쓴다. */
+    /**
+     * 제한 시간을 걸기 위해 LLM 호출을 따로 실행한다. 요청마다 가벼운 가상 스레드 하나를 쓴다.
+     *
+     * <p>제한 시간은 사용자를 기다리게 하지 않는 데까지만이다. {@link CompletableFuture#cancel}은 실행 중인 스레드를 중단하지 않아서,
+     * 503을 준 뒤에도 이 가상 스레드는 Gemini 응답이나 HTTP 클라이언트의 자체 제한 시간까지 기다린다. 사용자별 호출 제한(1분 5회)이 있어
+     * 쌓여도 몇 개뿐이다.
+     */
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     public ScheduleDraftLlm(ChatClient.Builder chatClientBuilder, AiProperties properties) {
@@ -88,6 +94,7 @@ public class ScheduleDraftLlm {
         try {
             return future.get(properties.timeout().toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
+            // 결과를 버린다는 표시일 뿐, 진행 중인 Gemini 호출을 끊지는 않는다 (위 executor 설명).
             future.cancel(true);
             throw new AiCallException(
                     AiCallResult.TIMEOUT,
@@ -150,7 +157,7 @@ public class ScheduleDraftLlm {
                 - 시각이 있으면 allDay는 false, startAt·endAt에 +09:00을 붙인다. 끝 시각을 말하지 않았으면 endAt은 null이다.
                 - "저녁 7시"는 19:00, "오후 3시"는 15:00, "밤 11시"는 23:00, "아침 9시"·"오전 9시"는 09:00이다.
                 - 시각이 없으면 allDay는 true, startDate·endDate를 쓴다. endDate는 마지막 날이고, 하루짜리면 startDate와 같다.
-                - title은 일정 이름만 짧게 쓰고 날짜·시각 표현은 뺀다.
+                - title은 일정 이름만 짧게(50자 이내) 쓰고 날짜·시각 표현은 뺀다.
                 """.formatted(
                 NOW_FORMAT.format(now), today.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.KOREAN), calendar);
     }

@@ -54,7 +54,7 @@ class ScheduleDraftParserTest {
     }
 
     @Test
-    @DisplayName("LLM이 제목을 비우면 말한 문장을 제목으로 쓰고, 100자로 자른다")
+    @DisplayName("LLM이 제목을 비우면 말한 문장을 제목으로 쓰고, 일정 제목 최대 길이(50자)로 자른다")
     void titleFallback() {
         ScheduleDraftResponse blank =
                 parser.parse(timed(" ", "2026-12-05T15:00:00+09:00", null), " 내일 오후 3시 치과 ", TODAY);
@@ -62,7 +62,24 @@ class ScheduleDraftParserTest {
                 parser.parse(timed("가".repeat(150), "2026-12-05T15:00:00+09:00", null), "입력", TODAY);
 
         assertThat(blank.title()).isEqualTo("내일 오후 3시 치과");
-        assertThat(longTitle.title()).hasSize(100);
+        assertThat(longTitle.title()).hasSize(50);
+    }
+
+    @Test
+    @DisplayName("일정 API와 같이 자바 문자열 길이 50으로 자르되, 이모지를 반으로 가르지 않고 잘린 끝의 공백은 지운다")
+    void titleTruncationKeepsCharactersWhole() {
+        String emojiTitle = "🎉".repeat(30); // 이모지 하나는 자바 문자열 길이로 2 → 25개까지
+        String emojiAtCut = "가".repeat(49) + "🎉🎉"; // 50번째 칸이 이모지 앞 절반
+        String spaceAtCut = "가".repeat(49) + " 나머지";
+
+        assertThat(titleOf(emojiTitle)).isEqualTo("🎉".repeat(25));
+        assertThat(titleOf(emojiAtCut)).isEqualTo("가".repeat(49));
+        assertThat(titleOf(spaceAtCut)).isEqualTo("가".repeat(49));
+    }
+
+    private String titleOf(String llmTitle) {
+        return parser.parse(timed(llmTitle, "2026-12-05T15:00:00+09:00", null), "입력", TODAY)
+                .title();
     }
 
     @Test

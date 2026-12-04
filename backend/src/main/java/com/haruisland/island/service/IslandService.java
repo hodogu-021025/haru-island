@@ -6,6 +6,7 @@ import com.haruisland.island.domain.IslandErrorCode;
 import com.haruisland.island.domain.IslandMember;
 import com.haruisland.island.repository.IslandMemberRepository;
 import com.haruisland.island.repository.IslandRepository;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -37,5 +38,18 @@ public class IslandService {
         if (islandId == null || userId == null || !islandMemberRepository.existsByIslandIdAndUserId(islandId, userId)) {
             throw new BusinessException(IslandErrorCode.NOT_ISLAND_MEMBER);
         }
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isOwner(Long islandId, Long userId) {
+        return islandRepository
+                .findById(islandId)
+                .map(island -> island.isOwnedBy(userId))
+                .orElse(false);
+    }
+
+    @Transactional(readOnly = true)
+    public Set<Long> memberIds(Long islandId) {
+        return Set.copyOf(islandMemberRepository.findUserIdsByIslandId(islandId));
     }
 }

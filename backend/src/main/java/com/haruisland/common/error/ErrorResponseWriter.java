@@ -22,10 +22,14 @@ public class ErrorResponseWriter {
     private final AppTime appTime;
 
     public void write(HttpServletResponse response, ErrorCode errorCode) throws IOException {
+        write(response, errorCode, errorCode.message());
+    }
+
+    /** 기본 문구 대신 상황에 맞는 문구로 응답한다 (예: 정지 기한). */
+    public void write(HttpServletResponse response, ErrorCode errorCode, String message) throws IOException {
         response.setStatus(errorCode.status().value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        objectMapper.writeValue(
-                response.getOutputStream(), ErrorResponse.of(errorCode, errorCode.message(), appTime.now()));
+        objectMapper.writeValue(response.getOutputStream(), ErrorResponse.of(errorCode, message, appTime.now()));
     }
 }

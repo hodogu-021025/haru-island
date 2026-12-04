@@ -17,6 +17,11 @@ spring:
         default_batch_fetch_size: 100
         jdbc:
           time_zone: UTC
+  data:
+    redis:
+      # 기본값은 60초다. Redis가 응답하지 않을 때 "막지 않고 통과"(호출 제한, 로그인 필터)가 요청마다 60초씩 기다린 뒤에야 통과하지 않게 짧게 둔다.
+      timeout: 2s
+      connect-timeout: 2s
   flyway:
     # 늦게 머지된 마이그레이션의 버전이 더 이르더라도 적용하고 앱이 뜨게 한다.
     out-of-order: true
@@ -33,7 +38,8 @@ spring:
         transcription: none
     google:
       genai:
-        # 키가 없는 팀원도 앱은 뜨게 한다. 빈 값이면 Spring AI가 시작을 막으므로 가짜 값을 기본으로 두고, AI 호출만 503이 된다.
+        # 키가 없는 팀원도 앱은 뜨게 한다: 이름이 아예 없으면 가짜 값이 들어가 AI 호출만 503이 된다.
+        # 기본값은 이름이 없을 때만 쓰인다. .env에 빈 값(GEMINI_API_KEY=)을 두면 Spring AI가 시작을 막으므로 .env.example에는 주석으로 둔다.
         api-key: ${GEMINI_API_KEY:not-set}
         chat:
           # 모델 이름은 코드가 아니라 여기서만 바꾼다. 새 키로는 gemini-2.5-flash를 쓸 수 없고(404), Flash는 몰리면 503이 잦다.
@@ -61,6 +67,11 @@ springdoc:
     enabled: false
 
 app:
+  jwt:
+    # 토큰 서명 키. 비밀값이라 환경변수로만 받는다 (32바이트 이상, 없으면 서버가 뜨지 않는다).
+    secret: ${JWT_SECRET}
+    access-token-ttl: 30m
+    refresh-token-ttl: 14d
   # 호출 횟수 제한 한도 (specs/rate-limit.md의 시작값). 코드를 고치지 않고 여기 숫자만 바꾼다.
   rate-limit:
     public-api: { limit: 20, window: 1m }     # 닉네임 확인·가입·구글 가입·로그인, IP당

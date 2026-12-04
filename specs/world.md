@@ -13,6 +13,8 @@
 { "seq": 1042, "x": 12.3, "z": -4.1, "rotY": 1.57, "animState": "WALK" }
 ```
 
+좌표 단위는 미터입니다. 3D 장면은 1단위 = 1m로 그리고(Kenney 모델은 2배로 키워 아바타 키 약 1.8m), `x`·`z`는 땅 위 위치, `rotY`는 라디안입니다. 아래의 "5m 이상"이나 다른 명세의 거리도 같은 단위입니다.
+
 `userId`는 보내지 않습니다. 서버가 WebSocket 연결의 인증 정보에서 꺼내 붙입니다. 클라이언트가 보낸 값을 그대로 믿으면 다른 사람인 척할 수 있습니다.
 
 > **`seq`가 필요한 이유**: 하나의 WebSocket 연결 안에서는 TCP라서 메시지 순서가 바뀌지 않습니다. 하지만 재연결(토큰 만료 전 선제 재연결 등) 직후에는 이전 연결의 늦은 메시지와 새 연결의 메시지가 섞일 수 있습니다. 받는 쪽은 **`seq`가 마지막으로 처리한 값보다 클 때만** 목표 좌표를 갱신합니다. 재연결하면 `seq`를 0으로 되돌리지 않고 이어서 씁니다.
@@ -68,7 +70,7 @@
 
 어느 섬에 들어갈지는 CONNECT가 아니라 **섬 입장 메시지**(`/app/island/{islandId}/enter`)로 정합니다 ([섬 입장](island.md#island-enter)).
 
-브라우저 WebSocket은 최초 HTTP 연결(handshake)에 `Authorization` 헤더를 붙일 수 없습니다. 그래서 토큰은 **STOMP CONNECT 프레임의 헤더**에 담고, 서버는 `ChannelInterceptor`에서 CONNECT 메시지를 받을 때 검증합니다.
+브라우저 WebSocket은 최초 HTTP 연결(handshake)에 `Authorization` 헤더를 붙일 수 없습니다. 그래서 토큰은 **STOMP CONNECT 프레임의 헤더**(`Authorization: Bearer {Access Token}`, REST와 같은 형식)에 담고, 서버는 `ChannelInterceptor`에서 CONNECT 메시지를 받을 때 검증합니다.
 
 **연결 중 Access Token이 만료되면 연결을 끊습니다.**
 
