@@ -11,4 +11,6 @@ public interface UserItemRepository extends JpaRepository<UserItem, Long> {
     /** 그 회원이 가진 아이템 id. 아이템 목록에서 "가진 것" 표시에 쓴다. */
     @Query("SELECT ui.itemId FROM UserItem ui WHERE ui.userId = :userId")
     Set<Long> findItemIdsByUserId(@Param("userId") Long userId);
+
+    boolean existsByUserIdAndItemId(Long userId, Long itemId);
 }

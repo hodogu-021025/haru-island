@@ -1,6 +1,9 @@
 package com.haruisland.shop.service;
 
 import com.haruisland.shop.domain.Wallet;
+import com.haruisland.shop.dto.LedgerEntryResponse;
+import com.haruisland.shop.dto.WalletResponse;
+import com.haruisland.shop.repository.CurrencyLedgerRepository;
 import com.haruisland.shop.repository.WalletRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -12,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class WalletService {
 
     private final WalletRepository walletRepository;
+    private final CurrencyLedgerRepository currencyLedgerRepository;
 
     /**
      * 빈 지갑을 만든다. 가입 이벤트 리스너(WalletOnSignup)가 부른다. 회원 생성과 같은 트랜잭션이어야 하므로 이미 열린 트랜잭션 안에서만 부를
@@ -22,5 +26,18 @@ public class WalletService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void createWallet(Long userId) {
         walletRepository.saveAndFlush(Wallet.emptyFor(userId));
+    }
+
+    /** 내 잔액과 최근 재화 내역. */
+    @Transactional(readOnly = true)
+    public WalletResponse getMyWallet(Long userId) {
+        // 가입 때 지갑이 함께 만들어지므로 없으면 데이터가 잘못된 것이다.
+        Wallet wallet =
+                walletRepository.findById(userId).orElseThrow(() -> new IllegalStateException("지갑이 없는 회원: " + userId));
+        return new WalletResponse(
+                wallet.getBalance(),
+                currencyLedgerRepository.findTop20ByUserIdOrderByIdDesc(userId).stream()
+                        .map(LedgerEntryResponse::from)
+                        .toList());
     }
 }
