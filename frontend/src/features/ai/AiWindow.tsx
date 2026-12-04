@@ -1,0 +1,354 @@
+import { useCallback, useEffect, useId, useState } from 'react'
+import { MAX_INPUT_LENGTH, toDraftFailure, type DraftFailure } from './api'
+import { draftToForm, toggleAllDay, validateForm, type DraftForm } from './draftForm'
+import { useCreateScheduleDraft } from './queries'
+import { useSpeechRecognition } from './useSpeechRecognition'
+import styles from './AiWindow.module.css'
+
+export type AiWindowProps = {
+  open: boolean
+  islandId: number
+  onClose: () => void
+  /**
+   * AI가 422·429·503으로 실패했을 때 일반 일정 추가 화면을 연다. 인식한 글자를 제목으로 넘긴다.
+   * 캘린더(D) 화면이 생기면 3D 연동(팀장)에서 연결한다. 없으면 AI 창 안에서 안내만 보여 준다.
+   */
+  onFallbackToScheduleForm?: (title: string) => void
+}
+
+/**
+ * AI 섬지기 창. 섬지기에게 말을 걸거나 AI 버튼을 누르면 열린다 (specs/ai.md 1~5번).
+ * 열 때마다 처음 상태로 시작하도록, 닫혀 있으면 안쪽 화면을 그리지 않는다.
+ */
+export function AiWindow({ open, ...props }: AiWindowProps) {
+  if (!open) return null
+  return <AiWindowPanel {...props} />
+}
+
+const NOTICE_KEY = 'haru.ai.notice-confirmed.v1'
+
+function readNoticeConfirmed(): boolean {
+  try {
+    return localStorage.getItem(NOTICE_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
+type Step =
+  | { name: 'input' }
+  | { name: 'confirm'; form: DraftForm }
+  | { name: 'fallback'; failure: DraftFailure }
+
+function AiWindowPanel({
+  islandId,
+  onClose,
+  onFallbackToScheduleForm,
+}: Omit<AiWindowProps, 'open'>) {
+  const titleId = useId()
+  const inputId = useId()
+  const [noticeConfirmed, setNoticeConfirmed] = useState(readNoticeConfirmed)
+  const [text, setText] = useState('')
+  const [step, setStep] = useState<Step>({ name: 'input' })
+  const [requestError, setRequestError] = useState<string | null>(null)
+
+  const appendFinal = useCallback((spoken: string) => {
+    setText((prev) => (prev ? `${prev} ${spoken}` : spoken).slice(0, MAX_INPUT_LENGTH))
+  }, [])
+  const speech = useSpeechRecognition({ onFinal: appendFinal })
+  const createDraft = useCreateScheduleDraft(islandId)
+
+  // 안내를 확인한 뒤에는 창이 열리자마자 듣기 시작한다.
+  const { supported, start } = speech
+  useEffect(() => {
+    if (noticeConfirmed && supported) start()
+  }, [noticeConfirmed, supported, start])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  const confirmNotice = () => {
+    try {
+      localStorage.setItem(NOTICE_KEY, 'true')
+    } catch {
+      // 저장하지 못하면 다음에 다시 안내할 뿐이다.
+    }
+    setNoticeConfirmed(true)
+  }
+
+  const requestDraft = () => {
+    const input = text.trim()
+    if (!input || createDraft.isPending) return
+    speech.stop()
+    setRequestError(null)
+    createDraft.mutate(input, {
+      onSuccess: (draft) => setStep({ name: 'confirm', form: draftToForm(draft) }),
+      onError: (error) => {
+        const failure = toDraftFailure(error)
+        if (failure.kind === 'error') {
+          setRequestError(failure.message)
+          return
+        }
+        // 실패해도 말한 내용은 버리지 않는다: 일반 일정 추가 화면에 제목으로 넣어 둔다.
+        if (onFallbackToScheduleForm) {
+          onFallbackToScheduleForm(input)
+          onClose()
+          return
+        }
+        setStep({ name: 'fallback', failure })
+      },
+    })
+  }
+
+  const backToInput = () => {
+    setStep({ name: 'input' })
+    setRequestError(null)
+  }
+
+  return (
+    <div className={styles.backdrop} onClick={onClose}>
+      <section
+        className={styles.panel}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header className={styles.header}>
+          <h2 id={titleId} className={styles.title}>
+            AI 섬지기
+          </h2>
+          <button type="button" className={styles.closeButton} onClick={onClose} aria-label="닫기">
+            ×
+          </button>
+        </header>
+
+        {!noticeConfirmed ? (
+          <div className={styles.body}>
+            <p className={styles.greeting}>처음 오셨네요! 사용하기 전에 알려 드릴게요.</p>
+            <ul className={styles.noticeList}>
+              <li>
+                입력한 내용이 Google Gemini로 전송되고, 무료 등급이라 학습에 쓰일 수 있으니
+                개인정보는 말하지 마세요.
+              </li>
+              <li>일정 물어보기는 섬 일정 제목도 함께 전송됩니다.</li>
+              <li>
+                Chrome에서는 음성 인식을 위해 목소리가 Google 서버로 전송됩니다. 마이크 권한을
+                물으면 허용해 주세요.
+              </li>
+            </ul>
+            <div className={styles.actions}>
+              <button type="button" className={styles.primaryButton} onClick={confirmNotice}>
+                확인했어요
+              </button>
+            </div>
+          </div>
+        ) : step.name === 'input' ? (
+          <div className={styles.body}>
+            <p className={styles.greeting}>일정을 적어 드릴까요, 알려 드릴까요?</p>
+
+            {supported ? (
+              <div className={styles.micRow}>
+                <button
+                  type="button"
+                  className={speech.listening ? styles.micButtonActive : styles.micButton}
+                  onClick={speech.listening ? speech.stop : speech.start}
+                  aria-pressed={speech.listening}
+                  aria-label={speech.listening ? '듣기 멈추기' : '말하기'}
+                >
+                  <MicIcon />
+                </button>
+                <p className={styles.micStatus} aria-live="polite">
+                  {speech.listening ? '듣는 중… 말해 보세요' : '마이크를 누르고 말해 보세요'}
+                </p>
+              </div>
+            ) : (
+              <p className={styles.info}>
+                이 브라우저는 음성 인식을 지원하지 않아요. 아래에 직접 입력해 주세요.
+                (Chrome·Edge·Safari에서는 말로 할 수 있어요)
+              </p>
+            )}
+
+            {speech.error && (
+              <p className={styles.error} role="alert">
+                {speech.error}
+              </p>
+            )}
+
+            <label htmlFor={inputId} className={styles.label}>
+              잘못 들린 글자는 고쳐서 보내 주세요
+            </label>
+            <textarea
+              id={inputId}
+              className={styles.textarea}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              maxLength={MAX_INPUT_LENGTH}
+              rows={3}
+              placeholder="예: 다음 주 금요일 저녁 7시에 민수랑 저녁 약속"
+              autoFocus={!supported}
+            />
+            <div className={styles.inputMeta}>
+              <span className={styles.interim}>{speech.interim}</span>
+              <span>
+                {text.length}/{MAX_INPUT_LENGTH}
+              </span>
+            </div>
+
+            {requestError && (
+              <p className={styles.error} role="alert">
+                {requestError}
+              </p>
+            )}
+
+            <div className={styles.actions}>
+              <button
+                type="button"
+                className={styles.primaryButton}
+                onClick={requestDraft}
+                disabled={!text.trim() || createDraft.isPending}
+              >
+                {createDraft.isPending ? '정리하는 중…' : '일정 만들기'}
+              </button>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                disabled
+                title="캘린더 일정 API가 생기면 연결됩니다"
+              >
+                일정 물어보기
+              </button>
+            </div>
+          </div>
+        ) : step.name === 'confirm' ? (
+          <ConfirmStep
+            form={step.form}
+            onChange={(form) => setStep({ name: 'confirm', form })}
+            onBack={backToInput}
+          />
+        ) : (
+          <div className={styles.body}>
+            <p className={styles.error} role="alert">
+              {step.failure.message}
+            </p>
+            <p className={styles.info}>
+              말씀하신 내용은 그대로 두었어요. 일반 일정 추가 화면에서 날짜와 시간만 골라 주세요.
+            </p>
+            <p className={styles.quote}>“{text.trim()}”</p>
+            <p className={styles.hint}>
+              (캘린더 화면이 연결되면 여기서 일정 추가 화면이 자동으로 열립니다.)
+            </p>
+            <div className={styles.actions}>
+              <button type="button" className={styles.secondaryButton} onClick={backToInput}>
+                다시 말하기
+              </button>
+            </div>
+          </div>
+        )}
+
+        <footer className={styles.footer}>
+          입력 내용은 Google Gemini로 전송되며 학습에 쓰일 수 있어요. 개인정보는 말하지 마세요.
+        </footer>
+      </section>
+    </div>
+  )
+}
+
+type ConfirmStepProps = {
+  form: DraftForm
+  onChange: (form: DraftForm) => void
+  onBack: () => void
+}
+
+function ConfirmStep({ form, onChange, onBack }: ConfirmStepProps) {
+  const titleId = useId()
+  const startId = useId()
+  const endId = useId()
+  const problem = validateForm(form)
+  const inputType = form.allDay ? 'date' : 'datetime-local'
+
+  return (
+    <div className={styles.body}>
+      <p className={styles.greeting}>이렇게 등록할까요? 틀린 곳은 고쳐 주세요.</p>
+
+      <label htmlFor={titleId} className={styles.label}>
+        제목
+      </label>
+      <input
+        id={titleId}
+        className={styles.input}
+        value={form.title}
+        maxLength={100}
+        onChange={(event) => onChange({ ...form, title: event.target.value })}
+      />
+
+      <label className={styles.checkbox}>
+        <input
+          type="checkbox"
+          checked={form.allDay}
+          onChange={(event) => onChange(toggleAllDay(form, event.target.checked))}
+        />
+        종일
+      </label>
+
+      <div className={styles.timeGrid}>
+        <label htmlFor={startId} className={styles.label}>
+          시작
+        </label>
+        <input
+          id={startId}
+          type={inputType}
+          className={styles.input}
+          value={form.start}
+          onChange={(event) => onChange({ ...form, start: event.target.value })}
+        />
+        <label htmlFor={endId} className={styles.label}>
+          {form.allDay ? '끝 (이날까지)' : '끝'}
+        </label>
+        <input
+          id={endId}
+          type={inputType}
+          className={styles.input}
+          value={form.end}
+          onChange={(event) => onChange({ ...form, end: event.target.value })}
+        />
+      </div>
+
+      {problem && <p className={styles.error}>{problem}</p>}
+
+      <div className={styles.actions}>
+        <button
+          type="button"
+          className={styles.primaryButton}
+          disabled
+          title="캘린더 일정 API가 생기면 연결됩니다"
+        >
+          등록
+        </button>
+        <button type="button" className={styles.secondaryButton} onClick={onBack}>
+          다시 말하기
+        </button>
+      </div>
+      <p className={styles.hint}>[등록]은 캘린더 일정 API가 생기면 연결됩니다.</p>
+    </div>
+  )
+}
+
+function MicIcon() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" />
+      <path
+        d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}

@@ -1,0 +1,137 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+/*
+ * 브라우저 내장 Web Speech API(SpeechRecognition)로 말을 글자로 바꾼다.
+ * Chrome·Edge·Safari는 지원하고 Firefox는 지원하지 않는다. TypeScript 기본 타입에 없어서 쓰는 부분만 직접 적는다.
+ */
+type RecognitionAlternative = { transcript: string }
+type RecognitionResult = { isFinal: boolean; 0: RecognitionAlternative }
+type RecognitionEvent = { resultIndex: number; results: ArrayLike<RecognitionResult> }
+type RecognitionErrorEvent = { error: string }
+
+type Recognition = {
+  lang: string
+  interimResults: boolean
+  continuous: boolean
+  maxAlternatives: number
+  start: () => void
+  stop: () => void
+  abort: () => void
+  onstart: (() => void) | null
+  onresult: ((event: RecognitionEvent) => void) | null
+  onerror: ((event: RecognitionErrorEvent) => void) | null
+  onend: (() => void) | null
+}
+
+type RecognitionConstructor = new () => Recognition
+
+function getRecognitionConstructor(): RecognitionConstructor | undefined {
+  if (typeof window === 'undefined') return undefined
+  const w = window as unknown as {
+    SpeechRecognition?: RecognitionConstructor
+    webkitSpeechRecognition?: RecognitionConstructor
+  }
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition
+}
+
+/** 인식 오류 코드를 사용자에게 보여 줄 문구로 바꾼다. 사용자가 멈춘 경우(aborted)는 안내하지 않는다. */
+function toErrorMessage(code: string): string | null {
+  switch (code) {
+    case 'aborted':
+      return null
+    case 'not-allowed':
+    case 'service-not-allowed':
+      return '마이크 권한이 꺼져 있어요. 주소창 옆 아이콘에서 마이크를 허용하거나, 아래에 직접 입력해 주세요.'
+    case 'no-speech':
+      return '말소리가 들리지 않았어요. 마이크 버튼을 눌러 다시 말하거나 직접 입력해 주세요.'
+    case 'audio-capture':
+      return '마이크를 찾지 못했어요. 마이크 연결을 확인하거나 직접 입력해 주세요.'
+    case 'network':
+      return '음성 인식 서버에 연결하지 못했어요. 직접 입력해 주세요.'
+    default:
+      return '음성 인식이 끊겼어요. 다시 말하거나 직접 입력해 주세요.'
+  }
+}
+
+type Options = {
+  /** 확정된 문장. 입력창 뒤에 이어 붙인다. */
+  onFinal: (text: string) => void
+}
+
+export function useSpeechRecognition({ onFinal }: Options) {
+  const [supported] = useState(() => getRecognitionConstructor() !== undefined)
+  const [listening, setListening] = useState(false)
+  // 아직 확정되지 않은 중간 결과. 말하는 동안 흐리게 보여 주기만 한다.
+  const [interim, setInterim] = useState('')
+  const [error, setError] = useState<string | null>(null)
+
+  const recognitionRef = useRef<Recognition | null>(null)
+  const onFinalRef = useRef(onFinal)
+  useEffect(() => {
+    onFinalRef.current = onFinal
+  }, [onFinal])
+
+  const stop = useCallback(() => {
+    recognitionRef.current?.stop()
+  }, [])
+
+  const start = useCallback(() => {
+    const Ctor = getRecognitionConstructor()
+    if (!Ctor) return
+    recognitionRef.current?.abort()
+
+    const recognition = new Ctor()
+    recognition.lang = 'ko-KR'
+    recognition.interimResults = true
+    // 한 문장을 말하고 멈추면 끝난다. iOS Safari는 continuous를 제대로 지원하지 않는다.
+    recognition.continuous = false
+    recognition.maxAlternatives = 1
+
+    recognition.onstart = () => {
+      setError(null)
+      setListening(true)
+    }
+    recognition.onresult = (event) => {
+      let finalText = ''
+      let interimText = ''
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const result = event.results[i]
+        if (!result) continue
+        if (result.isFinal) finalText += result[0].transcript
+        else interimText += result[0].transcript
+      }
+      setInterim(interimText)
+      if (finalText.trim()) onFinalRef.current(finalText.trim())
+    }
+    recognition.onerror = (event) => {
+      setError(toErrorMessage(event.error))
+    }
+    recognition.onend = () => {
+      setListening(false)
+      setInterim('')
+      if (recognitionRef.current === recognition) recognitionRef.current = null
+    }
+
+    recognitionRef.current = recognition
+    try {
+      recognition.start()
+    } catch {
+      // 이미 듣는 중에 다시 start하면 InvalidStateError가 난다. 무시해도 된다.
+    }
+  }, [])
+
+  // 창이 닫히면(컴포넌트가 사라지면) 마이크를 끈다.
+  useEffect(() => {
+    return () => {
+      const recognition = recognitionRef.current
+      if (!recognition) return
+      recognition.onend = null
+      recognition.onresult = null
+      recognition.onerror = null
+      recognition.abort()
+      recognitionRef.current = null
+    }
+  }, [])
+
+  return { supported, listening, interim, error, start, stop }
+}
