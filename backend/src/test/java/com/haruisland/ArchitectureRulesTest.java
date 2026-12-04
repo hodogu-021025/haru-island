@@ -63,6 +63,15 @@ class ArchitectureRulesTest {
                     + " 예외: 다른 기능의 엔티티와 enum은 읽기용으로 참조할 수 있다");
 
     @ArchTest
+    static final ArchRule 다른_기능의_엔티티는_조회만_한다 = classes()
+            .that()
+            .resideInAPackage("com.haruisland..")
+            .should(onlyReadEntitiesOfOtherFeatures())
+            .allowEmptyShould(true)
+            .because("다른 기능의 엔티티는 읽기용으로만 참조한다. 부를 수 있는 것은 조회 메서드(get·is·has·display로 시작)뿐이다."
+                    + " 값을 바꾸거나 만드는 일(예: User.signUpWithEmail, 정지·탈퇴)은 그 기능의 공개 클래스(XxxFacade)에 요청한다");
+
+    @ArchTest
     static final ArchRule common은_기능에_의존하지_않는다 = noClasses()
             .that()
             .resideInAPackage("com.haruisland.common..")
@@ -200,6 +209,33 @@ class ArchitectureRulesTest {
                         events.add(SimpleConditionEvent.violated(dependency, dependency.getDescription()));
                     }
                 });
+            }
+        };
+    }
+
+    private static final java.util.regex.Pattern READ_ONLY_METHOD =
+            java.util.regex.Pattern.compile("^(get|is|has|display)[A-Z].*");
+
+    private static ArchCondition<JavaClass> onlyReadEntitiesOfOtherFeatures() {
+        return new ArchCondition<>("다른 기능의 엔티티에서 조회 메서드만 부른다") {
+            @Override
+            public void check(JavaClass origin, ConditionEvents events) {
+                String originFeature = featureOf(origin);
+                java.util.stream.Stream.concat(
+                                origin.getMethodCallsFromSelf().stream(), origin.getConstructorCallsFromSelf().stream())
+                        .forEach(call -> {
+                            JavaClass owner = call.getTargetOwner();
+                            String ownerFeature = featureOf(owner);
+                            if (ownerFeature == null
+                                    || ownerFeature.equals(originFeature)
+                                    || !owner.isAnnotatedWith(Entity.class)) {
+                                return;
+                            }
+                            if (call.getName().equals("<init>")
+                                    || !READ_ONLY_METHOD.matcher(call.getName()).matches()) {
+                                events.add(SimpleConditionEvent.violated(call, call.getDescription()));
+                            }
+                        });
             }
         };
     }

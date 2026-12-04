@@ -1,8 +1,8 @@
 # 호출 횟수 제한 공통 기능
 
-> **담당: A** · 팀장의 설계에서 이 기능 부분을 옮긴 문서입니다. 설계를 바꿔야 하면 팀장과 상의한 뒤 이 파일을 PR로 고칩니다. 코드 규칙은 [CONVENTIONS.md](../CONVENTIONS.md)에 있습니다.
+> **담당: donggu1121** · 팀장의 설계에서 이 기능 부분을 옮긴 문서입니다. 설계를 바꿔야 하면 팀장과 상의한 뒤 이 파일을 PR로 고칩니다. 코드 규칙은 [CONVENTIONS.md](../CONVENTIONS.md)에 있습니다.
 
-여러 기능이 "누가 일정 시간 안에 몇 번까지"를 Redis로 셉니다. 각자 만들면 여러 벌이 되므로 **A가 `common`에 하나로 만들고** 나머지는 가져다 씁니다.
+여러 기능이 "누가 일정 시간 안에 몇 번까지"를 Redis로 셉니다. 각자 만들면 여러 벌이 되므로 **donggu1121이 `common`에 하나로 만들고** 나머지는 가져다 씁니다.
 
 ## 쓰는 곳
 
@@ -10,16 +10,18 @@
 |---|---|---|---|
 | 닉네임 중복 확인, 회원가입, 구글 가입, 로그인 (팀장) | IP | 1분에 20회 | `429 TOO_MANY_REQUESTS` |
 | 로그인 실패 (팀장) | 이메일 + IP | 5회 실패하면 15분 차단. 성공하면 횟수를 지움 | `429 TOO_MANY_REQUESTS` |
-| 초대 링크 조회 (A) | IP | 1분에 20회 | `429 TOO_MANY_REQUESTS` |
-| AI 초안·조회 (E) | 사용자 | 1분에 5회, 하루 50회 | `429 TOO_MANY_REQUESTS` |
-| 신고·문의 작성 (C, F) | 사용자 | 1시간에 10건 | `429 TOO_MANY_REQUESTS` |
-| 채팅 연속 전송 (C) | 사용자 | 구현하면서 정함 | 연결은 유지하고 `/user/queue/errors`로 `TOO_MANY_REQUESTS` |
+| 초대 링크 조회 (donggu1121) | IP | 1분에 20회 | `429 TOO_MANY_REQUESTS` |
+| AI 초안·조회 (DOHYEON0330) | 사용자 | 1분에 5회, 하루 50회 | `429 TOO_MANY_REQUESTS` |
+| 신고·문의 작성 (weenybeeny03, Leedong77) | 사용자 | 1시간에 10건 | `429 TOO_MANY_REQUESTS` |
+| 채팅 연속 전송 (weenybeeny03) | 사용자 | 구현하면서 정함 | 연결은 유지하고 `/user/queue/errors`로 `TOO_MANY_REQUESTS` |
 
 한도는 시작값이고, 숫자는 설정(`app.*`)으로 빼서 코드를 고치지 않고 바꿀 수 있게 합니다.
 
 ## 만들 것
-- `common`에 "키, 한도, 기간"을 받아 **넘었는지 알려 주는 클래스 하나**. 넘으면 `BusinessException(CommonErrorCode.TOO_MANY_REQUESTS)`를 던지는 메서드도 함께 둡니다.
+- `common`에 "키, 한도, 기간"을 받아 **넘었는지 알려 주는 클래스 하나**(`RateLimiter`). 넘으면 `BusinessException(CommonErrorCode.TOO_MANY_REQUESTS)`를 던지는 메서드도 함께 둡니다.
 - Redis의 `INCR`로 세고, **처음 셀 때만** 만료 시간(TTL)을 겁니다. 세는 것과 TTL을 거는 것 사이에 서버가 죽으면 키가 영원히 남으므로, 두 동작은 Lua 스크립트 하나로 묶습니다.
+- **Redis에 문제가 생기면 막지 않고 통과시킵니다** (2026-12-03 결정). 위 표의 사용자·IP 단위 호출 제한과 로그인 실패 차단이 대상입니다. 호출 제한은 보조 방어선이라, Redis 장애로 가입·로그인 같은 정상 요청까지 막히면 안 되기 때문입니다. 통과시킬 때는 WARN 로그를 남깁니다. 로그인 실패 차단도 함께 풀리므로 Redis 장애 중에는 비밀번호 대입을 막지 못한다는 점을 알고 씁니다.
+  - **예외: AI 서버 전체 하루 한도(`ai:calls:{yyyyMMdd}`)는 Redis 장애 때 막아야 하므로 `RateLimiter`로 만들지 않습니다.** 이유와 동작은 [ai.md](ai.md#ai-usage)에 있습니다.
 - 모든 키에 TTL이 있어야 합니다. 운영 Redis는 메모리가 차면 오래된 키를 지우지 않고 쓰기를 실패시키도록(`noeviction`) 설정돼 있습니다.
 - 하루 단위 한도의 날짜는 `AppTime.today()`(한국 날짜)로 만듭니다.
 - 사용자 IP를 꺼내는 코드는 아래 규칙대로 한 곳(`ClientIpResolver`)에 둡니다.
