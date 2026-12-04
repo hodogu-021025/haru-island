@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.haruisland.auth.domain.User;
 import com.haruisland.shop.service.WalletService;
 import com.haruisland.support.IntegrationTest;
+import jakarta.persistence.EntityManager;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -36,6 +38,9 @@ class ShopFacadeTest {
 
     @Autowired
     PlatformTransactionManager transactionManager;
+
+    @Autowired
+    EntityManager entityManager;
 
     @Test
     @DisplayName("탈퇴하는 회원의 지갑만 지우고 다른 회원의 지갑은 남긴다")
@@ -74,6 +79,23 @@ class ShopFacadeTest {
         assertThat(count("user_items", leavingUserId)).isZero();
         assertThat(count("currency_ledger", leavingUserId)).isOne();
         assertThat(count("user_items", otherUserId)).isOne();
+    }
+
+    @Test
+    @DisplayName("탈퇴 트랜잭션이 들고 있던 엔티티를 떼어 내지 않는다 (지운 뒤에도 회원을 바꿀 수 있음)")
+    void keepsCallersEntitiesManaged() {
+        long userId = insertUserWithWallet();
+        jdbcTemplate.update(
+                "INSERT INTO user_items (user_id, item_id, created_at, updated_at)"
+                        + " SELECT ?, id, now(), now() FROM items WHERE type = 'THEME' AND asset_key = 'sunset'",
+                userId);
+        // 탈퇴 서비스처럼 회원 엔티티를 먼저 읽어 둔다.
+        User leavingUser = entityManager.find(User.class, userId);
+
+        shopFacade.deleteUserData(userId);
+
+        assertThat(entityManager.contains(leavingUser)).isTrue();
+        assertThat(count("user_items", userId)).isZero();
     }
 
     @Test
