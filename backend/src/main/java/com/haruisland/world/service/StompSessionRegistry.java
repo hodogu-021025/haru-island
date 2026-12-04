@@ -84,6 +84,19 @@ public class StompSessionRegistry {
     }
 
     /**
+     * 그 사용자의 연결을 사유 코드로 닫는다. 연결이 없으면 아무것도 하지 않는다.
+     *
+     * <p>매핑을 먼저 지우고 닫는다. 그래서 뒤따르는 끊김 처리는 "이미 정리된 연결"로 보고 아무것도 하지 않는다 (서버가 일부러 끊은 경우는 퇴장
+     * 대기 없이 바로 퇴장).
+     */
+    public void disconnect(Long userId, WsCloseReason reason) {
+        CurrentSession removed = current.remove(userId);
+        if (removed != null) {
+            sessions.close(removed.sessionId(), reason);
+        }
+    }
+
+    /**
      * 만료된 연결을 닫는다. 매핑은 여기서 지우지 않고 끊김 처리({@link #onDisconnect})에 맡긴다. 재발급 뒤 곧 다시 붙는 연결이라
      * 일반 끊김처럼 다뤄야 섬 퇴장·입장 알림이 깜빡이지 않는다.
      */
