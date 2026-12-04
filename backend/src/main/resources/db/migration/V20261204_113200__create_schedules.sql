@@ -4,7 +4,7 @@ CREATE TABLE schedules (
     id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     island_id  BIGINT      NOT NULL,
     author_id  BIGINT      NOT NULL,
-    title      VARCHAR(100) NOT NULL,
+    title      VARCHAR(50) NOT NULL,
     all_day    BOOLEAN     NOT NULL,
     start_at   TIMESTAMPTZ,
     end_at     TIMESTAMPTZ,
