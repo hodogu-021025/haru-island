@@ -3,5 +3,5 @@
  * 개발 서버에서만 열리고 배포 빌드에는 주소가 없다.
  */
 export function DevPage() {
-  return <h1>AI 섬지기 개발 화면</h1>
+  return <h1>AI 섬지기 개발 화면 (음성으로 일정 만들기·물어보기)</h1>
 }
