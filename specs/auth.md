@@ -2,7 +2,7 @@
 
 > **담당: 팀장** · 로그인 기능의 설계는 팀장이 관리하고, 이 문서에는 **다른 기능과 프론트가 알아야 할 것**만 적습니다. 회원 테이블과 가입 이벤트는 [users.md](users.md), 에러 코드 전체는 [errors.md](errors.md#errors)에 있습니다.
 >
-> 지금은 회원가입, 닉네임 중복 확인, 로그인까지 들어와 있습니다. Access Token 확인(로그인 필터)과 `GET /api/me`는 다음 PR, 재발급과 로그아웃은 그다음 PR에서 만듭니다. "(다음 PR)"이라고 적힌 것은 아직 코드에 없습니다.
+> 지금은 회원가입, 닉네임 중복 확인, 로그인, Access Token 확인, `GET /api/me`까지 들어와 있습니다. 재발급과 로그아웃은 다음 PR에서 만듭니다. "(다음 PR)"이라고 적힌 것은 아직 코드에 없습니다.
 
 ## API
 
@@ -11,9 +11,9 @@
 | POST | `/api/auth/signup` | 불필요 | 회원가입 | 있음 |
 | GET | `/api/auth/check-nickname?nickname=` | 불필요 | 닉네임 중복 확인 | 있음 |
 | POST | `/api/auth/login` | 불필요 | 로그인, 토큰 발급 | 있음 |
-| GET | `/api/me` | Access Token | 내 정보 (회원 번호, 이메일, 닉네임, 권한, 비밀번호 유무) | 다음 PR |
-| POST | `/api/auth/refresh` | Refresh 쿠키 | Access Token 재발급 | 그다음 PR |
-| POST | `/api/auth/logout` | Refresh 쿠키 | 로그아웃 | 그다음 PR |
+| GET | `/api/me` | Access Token | 내 정보 (회원 번호, 이메일, 닉네임, 권한, 비밀번호 유무) | 있음 |
+| POST | `/api/auth/refresh` | Refresh 쿠키 | Access Token 재발급 | 다음 PR |
+| POST | `/api/auth/logout` | Refresh 쿠키 | 로그아웃 | 다음 PR |
 
 로그인 없이 부를 수 있는 API(가입, 닉네임 확인, 로그인)는 **IP당 1분에 20회**까지입니다. 넘으면 `429 TOO_MANY_REQUESTS`이고, 입력값이 틀린 요청도 횟수에 들어갑니다 ([rate-limit.md](rate-limit.md)).
 
@@ -84,6 +84,22 @@ Set-Cookie: refresh_token=<Refresh Token>; Path=/api/auth; Max-Age=1209600; Secu
 - `Authorization` 헤더에 만료된 토큰이 붙어 있어도 로그인·가입·닉네임 확인은 막히지 않습니다.
 - Redis에 문제가 있는 동안 **로그인은 `500 INTERNAL_ERROR`**입니다. Refresh Token을 저장하지 못하면 로그인을 성공시키지 않습니다.
 
+<a id="me"></a>
+### 내 정보
+
+```http
+GET /api/me
+Authorization: Bearer <Access Token>
+
+200 OK
+{ "id": 42, "email": "minsu@example.com", "nickname": "하루섬", "role": "USER", "hasPassword": true }
+```
+
+- `email`은 구글로만 가입한 회원이면 `null`입니다. `hasPassword`가 `false`면 이메일·비밀번호 로그인을 쓸 수 없는 회원입니다.
+- `role`은 `USER` 또는 `ADMIN`이고, 토큰이 아니라 DB의 값입니다.
+- 구글 연결 여부는 구글 로그인 PR에서 필드를 추가합니다 (필드가 늘어나는 것이라 기존 코드는 깨지지 않습니다).
+- 프론트는 로그인 직후와 새로고침 뒤에 이 API로 내 정보를 채웁니다.
+
 ### 에러와 프론트 동작
 
 에러 응답 형식은 [CONVENTIONS.md의 에러 응답 형식](../CONVENTIONS.md#error-format)과 같습니다. 입력값 오류는 `fieldErrors`에 입력칸 이름과 문구가 들어 있으니, 문구를 그대로 그 입력칸 아래에 보여 주면 됩니다.
@@ -94,16 +110,19 @@ Set-Cookie: refresh_token=<Refresh Token>; Path=/api/auth; Max-Age=1209600; Secu
 | 409 | `DUPLICATE_EMAIL` | 이미 가입된 이메일 | 이메일 입력칸에 표시 |
 | 409 | `DUPLICATE_NICKNAME` | 이미 쓰는 닉네임 (대소문자 무시) | 닉네임 입력칸에 표시 |
 | 401 | `LOGIN_FAILED` | 이메일 또는 비밀번호가 틀림 | 로그인 폼에 `message` 표시 |
-| 403 | `ACCOUNT_SUSPENDED` | 정지된 계정의 로그인 | `message`(정지 기한 포함) 안내 + 로그인 화면. 재발급하지 않음 |
+| 401 | `ACCESS_TOKEN_EXPIRED` | Access Token 만료 | **재발급 후 원래 요청을 한 번 다시 시도** |
+| 401 | `ACCESS_TOKEN_INVALID` | Access Token 없음, 서명·형식 오류, 강제 로그아웃 전에 발급된 토큰 | 로그인 화면 |
+| 403 | `ACCOUNT_SUSPENDED` | 정지된 계정의 로그인·API 호출 | `message`(정지 기한 포함) 안내 + 로그인 화면. 재발급하지 않음 |
+| 403 | `ACCESS_DENIED` | 관리자가 아닌 회원이 `/api/admin/**` 호출 | (정상 화면에서는 생기지 않음) |
 | 429 | `TOO_MANY_REQUESTS` | IP 호출 한도 초과, 로그인 5번 실패 | "잠시 후 다시 시도해 주세요" |
 | 500 | `INTERNAL_ERROR` | 서버 오류 (가입 이벤트 리스너 실패 포함) | "잠시 후 다시 시도해 주세요" |
 
-토큰 쪽 코드(`ACCESS_TOKEN_EXPIRED` 등)와 무한 재발급을 막는 규칙은 [errors.md의 인증 쪽 에러 코드](errors.md)에 있습니다. **401 중에 재발급을 시도하는 것은 `ACCESS_TOKEN_EXPIRED` 하나뿐**이고, 나머지 401은 바로 로그인 화면으로 보냅니다.
+재발급 쪽 코드(`REFRESH_TOKEN_INVALID` 등)와 무한 재발급을 막는 규칙은 [errors.md의 인증 쪽 에러 코드](errors.md)에 있습니다. **401 중에 재발급을 시도하는 것은 `ACCESS_TOKEN_EXPIRED` 하나뿐**이고, 나머지 401은 바로 로그인 화면으로 보냅니다.
 
 <a id="auth-user"></a>
 ## 내 기능에서 로그인한 사용자 쓰기
 
-로그인 필터는 다음 PR에서 들어오지만, **컨트롤러와 테스트는 지금 아래처럼 만들어 두면** 필터가 들어온 뒤에도 고칠 것이 없습니다.
+로그인 필터가 `Authorization: Bearer <Access Token>`을 확인해서 로그인한 사용자를 넣어 줍니다. 컨트롤러는 아래처럼 받기만 하면 됩니다.
 
 ```java
 @GetMapping("/api/islands/{islandId}/schedules")
@@ -125,6 +144,8 @@ List<ScheduleResponse> list(@AuthenticationPrincipal AuthUser user, @PathVariabl
   void adminOnly() throws Exception { ... }
   ```
 - `/api/admin/**`는 `ADMIN`만 부를 수 있고, 그 밖의 새 API는 따로 설정하지 않아도 로그인이 필요합니다 ([security.md](security.md)).
+- 로그인한 요청은 모든 로그 줄에 회원 번호가 함께 찍힙니다 (`[요청 ID,회원 번호]`).
+- **로컬에서 실제 토큰으로 불러 보기**: `POST /api/auth/signup`으로 가입하고 `POST /api/auth/login`으로 받은 `accessToken`을 Swagger 화면의 [Authorize] 버튼에 넣습니다 (HTTP 클라이언트라면 `Authorization: Bearer ...` 헤더). 로컬 `.env`에 `JWT_SECRET`(32자 이상 아무 값)이 있어야 서버가 뜹니다 ([.env.example](../.env.example)).
 
 ## 토큰
 
@@ -135,19 +156,24 @@ List<ScheduleResponse> list(@AuthenticationPrincipal AuthUser user, @PathVariabl
 | 기간 | 30분. 만료 1~2분 전에 미리 재발급 | 마지막으로 쓴 날부터 14일 (재발급할 때마다 연장) |
 
 - 로그인 응답의 `accessTokenExpiresAt`은 UTC(`Z`)이고 토큰 안의 만료 시각과 같습니다. 프론트는 이 값으로 미리 재발급할 때를 정합니다.
-- 새로고침하면 메모리의 Access Token이 사라지므로, 앱이 처음 뜰 때 재발급을 한 번 불러 로그인 상태를 되살립니다 (그다음 PR).
-- Access Token에는 회원 번호, 권한, 로그인을 구분하는 ID만 들어 있고 닉네임·이메일은 없습니다. 프론트는 토큰을 풀어서 쓰지 않고, 내 정보는 `GET /api/me`(다음 PR)로 받습니다.
+- **재발급 API는 다음 PR에서 들어옵니다.** 그때까지는 Access Token이 만료되면(30분) 다시 로그인해야 합니다.
+- 새로고침하면 메모리의 Access Token이 사라지므로, 앱이 처음 뜰 때 재발급을 한 번 불러 로그인 상태를 되살립니다 (다음 PR).
+- Access Token에는 회원 번호, 권한, 로그인을 구분하는 ID만 들어 있고 닉네임·이메일은 없습니다. 프론트는 토큰을 풀어서 쓰지 않고, 내 정보는 `GET /api/me`로 받습니다.
 - 서버는 토큰을 `HS256`으로 서명합니다. 키는 환경변수 `JWT_SECRET`(32바이트 이상)이고, 없거나 짧으면 서버가 뜨지 않습니다.
 
 <a id="redis-keys"></a>
-## 다른 기능이 쓰는 Redis 키 (다음 PR)
+## 다른 기능이 쓰는 Redis 키
 
-로그인 필터가 요청마다 두 키를 읽어 정지와 강제 로그아웃을 바로 반영합니다. **관리자 정지·권한 회수처럼 이 키를 쓰는 기능은 아래 형식을 그대로 따릅니다.**
+로그인 필터가 요청마다 두 키를 읽어 정지와 강제 로그아웃을 바로 반영합니다. **관리자 정지·권한 회수처럼 이 키를 쓰는 기능은 아래 형식을 그대로 따릅니다.** 키 이름은 직접 적지 않고 `SecurityRedisKeys.suspended(userId)`, `SecurityRedisKeys.tokenRevokedBefore(userId)`로 만듭니다.
 
 | 키 | 값 | TTL | 필터 동작 |
 |---|---|---|---|
 | `suspended:{userId}` | 정지 기한, UTC ISO-8601 (예: `2026-12-11T00:00:00Z`) | 정지 기간 | 있으면 `403 ACCOUNT_SUSPENDED` (문구의 "~까지"에 이 값을 씀) |
 | `token-revoked-before:{userId}` | epoch **초** (예: `1796342400`) | 30분 (Access Token 최대 수명) | 토큰의 발급 시각(`iat`, 초)이 이 값 **이하**면 `401 ACCESS_TOKEN_INVALID` |
 
-- Redis에 문제가 생겨 두 키를 읽지 못하면 필터는 토큰 서명만 확인하고 통과시킵니다 (WARN 로그). 호출 횟수 제한과 같은 방향입니다.
+- **기한 없는 정지**는 `suspended:{userId}`의 값을 `permanent`로 씁니다 (TTL은 [admin.md](admin.md)를 따름). 값이 시각이 아니면 필터는 기한 없는 정지로 보고 문구에서 기한을 뺍니다.
+- 값이 시각이고 **이미 지났으면 필터는 그 키를 무시합니다.** 로그인이 정지를 푸는 기준(기한이 지금과 같거나 이전)과 같아서, TTL이 기한보다 조금 늦게 끝나도 막 풀린 회원이 막히지 않습니다.
+- `token-revoked-before:{userId}`는 **초 단위**라서, 강제 로그아웃과 같은 초에 다시 로그인한 토큰도 한 번 막힙니다 (다시 로그인하면 됩니다). 값이 숫자가 아니면 필터는 그 회원의 토큰을 모두 막습니다.
+- 두 키로 막는 것은 **로그인이 필요한 API뿐**입니다. 로그인 없이 부르는 API(가입, 로그인, 재발급, 로그아웃)는 각 API가 DB를 보고 판단합니다.
+- Redis에 문제가 생겨 두 키를 읽지 못하면 필터는 토큰 서명만 확인하고 통과시킵니다 (WARN 로그). 호출 횟수 제한과 같은 방향입니다. 연결이 끊긴 동안에는 기다리지 않고 바로 통과시키고, 응답이 없을 때는 2초까지만 기다립니다.
 - 정지는 DB(`users.status`, `suspended_until`)에도 기록합니다. 키는 이미 발급된 토큰을 바로 막기 위한 것이고, 로그인할 때는 DB를 봅니다.
