@@ -27,13 +27,11 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * schedules 테이블과 Schedule 엔티티를 실제 PostgreSQL로 확인한다.
  *
- * <p>테스트마다 끝나면 되돌린다(@Transactional). 섬 테이블은 아직 없어서 island_id는 아무 숫자나 쓴다.
+ * <p>테스트마다 끝나면 되돌린다(@Transactional). 작성자와 섬은 SQL로 직접 만든다.
  */
 @IntegrationTest
 @Transactional
 class SchedulePersistenceTest {
-
-    private static final long ISLAND_ID = 1L;
 
     @Autowired
     ScheduleRepository scheduleRepository;
@@ -49,14 +47,20 @@ class SchedulePersistenceTest {
 
     Long authorId;
     User author;
+    Long islandId;
 
     @BeforeEach
-    void createAuthor() {
+    void createAuthorAndIsland() {
         authorId = jdbcTemplate.queryForObject(
                 "INSERT INTO users (nickname, role, status, created_at, updated_at)"
                         + " VALUES ('일정작성자', 'USER', 'ACTIVE', now(), now()) RETURNING id",
                 Long.class);
         author = entityManager.getReference(User.class, authorId);
+        islandId = jdbcTemplate.queryForObject(
+                "INSERT INTO islands (owner_id, name, created_at, updated_at)"
+                        + " VALUES (?, '일정작성자의 섬', now(), now()) RETURNING id",
+                Long.class,
+                authorId);
     }
 
     @AfterEach
@@ -71,11 +75,11 @@ class SchedulePersistenceTest {
         Instant start = Instant.parse("2026-12-03T10:00:00Z");
         Instant end = Instant.parse("2026-12-03T11:00:00Z");
 
-        Schedule saved = scheduleRepository.saveAndFlush(Schedule.timed(ISLAND_ID, author, "  회의 ", start, end));
+        Schedule saved = scheduleRepository.saveAndFlush(Schedule.timed(islandId, author, "  회의 ", start, end));
         entityManager.clear();
         Schedule found = scheduleRepository.findById(saved.getId()).orElseThrow();
 
-        assertThat(found.getIslandId()).isEqualTo(ISLAND_ID);
+        assertThat(found.getIslandId()).isEqualTo(islandId);
         assertThat(found.getAuthor().getId()).isEqualTo(authorId);
         assertThat(found.getTitle()).isEqualTo("회의");
         assertThat(found.isAllDay()).isFalse();
@@ -94,7 +98,7 @@ class SchedulePersistenceTest {
         LocalDate start = LocalDate.parse("2026-12-03");
         LocalDate end = LocalDate.parse("2026-12-04");
 
-        Schedule saved = scheduleRepository.saveAndFlush(Schedule.allDay(ISLAND_ID, author, "생일", start, end));
+        Schedule saved = scheduleRepository.saveAndFlush(Schedule.allDay(islandId, author, "생일", start, end));
         entityManager.clear();
         Schedule found = scheduleRepository.findById(saved.getId()).orElseThrow();
 
@@ -109,7 +113,7 @@ class SchedulePersistenceTest {
     @DisplayName("작성자가 탈퇴해도 일정은 남는다")
     void scheduleSurvivesWithdrawnAuthor() {
         Schedule saved = scheduleRepository.saveAndFlush(Schedule.allDay(
-                ISLAND_ID, author, "남는 일정", LocalDate.parse("2026-12-03"), LocalDate.parse("2026-12-04")));
+                islandId, author, "남는 일정", LocalDate.parse("2026-12-03"), LocalDate.parse("2026-12-04")));
 
         jdbcTemplate.update(
                 "UPDATE users SET nickname = NULL, status = 'WITHDRAWN', withdrawn_at = now() WHERE id = ?", authorId);
@@ -148,6 +152,29 @@ class SchedulePersistenceTest {
     }
 
     @Test
+    @DisplayName("없는 섬에 일정을 둘 수 없다")
+    void islandMustExist() {
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                        "INSERT INTO schedules (island_id, author_id, title, all_day, start_date, end_date,"
+                                + " created_at, updated_at) VALUES (-1, ?, '제목', true, '2026-12-03', '2026-12-04',"
+                                + " now(), now())",
+                        authorId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("섬이 지워지면 그 섬의 일정도 함께 지워진다")
+    void schedulesAreDeletedWithIsland() {
+        Long scheduleId = insert(authorId, "'제목', true, NULL, NULL, '2026-12-03', '2026-12-04'");
+
+        jdbcTemplate.update("DELETE FROM islands WHERE id = ?", islandId);
+
+        Integer count =
+                jdbcTemplate.queryForObject("SELECT count(*) FROM schedules WHERE id = ?", Integer.class, scheduleId);
+        assertThat(count).isZero();
+    }
+
+    @Test
     @DisplayName("없는 회원을 작성자로 둘 수 없다")
     void authorMustExist() {
         assertThatThrownBy(() -> insert(-1L, "'제목', true, NULL, NULL, '2026-12-03', '2026-12-04'"))
@@ -164,7 +191,7 @@ class SchedulePersistenceTest {
     private Long insert(Long author, String titleAllDayStartAtEndAtStartDateEndDate) {
         return jdbcTemplate.queryForObject(
                 "INSERT INTO schedules (island_id, author_id, title, all_day, start_at, end_at, start_date, end_date,"
-                        + " created_at, updated_at) VALUES (" + ISLAND_ID + ", " + author + ", "
+                        + " created_at, updated_at) VALUES (" + islandId + ", " + author + ", "
                         + titleAllDayStartAtEndAtStartDateEndDate + ", now(), now()) RETURNING id",
                 Long.class);
     }

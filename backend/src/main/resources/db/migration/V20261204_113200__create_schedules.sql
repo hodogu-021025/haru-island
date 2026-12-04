@@ -1,6 +1,5 @@
 -- 섬의 공유 일정 (specs/calendar.md).
 -- 시간 일정은 start_at·end_at(timestamptz), 종일 일정은 start_date·end_date(date)만 채운다. 끝은 포함하지 않는다.
--- island_id 외래 키는 islands 테이블이 dev에 머지된 뒤 새 마이그레이션 파일로 붙인다.
 CREATE TABLE schedules (
     id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     island_id  BIGINT      NOT NULL,
@@ -13,6 +12,9 @@ CREATE TABLE schedules (
     end_date   DATE,
     created_at TIMESTAMPTZ NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL,
+
+    -- 섬이 지워지면(섬장 탈퇴) 그 섬의 일정도 함께 지운다.
+    CONSTRAINT fk_schedules_island_id FOREIGN KEY (island_id) REFERENCES islands (id) ON DELETE CASCADE,
 
     -- 회원은 지우지 않고 익명화하므로, 작성자가 탈퇴해도 일정은 남는다 ("탈퇴한 사용자"로 표시).
     CONSTRAINT fk_schedules_author_id FOREIGN KEY (author_id) REFERENCES users (id),
