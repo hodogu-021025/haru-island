@@ -18,18 +18,18 @@ export type ScheduleDraft = {
 }
 
 /*
- * 백엔드 초안 API가 머지되기 전까지는 정해진 모양의 가짜 초안을 돌려준다 (CONVENTIONS.md 3장 프론트).
- * 백엔드가 생기면 USE_FAKE를 false로 바꾸고 가짜 코드를 지운다.
+ * 실제 초안 API(POST /api/islands/{islandId}/ai/schedule-draft)를 부른다.
+ * 개발 화면(/dev/ai)에서만 가짜 응답으로 바꿀 수 있다: 422·429·503은 실제로 일으키기 어려워서 실패 흐름을 보려고 남겨 둔다.
  */
-const USE_FAKE = true
 
-/** 개발 화면에서 실패 흐름을 확인하려고 고르는 가짜 결과. */
-export type FakeScenario = 'success' | 422 | 429 | 503
+/** 개발 화면에서 고르는 응답. 'real'이면 실제 API를 부른다. */
+export type DraftSource = 'real' | 'success' | 422 | 429 | 503
 
-let fakeScenario: FakeScenario = 'success'
+let draftSource: DraftSource = 'real'
 
-export function setFakeScenario(scenario: FakeScenario) {
-  fakeScenario = scenario
+/** 개발 화면 전용. 배포 화면은 이 함수를 부르지 않으므로 항상 실제 API를 쓴다. */
+export function setDraftSource(source: DraftSource) {
+  draftSource = source
 }
 
 const FAKE_ERRORS: Record<422 | 429 | 503, { code: string; message: string }> = {
@@ -49,11 +49,14 @@ class FakeApiError extends Error {
   }
 }
 
-async function fakeCreateScheduleDraft(text: string): Promise<ScheduleDraft> {
+async function fakeCreateScheduleDraft(
+  source: Exclude<DraftSource, 'real'>,
+  text: string,
+): Promise<ScheduleDraft> {
   await new Promise((resolve) => setTimeout(resolve, 700))
-  if (fakeScenario !== 'success') {
-    const { code, message } = FAKE_ERRORS[fakeScenario]
-    throw new FakeApiError(fakeScenario, code, message)
+  if (source !== 'success') {
+    const { code, message } = FAKE_ERRORS[source]
+    throw new FakeApiError(source, code, message)
   }
   // 내일 저녁 7시부터 2시간짜리 일정이라고 가정한다.
   const start = new Date()
@@ -71,7 +74,7 @@ async function fakeCreateScheduleDraft(text: string): Promise<ScheduleDraft> {
 }
 
 export async function createScheduleDraft(islandId: number, text: string): Promise<ScheduleDraft> {
-  if (USE_FAKE) return fakeCreateScheduleDraft(text)
+  if (draftSource !== 'real') return fakeCreateScheduleDraft(draftSource, text)
   // Gemini 호출이 오래 걸릴 수 있어서 기본 10초보다 길게 기다린다.
   const { data } = await apiClient.post<ScheduleDraft>(
     `/islands/${islandId}/ai/schedule-draft`,
@@ -106,4 +109,32 @@ export function toDraftFailure(error: unknown): DraftFailure {
     return { kind: 'error', message: '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.' }
   }
   return { kind: 'error', message: message ?? '요청을 처리하지 못했어요.' }
+}
+
+/** 일정 생성 API가 돌려주는 일정 (specs/calendar.md "응답"). 등록 뒤 안내에 필요한 값만 적는다. */
+export type CreatedSchedule = { id: number; title: string }
+
+/**
+ * 확인 화면의 일정을 일반 일정 생성 API로 등록한다 (specs/ai.md 6번). AI 전용 저장 API는 없다.
+ * 캘린더 기능이 index.ts로 일정 추가 함수를 내보내면 그것으로 바꾼다.
+ */
+export async function registerSchedule(
+  islandId: number,
+  schedule: ScheduleDraft,
+): Promise<CreatedSchedule> {
+  if (draftSource !== 'real') {
+    // 개발 화면에서 가짜 초안을 고른 경우: 저장하지 않고 성공한 것처럼 돌려준다.
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    return { id: 0, title: schedule.title }
+  }
+  const { data } = await apiClient.post<CreatedSchedule>(`/islands/${islandId}/schedules`, schedule)
+  return data
+}
+
+/** 등록 실패 안내 문구. 입력값 오류(400)는 첫 번째 칸 오류를 그대로 보여 준다. */
+export function toRegisterErrorMessage(error: unknown): string {
+  const status = getHttpStatus(error)
+  if (status === undefined) return '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.'
+  const apiError = getApiError(error)
+  return apiError?.fieldErrors?.[0]?.message ?? apiError?.message ?? '일정을 등록하지 못했어요.'
 }

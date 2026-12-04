@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useId, useState } from 'react'
-import { MAX_INPUT_LENGTH, toDraftFailure, type DraftFailure } from './api'
+import { MAX_INPUT_LENGTH, toDraftFailure, toRegisterErrorMessage, type DraftFailure } from './api'
 import {
   draftToForm,
-  TITLE_MAX_LENGTH,
+  formToSchedule,
   toggleAllDay,
   validateForm,
   type DraftForm,
 } from './draftForm'
-import { useCreateScheduleDraft } from './queries'
+import { useCreateScheduleDraft, useRegisterSchedule } from './queries'
 import { useSpeechRecognition } from './useSpeechRecognition'
 import styles from './AiWindow.module.css'
 
@@ -45,6 +45,7 @@ type Step =
   | { name: 'input' }
   | { name: 'confirm'; form: DraftForm }
   | { name: 'fallback'; failure: DraftFailure }
+  | { name: 'done'; title: string }
 
 function AiWindowPanel({
   islandId,
@@ -63,6 +64,7 @@ function AiWindowPanel({
   }, [])
   const speech = useSpeechRecognition({ onFinal: appendFinal })
   const createDraft = useCreateScheduleDraft(islandId)
+  const register = useRegisterSchedule(islandId)
 
   // 안내를 확인한 뒤에는 창이 열리자마자 듣기 시작한다.
   const { supported, start } = speech
@@ -115,7 +117,22 @@ function AiWindowPanel({
   const backToInput = () => {
     setStep({ name: 'input' })
     setRequestError(null)
+    register.reset()
     if (supported) start()
+  }
+
+  // [등록]: 확인한 값을 일반 일정 생성 API로 보낸다 (specs/ai.md 6번).
+  const submitSchedule = (form: DraftForm) => {
+    if (validateForm(form) || register.isPending) return
+    register.mutate(formToSchedule(form), {
+      onSuccess: (created) => setStep({ name: 'done', title: created.title }),
+    })
+  }
+
+  // [하나 더 만들기]: 입력을 비우고 처음부터 다시 듣는다.
+  const startOver = () => {
+    setText('')
+    backToInput()
   }
 
   return (
@@ -247,7 +264,24 @@ function AiWindowPanel({
             form={step.form}
             onChange={(form) => setStep({ name: 'confirm', form })}
             onBack={backToInput}
+            onSubmit={submitSchedule}
+            submitting={register.isPending}
+            submitError={register.isError ? toRegisterErrorMessage(register.error) : null}
           />
+        ) : step.name === 'done' ? (
+          <div className={styles.body}>
+            <p className={styles.greeting} role="status">
+              캘린더에 “{step.title}” 일정을 등록했어요.
+            </p>
+            <div className={styles.actions}>
+              <button type="button" className={styles.primaryButton} onClick={onClose} autoFocus>
+                닫기
+              </button>
+              <button type="button" className={styles.secondaryButton} onClick={startOver}>
+                하나 더 만들기
+              </button>
+            </div>
+          </div>
         ) : (
           <div className={styles.body}>
             <p className={styles.error} role="alert">
@@ -285,9 +319,19 @@ type ConfirmStepProps = {
   form: DraftForm
   onChange: (form: DraftForm) => void
   onBack: () => void
+  onSubmit: (form: DraftForm) => void
+  submitting: boolean
+  submitError: string | null
 }
 
-function ConfirmStep({ form, onChange, onBack }: ConfirmStepProps) {
+function ConfirmStep({
+  form,
+  onChange,
+  onBack,
+  onSubmit,
+  submitting,
+  submitError,
+}: ConfirmStepProps) {
   const titleId = useId()
   const startId = useId()
   const endId = useId()
@@ -305,7 +349,6 @@ function ConfirmStep({ form, onChange, onBack }: ConfirmStepProps) {
         id={titleId}
         className={styles.input}
         value={form.title}
-        maxLength={TITLE_MAX_LENGTH}
         onChange={(event) => onChange({ ...form, title: event.target.value })}
         autoFocus
       />
@@ -343,21 +386,30 @@ function ConfirmStep({ form, onChange, onBack }: ConfirmStepProps) {
       </div>
 
       {problem && <p className={styles.error}>{problem}</p>}
+      {submitError && (
+        <p className={styles.error} role="alert">
+          {submitError}
+        </p>
+      )}
 
       <div className={styles.actions}>
         <button
           type="button"
           className={styles.primaryButton}
-          disabled
-          title="캘린더 일정 API가 생기면 연결됩니다"
+          onClick={() => onSubmit(form)}
+          disabled={problem !== null || submitting}
         >
-          등록
+          {submitting ? '등록하는 중…' : '등록'}
         </button>
-        <button type="button" className={styles.secondaryButton} onClick={onBack}>
+        <button
+          type="button"
+          className={styles.secondaryButton}
+          onClick={onBack}
+          disabled={submitting}
+        >
           다시 말하기
         </button>
       </div>
-      <p className={styles.hint}>[등록]은 캘린더 일정 API가 생기면 연결됩니다.</p>
     </div>
   )
 }
