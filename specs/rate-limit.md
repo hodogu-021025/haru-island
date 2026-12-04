@@ -1,8 +1,8 @@
 # 호출 횟수 제한 공통 기능
 
-> **담당: A** · 팀장의 설계에서 이 기능 부분을 옮긴 문서입니다. 설계를 바꿔야 하면 팀장과 상의한 뒤 이 파일을 PR로 고칩니다. 코드 규칙은 [CONVENTIONS.md](../CONVENTIONS.md)에 있습니다.
+> **담당: donggu1121** · 팀장의 설계에서 이 기능 부분을 옮긴 문서입니다. 설계를 바꿔야 하면 팀장과 상의한 뒤 이 파일을 PR로 고칩니다. 코드 규칙은 [CONVENTIONS.md](../CONVENTIONS.md)에 있습니다.
 
-여러 기능이 "누가 일정 시간 안에 몇 번까지"를 Redis로 셉니다. 각자 만들면 여러 벌이 되므로 **A가 `common`에 하나로 만들고** 나머지는 가져다 씁니다.
+여러 기능이 "누가 일정 시간 안에 몇 번까지"를 Redis로 셉니다. 각자 만들면 여러 벌이 되므로 **donggu1121이 `common`에 하나로 만들고** 나머지는 가져다 씁니다.
 
 ## 쓰는 곳
 
@@ -10,10 +10,10 @@
 |---|---|---|---|
 | 닉네임 중복 확인, 회원가입, 구글 가입, 로그인 (팀장) | IP | 1분에 20회 | `429 TOO_MANY_REQUESTS` |
 | 로그인 실패 (팀장) | 이메일 + IP | 5회 실패하면 15분 차단. 성공하면 횟수를 지움 | `429 TOO_MANY_REQUESTS` |
-| 초대 링크 조회 (A) | IP | 1분에 20회 | `429 TOO_MANY_REQUESTS` |
-| AI 초안·조회 (E) | 사용자 | 1분에 5회, 하루 50회 | `429 TOO_MANY_REQUESTS` |
-| 신고·문의 작성 (C, F) | 사용자 | 1시간에 10건 | `429 TOO_MANY_REQUESTS` |
-| 채팅 연속 전송 (C) | 사용자 | 구현하면서 정함 | 연결은 유지하고 `/user/queue/errors`로 `TOO_MANY_REQUESTS` |
+| 초대 링크 조회 (donggu1121) | IP | 1분에 20회 | `429 TOO_MANY_REQUESTS` |
+| AI 초안·조회 (DOHYEON0330) | 사용자 | 1분에 5회, 하루 50회 | `429 TOO_MANY_REQUESTS` |
+| 신고·문의 작성 (weenybeeny03, Leedong77) | 사용자 | 1시간에 10건 | `429 TOO_MANY_REQUESTS` |
+| 채팅 연속 전송 (weenybeeny03) | 사용자 | 구현하면서 정함 | 연결은 유지하고 `/user/queue/errors`로 `TOO_MANY_REQUESTS` |
 
 한도는 시작값이고, 숫자는 설정(`app.*`)으로 빼서 코드를 고치지 않고 바꿀 수 있게 합니다.
 
