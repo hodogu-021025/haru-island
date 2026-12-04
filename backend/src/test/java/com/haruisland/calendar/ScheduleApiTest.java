@@ -273,7 +273,31 @@ class ScheduleApiTest {
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("title"));
         create("{\"title\": \"" + "가".repeat(51)
                         + "\", \"allDay\": true, \"startDate\": \"2026-12-05\", \"endDate\": \"2026-12-06\"}")
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("title"));
+        assertThat(countSchedules()).isZero();
+    }
+
+    @Test
+    @WithAuthUser(userId = MEMBER)
+    @DisplayName("제목 길이는 앞뒤 공백을 뺀 글자 수로 센다: 공백 포함 54자, 이모지 50개도 50자라 저장된다")
+    void countsTitleLengthAfterStrip() throws Exception {
+        String fifty = "가".repeat(50);
+        create("{\"title\": \"  " + fifty
+                        + "  \", \"allDay\": true, \"startDate\": \"2026-12-05\", \"endDate\": \"2026-12-06\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.title").value(fifty));
+        // 이모지는 UTF-16으로 2칸이지만 DB(char_length)와 AI 초안처럼 한 글자로 센다.
+        String emojis = "🎂".repeat(50);
+        create("{\"title\": \"" + emojis
+                        + "\", \"allDay\": true, \"startDate\": \"2026-12-05\", \"endDate\": \"2026-12-06\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.title").value(emojis));
+        create("{\"title\": \"" + "🎂".repeat(51)
+                        + "\", \"allDay\": true, \"startDate\": \"2026-12-05\", \"endDate\": \"2026-12-06\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("title"));
+        assertThat(countSchedules()).isEqualTo(2);
     }
 
     @Test

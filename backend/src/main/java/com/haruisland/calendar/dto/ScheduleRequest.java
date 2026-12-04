@@ -1,9 +1,7 @@
 package com.haruisland.calendar.dto;
 
-import com.haruisland.calendar.domain.Schedule;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -14,7 +12,7 @@ import java.time.LocalDate;
  * endDate}만 보낸다. 끝은 포함하지 않는다. 쌍이 맞지 않으면 서비스가 {@code 400 INVALID_INPUT}으로 거부한다.
  */
 public record ScheduleRequest(
-        @NotBlank @Size(max = Schedule.TITLE_MAX_LENGTH) String title,
+        @NotBlank @ScheduleTitle String title,
         @NotNull Boolean allDay,
         Instant startAt,
         Instant endAt,
