@@ -108,6 +108,7 @@ class LoginApiTest {
         assertThat(accessToken.userId()).isEqualTo(user.getId());
         assertThat(accessToken.role()).isEqualTo(Role.USER);
         assertThat(accessToken.issuedAt()).isEqualTo(Instant.parse("2026-12-04T03:00:00Z"));
+        assertThat(accessToken.expiresAt()).isEqualTo(Instant.parse("2026-12-04T03:30:00Z"));
 
         String cookie = result.getResponse().getHeader(HttpHeaders.SET_COOKIE);
         assertThat(cookie)

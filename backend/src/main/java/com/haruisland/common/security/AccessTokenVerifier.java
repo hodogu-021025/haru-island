@@ -39,16 +39,21 @@ public class AccessTokenVerifier {
             String role = claims.get(JwtClaims.ROLE, String.class);
             String familyId = claims.get(JwtClaims.FAMILY_ID, String.class);
             Date issuedAt = claims.getIssuedAt();
+            Date expiresAt = claims.getExpiration();
             // 만료 시각이 없는 토큰은 영원히 유효하므로, 서명이 맞아도 받지 않는다.
             if (claims.getSubject() == null
                     || role == null
                     || familyId == null
                     || issuedAt == null
-                    || claims.getExpiration() == null) {
+                    || expiresAt == null) {
                 throw invalid();
             }
             return new AccessToken(
-                    Long.parseLong(claims.getSubject()), Role.valueOf(role), familyId, issuedAt.toInstant());
+                    Long.parseLong(claims.getSubject()),
+                    Role.valueOf(role),
+                    familyId,
+                    issuedAt.toInstant(),
+                    expiresAt.toInstant());
         } catch (ExpiredJwtException e) {
             // 만료 검사가 종류 검사보다 먼저라서, 만료된 Refresh Token이 여기로 온다. 재발급으로 풀리는 경우가 아니므로 구분한다.
             boolean accessToken = JwtClaims.TYPE_ACCESS.equals(e.getClaims().get(JwtClaims.TYPE));
