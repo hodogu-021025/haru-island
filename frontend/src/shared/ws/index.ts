@@ -1,0 +1,36 @@
+import { StompConnectionManager, type MessageHandler, type StompAuth } from './stompConnection'
+
+/**
+ * 실시간 연결(STOMP). 채팅·알림·좌표 동기화가 같이 쓴다. 사용자당 연결은 하나라서 앱 전체가 이 연결 하나를 나눠 쓴다.
+ *
+ * - 로그인 기능이 로그인 뒤 startStomp(토큰 꺼내기·재발급 방법)를 부르고, 로그아웃 때 stopStomp()를 부른다.
+ * - 기능은 subscribe / publish만 쓴다. 재연결되어도 구독은 이어진다.
+ * - 연결이 멈춘 이유(로그인 필요, 다른 탭 등)는 useStompStatus로 읽고, 화면 이동·안내는 앱이 정한다.
+ *
+ * 예: const off = subscribe('/topic/island/3/presence', (body) => { ... }); 화면이 사라질 때 off()
+ */
+
+const manager = new StompConnectionManager()
+
+export function startStomp(auth: StompAuth): void {
+  manager.start(auth)
+}
+
+export function stopStomp(): void {
+  manager.stop()
+}
+
+/** 구독한다. 돌려받은 함수를 부르면 구독을 끊는다. body는 서버가 보낸 JSON이며, 모양은 각 기능이 확인해서 쓴다. */
+export function subscribe(destination: string, handler: MessageHandler): () => void {
+  return manager.subscribe(destination, handler)
+}
+
+/** 보낸다. 연결이 없으면 보내지 않고 false. */
+export function publish(destination: string, body: unknown): boolean {
+  return manager.publish(destination, body)
+}
+
+export { clearStompNotice, useStompStatus } from './stompStatus'
+export type { StompState, StompStatus } from './stompStatus'
+export type { StompNotice, StopReason } from './closeReason'
+export type { AccessToken, MessageHandler, StompAuth } from './stompConnection'
