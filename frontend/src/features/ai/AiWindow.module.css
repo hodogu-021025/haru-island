@@ -1,0 +1,237 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(15 23 42 / 40%);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 20px 48px rgb(15 23 42 / 25%);
+  /* 한국어 단어 중간에서 줄이 바뀌지 않게 한다. */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px 0;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.closeButton {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #52606d;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.closeButton:hover {
+  background: #f0f4f8;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 20px 16px;
+}
+
+.greeting {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.noticeList {
+  margin: 0;
+  padding-left: 20px;
+  color: #3e4c59;
+  line-height: 1.6;
+}
+
+.micRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.micButton,
+.micButtonActive {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 52px;
+  height: 52px;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.micButton {
+  background: #e4ecf7;
+  color: #2f5d9e;
+}
+
+.micButtonActive {
+  background: #e5484d;
+  color: #fff;
+  animation: pulse 1.4s ease-out infinite;
+}
+
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(229 72 77 / 45%);
+  }
+  100% {
+    box-shadow: 0 0 0 14px rgb(229 72 77 / 0%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .micButtonActive {
+    animation: none;
+  }
+}
+
+.micStatus {
+  margin: 0;
+  color: #3e4c59;
+}
+
+.label {
+  font-size: 0.875rem;
+  color: #52606d;
+}
+
+.textarea,
+.input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #cbd2d9;
+  border-radius: 10px;
+  font: inherit;
+}
+
+.textarea {
+  resize: vertical;
+}
+
+.textarea:focus,
+.input:focus {
+  outline: 2px solid #2f5d9e;
+  outline-offset: 1px;
+}
+
+.inputMeta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8125rem;
+  color: #7b8794;
+}
+
+.interim {
+  font-style: italic;
+}
+
+.checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.timeGrid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.primaryButton,
+.secondaryButton {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primaryButton {
+  border: none;
+  background: #2f5d9e;
+  color: #fff;
+}
+
+.secondaryButton {
+  border: 1px solid #cbd2d9;
+  background: #fff;
+  color: #1f2933;
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.info {
+  margin: 0;
+  color: #3e4c59;
+}
+
+.error {
+  margin: 0;
+  color: #c62828;
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #7b8794;
+}
+
+.quote {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f5f7fa;
+  /* 사용자 입력은 일반 텍스트로만 보여 준다. 줄바꿈은 살린다. */
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.footer {
+  padding: 10px 20px 14px;
+  border-top: 1px solid #e4e7eb;
+  font-size: 0.75rem;
+  color: #7b8794;
+}
