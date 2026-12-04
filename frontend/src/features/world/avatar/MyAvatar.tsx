@@ -22,6 +22,8 @@ const MOVED_EPSILON = 0.0001
 export function MyAvatar({ avatarRef }: { avatarRef: RefObject<Group | null> }) {
   const { model, play } = useCharacter()
 
+  // 우선순위 -1: 카메라(0)보다 먼저 움직여서 카메라가 이번 프레임 위치를 따라가게 한다. 같은 우선순위면 먼저 붙은 순서대로 도는데,
+  // 아바타는 모델을 받은 뒤에 붙어서 카메라가 한 프레임 전 위치를 쫓게 된다. 음수는 R3F의 자동 렌더를 끄지 않는다.
   useFrame((_, rawDelta) => {
     const avatar = avatarRef.current
     if (!avatar) return
@@ -38,7 +40,7 @@ export function MyAvatar({ avatarRef }: { avatarRef: RefObject<Group | null> }) 
       avatar.rotation.y = dampAngle(avatar.rotation.y, facingAngle(input), TURN_SMOOTHING, delta)
     }
     play(moved ? 'WALK' : 'IDLE')
-  })
+  }, -1)
 
   return (
     <group ref={avatarRef}>

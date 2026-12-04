@@ -58,6 +58,11 @@ export function useKeyboardInput() {
     }
 
     const onKeyUp = (event: KeyboardEvent) => {
+      // macOS는 Cmd를 누르고 있는 동안 뗀 키의 keyup을 보내지 않는다. W를 누른 채 Cmd를 눌렀다 떼면 W가 눌린 채로 남으므로 모두 멈춘다.
+      if (event.key === 'Meta') {
+        stop()
+        return
+      }
       if (pressed.delete(event.code)) update()
     }
 

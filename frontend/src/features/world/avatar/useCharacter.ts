@@ -1,8 +1,8 @@
-import { useAnimations, useGLTF } from '@react-three/drei'
+import { useAnimations } from '@react-three/drei'
 import { useEffect, useMemo, useRef } from 'react'
 import { Mesh, type Object3D } from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { MODELS } from '../assets'
+import { useModel } from '../assets'
 
 /**
  * 아바타의 동작. 이동 동기화 메시지의 animState와 같은 값이다 (specs/world.md). 동작을 늘리면 여기와 ANIMATION_BY_STATE에 함께 추가한다.
@@ -25,7 +25,7 @@ const CROSSFADE_SECONDS = 0.2
  * 띄울 때도 이 훅을 그대로 쓴다.
  */
 export function useCharacter() {
-  const { scene, animations } = useGLTF(MODELS.character)
+  const { scene, animations } = useModel('character')
   const model = useMemo(() => {
     const copy: Object3D = cloneSkinned(scene)
     copy.traverse((child) => {

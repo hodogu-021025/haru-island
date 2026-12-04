@@ -39,7 +39,8 @@ export function IslandScene() {
         position={[12, 24, 8]}
         intensity={2.4}
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        // 그림자 범위(±18m)에 1024면 한 칸이 약 3.5cm라 로우폴리에는 충분하다. 2048은 GPU 메모리만 4배(16MB) 쓴다.
+        shadow-mapSize={[1024, 1024]}
         shadow-camera-left={-18}
         shadow-camera-right={18}
         shadow-camera-top={18}
