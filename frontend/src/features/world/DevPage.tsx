@@ -9,7 +9,7 @@ export function DevPage() {
   return (
     <main className={styles.page}>
       <IslandScene />
-      <p className={styles.hint}>3D 섬 개발 화면</p>
+      <p className={styles.hint}>WASD 또는 방향키로 이동</p>
     </main>
   )
 }

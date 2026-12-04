@@ -27,7 +27,11 @@ export const MODELS = {
 
 export type ModelName = keyof typeof MODELS
 
-/** 장면이 뜨기 전에 모든 모델을 함께 받아 둔다. 하나씩 받으면 모델이 차례로 튀어나온다. */
+/**
+ * 모든 모델을 함께 받기 시작한다. 하나씩 받으면 모델이 차례로 튀어나온다. 이미 받았거나 받는 중이면 아무것도 하지 않는다.
+ *
+ * 모듈 맨 위가 아니라 장면을 그릴 때 부른다: 맨 위에서 부르면 개발 화면만 쓰는 지금도 운영 빌드에 three.js가 통째로 들어간다.
+ */
 export function preloadModels() {
   for (const url of Object.values(MODELS)) {
     useGLTF.preload(url)

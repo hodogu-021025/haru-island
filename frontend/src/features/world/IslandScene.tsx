@@ -1,10 +1,12 @@
 import { Canvas } from '@react-three/fiber'
-import { Suspense } from 'react'
+import { Suspense, useRef } from 'react'
+import type { Group } from 'three'
 import { preloadModels } from './assets'
+import { MyAvatar } from './avatar/MyAvatar'
 import { CAMERA_OFFSET } from './camera/cameraOffset'
+import { FollowCamera } from './camera/FollowCamera'
+import { useKeyboardInput } from './input/useKeyboardInput'
 import { Ground, Props, Sea } from './terrain/Terrain'
-
-preloadModels()
 
 const SKY_COLOR = '#9fdcf7'
 
@@ -14,9 +16,14 @@ const SKY_COLOR = '#9fdcf7'
  * dpr은 1~1.5로 제한한다: 고해상도 화면(dpr 3)에서 그대로 그리면 픽셀 수가 4배가 되어 모바일에서 느려진다.
  */
 export function IslandScene() {
+  preloadModels()
+  const avatarRef = useRef<Group>(null)
+  useKeyboardInput()
+
   return (
     <Canvas
-      shadows
+      // three 0.187은 PCFSoftShadowMap(R3F의 shadows 기본값)을 없애고 PCF로 바꿔 쓰며 경고를 낸다. 처음부터 PCF로 지정한다.
+      shadows="percentage"
       dpr={[1, 1.5]}
       camera={{
         position: [CAMERA_OFFSET.x, CAMERA_OFFSET.y, CAMERA_OFFSET.z],
@@ -24,7 +31,6 @@ export function IslandScene() {
         near: 0.1,
         far: 300,
       }}
-      onCreated={({ camera }) => camera.lookAt(0, 0, 0)}
     >
       <color attach="background" args={[SKY_COLOR]} />
       <fog attach="fog" args={[SKY_COLOR, 40, 120]} />
@@ -43,8 +49,10 @@ export function IslandScene() {
       <Suspense fallback={null}>
         <Ground />
         <Props />
+        <MyAvatar avatarRef={avatarRef} />
       </Suspense>
       <Sea />
+      <FollowCamera targetRef={avatarRef} />
     </Canvas>
   )
 }

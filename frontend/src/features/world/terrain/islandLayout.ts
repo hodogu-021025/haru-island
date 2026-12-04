@@ -11,29 +11,45 @@ export const TILE_HEIGHT = 1 * MODEL_SCALE
  * 7×7에서 네 귀퉁이를 깎아 둥근 섬 모양을 만든다.
  */
 const ISLAND_RADIUS = 3
-export const ISLAND_TILES: readonly [number, number][] = (() => {
+
+function buildIslandTiles(radius: number) {
   const tiles: [number, number][] = []
-  for (let i = -ISLAND_RADIUS; i <= ISLAND_RADIUS; i++) {
-    for (let j = -ISLAND_RADIUS; j <= ISLAND_RADIUS; j++) {
-      const corner = Math.abs(i) === ISLAND_RADIUS && Math.abs(j) === ISLAND_RADIUS
+  for (let i = -radius; i <= radius; i++) {
+    for (let j = -radius; j <= radius; j++) {
+      const corner = Math.abs(i) === radius && Math.abs(j) === radius
       if (!corner) tiles.push([i, j])
     }
   }
   return tiles
-})()
+}
 
-const tileKeys = new Set(ISLAND_TILES.map(([i, j]) => `${i},${j}`))
+function toTileKeys(tiles: readonly [number, number][]) {
+  return new Set(tiles.map(([i, j]) => `${i},${j}`))
+}
+
+function findInnerCorners(tiles: readonly [number, number][], keys: ReadonlySet<string>) {
+  return tiles
+    .filter(
+      ([i, j]) =>
+        keys.has(`${i + 1},${j}`) && keys.has(`${i},${j + 1}`) && keys.has(`${i + 1},${j + 1}`),
+    )
+    .map(([i, j]): [number, number] => [(i + 0.5) * TILE_SIZE, (j + 0.5) * TILE_SIZE])
+}
+
+// 아래 @__PURE__는 쓰이지 않으면 지워도 되는 계산이라고 번들러에 알린다. 개발 화면에서만 쓰는 동안 운영 빌드에서 빠진다.
+export const ISLAND_TILES: readonly [number, number][] =
+  /* @__PURE__ */ buildIslandTiles(ISLAND_RADIUS)
+
+const tileKeys = /* @__PURE__ */ toTileKeys(ISLAND_TILES)
 
 /**
  * 네 칸이 만나는 꼭짓점 (m). 블록 윗면은 모서리가 깎여 있어서, 네 블록이 만나는 곳에 별 모양 구멍이 생긴다. 이 자리에 풀색 판을 깔아
  * 메운다. 바깥 가장자리의 꼭짓점은 빼서 판이 섬 밖으로 튀어나오지 않게 한다.
  */
-export const INNER_CORNERS: readonly [number, number][] = ISLAND_TILES.filter(
-  ([i, j]) =>
-    tileKeys.has(`${i + 1},${j}`) &&
-    tileKeys.has(`${i},${j + 1}`) &&
-    tileKeys.has(`${i + 1},${j + 1}`),
-).map(([i, j]) => [(i + 0.5) * TILE_SIZE, (j + 0.5) * TILE_SIZE])
+export const INNER_CORNERS: readonly [number, number][] = /* @__PURE__ */ findInnerCorners(
+  ISLAND_TILES,
+  tileKeys,
+)
 
 /** 블록 윗면의 풀색 (colormap.png에서 윗면이 쓰는 칸의 색). */
 export const GRASS_TOP_COLOR = '#5ac487'
