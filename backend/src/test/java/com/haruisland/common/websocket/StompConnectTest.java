@@ -88,6 +88,18 @@ class StompConnectTest {
     }
 
     @Test
+    @DisplayName("Bearer의 대소문자는 가리지 않는다 (REST와 같음)")
+    void acceptsLowercaseBearer() throws Exception {
+        given(verifier.verify("good-token")).willReturn(new VerifiedToken(new AuthUser(7L, Role.USER), EXPIRES_AT));
+
+        StompSession session =
+                connect(ALLOWED_ORIGIN, "bearer good-token", new Recorder()).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+
+        assertThat(session.isConnected()).isTrue();
+        session.disconnect();
+    }
+
+    @Test
     @DisplayName("Authorization 헤더가 없으면 TOKEN_INVALID로 거부한다")
     void rejectsMissingToken() throws Exception {
         assertThat(rejectedReason(null)).isEqualTo("TOKEN_INVALID");
