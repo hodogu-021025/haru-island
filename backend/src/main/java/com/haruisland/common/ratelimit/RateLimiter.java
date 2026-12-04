@@ -40,6 +40,9 @@ import org.springframework.stereotype.Component;
  * 이름은 API마다 다르게 지어 서로 횟수를 나눠 쓰지 않게 합니다.
  *
  * <p>Redis에 문제가 생기면 <b>막지 않고 통과</b>시킵니다. 호출 제한은 보조 방어선이라, Redis 장애로 가입·로그인까지 막히지 않게 합니다.
+ *
+ * <p>그래서 <b>Redis 장애 때 막아야 하는 한도에는 쓰지 않습니다.</b> AI 서버 전체 하루 한도({@code ai:calls:{yyyyMMdd}})는
+ * 비용 보호용이라 AI 기능에서 따로 셉니다 (specs/ai.md#ai-usage).
  */
 @Slf4j
 @Component
