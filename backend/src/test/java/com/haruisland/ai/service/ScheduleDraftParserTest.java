@@ -66,16 +66,20 @@ class ScheduleDraftParserTest {
     }
 
     @Test
-    @DisplayName("50자로 자를 때 이모지를 반으로 가르지 않고, 잘린 끝의 공백은 지운다")
+    @DisplayName("일정 API와 같이 자바 문자열 길이 50으로 자르되, 이모지를 반으로 가르지 않고 잘린 끝의 공백은 지운다")
     void titleTruncationKeepsCharactersWhole() {
-        String emojiTitle = "🎉".repeat(60); // 이모지 하나는 자바 문자열 길이로 2
+        String emojiTitle = "🎉".repeat(30); // 이모지 하나는 자바 문자열 길이로 2 → 25개까지
+        String emojiAtCut = "가".repeat(49) + "🎉🎉"; // 50번째 칸이 이모지 앞 절반
         String spaceAtCut = "가".repeat(49) + " 나머지";
 
-        ScheduleDraftResponse emoji = parser.parse(timed(emojiTitle, "2026-12-05T15:00:00+09:00", null), "입력", TODAY);
-        ScheduleDraftResponse space = parser.parse(timed(spaceAtCut, "2026-12-05T15:00:00+09:00", null), "입력", TODAY);
+        assertThat(titleOf(emojiTitle)).isEqualTo("🎉".repeat(25));
+        assertThat(titleOf(emojiAtCut)).isEqualTo("가".repeat(49));
+        assertThat(titleOf(spaceAtCut)).isEqualTo("가".repeat(49));
+    }
 
-        assertThat(emoji.title()).isEqualTo("🎉".repeat(50));
-        assertThat(space.title()).isEqualTo("가".repeat(49));
+    private String titleOf(String llmTitle) {
+        return parser.parse(timed(llmTitle, "2026-12-05T15:00:00+09:00", null), "입력", TODAY)
+                .title();
     }
 
     @Test
