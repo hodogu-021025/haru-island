@@ -28,7 +28,8 @@ import org.springframework.web.socket.messaging.WebSocketStompClient;
 /**
  * 실제 서버에 STOMP로 붙어서 CONNECT 검사와 거부 사유 전달을 확인한다 (specs/world.md의 연결 인증).
  *
- * <p>토큰 확인은 로그인 기능이 만들 부분이라 가짜 검증기로 바꿔 쓴다. 여기서는 "검증기의 결과에 따라 연결을 받거나 거부하는가"만 본다.
+ * <p>토큰 확인은 가짜 검증기로 바꿔 쓴다. 여기서는 "검증기의 결과에 따라 연결을 받거나 거부하는가"만 본다. 실제 검증기(로그인 기능)는
+ * auth.StompConnectAuthTest가 확인한다.
  */
 @IntegrationTest
 class StompConnectTest {
