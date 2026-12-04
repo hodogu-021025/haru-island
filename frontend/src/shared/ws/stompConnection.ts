@@ -14,6 +14,8 @@ export type AccessToken = { token: string; expiresAt: string }
 /**
  * 토큰을 꺼내고 재발급하는 방법. 토큰 보관과 재발급은 로그인 기능의 일이라 바깥에서 넣어 준다.
  * refresh는 재발급이 401이면 null을 돌려준다 (로그인 화면으로 가야 함). 네트워크 오류면 예외를 던진다.
+ * refresh는 REST와 같은 재발급 함수여야 한다: 진행 중인 재발급이 있으면 새로 보내지 않고 그 결과를 같이 기다린다.
+ * Refresh Token은 쓸 때마다 바뀌어서, STOMP와 REST가 따로 거의 동시에 재발급하면 두 번째가 REFRESH_TOKEN_REUSED로 로그아웃된다.
  */
 export type StompAuth = {
   getToken: () => AccessToken | null

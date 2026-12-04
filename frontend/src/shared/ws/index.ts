@@ -20,7 +20,11 @@ export function stopStomp(): void {
   manager.stop()
 }
 
-/** 구독한다. 돌려받은 함수를 부르면 구독을 끊는다. body는 서버가 보낸 JSON이며, 모양은 각 기능이 확인해서 쓴다. */
+/**
+ * 구독한다. 돌려받은 함수를 부르면 구독을 끊는다. body는 서버가 보낸 JSON이며, 모양은 각 기능이 확인해서 쓴다.
+ * 재연결 사이(옛 연결이 닫히고 새 연결의 구독이 다시 걸리기 전)에 온 메시지는 받지 못한다.
+ * 빠지면 안 되는 메시지(채팅 등)는 useStompStatus의 status가 connected로 바뀔 때 기록 API로 빈 곳을 채운다.
+ */
 export function subscribe(destination: string, handler: MessageHandler): () => void {
   return manager.subscribe(destination, handler)
 }
