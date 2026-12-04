@@ -36,7 +36,7 @@ import org.springframework.stereotype.Component;
  * ... 성공         → rateLimiter.clearFailures("login-fail", subject);
  * }</pre>
  *
- * <p>Redis 키는 {@code rate:{이름}:{기준}}이고 모두 TTL이 있습니다 (운영 Redis가 {@code noeviction}이라 TTL 없는 키는 쌓이기만 함).
+ * <p>Redis 키는 {@code rate:{이름}:{기준}}(차단 표시는 뒤에 {@code :blocked})이고 모두 TTL이 있습니다 (운영 Redis가 {@code noeviction}이라 TTL 없는 키는 쌓이기만 함).
  * 이름은 API마다 다르게 지어 서로 횟수를 나눠 쓰지 않게 합니다.
  *
  * <p>Redis에 문제가 생기면 <b>막지 않고 통과</b>시킵니다. 호출 제한은 보조 방어선이라, Redis 장애로 가입·로그인까지 막히지 않게 합니다.
@@ -57,6 +57,25 @@ public class RateLimiter {
             local count = redis.call('INCR', KEYS[1])
             if count == 1 then
               redis.call('PEXPIRE', KEYS[1], ARGV[1])
+            end
+            return count
+            """, Long.class);
+
+    /**
+     * 실패를 세고, {@code limit}번째 실패에서 차단 표시 키를 {@code window} TTL로 건다. 그래서 차단은 한도에 닿은 실패부터
+     * {@code window} 동안이다 (실패 횟수의 TTL만 쓰면 첫 실패 기준이라, 천천히 틀리면 차단이 거의 걸리지 않는다). 차단을 걸면 실패
+     * 횟수는 지워서, 차단이 풀린 뒤 다시 0부터 센다.
+     *
+     * <p>KEYS[1] 실패 횟수, KEYS[2] 차단 표시. ARGV[1] window(ms), ARGV[2] limit.
+     */
+    private static final RedisScript<Long> RECORD_FAILURE_SCRIPT = RedisScript.of("""
+            local count = redis.call('INCR', KEYS[1])
+            if count == 1 then
+              redis.call('PEXPIRE', KEYS[1], ARGV[1])
+            end
+            if count >= tonumber(ARGV[2]) then
+              redis.call('SET', KEYS[2], '1', 'PX', ARGV[1])
+              redis.call('DEL', KEYS[1])
             end
             return count
             """, Long.class);
@@ -96,23 +115,33 @@ public class RateLimiter {
 
     // ---------------------------------------------------------------- 실패 횟수 제한
 
-    /** 실패가 이미 {@code limit}번 쌓였으면 true. 세지는 않는다. */
+    /** {@code limit}번째 실패로부터 {@code window}가 지나지 않았으면 true. 세지는 않는다. */
     public boolean isBlocked(String name, String subject, RateLimit limit) {
         try {
-            String value = redisTemplate.opsForValue().get(key(name, subject));
-            return value != null && Long.parseLong(value) >= limit.limit();
+            return Boolean.TRUE.equals(redisTemplate.hasKey(blockedKey(name, subject)));
         } catch (DataAccessException e) {
             log.warn("실패 횟수 확인 실패, 통과시킴: name={}", name, e);
             return false;
         }
     }
 
-    /** 실패를 1번 센다. 첫 실패부터 {@code window}가 지나면 횟수가 사라져 다시 시도할 수 있다. */
+    /**
+     * 실패를 1번 센다. {@code limit}번째 실패부터 {@code window} 동안 막는다. 한도에 닿기 전이면 첫 실패부터 {@code window}가 지났을 때
+     * 횟수가 사라진다.
+     */
     public void recordFailure(String name, String subject, RateLimit limit) {
-        increment(key(name, subject), limit.window());
+        try {
+            redisTemplate.execute(
+                    RECORD_FAILURE_SCRIPT,
+                    List.of(key(name, subject), blockedKey(name, subject)),
+                    String.valueOf(limit.window().toMillis()),
+                    String.valueOf(limit.limit()));
+        } catch (DataAccessException e) {
+            log.warn("실패 횟수 증가 실패, 통과시킴: name={}", name, e);
+        }
     }
 
-    /** 성공하면 실패 횟수를 지운다. */
+    /** 성공하면 실패 횟수를 지운다. 차단 중에는 시도 자체가 막혀 성공할 일이 없으므로 차단 표시는 건드리지 않는다. */
     public void clearFailures(String name, String subject) {
         try {
             redisTemplate.delete(key(name, subject));
@@ -128,6 +157,10 @@ public class RateLimiter {
             throw new IllegalArgumentException("이름은 소문자·숫자·'-'만 씁니다: " + name);
         }
         return "rate:" + name + ":" + subject;
+    }
+
+    private static String blockedKey(String name, String subject) {
+        return key(name, subject) + ":blocked";
     }
 
     /** Redis 장애면 null (통과). */

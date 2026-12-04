@@ -154,7 +154,7 @@ class RateLimiterTest {
     }
 
     @Test
-    void 실패가_한도만큼_쌓이면_막히고_성공하면_풀린다() {
+    void 실패가_한도만큼_쌓이면_막힌다() {
         String name = uniqueName();
         String subject = "a@b.com:10.0.0.1";
         RateLimit fiveFailures = new RateLimit(5, Duration.ofMinutes(15));
@@ -169,9 +169,53 @@ class RateLimiterTest {
         assertThat(rateLimiter.isBlocked(name, "a@b.com:10.0.0.2", fiveFailures))
                 .as("다른 IP는 막히지 않는다")
                 .isFalse();
+    }
 
+    @Test
+    void 성공하면_실패_횟수를_다시_센다() {
+        String name = uniqueName();
+        String subject = "a@b.com:10.0.0.1";
+        RateLimit fiveFailures = new RateLimit(5, Duration.ofMinutes(15));
+
+        for (int i = 0; i < 4; i++) {
+            rateLimiter.recordFailure(name, subject, fiveFailures);
+        }
         rateLimiter.clearFailures(name, subject);
+        rateLimiter.recordFailure(name, subject, fiveFailures);
+
         assertThat(rateLimiter.isBlocked(name, subject, fiveFailures)).isFalse();
+    }
+
+    @Test
+    void 천천히_실패해도_한도에_닿은_때부터_window_동안_막힌다() throws InterruptedException {
+        String name = uniqueName();
+        String subject = "a@b.com:10.0.0.1";
+        RateLimit threeFailures = new RateLimit(3, Duration.ofSeconds(2));
+
+        rateLimiter.recordFailure(name, subject, threeFailures);
+        Thread.sleep(1500); // 첫 실패의 window가 거의 끝날 때까지 기다린다 (Redis TTL이라 MutableClock으로 앞당길 수 없다)
+        rateLimiter.recordFailure(name, subject, threeFailures);
+        rateLimiter.recordFailure(name, subject, threeFailures);
+        assertThat(rateLimiter.isBlocked(name, subject, threeFailures)).isTrue();
+
+        Thread.sleep(700); // 첫 실패로부터는 window가 지났다
+        assertThat(rateLimiter.isBlocked(name, subject, threeFailures))
+                .as("마지막 실패로부터 window가 지나기 전에는 막혀 있다")
+                .isTrue();
+
+        Thread.sleep(1600); // 마지막 실패로부터 window가 지났다
+        assertThat(rateLimiter.isBlocked(name, subject, threeFailures)).isFalse();
+    }
+
+    @Test
+    void 차단_표시에도_만료가_걸린다() {
+        String name = uniqueName();
+        String subject = "a@b.com:10.0.0.1";
+
+        rateLimiter.recordFailure(name, subject, new RateLimit(1, Duration.ofSeconds(30)));
+
+        assertThat(redisTemplate.getExpire("rate:" + name + ":" + subject + ":blocked"))
+                .isBetween(1L, 30L);
     }
 
     @Test
