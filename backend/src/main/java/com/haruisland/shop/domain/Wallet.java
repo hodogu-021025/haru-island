@@ -39,6 +39,22 @@ public class Wallet extends BaseTimeEntity implements Persistable<Long> {
         return new Wallet(userId);
     }
 
+    public boolean canAfford(long price) {
+        return balance >= price;
+    }
+
+    /**
+     * 재화를 쓴다. 부르기 전에 {@link #canAfford}로 확인하고, 같은 트랜잭션에서 재화 내역(currency_ledger)도 함께 남긴다.
+     *
+     * @throws IllegalStateException 잔액이 모자랄 때 (호출하는 쪽의 버그)
+     */
+    public void spend(long amount) {
+        if (amount <= 0 || !canAfford(amount)) {
+            throw new IllegalStateException("쓸 수 없는 재화 수량: " + amount);
+        }
+        this.balance -= amount;
+    }
+
     @Override
     public Long getId() {
         return userId;

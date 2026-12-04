@@ -1,0 +1,18 @@
+.page {
+  position: fixed;
+  inset: 0;
+  /* 나중에 모바일 조이스틱을 붙일 때 끌기가 스크롤·확대로 새지 않게 한다. */
+  touch-action: none;
+}
+
+.hint {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 80%);
+  font-size: 14px;
+  pointer-events: none;
+}

@@ -121,7 +121,7 @@ public class User extends BaseTimeEntity {
 
     /** 화면에 보여 줄 이름. 탈퇴한 회원이면 "탈퇴한 사용자". */
     public String displayName() {
-        return status == UserStatus.WITHDRAWN ? WITHDRAWN_DISPLAY_NAME : nickname;
+        return isWithdrawn() ? WITHDRAWN_DISPLAY_NAME : nickname;
     }
 
     /**
@@ -137,5 +137,26 @@ public class User extends BaseTimeEntity {
     /** 이메일·비밀번호로 로그인할 수 있는 회원인지. */
     public boolean hasPassword() {
         return passwordHash != null;
+    }
+
+    public boolean isSuspended() {
+        return status == UserStatus.SUSPENDED;
+    }
+
+    public boolean isWithdrawn() {
+        return status == UserStatus.WITHDRAWN;
+    }
+
+    /**
+     * 정지 기한이 지났으면 정지를 푼다. 기한 없는 정지는 풀지 않는다.
+     *
+     * <p>정지를 풀어 주는 예약 작업이 따로 없어서, 로그인할 때 확인한다. 정지가 아닌 회원은 정지 기한이 비어 있어야 하므로(DB 제약) 함께
+     * 비운다.
+     */
+    public void liftSuspensionIfExpired(Instant now) {
+        if (isSuspended() && suspendedUntil != null && !suspendedUntil.isAfter(now)) {
+            this.status = UserStatus.ACTIVE;
+            this.suspendedUntil = null;
+        }
     }
 }
