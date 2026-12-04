@@ -68,7 +68,7 @@
 
 어느 섬에 들어갈지는 CONNECT가 아니라 **섬 입장 메시지**(`/app/island/{islandId}/enter`)로 정합니다 ([섬 입장](island.md#island-enter)).
 
-브라우저 WebSocket은 최초 HTTP 연결(handshake)에 `Authorization` 헤더를 붙일 수 없습니다. 그래서 토큰은 **STOMP CONNECT 프레임의 헤더**에 담고, 서버는 `ChannelInterceptor`에서 CONNECT 메시지를 받을 때 검증합니다.
+브라우저 WebSocket은 최초 HTTP 연결(handshake)에 `Authorization` 헤더를 붙일 수 없습니다. 그래서 토큰은 **STOMP CONNECT 프레임의 헤더**(`Authorization: Bearer {Access Token}`, REST와 같은 형식)에 담고, 서버는 `ChannelInterceptor`에서 CONNECT 메시지를 받을 때 검증합니다.
 
 **연결 중 Access Token이 만료되면 연결을 끊습니다.**
 
