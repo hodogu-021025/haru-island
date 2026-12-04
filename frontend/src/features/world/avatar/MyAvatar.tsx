@@ -3,7 +3,7 @@ import type { RefObject } from 'react'
 import type { Group } from 'three'
 import { MODEL_SCALE } from '../assets'
 import { useInputStore } from '../input/inputStore'
-import { dampAngle, facingAngle, MAX_FRAME_DELTA, stepPosition } from '../movement'
+import { dampAngle, facingAngle, frameDelta, stepPosition } from '../movement'
 import { canStandAt } from '../terrain/islandLayout'
 import { useCharacter } from './useCharacter'
 
@@ -25,7 +25,7 @@ export function MyAvatar({ avatarRef }: { avatarRef: RefObject<Group | null> }) 
   useFrame((_, rawDelta) => {
     const avatar = avatarRef.current
     if (!avatar) return
-    const delta = Math.min(rawDelta, MAX_FRAME_DELTA)
+    const delta = frameDelta(rawDelta)
     const input = useInputStore.getState().moveInput
 
     const from = { x: avatar.position.x, z: avatar.position.z }

@@ -27,8 +27,14 @@ export function clampInput(x: number, y: number): MoveInput {
   return length > 1 ? { x: x / length, y: y / length } : { x, y }
 }
 
+/** 이번 프레임에 계산할 시간 (초). 프레임마다 맨 먼저 한 번 부른다. */
+export function frameDelta(rawDelta: number) {
+  return Math.min(rawDelta, MAX_FRAME_DELTA)
+}
+
 /**
  * 입력만큼 한 프레임 움직인 위치. 설 수 없는 곳이면 축마다 따로 막아서, 땅 끝에 비스듬히 부딪혀도 멈추지 않고 가장자리를 따라 미끄러진다.
+ * delta는 frameDelta로 자른 값이다.
  */
 export function stepPosition(
   from: Position,
@@ -36,9 +42,8 @@ export function stepPosition(
   delta: number,
   canStandAt: (x: number, z: number) => boolean,
 ): Position {
-  const dt = Math.min(delta, MAX_FRAME_DELTA)
-  const nextX = from.x + input.x * WALK_SPEED * dt
-  const nextZ = from.z - input.y * WALK_SPEED * dt
+  const nextX = from.x + input.x * WALK_SPEED * delta
+  const nextZ = from.z - input.y * WALK_SPEED * delta
   const x = canStandAt(nextX, from.z) ? nextX : from.x
   const z = canStandAt(x, nextZ) ? nextZ : from.z
   return { x, z }
@@ -54,8 +59,16 @@ export function damp(current: number, target: number, smoothing: number, delta: 
   return current + (target - current) * (1 - Math.exp(-smoothing * delta))
 }
 
-/** 각도용 damp. 359°에서 1°로 갈 때 한 바퀴 돌지 않고 짧은 쪽으로 돈다. */
+/** 각도를 -π~π로 되돌린다. */
+export function wrapAngle(angle: number) {
+  return Math.atan2(Math.sin(angle), Math.cos(angle))
+}
+
+/**
+ * 각도용 damp. 359°에서 1°로 갈 때 한 바퀴 돌지 않고 짧은 쪽으로 돈다.
+ * 결과도 -π~π로 되돌린다: 같은 방향으로 계속 돌 때 값이 한 바퀴마다 2π씩 커지면, 나중에 rotY로 보냈을 때 받는 쪽 보간이 여러 바퀴 돈다.
+ */
 export function dampAngle(current: number, target: number, smoothing: number, delta: number) {
-  const diff = Math.atan2(Math.sin(target - current), Math.cos(target - current))
-  return damp(current, current + diff, smoothing, delta)
+  const diff = wrapAngle(target - current)
+  return wrapAngle(damp(current, current + diff, smoothing, delta))
 }

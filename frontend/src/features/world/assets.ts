@@ -18,7 +18,6 @@ export const MODELS = {
   flowers: `${BASE}/flowers.glb`,
   flowersTall: `${BASE}/flowers-tall.glb`,
   fenceStraight: `${BASE}/fence-straight.glb`,
-  fenceCorner: `${BASE}/fence-corner.glb`,
   sign: `${BASE}/sign.glb`,
   rocks: `${BASE}/rocks.glb`,
   grass: `${BASE}/grass.glb`,

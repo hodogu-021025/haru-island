@@ -36,17 +36,18 @@ export function useCharacter() {
     return copy
   }, [scene])
   const { actions } = useAnimations(animations, model)
-  const current = useRef<AnimState | null>(null)
+  const playingRef = useRef<AnimState | null>(null)
 
   /** 동작을 바꾼다. 같은 동작이면 아무것도 하지 않으므로 매 프레임 불러도 된다. */
   const play = useMemo(
     () => (state: AnimState) => {
-      if (current.current === state) return
+      const playing = playingRef.current
+      if (playing === state) return
       const next = actions[ANIMATION_BY_STATE[state]]
-      const previous = current.current ? actions[ANIMATION_BY_STATE[current.current]] : null
+      const previous = playing ? actions[ANIMATION_BY_STATE[playing]] : null
       next?.reset().fadeIn(CROSSFADE_SECONDS).play()
       previous?.fadeOut(CROSSFADE_SECONDS)
-      current.current = state
+      playingRef.current = state
     },
     [actions],
   )
@@ -54,7 +55,7 @@ export function useCharacter() {
   useEffect(() => {
     play('IDLE')
     return () => {
-      current.current = null
+      playingRef.current = null
     }
   }, [play])
 

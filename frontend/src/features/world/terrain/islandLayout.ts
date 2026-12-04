@@ -36,7 +36,7 @@ function findInnerCorners(tiles: readonly [number, number][], keys: ReadonlySet<
     .map(([i, j]): [number, number] => [(i + 0.5) * TILE_SIZE, (j + 0.5) * TILE_SIZE])
 }
 
-// 아래 @__PURE__는 쓰이지 않으면 지워도 되는 계산이라고 번들러에 알린다. 개발 화면에서만 쓰는 동안 운영 빌드에서 빠진다.
+// 아래 PURE 표시는 쓰이지 않으면 지워도 되는 계산이라고 번들러에 알린다. 개발 화면에서만 쓰는 동안 운영 빌드에서 빠진다.
 export const ISLAND_TILES: readonly [number, number][] =
   /* @__PURE__ */ buildIslandTiles(ISLAND_RADIUS)
 
@@ -99,7 +99,7 @@ export const PROPS: readonly PropPlacement[] = [
   { model: 'grass', x: -2, z: -6 },
   { model: 'grass', x: 3, z: 8 },
   { model: 'grass', x: -9, z: 7 },
-  { model: 'rocks', x: 10, z: -10 },
+  { model: 'rocks', x: 8, z: -11 },
   { model: 'rocks', x: -11, z: -4 },
   { model: 'mushrooms', x: -7, z: 9 },
   { model: 'fenceStraight', x: -2, z: 11 },

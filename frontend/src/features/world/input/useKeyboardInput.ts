@@ -1,11 +1,11 @@
 import { useEffect } from 'react'
-import { clampInput } from '../movement'
+import { clampInput, type MoveInput } from '../movement'
 import { STOPPED, useInputStore } from './inputStore'
 
 /**
  * 키 위치(event.code)로 본다. event.key는 한글 입력 상태에서 'ㅈ'처럼 바뀌지만 code는 자판 언어와 상관없이 'KeyW'다.
  */
-const DIRECTION_BY_CODE: Record<string, { x: number; y: number }> = {
+const DIRECTION_BY_CODE: Record<string, MoveInput> = {
   KeyW: { x: 0, y: 1 },
   ArrowUp: { x: 0, y: 1 },
   KeyS: { x: 0, y: -1 },
@@ -48,6 +48,9 @@ export function useKeyboardInput() {
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.code in DIRECTION_BY_CODE) || isTyping(event.target)) return
+      // Ctrl·Cmd·Alt 조합(Ctrl+S, Cmd+A 등)은 브라우저 단축키로 둔다. macOS는 Cmd를 누른 채 뗀 키의 keyup을 보내지 않아서,
+      // 이동으로 받으면 아바타가 창을 벗어날 때까지 혼자 걷는다.
+      if (event.ctrlKey || event.metaKey || event.altKey) return
       // 방향키로 화면이 스크롤되지 않게 한다.
       event.preventDefault()
       pressed.add(event.code)

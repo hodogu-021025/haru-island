@@ -9,7 +9,7 @@ interface InputState {
 
 export const STOPPED: MoveInput = { x: 0, y: 0 }
 
-// @__PURE__: 개발 화면에서만 쓰는 동안 운영 빌드에서 빠지도록, 쓰이지 않으면 지워도 되는 호출이라고 번들러에 알린다.
+// 아래 PURE 표시는 쓰이지 않으면 지워도 되는 호출이라고 번들러에 알린다. 개발 화면에서만 쓰는 동안 운영 빌드에서 빠진다.
 export const useInputStore = /* @__PURE__ */ create<InputState>((set) => ({
   moveInput: STOPPED,
   setMoveInput: (moveInput) => set({ moveInput }),

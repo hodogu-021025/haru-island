@@ -1,7 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useLayoutEffect, type RefObject } from 'react'
 import type { Object3D } from 'three'
-import { damp, MAX_FRAME_DELTA } from '../movement'
+import { damp, frameDelta } from '../movement'
 import { CAMERA_OFFSET } from './cameraOffset'
 
 /** 카메라가 아바타를 따라가는 빠르기. 클수록 바로 붙고, 작을수록 늦게 따라온다. */
@@ -28,24 +28,13 @@ export function FollowCamera({ targetRef }: { targetRef: RefObject<Object3D | nu
   useFrame(({ camera }, rawDelta) => {
     const target = targetRef.current
     if (!target) return
-    const delta = Math.min(rawDelta, MAX_FRAME_DELTA)
-    camera.position.x = damp(
-      camera.position.x,
-      target.position.x + CAMERA_OFFSET.x,
-      FOLLOW_SMOOTHING,
-      delta,
-    )
-    camera.position.y = damp(
-      camera.position.y,
-      target.position.y + CAMERA_OFFSET.y,
-      FOLLOW_SMOOTHING,
-      delta,
-    )
-    camera.position.z = damp(
-      camera.position.z,
-      target.position.z + CAMERA_OFFSET.z,
-      FOLLOW_SMOOTHING,
-      delta,
+    const delta = frameDelta(rawDelta)
+    const from = camera.position
+    const to = target.position
+    from.set(
+      damp(from.x, to.x + CAMERA_OFFSET.x, FOLLOW_SMOOTHING, delta),
+      damp(from.y, to.y + CAMERA_OFFSET.y, FOLLOW_SMOOTHING, delta),
+      damp(from.z, to.z + CAMERA_OFFSET.z, FOLLOW_SMOOTHING, delta),
     )
   })
 
