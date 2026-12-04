@@ -19,11 +19,14 @@ public record SignupRequest(
         @NotBlank(message = "이메일을 입력해 주세요")
         @Size(max = 254, message = "이메일이 너무 깁니다")
         @Email(message = "이메일 형식이 올바르지 않습니다")
-        @Pattern(regexp = "^[\\x21-\\x7E]*$", message = "이메일은 영문, 숫자, 기호만 쓸 수 있습니다")
+        @Pattern(regexp = EMAIL_CHARACTERS, message = "이메일은 영문, 숫자, 기호만 쓸 수 있습니다")
         String email,
 
         @NotBlank(message = "비밀번호를 입력해 주세요") @Password String password,
         @NotBlank(message = "닉네임을 입력해 주세요") @Nickname String nickname) {
+
+    /** 이메일에 쓸 수 있는 글자: 공백과 제어 문자를 뺀 ASCII. 저장된 이메일은 모두 이 모양이다. */
+    public static final String EMAIL_CHARACTERS = "^[\\x21-\\x7E]*$";
 
     public SignupRequest {
         email = email == null ? null : email.strip();

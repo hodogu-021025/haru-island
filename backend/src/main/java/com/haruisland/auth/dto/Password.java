@@ -24,6 +24,9 @@ import java.nio.charset.StandardCharsets;
 @Constraint(validatedBy = Password.Validator.class)
 public @interface Password {
 
+    /** BCrypt가 보는 최대 길이 (UTF-8 바이트). 로그인도 이 값을 넘는 비밀번호는 비교하지 않는다. */
+    int MAX_BYTES = 72;
+
     String message() default "비밀번호를 확인해 주세요";
 
     Class<?>[] groups() default {};
@@ -34,7 +37,6 @@ public @interface Password {
 
         static final int MIN_LENGTH = 8;
         static final int MAX_LENGTH = 64;
-        static final int MAX_BYTES = 72;
 
         @Override
         public boolean isValid(String value, ConstraintValidatorContext context) {
