@@ -76,6 +76,8 @@ export class StompConnectionManager {
   private retryCount = 0
   /** CONNECT가 사유 없이 거부돼 재발급을 한 번 해 봤는지. */
   private silentRejectRetried = false
+  /** 방금 재발급한 토큰으로 연결하는 중인지. 이 연결도 TOKEN_EXPIRED면 재발급을 반복하지 않고 멈춘다 (errors.md: 재발급 후 재시도는 한 번만). */
+  private afterRefresh = false
   private retryTimer: ReturnType<typeof setTimeout> | undefined
   private rotateTimer: ReturnType<typeof setTimeout> | undefined
   private nextSubscriptionId = 1
@@ -90,6 +92,7 @@ export class StompConnectionManager {
     this.auth = auth
     this.retryCount = 0
     this.silentRejectRetried = false
+    this.afterRefresh = false
     setStompStatus('connecting')
     this.open(auth.getToken())
   }
@@ -188,6 +191,7 @@ export class StompConnectionManager {
     }
     this.retryCount = 0
     this.silentRejectRetried = false
+    this.afterRefresh = false
     for (const id of this.subscriptions.keys()) this.subscribeOn(connection, id)
     setStompStatus('connected')
     this.scheduleRotation(connection.token)
@@ -223,7 +227,14 @@ export class StompConnectionManager {
     this.discard(this.candidate)
     this.candidate = null
 
+    const afterRefresh = this.afterRefresh
+    this.afterRefresh = false
     const reason = connection.reason
+    if (reason === 'TOKEN_EXPIRED' && afterRefresh) {
+      // 재발급한 토큰도 만료라고 함: 서버 설정 문제일 수 있어 재발급 API를 연달아 부르지 않는다.
+      this.stopWith('LOGIN_REQUIRED')
+      return
+    }
     if (reason) {
       const action = nextActionFor(reason)
       if (action.type === 'STOP') this.stopWith(action.stopReason)
@@ -267,6 +278,7 @@ export class StompConnectionManager {
       this.stopWith('LOGIN_REQUIRED')
       return
     }
+    this.afterRefresh = true
     this.open(token)
   }
 
