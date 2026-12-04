@@ -83,8 +83,8 @@ function AiWindowPanel({
 
   const requestDraft = () => {
     const input = text.trim()
-    if (!input || createDraft.isPending) return
-    speech.stop()
+    // 듣는 중에는 보내지 않는다: 멈춘 뒤에 도착하는 마지막 문장이 요청에서 빠질 수 있다.
+    if (!input || createDraft.isPending || speech.listening) return
     setRequestError(null)
     createDraft.mutate(input, {
       onSuccess: (draft) => setStep({ name: 'confirm', form: draftToForm(draft) }),
@@ -105,9 +105,11 @@ function AiWindowPanel({
     })
   }
 
+  // [다시 말하기]: 입력 화면으로 돌아가며 바로 다시 듣는다.
   const backToInput = () => {
     setStep({ name: 'input' })
     setRequestError(null)
+    if (supported) start()
   }
 
   return (
@@ -143,7 +145,12 @@ function AiWindowPanel({
               </li>
             </ul>
             <div className={styles.actions}>
-              <button type="button" className={styles.primaryButton} onClick={confirmNotice}>
+              <button
+                type="button"
+                className={styles.primaryButton}
+                onClick={confirmNotice}
+                autoFocus
+              >
                 확인했어요
               </button>
             </div>
@@ -160,11 +167,14 @@ function AiWindowPanel({
                   onClick={speech.listening ? speech.stop : speech.start}
                   aria-pressed={speech.listening}
                   aria-label={speech.listening ? '듣기 멈추기' : '말하기'}
+                  autoFocus
                 >
                   <MicIcon />
                 </button>
                 <p className={styles.micStatus} aria-live="polite">
-                  {speech.listening ? '듣는 중… 말해 보세요' : '마이크를 누르고 말해 보세요'}
+                  {speech.listening
+                    ? '듣는 중… 말을 마치면 자동으로 멈춰요'
+                    : '마이크를 누르고 말해 보세요'}
                 </p>
               </div>
             ) : (
@@ -211,7 +221,8 @@ function AiWindowPanel({
                 type="button"
                 className={styles.primaryButton}
                 onClick={requestDraft}
-                disabled={!text.trim() || createDraft.isPending}
+                disabled={!text.trim() || createDraft.isPending || speech.listening}
+                title={speech.listening ? '듣기가 끝나면 누를 수 있어요' : undefined}
               >
                 {createDraft.isPending ? '정리하는 중…' : '일정 만들기'}
               </button>
@@ -244,7 +255,12 @@ function AiWindowPanel({
               (캘린더 화면이 연결되면 여기서 일정 추가 화면이 자동으로 열립니다.)
             </p>
             <div className={styles.actions}>
-              <button type="button" className={styles.secondaryButton} onClick={backToInput}>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={backToInput}
+                autoFocus
+              >
                 다시 말하기
               </button>
             </div>
@@ -285,6 +301,7 @@ function ConfirmStep({ form, onChange, onBack }: ConfirmStepProps) {
         value={form.title}
         maxLength={100}
         onChange={(event) => onChange({ ...form, title: event.target.value })}
+        autoFocus
       />
 
       <label className={styles.checkbox}>

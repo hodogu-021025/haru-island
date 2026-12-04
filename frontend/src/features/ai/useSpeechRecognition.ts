@@ -53,6 +53,16 @@ function toErrorMessage(code: string): string | null {
   }
 }
 
+/** 인식을 멈추고, 멈춘 뒤에 도착하는 이벤트가 화면 상태를 바꾸지 못하게 핸들러를 모두 뗀다. */
+function detachAndAbort(recognition: Recognition | null) {
+  if (!recognition) return
+  recognition.onstart = null
+  recognition.onresult = null
+  recognition.onerror = null
+  recognition.onend = null
+  recognition.abort()
+}
+
 type Options = {
   /** 확정된 문장. 입력창 뒤에 이어 붙인다. */
   onFinal: (text: string) => void
@@ -78,7 +88,8 @@ export function useSpeechRecognition({ onFinal }: Options) {
   const start = useCallback(() => {
     const Ctor = getRecognitionConstructor()
     if (!Ctor) return
-    recognitionRef.current?.abort()
+    // 앞의 인식이 늦게 보내는 onend가 새 인식의 "듣는 중" 상태를 끄지 않게 핸들러를 먼저 뗀다.
+    detachAndAbort(recognitionRef.current)
 
     const recognition = new Ctor()
     recognition.lang = 'ko-KR'
@@ -116,19 +127,17 @@ export function useSpeechRecognition({ onFinal }: Options) {
     try {
       recognition.start()
     } catch {
-      // 이미 듣는 중에 다시 start하면 InvalidStateError가 난다. 무시해도 된다.
+      // 새로 만든 인식이 시작하지 못하면(드묾) 듣지 않는 상태로 되돌린다.
+      recognitionRef.current = null
+      setListening(false)
+      setInterim('')
     }
   }, [])
 
   // 창이 닫히면(컴포넌트가 사라지면) 마이크를 끈다.
   useEffect(() => {
     return () => {
-      const recognition = recognitionRef.current
-      if (!recognition) return
-      recognition.onend = null
-      recognition.onresult = null
-      recognition.onerror = null
-      recognition.abort()
+      detachAndAbort(recognitionRef.current)
       recognitionRef.current = null
     }
   }, [])

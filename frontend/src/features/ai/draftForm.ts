@@ -11,7 +11,11 @@ export type DraftForm = {
   allDay: boolean
   start: string
   end: string
+  /** 종일로 바꾸기 전의 시각('HH:mm'). 종일을 다시 끄면 이 시각으로 되돌린다 (AI가 정한 19:00이 사라지지 않게). */
+  savedTimes: { start: string; end: string } | null
 }
+
+const DEFAULT_TIMES = { start: '09:00', end: '10:00' }
 
 function pad(value: number): string {
   return String(value).padStart(2, '0')
@@ -41,6 +45,7 @@ export function draftToForm(draft: ScheduleDraft): DraftForm {
       allDay: true,
       start: draft.startDate,
       end: addDays(draft.endDate, -1),
+      savedTimes: null,
     }
   }
   const start = draft.startAt ? new Date(draft.startAt) : new Date()
@@ -50,16 +55,38 @@ export function draftToForm(draft: ScheduleDraft): DraftForm {
     allDay: false,
     start: toDateTimeLocal(start),
     end: toDateTimeLocal(end),
+    savedTimes: null,
   }
+}
+
+/** 'YYYY-MM-DD' 날짜에 'HH:mm' 시각을 붙인다. 날짜가 비어 있으면 빈 값 그대로 둔다 ('T09:00' 같은 보이지 않는 값 방지). */
+function withTime(date: string, time: string): string {
+  return date ? `${date}T${time}` : ''
 }
 
 /** 종일 여부를 바꿀 때 날짜·시각 입력값을 서로 맞는 모양으로 바꾼다. */
 export function toggleAllDay(form: DraftForm, allDay: boolean): DraftForm {
   if (form.allDay === allDay) return form
   if (allDay) {
-    return { ...form, allDay, start: form.start.slice(0, 10), end: form.end.slice(0, 10) }
+    const savedTimes = {
+      start: form.start.slice(11, 16) || DEFAULT_TIMES.start,
+      end: form.end.slice(11, 16) || DEFAULT_TIMES.end,
+    }
+    return {
+      ...form,
+      allDay,
+      start: form.start.slice(0, 10),
+      end: form.end.slice(0, 10),
+      savedTimes,
+    }
   }
-  return { ...form, allDay, start: `${form.start}T09:00`, end: `${form.end}T10:00` }
+  const times = form.savedTimes ?? DEFAULT_TIMES
+  return {
+    ...form,
+    allDay,
+    start: withTime(form.start, times.start),
+    end: withTime(form.end, times.end),
+  }
 }
 
 /** 확인 화면 입력값 검사. 문제가 없으면 null. */
@@ -75,6 +102,7 @@ export function validateForm(form: DraftForm): string | null {
 /**
  * 확인 화면 입력값을 일정 생성 API에 보낼 모양으로 바꾼다 (캘린더 기능이 생기면 [등록]에서 씀).
  * 시각은 UTC ISO 문자열, 종일 일정의 endDate는 포함하지 않는 다음 날로 되돌린다.
+ * validateForm을 통과한 값만 넘긴다 (빈 날짜는 Invalid Date가 된다).
  */
 export function formToSchedule(form: DraftForm): ScheduleDraft {
   if (form.allDay) {
