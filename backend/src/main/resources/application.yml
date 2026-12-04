@@ -17,6 +17,11 @@ spring:
         default_batch_fetch_size: 100
         jdbc:
           time_zone: UTC
+  data:
+    redis:
+      # 기본값은 60초다. Redis가 응답하지 않을 때 "막지 않고 통과"(호출 제한, 로그인 필터)가 요청마다 60초씩 기다린 뒤에야 통과하지 않게 짧게 둔다.
+      timeout: 2s
+      connect-timeout: 2s
   flyway:
     # 늦게 머지된 마이그레이션의 버전이 더 이르더라도 적용하고 앱이 뜨게 한다.
     out-of-order: true
