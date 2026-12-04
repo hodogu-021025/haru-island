@@ -31,6 +31,47 @@
 | PATCH | `/api/islands/{islandId}/schedules/{scheduleId}` | 일정 수정 (작성자만) |
 | DELETE | `/api/islands/{islandId}/schedules/{scheduleId}` | 일정 삭제 (작성자 + 섬장) |
 
+<a id="schedule-request"></a>
+### 요청 (추가·수정)
+수정도 **모든 값을 다시 보냅니다.** 시간 일정 ↔ 종일 일정을 바꿀 때 한쪽 쌍을 비워야 해서, 일부만 보내는 방식을 쓰지 않습니다. AI 일정 초안([⑨](ai.md#ai)) 응답도 같은 모양이라 확인 화면에서 그대로 보낼 수 있습니다.
+
+```json
+{ "title": "회의", "allDay": false, "startAt": "2026-12-03T01:00:00Z", "endAt": "2026-12-03T02:00:00Z" }
+{ "title": "생일", "allDay": true, "startDate": "2026-12-05", "endDate": "2026-12-06" }
+```
+
+| 값 | 규칙 |
+|---|---|
+| `title` | 필수. 앞뒤 공백을 뺀 1~50자 (이모지도 한 글자). 저장할 때 앞뒤 공백을 뺍니다 |
+| `allDay` | 필수 |
+| `startAt`, `endAt` | 시간 일정만. 시간대가 있는 시각(`Z` 또는 `+09:00`). `endAt`은 포함하지 않음 |
+| `startDate`, `endDate` | 종일 일정만. 날짜. `endDate`는 포함하지 않으므로 12월 5일 하루는 `2026-12-05`~`2026-12-06` |
+
+- 종일 여부와 맞지 않는 쌍을 보내거나, 끝이 시작보다 늦지 않으면 `400 INVALID_INPUT`입니다.
+- 제목이 비었거나 길면 `400 INVALID_INPUT`이고 `fieldErrors[0].field`가 `title`입니다.
+
+<a id="schedule-response"></a>
+### 응답
+추가·수정은 일정 하나(추가는 `201`), 목록은 `{ "items": [...] }`, 삭제는 `204`(본문 없음)입니다. 목록은 시작 순서이고, 종일 일정은 그 날 0시(한국 시간)에 시작하는 것으로 보고 정렬합니다.
+
+```json
+{
+  "id": 42, "title": "생일", "allDay": true,
+  "startAt": null, "endAt": null, "startDate": "2026-12-05", "endDate": "2026-12-06",
+  "authorId": 7, "authorName": "하루", "editable": true, "deletable": true
+}
+```
+
+| 값 | 뜻 |
+|---|---|
+| `startAt`·`endAt` / `startDate`·`endDate` | 종일 여부에 따라 한쪽 쌍만 채우고 다른 쪽은 `null` |
+| `authorName` | 작성자 닉네임. 섬을 나갔으면 "나간 섬원", 탈퇴했으면 "탈퇴한 사용자" ([일정 권한](#schedule-permission)) |
+| `editable` | 요청한 사람이 고칠 수 있는지 (작성자만). `false`면 수정 버튼을 숨깁니다 |
+| `deletable` | 요청한 사람이 지울 수 있는지 (작성자 + 섬장). `false`면 삭제 버튼을 숨깁니다 |
+
+- 다른 섬의 일정 번호로 수정·삭제하면 `404 NOT_FOUND`, 그 섬의 멤버가 아니면 `403 NOT_ISLAND_MEMBER`입니다.
+- 조회 기간은 `to`가 `from`보다 늦고 62일 이하여야 하며, 아니면 `400 INVALID_INPUT`입니다.
+
 ## 실시간 갱신
 1. 누군가 일정을 추가/수정/삭제 → REST `POST / PATCH / DELETE /api/islands/{islandId}/schedules`
 2. 서버가 DB에 저장한 뒤 `/topic/island/{islandId}/calendar`로 변경 알림 발행
