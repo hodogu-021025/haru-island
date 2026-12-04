@@ -175,6 +175,33 @@ class StompConnectAuthTest {
         assertRejected(token, WsCloseReason.TOKEN_INVALID);
     }
 
+    @Test
+    @DisplayName("실제 정지 흐름(로그인 기록 삭제 후 정지 기록)이어도 TOKEN_EXPIRED가 아니라 ACCOUNT_SUSPENDED")
+    void rejectsSuspendedAccountWhoseLoginWasRemoved() {
+        clock.fixAt(NOW);
+        String token = loginAndIssue(Role.USER);
+
+        // specs/admin.md의 정지 처리 순서: 로그인 기록(Refresh Token)을 지우고 정지를 기록한다.
+        redisTemplate.delete(RefreshTokenStore.key(userId));
+        redisTemplate.opsForValue().set(SecurityRedisKeys.suspended(userId), "permanent");
+
+        assertRejected(token, WsCloseReason.ACCOUNT_SUSPENDED);
+    }
+
+    @Test
+    @DisplayName("실제 강제 로그아웃 흐름(로그인 기록 삭제 후 폐기 시각 기록)이어도 TOKEN_EXPIRED가 아니라 TOKEN_INVALID")
+    void rejectsRevokedTokenWhoseLoginWasRemoved() {
+        clock.fixAt(NOW);
+        String token = loginAndIssue(Role.USER);
+
+        redisTemplate.delete(RefreshTokenStore.key(userId));
+        redisTemplate
+                .opsForValue()
+                .set(SecurityRedisKeys.tokenRevokedBefore(userId), String.valueOf(NOW.getEpochSecond()));
+
+        assertRejected(token, WsCloseReason.TOKEN_INVALID);
+    }
+
     // ---------------------------------------------------------------- 실제 STOMP 연결
 
     @Test

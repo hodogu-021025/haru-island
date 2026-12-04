@@ -59,11 +59,13 @@
 ```
 프론트 ──(STOMP CONNECT 프레임 헤더에 Access Token)──▶ /ws
                                                       ├─ 연결 시점에 JWT 검증 ──(실패)──▶ 연결 거부 (TOKEN_EXPIRED / TOKEN_INVALID)
-                                                      ├─ Redis에 현재 familyId가 없거나 토큰의 familyId와 다름 ──▶ 연결 거부 (TOKEN_EXPIRED)
                                                       ├─ Redis에 suspended:{userId} 있음 ──▶ 연결 거부 (ACCOUNT_SUSPENDED)
                                                       ├─ 강제 로그아웃(권한 회수·탈퇴) 전에 발급된 토큰 ──▶ 연결 거부 (TOKEN_INVALID)
+                                                      ├─ Redis에 현재 familyId가 없거나 토큰의 familyId와 다름 ──▶ 연결 거부 (TOKEN_EXPIRED)
                                                       └─ 세션에 userId 기록 → 이후 섬 입장 메시지로 섬에 들어감
 ```
+
+**정지·강제 로그아웃을 familyId보다 먼저 확인하는 이유**: 정지와 강제 로그아웃은 Redis의 로그인 기록(`refresh:{userId}`)을 지웁니다 ([관리자](admin.md#admin)). familyId를 먼저 보면 이때도 `TOKEN_EXPIRED`가 되어, 프론트는 재발급부터 시도하고 정지 안내 없이 로그인 화면으로 갑니다.
 
 **CONNECT 때 familyId를 확인하는 이유**: Access Token은 로그아웃하거나 다른 기기에서 로그인한 뒤에도 만료(최대 30분)까지 유효합니다. 확인하지 않으면 밀려난 기기(또는 탈취된 토큰)가 그 토큰으로 다시 CONNECT해서 **지금 쓰는 기기의 연결을 `REPLACED`로 끊을 수 있습니다.** REST와 달리 WebSocket은 연결할 때 한 번만 확인하면 되므로 Redis 조회 부담이 없습니다. 사유는 `TOKEN_EXPIRED`로 줍니다. 프론트가 재발급을 시도해서, 같은 브라우저의 다른 탭에서 다시 로그인한 경우면 새 토큰으로 붙고, 밀려난 기기면 재발급이 401이라 로그인 화면으로 갑니다.
 

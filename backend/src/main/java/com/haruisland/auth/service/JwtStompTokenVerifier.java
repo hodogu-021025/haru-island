@@ -35,11 +35,15 @@ public class JwtStompTokenVerifier implements StompTokenVerifier {
     private final RefreshTokenStore refreshTokenStore;
     private final AccessBlockChecker accessBlockChecker;
 
+    /**
+     * 정지·강제 로그아웃 확인을 familyId 확인보다 먼저 한다. 정지와 강제 로그아웃은 로그인 기록({@code refresh:{userId}})을 지우므로, familyId를
+     * 먼저 보면 모두 TOKEN_EXPIRED가 되어 프론트가 재발급부터 시도한다 (정지 안내 없이 로그인 화면으로 가게 된다).
+     */
     @Override
     public VerifiedToken verify(String accessToken) {
         AccessToken token = verifySignature(accessToken);
-        requireCurrentLogin(token);
         requireNotBlocked(token);
+        requireCurrentLogin(token);
         return new VerifiedToken(new AuthUser(token.userId(), token.role()), token.expiresAt());
     }
 
