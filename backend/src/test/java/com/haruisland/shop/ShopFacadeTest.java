@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 탈퇴 때 상점 데이터를 지우는 입구를 확인한다. 테스트마다 트랜잭션을 열고 끝나면 롤백한다 (탈퇴 서비스가 트랜잭션 안에서 부르는 상황). */
+/** 탈퇴 때 상점 데이터(지갑·보유 아이템)를 지우는 입구를 확인한다. 테스트마다 트랜잭션을 열고 끝나면 롤백한다 (탈퇴 서비스가 트랜잭션 안에서 부르는 상황). */
 @IntegrationTest
 @Transactional
 class ShopFacadeTest {
@@ -47,6 +47,33 @@ class ShopFacadeTest {
 
         assertThat(countWallets(leavingUserId)).isZero();
         assertThat(countWallets(otherUserId)).isOne();
+    }
+
+    @Test
+    @DisplayName("탈퇴하는 회원의 보유 아이템도 지우고, 재화 내역은 남긴다")
+    void deletesOwnedItemsButKeepsLedger() {
+        long leavingUserId = insertUserWithWallet();
+        long otherUserId = insertUserWithWallet();
+        long sunsetId = jdbcTemplate.queryForObject(
+                "SELECT id FROM items WHERE type = 'THEME' AND asset_key = 'sunset'", Long.class);
+        // 구매한 것처럼 보유 아이템과 재화 내역을 SQL로 넣는다.
+        for (long userId : new long[] {leavingUserId, otherUserId}) {
+            jdbcTemplate.update(
+                    "INSERT INTO user_items (user_id, item_id, created_at, updated_at) VALUES (?, ?, now(), now())",
+                    userId,
+                    sunsetId);
+            jdbcTemplate.update(
+                    "INSERT INTO currency_ledger (user_id, amount, reason, item_id, created_at, updated_at)"
+                            + " VALUES (?, -50, 'PURCHASE', ?, now(), now())",
+                    userId,
+                    sunsetId);
+        }
+
+        shopFacade.deleteUserData(leavingUserId);
+
+        assertThat(count("user_items", leavingUserId)).isZero();
+        assertThat(count("currency_ledger", leavingUserId)).isOne();
+        assertThat(count("user_items", otherUserId)).isOne();
     }
 
     @Test
@@ -84,6 +111,11 @@ class ShopFacadeTest {
             jdbcTemplate.update("DELETE FROM wallets WHERE user_id = ?", userId);
             jdbcTemplate.update("DELETE FROM users WHERE id = ?", userId);
         }
+    }
+
+    // 표 이름은 이 파일의 상수만 넘긴다.
+    private long count(String table, long userId) {
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM " + table + " WHERE user_id = ?", Long.class, userId);
     }
 
     private long countWallets(long userId) {
