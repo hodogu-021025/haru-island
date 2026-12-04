@@ -29,4 +29,10 @@ public record SignupRequest(
         email = email == null ? null : email.strip();
         nickname = nickname == null ? null : User.normalizeNickname(nickname);
     }
+
+    /** record 기본 toString은 비밀번호까지 그대로 보여 줘서, 실수로 로그에 찍혀도 남지 않게 가린다. */
+    @Override
+    public String toString() {
+        return "SignupRequest[email=" + email + ", password=****, nickname=" + nickname + "]";
+    }
 }

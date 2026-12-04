@@ -63,6 +63,12 @@ class SignupServiceTest {
                 .satisfies(e -> assertThat(e).isNotInstanceOf(BusinessException.class));
     }
 
+    @Test
+    @DisplayName("가입 요청을 문자열로 바꿔도 비밀번호는 보이지 않는다 (로그에 남지 않게)")
+    void requestHidesPassword() {
+        assertThat(request.toString()).doesNotContain("password1!").contains("a@b.com", "하루");
+    }
+
     private void failSaveWith(String constraint) {
         when(passwordEncoder.encode(anyString())).thenReturn("hashed");
         when(userRepository.existsByEmail(anyString())).thenReturn(false);

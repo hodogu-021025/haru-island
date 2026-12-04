@@ -11,7 +11,7 @@
 | POST | `/api/auth/signup` | 불필요 | 회원가입 | 있음 |
 | GET | `/api/auth/check-nickname?nickname=` | 불필요 | 닉네임 중복 확인 | 있음 |
 | POST | `/api/auth/login` | 불필요 | 로그인, 토큰 발급 | 다음 PR |
-| GET | `/api/me` | Access Token | 내 정보 | 다음 PR |
+| GET | `/api/me` | Access Token | 내 정보 (닉네임, 이메일, 권한, 비밀번호 유무). 구글 연결 여부는 구글 로그인 PR에서 필드를 추가 | 다음 PR |
 | POST | `/api/auth/refresh` | Refresh 쿠키 | Access Token 재발급 | 그다음 PR |
 | POST | `/api/auth/logout` | Refresh 쿠키 | 로그아웃 | 그다음 PR |
 
@@ -70,7 +70,7 @@ GET /api/auth/check-nickname?nickname=하루섬
 | 429 | `TOO_MANY_REQUESTS` | IP 호출 한도 초과 | "잠시 후 다시 시도해 주세요" |
 | 500 | `INTERNAL_ERROR` | 서버 오류 (가입 이벤트 리스너 실패 포함) | "잠시 후 다시 시도해 주세요" |
 
-로그인·토큰 쪽 코드(`LOGIN_FAILED`, `ACCESS_TOKEN_EXPIRED` 등)와 무한 재발급을 막는 규칙은 [errors.md의 인증 쪽 에러 코드](errors.md)에 있습니다.
+로그인·토큰 쪽 코드(`LOGIN_FAILED`, `ACCESS_TOKEN_EXPIRED` 등)와 무한 재발급을 막는 규칙은 [errors.md의 인증 쪽 에러 코드](errors.md)에 있습니다. **401 중에 재발급을 시도하는 것은 `ACCESS_TOKEN_EXPIRED` 하나뿐**이고, 나머지 401은 바로 로그인 화면으로 보냅니다.
 
 <a id="auth-user"></a>
 ## 내 기능에서 로그인한 사용자 쓰기
