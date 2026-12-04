@@ -19,6 +19,34 @@
 (4번이 422·429·503으로 실패하면) 프론트: 일반 일정 추가 화면을 열고, 인식한 글자를 제목 칸에 넣어 둠. 날짜·시간은 사용자가 직접 고름
 ```
 
+<a id="ai-draft-api"></a>
+**초안 API: `POST /api/islands/{islandId}/ai/schedule-draft`**
+
+```jsonc
+// 요청: 입력창의 글자 그대로 (앞뒤 공백 제외 1~200자)
+{ "text": "다음 주 금요일 저녁 7시에 민수랑 저녁 약속" }
+
+// 200 응답 (시간 일정): 일정 API와 같이 Instant(UTC), 끝 시각을 말하지 않으면 시작 + 1시간
+{ "title": "민수랑 저녁 약속", "allDay": false,
+  "startAt": "2026-12-11T10:00:00Z", "endAt": "2026-12-11T11:00:00Z", "startDate": null, "endDate": null }
+
+// 200 응답 (종일 일정): "24일부터 26일까지" → endDate는 끝 날짜의 다음 날 (끝 미포함)
+{ "title": "제주 여행", "allDay": true,
+  "startAt": null, "endAt": null, "startDate": "2026-12-24", "endDate": "2026-12-27" }
+```
+
+| 상태 | 코드 | 언제 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | `text`가 비었거나 200자 초과 |
+| 403 | `NOT_ISLAND_MEMBER` | 섬 멤버가 아니거나 섬이 없음 (`IslandFacade.requireMember`) |
+| 422 | `AI_PARSE_FAILED` | 일정으로 이해하지 못함, 날짜가 오늘 ±2년 밖, 끝이 시작보다 앞 |
+| 429 | `TOO_MANY_REQUESTS` | 사용자별 1분 5회·하루 50회 초과 |
+| 503 | `AI_UNAVAILABLE` | 서버 전체 하루 한도, Redis 장애, Gemini 오류, 제한 시간(20초) 초과 |
+
+- 제목을 못 뽑으면 입력 글자를 제목으로 씁니다 (일정 제목 최대 길이 50자로 자름).
+- LLM이 "다음 주 금요일"을 직접 계산하다 틀리지 않게, 프롬프트에 지금 시각(Asia/Seoul)과 이번 주 월요일부터 3주치 날짜·요일표를 넣습니다.
+- 설정: `spring.ai.google.genai.api-key`(`GEMINI_API_KEY`. `.env`에 이름이 없으면 앱은 뜨고 AI 호출만 503, 빈 값 `GEMINI_API_KEY=`이면 시작 실패라 `.env.example`에는 주석으로 둠), 모델 `GEMINI_MODEL`(기본 `gemini-flash-lite-latest`, Flash는 무료 등급에서 503이 잦음), `app.ai.daily-limit`(기본 200), `app.ai.timeout`(기본 20s). Spring AI 재시도는 1회로 꺼 둡니다 (재시도가 무료 한도를 더 씀).
+
 <a id="ai-query"></a>
 **일정 조회: "이번 주 일정 뭐 있어?"**
 
