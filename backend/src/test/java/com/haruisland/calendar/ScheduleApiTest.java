@@ -263,7 +263,7 @@ class ScheduleApiTest {
 
     @Test
     @WithAuthUser(userId = MEMBER)
-    @DisplayName("제목이 비었거나 100자를 넘으면 400이고 어느 입력칸인지 알려 준다")
+    @DisplayName("제목이 비었거나 50자를 넘으면 400이고 어느 입력칸인지 알려 준다")
     void rejectsInvalidTitle() throws Exception {
         create("""
                         {"title": " ", "allDay": true, "startDate": "2026-12-05", "endDate": "2026-12-06"}
@@ -271,7 +271,7 @@ class ScheduleApiTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("title"));
-        create("{\"title\": \"" + "가".repeat(101)
+        create("{\"title\": \"" + "가".repeat(51)
                         + "\", \"allDay\": true, \"startDate\": \"2026-12-05\", \"endDate\": \"2026-12-06\"}")
                 .andExpect(status().isBadRequest());
     }
