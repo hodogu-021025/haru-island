@@ -109,7 +109,7 @@ public class RateLimiter {
 
     /** 이번 호출을 세고, 아직 한도 안이면 true. 예외 대신 직접 처리할 때 쓴다 (예: WebSocket 채팅은 연결을 끊지 않고 오류 큐로 알림). */
     public boolean tryAcquire(String name, String subject, RateLimit limit) {
-        Long count = increment(key(name, subject), limit.window());
+        Long count = increment(name, key(name, subject), limit.window());
         return count == null || count <= limit.limit();
     }
 
@@ -163,12 +163,12 @@ public class RateLimiter {
         return key(name, subject) + ":blocked";
     }
 
-    /** Redis 장애면 null (통과). */
-    private Long increment(String key, Duration window) {
+    /** Redis 장애면 null (통과). 로그에는 이메일·IP가 든 키 대신 이름만 남긴다. */
+    private Long increment(String name, String key, Duration window) {
         try {
             return redisTemplate.execute(INCREMENT_SCRIPT, List.of(key), String.valueOf(window.toMillis()));
         } catch (DataAccessException e) {
-            log.warn("호출 횟수 증가 실패, 통과시킴", e);
+            log.warn("호출 횟수 증가 실패, 통과시킴: name={}", name, e);
             return null;
         }
     }
