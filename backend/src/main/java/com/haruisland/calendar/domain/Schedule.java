@@ -32,8 +32,8 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Schedule extends BaseTimeEntity {
 
-    /** 제목 최대 길이. DB 컬럼(VARCHAR(50))과 맞춘다. */
-    public static final int TITLE_MAX_LENGTH = 50;
+    /** 제목 최대 길이. DB 컬럼(VARCHAR(100))과 맞춘다. AI 초안도 제목을 100자로 자른다. */
+    public static final int TITLE_MAX_LENGTH = 100;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

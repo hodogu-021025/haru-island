@@ -140,7 +140,7 @@ class SchedulePersistenceTest {
                 Arguments.of("끝 날짜가 시작과 같음 (끝은 포함하지 않음)", "'제목', true, NULL, NULL, '2026-12-03', '2026-12-03'"),
                 Arguments.of("빈 제목", "'', true, NULL, NULL, '2026-12-03', '2026-12-04'"),
                 Arguments.of("앞뒤 공백이 있는 제목", "' 제목 ', true, NULL, NULL, '2026-12-03', '2026-12-04'"),
-                Arguments.of("51자 제목", "'" + "가".repeat(51) + "', true, NULL, NULL, '2026-12-03', '2026-12-04'"));
+                Arguments.of("101자 제목", "'" + "가".repeat(101) + "', true, NULL, NULL, '2026-12-03', '2026-12-04'"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -182,9 +182,9 @@ class SchedulePersistenceTest {
     }
 
     @Test
-    @DisplayName("50자 제목은 저장된다")
-    void fiftyCharacterTitleIsAllowed() {
-        insert(authorId, "'" + "가".repeat(50) + "', true, NULL, NULL, '2026-12-03', '2026-12-04'");
+    @DisplayName("100자 제목은 저장된다")
+    void hundredCharacterTitleIsAllowed() {
+        insert(authorId, "'" + "가".repeat(100) + "', true, NULL, NULL, '2026-12-03', '2026-12-04'");
     }
 
     /** 엔티티를 거치지 않고 SQL로 직접 넣는다. 엔티티는 잘못된 조합을 만들기 어려워서, DB 제약은 이렇게 확인한다. */
