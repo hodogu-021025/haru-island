@@ -97,4 +97,24 @@ public class Schedule extends BaseTimeEntity {
     public boolean isWrittenBy(Long userId) {
         return author.getId().equals(userId);
     }
+
+    /** 시간 일정으로 고친다. 종일 일정이었으면 날짜 쌍을 비운다. */
+    public void changeToTimed(String title, Instant startAt, Instant endAt) {
+        this.title = normalizeTitle(Objects.requireNonNull(title, "title"));
+        this.allDay = false;
+        this.startAt = Objects.requireNonNull(startAt, "startAt");
+        this.endAt = Objects.requireNonNull(endAt, "endAt");
+        this.startDate = null;
+        this.endDate = null;
+    }
+
+    /** 종일 일정으로 고친다. 시간 일정이었으면 시각 쌍을 비운다. */
+    public void changeToAllDay(String title, LocalDate startDate, LocalDate endDate) {
+        this.title = normalizeTitle(Objects.requireNonNull(title, "title"));
+        this.allDay = true;
+        this.startDate = Objects.requireNonNull(startDate, "startDate");
+        this.endDate = Objects.requireNonNull(endDate, "endDate");
+        this.startAt = null;
+        this.endAt = null;
+    }
 }
