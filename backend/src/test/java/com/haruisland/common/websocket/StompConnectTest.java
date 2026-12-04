@@ -46,7 +46,9 @@ import org.springframework.web.socket.messaging.WebSocketStompClient;
 class StompConnectTest {
 
     private static final String ALLOWED_ORIGIN = "http://localhost:5173";
-    private static final Instant EXPIRES_AT = Instant.parse("2026-12-04T03:30:00Z");
+    /** 연결 중 만료 확인(4001)에 걸리지 않도록 먼 미래로 둔다. */
+    private static final Instant EXPIRES_AT = Instant.parse("2099-01-01T00:00:00Z");
+
     private static final long TIMEOUT_SECONDS = 5;
 
     @LocalServerPort
