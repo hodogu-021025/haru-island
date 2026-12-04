@@ -150,6 +150,10 @@ class UserPersistenceTest {
                         "NULL, NULL, '" + Normalizer.normalize("하루", Normalizer.Form.NFD)
                                 + "', 'USER', 'ACTIVE', NULL, NULL"),
                 Arguments.of("한 글자 닉네임", "NULL, NULL, '가', 'USER', 'ACTIVE', NULL, NULL"),
+                Arguments.of("특수문자가 든 닉네임", "NULL, NULL, '하루!', 'USER', 'ACTIVE', NULL, NULL"),
+                Arguments.of("가운데 공백이 든 닉네임", "NULL, NULL, '하루 섬', 'USER', 'ACTIVE', NULL, NULL"),
+                Arguments.of("자모만 있는 닉네임", "NULL, NULL, 'ㅎㅎ', 'USER', 'ACTIVE', NULL, NULL"),
+                Arguments.of("이모지가 든 닉네임", "NULL, NULL, '하루😀', 'USER', 'ACTIVE', NULL, NULL"),
                 Arguments.of("탈퇴가 아닌데 닉네임이 없음", "NULL, NULL, NULL, 'USER', 'ACTIVE', NULL, NULL"),
                 Arguments.of("탈퇴했는데 닉네임이 남아 있음", "NULL, NULL, '닉네임', 'USER', 'WITHDRAWN', NULL, now()"),
                 Arguments.of("탈퇴했는데 탈퇴 시각이 없음", "NULL, NULL, NULL, 'USER', 'WITHDRAWN', NULL, NULL"),

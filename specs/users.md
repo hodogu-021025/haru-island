@@ -61,7 +61,7 @@ class WalletOnSignup {
 | `id` | `BIGINT` 자동 증가 |
 | `email` | 자체 가입 회원의 로그인 ID. 소문자·앞뒤 공백 제거한 값만 저장. 구글로만 가입했거나 탈퇴했으면 `NULL` |
 | `password_hash` | BCrypt 해시. 이메일과 항상 함께 있거나 함께 없음 |
-| `nickname` | 2~12자. 앞뒤 공백 제거와 NFC 정규화를 한 값. **대소문자를 무시하고 중복 불가** (`Minsu`와 `minsu`는 같은 닉네임). 화면에는 입력한 모양 그대로. 탈퇴하면 `NULL` |
+| `nickname` | 2~12자, **완성형 한글·영문·숫자만** (DB 제약 `ck_users_nickname_chars`). 앞뒤 공백 제거와 NFC 정규화를 한 값. **대소문자를 무시하고 중복 불가** (`Minsu`와 `minsu`는 같은 닉네임). 화면에는 입력한 모양 그대로. 탈퇴하면 `NULL` |
 | `role` | `USER` / `ADMIN` (`common.security.Role`) |
 | `status` | `ACTIVE` / `SUSPENDED` / `WITHDRAWN` (`auth.domain.UserStatus`) |
 | `suspended_until` | 정지 기한. 정지 상태일 때만 있음. 정지인데 비어 있으면 기한 없는 정지 |
