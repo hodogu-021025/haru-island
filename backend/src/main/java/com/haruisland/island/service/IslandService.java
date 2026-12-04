@@ -19,7 +19,8 @@ public class IslandService {
     private final IslandMemberRepository islandMemberRepository;
 
     /**
-     * 내 섬과 섬장 소속을 만든다. 회원 생성과 같은 트랜잭션이어야 하므로 이미 열린 트랜잭션 안에서만 부를 수 있다 (MANDATORY).
+     * 내 섬과 섬장 소속을 만든다. 가입 이벤트를 받는 {@link IslandOnSignup}이 부른다. 회원 생성과 같은 트랜잭션이어야 하므로 이미 열린
+     * 트랜잭션 안에서만 부를 수 있다 (MANDATORY).
      *
      * <p>같은 사람에게 두 번 부르면 uk_islands_owner_id 위반으로 실패하고, 가입 트랜잭션 전체가 롤백된다.
      */
