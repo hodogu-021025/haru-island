@@ -15,7 +15,6 @@
 - [ ] PR 제목이 `[타입] 작업 내용` 형식이다
 - [ ] PR의 모든 커밋 메시지가 `<타입>: <요약>` 형식이다
 - [ ] 대상 브랜치가 `dev`다 (hotfix는 `main`)
-- [ ] Reviewers에 리뷰어를 1명 이상 지정했다 (hodogu-021025는 자동 지정)
 - [ ] 로컬에서 실행해 보고 동작을 확인했다
 - [ ] 커밋 전에 정렬과 검사를 돌렸다 (백엔드 `./gradlew spotlessApply build`, 프론트 `npm run format && npm run typecheck && npm run lint`)
 - [ ] 명세(`specs/`)와 다르게 만든 부분이 있으면 명세도 함께 고쳤다

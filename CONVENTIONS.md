@@ -63,7 +63,7 @@ npm run typecheck && npm run lint
 <a id="roles"></a>
 ## 2. 역할 분담
 
-7명이 기능별로 나눠 맡습니다. 이니셜과 백업 리뷰어는 [CONTRIBUTING.md](CONTRIBUTING.md)의 기능 담당 표에 있고, 각 기능의 설계(규칙, 테이블, API, 에러 코드)는 [specs/](specs/README.md)에 있습니다.
+7명이 기능별로 나눠 맡습니다. 담당자는 [CONTRIBUTING.md](CONTRIBUTING.md)의 기능 담당 표에, 이니셜은 같은 문서의 팀원 이니셜 표에 있고, 각 기능의 설계(규칙, 테이블, API, 에러 코드)는 [specs/](specs/README.md)에 있습니다.
 
 | 담당 | 맡는 일 | 시작 시점 |
 |---|---|---|
