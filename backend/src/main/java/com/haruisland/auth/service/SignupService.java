@@ -15,7 +15,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 이메일 회원가입과 닉네임 중복 확인 (auth-design ①). */
+/** 이메일 회원가입과 닉네임 중복 확인 (specs/auth.md). */
 @Service
 @RequiredArgsConstructor
 public class SignupService {

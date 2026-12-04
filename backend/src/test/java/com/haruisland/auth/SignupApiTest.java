@@ -24,7 +24,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /**
- * 회원가입과 닉네임 중복 확인 (auth-design ①).
+ * 회원가입과 닉네임 중복 확인 (specs/auth.md).
  *
  * <p>가입은 실제로 커밋되므로 테스트마다 다른 이메일·닉네임을 쓴다. IP 호출 제한(1분 20회)에 서로 걸리지 않게 요청마다 다른 IP로 보낸다.
  */
@@ -151,6 +151,20 @@ class SignupApiTest {
     }
 
     @Test
+    @DisplayName("비어 있는 입력칸은 '입력해 주세요' 하나만 알려 준다 (길이·형식 문구가 같이 나오지 않음)")
+    void reportsBlankFieldOnce() throws Exception {
+        signUp("", "", "  ")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.length()").value(3))
+                .andExpect(
+                        jsonPath("$.fieldErrors[?(@.field == 'email')].message").value("이메일을 입력해 주세요"))
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'password')].message")
+                        .value("비밀번호를 입력해 주세요"))
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'nickname')].message")
+                        .value("닉네임을 입력해 주세요"));
+    }
+
+    @Test
     @DisplayName("한 IP에서 1분에 20번 넘게 가입을 부르면 429. 입력값이 틀린 요청도 센다")
     void limitsSignupPerIp() throws Exception {
         String ip = uniqueIp();
@@ -205,6 +219,19 @@ class SignupApiTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("nickname"));
+    }
+
+    @Test
+    @DisplayName("닉네임 중복 확인: 닉네임이 비어 있거나 없으면 400")
+    void checkNicknameRejectsBlankOrMissing() throws Exception {
+        checkNickname("")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.fieldErrors.length()").value(1))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("닉네임을 입력해 주세요"));
+        perform(get("/api/auth/check-nickname"), uniqueIp())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
     }
 
     @Test
