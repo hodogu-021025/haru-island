@@ -104,11 +104,12 @@ List<ScheduleResponse> list(@AuthenticationPrincipal AuthUser user, @PathVariabl
 |---|---|---|
 | 보관 | **프론트 메모리** (변수·상태). `localStorage`·`sessionStorage`·쿠키에 넣지 않음 | `refresh_token` 쿠키 (`HttpOnly`, `Path=/api/auth`). JS에서 읽을 수 없음 |
 | 보내는 법 | `Authorization: Bearer <토큰>` | 브라우저가 재발급·로그아웃 요청에 자동으로 실음 |
-| 기간 | 30분 | 14일 |
+| 기간 | 30분. 만료 1~2분 전에 미리 재발급 | 마지막으로 쓴 날부터 14일 (재발급할 때마다 연장) |
 
 - 로그인 응답은 `{ "accessToken": "...", "accessTokenExpiresAt": "2026-12-04T03:30:00Z" }`입니다. 만료 시각은 UTC(`Z`)입니다.
 - 새로고침하면 메모리의 Access Token이 사라지므로, 앱이 처음 뜰 때 재발급을 한 번 불러 로그인 상태를 되살립니다.
 - 같은 계정으로 다른 기기에서 로그인하면 먼저 로그인한 기기는 다음 재발급 때 로그인 화면으로 갑니다 (동시 로그인 불가).
+- 로그인 실패는 이메일과 비밀번호 중 무엇이 틀렸는지 구분하지 않고 `401 LOGIN_FAILED` 하나로 줍니다 (문구 "이메일 또는 비밀번호가 올바르지 않습니다"). 같은 이메일과 IP로 5번 실패하면 15분 동안 `429 TOO_MANY_REQUESTS`입니다.
 
 <a id="redis-keys"></a>
 ## 다른 기능이 쓰는 Redis 키 (다음 PR)
