@@ -1,0 +1,108 @@
+import { MODEL_SCALE, type ModelName } from '../assets'
+
+/** 땅 블록 한 칸의 너비 (m). 큰 블록(원래 2.08)을 2m 격자에 놓고 2배로 키운다. 겹치는 0.08은 블록 가장자리의 턱이다. */
+export const TILE_SIZE = 2 * MODEL_SCALE
+
+/** 땅 블록의 높이 (m). 블록 윗면이 y = 0이 되도록 이만큼 내려 놓는다. */
+export const TILE_HEIGHT = 1 * MODEL_SCALE
+
+/**
+ * 섬의 땅 칸 (격자 좌표). 가운데가 (0, 0)이고, 칸 (i, j)의 중심은 (i × TILE_SIZE, j × TILE_SIZE)다.
+ * 7×7에서 네 귀퉁이를 깎아 둥근 섬 모양을 만든다.
+ */
+const ISLAND_RADIUS = 3
+
+function buildIslandTiles(radius: number) {
+  const tiles: [number, number][] = []
+  for (let i = -radius; i <= radius; i++) {
+    for (let j = -radius; j <= radius; j++) {
+      const corner = Math.abs(i) === radius && Math.abs(j) === radius
+      if (!corner) tiles.push([i, j])
+    }
+  }
+  return tiles
+}
+
+function toTileKeys(tiles: readonly [number, number][]) {
+  return new Set(tiles.map(([i, j]) => `${i},${j}`))
+}
+
+function findInnerCorners(tiles: readonly [number, number][], keys: ReadonlySet<string>) {
+  return tiles
+    .filter(
+      ([i, j]) =>
+        keys.has(`${i + 1},${j}`) && keys.has(`${i},${j + 1}`) && keys.has(`${i + 1},${j + 1}`),
+    )
+    .map(([i, j]): [number, number] => [(i + 0.5) * TILE_SIZE, (j + 0.5) * TILE_SIZE])
+}
+
+// 아래 PURE 표시는 쓰이지 않으면 지워도 되는 계산이라고 번들러에 알린다. 개발 화면에서만 쓰는 동안 운영 빌드에서 빠진다.
+export const ISLAND_TILES: readonly [number, number][] =
+  /* @__PURE__ */ buildIslandTiles(ISLAND_RADIUS)
+
+const tileKeys = /* @__PURE__ */ toTileKeys(ISLAND_TILES)
+
+/**
+ * 네 칸이 만나는 꼭짓점 (m). 블록 윗면은 모서리가 깎여 있어서, 네 블록이 만나는 곳에 별 모양 구멍이 생긴다. 이 자리에 풀색 판을 깔아
+ * 메운다. 바깥 가장자리의 꼭짓점은 빼서 판이 섬 밖으로 튀어나오지 않게 한다.
+ */
+export const INNER_CORNERS: readonly [number, number][] = /* @__PURE__ */ findInnerCorners(
+  ISLAND_TILES,
+  tileKeys,
+)
+
+/** 블록 윗면의 풀색 (colormap.png에서 윗면이 쓰는 칸의 색). */
+export const GRASS_TOP_COLOR = '#5ac487'
+
+function isTileAt(x: number, z: number) {
+  return tileKeys.has(`${Math.round(x / TILE_SIZE)},${Math.round(z / TILE_SIZE)}`)
+}
+
+/** 아바타가 땅 끝에 발을 걸치지 않도록 가장자리에서 띄우는 거리 (m). */
+const EDGE_MARGIN = 0.4
+
+/** (x, z)에 아바타가 설 수 있는지. 아바타 둘레(EDGE_MARGIN)가 모두 땅 위여야 한다. */
+export function canStandAt(x: number, z: number) {
+  return (
+    isTileAt(x - EDGE_MARGIN, z - EDGE_MARGIN) &&
+    isTileAt(x + EDGE_MARGIN, z - EDGE_MARGIN) &&
+    isTileAt(x - EDGE_MARGIN, z + EDGE_MARGIN) &&
+    isTileAt(x + EDGE_MARGIN, z + EDGE_MARGIN)
+  )
+}
+
+export interface PropPlacement {
+  model: ModelName
+  /** 땅 위의 위치 (m). */
+  x: number
+  z: number
+  /** y축 회전 (라디안). */
+  rotation?: number
+}
+
+/**
+ * 소품 배치. 아직 충돌이 없어서 아바타가 소품을 통과한다 (충돌은 다음 단계에서 @react-three/rapier로 붙인다).
+ * 아바타가 처음 서는 가운데(0, 0) 근처는 비워 둔다.
+ */
+export const PROPS: readonly PropPlacement[] = [
+  { model: 'tree', x: -8, z: -8 },
+  { model: 'tree', x: 9, z: -6, rotation: 1.2 },
+  { model: 'treePine', x: -10, z: 2 },
+  { model: 'treePine', x: -6, z: -11, rotation: 0.6 },
+  { model: 'tree', x: 7, z: 9, rotation: 2.4 },
+  { model: 'treePine', x: 11, z: 3 },
+  { model: 'sign', x: 2.5, z: -3, rotation: -0.3 },
+  { model: 'flowers', x: -3, z: 4 },
+  { model: 'flowers', x: 4, z: 5 },
+  { model: 'flowersTall', x: -5, z: -3 },
+  { model: 'flowersTall', x: 6, z: -2 },
+  { model: 'grass', x: -2, z: -6 },
+  { model: 'grass', x: 3, z: 8 },
+  { model: 'grass', x: -9, z: 7 },
+  { model: 'rocks', x: 8, z: -11 },
+  { model: 'rocks', x: -11, z: -4 },
+  { model: 'mushrooms', x: -7, z: 9 },
+  { model: 'fenceStraight', x: -2, z: 11 },
+  { model: 'fenceStraight', x: 0, z: 11 },
+  { model: 'fenceStraight', x: 2, z: 11 },
+]
