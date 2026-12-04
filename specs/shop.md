@@ -43,6 +43,11 @@
 - 승인 요청이 시간 초과로 끝나면 결과를 모르는 상태이므로, 토스 결제 조회 API로 실제 상태를 확인한 뒤 반영합니다.
 - successUrl·failUrl은 프론트가 결제창을 열 때 `window.location.origin`으로 만듭니다. 서버가 만드는 주소가 아니므로 CloudFront 뒤의 주소 문제와 무관하고, 결제 API도 `/api/*` 아래라 CloudFront 설정을 더 할 것이 없습니다.
 - 실제 결제(운영 키)로 바꾸려면 사업자 계약이 필요하므로 이 프로젝트 범위 밖입니다.
+- **주문 생성 응답** (`201`): `{ "orderId": "haru_…", "orderName": "조개 100개", "amount": 1000, "currencyAmount": 100 }`. 프론트는 이 값 그대로 결제위젯을 엽니다. 주문 번호는 `haru_` + 무작위 32자입니다.
+- **승인 요청과 응답**: 본문 `{ paymentKey, orderId, amount }`(성공 주소에 붙어 온 값 그대로) → `200 { "orderId": "haru_…", "currencyAmount": 100, "balance": 120 }`. `balance`는 충전 뒤 잔액입니다.
+  - 남의 주문이거나 없는 주문은 `404 NOT_FOUND`, READY가 아닌 주문(이미 승인·실패)은 `409 PAYMENT_ALREADY_PROCESSED`입니다.
+  - 조회로도 결과를 모르면 `502 PAYMENT_CONFIRM_FAILED`이고 주문은 READY로 남습니다. 같은 값으로 다시 승인을 요청하면 이어서 처리됩니다.
+- **내 결제 내역** (`GET /api/payments/me`): `{ items: [{ orderId, packageName, amount, currencyAmount, status, approvedAt, canceledAt, createdAt }] }`, 최근 50개, 최신순. 결제창만 열고 끝낸 READY 주문은 빼고 보여 줍니다.
 
 ## 아이템 구매 (재화 사용)
 ```
