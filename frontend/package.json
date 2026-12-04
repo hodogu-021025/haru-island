@@ -16,6 +16,10 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@fullcalendar/core": "^6.1.22",
+    "@fullcalendar/daygrid": "^6.1.22",
+    "@fullcalendar/interaction": "^6.1.22",
+    "@fullcalendar/react": "^6.1.22",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@stomp/stompjs": "^7.5.0",
