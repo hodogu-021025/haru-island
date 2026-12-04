@@ -14,7 +14,7 @@ import org.springframework.data.domain.Persistable;
 /**
  * 회원 한 명의 재화 지갑. 기본 키가 회원 id라서 한 사람에게 지갑은 하나뿐이다.
  *
- * <p>잔액은 재화 내역(currency_ledger)과 같은 트랜잭션에서만 바꾼다. 충전·구매는 다음 작업에서 붙인다.
+ * <p>잔액은 재화 내역(currency_ledger)과 같은 트랜잭션에서만 바꾼다.
  */
 @Entity
 @Table(name = "wallets")
@@ -53,6 +53,14 @@ public class Wallet extends BaseTimeEntity implements Persistable<Long> {
             throw new IllegalStateException("쓸 수 없는 재화 수량: " + amount);
         }
         this.balance -= amount;
+    }
+
+    /** 재화를 넣는다 (충전 등). 같은 트랜잭션에서 재화 내역(currency_ledger)도 함께 남긴다. */
+    public void charge(long amount) {
+        if (amount <= 0) {
+            throw new IllegalArgumentException("넣을 수 없는 재화 수량: " + amount);
+        }
+        this.balance = Math.addExact(balance, amount);
     }
 
     @Override
