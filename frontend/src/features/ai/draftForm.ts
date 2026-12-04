@@ -15,7 +15,10 @@ export type DraftForm = {
   savedTimes: { start: string; end: string } | null
 }
 
-/** 일정 제목 최대 길이. 일정 테이블(schedules.title, VARCHAR(50))과 서버 초안 파서와 같게 둔다. */
+/**
+ * 일정 제목 최대 글자 수. 일정 API(@ScheduleTitle)·서버 초안 파서와 같이 앞뒤 공백을 뺀 글자(코드 포인트) 수로 센다.
+ * input의 maxLength는 이모지를 2자로 세서 기준이 달라지므로 쓰지 않고 validateForm에서 검사한다.
+ */
 export const TITLE_MAX_LENGTH = 50
 
 const DEFAULT_TIMES = { start: '09:00', end: '10:00' }
@@ -94,7 +97,9 @@ export function toggleAllDay(form: DraftForm, allDay: boolean): DraftForm {
 
 /** 확인 화면 입력값 검사. 문제가 없으면 null. */
 export function validateForm(form: DraftForm): string | null {
-  if (!form.title.trim()) return '제목을 입력해 주세요.'
+  const title = form.title.trim()
+  if (!title) return '제목을 입력해 주세요.'
+  if ([...title].length > TITLE_MAX_LENGTH) return `제목은 ${TITLE_MAX_LENGTH}자까지 쓸 수 있어요.`
   if (!form.start || !form.end) return '시작과 끝을 모두 골라 주세요.'
   if (form.allDay ? form.end < form.start : form.end <= form.start) {
     return '끝이 시작보다 뒤여야 해요.'

@@ -43,7 +43,7 @@
 | 429 | `TOO_MANY_REQUESTS` | 사용자별 1분 5회·하루 50회 초과 |
 | 503 | `AI_UNAVAILABLE` | 서버 전체 하루 한도, Redis 장애, Gemini 오류, 제한 시간(20초) 초과 |
 
-- 제목을 못 뽑으면 입력 글자를 제목으로 씁니다 (일정 제목 최대 길이 50자로 자름).
+- 제목을 못 뽑으면 입력 글자를 제목으로 씁니다 (일정 API와 같이 글자 50개로 자름. 이모지도 한 글자).
 - LLM이 "다음 주 금요일"을 직접 계산하다 틀리지 않게, 프롬프트에 지금 시각(Asia/Seoul)과 이번 주 월요일부터 3주치 날짜·요일표를 넣습니다.
 - 설정: `spring.ai.google.genai.api-key`(`GEMINI_API_KEY`. `.env`에 이름이 없으면 앱은 뜨고 AI 호출만 503, 빈 값 `GEMINI_API_KEY=`이면 시작 실패라 `.env.example`에는 주석으로 둠), 모델 `GEMINI_MODEL`(기본 `gemini-flash-lite-latest`, Flash는 무료 등급에서 503이 잦음), `app.ai.daily-limit`(기본 200), `app.ai.timeout`(기본 20s). Spring AI 재시도는 1회로 꺼 둡니다 (재시도가 무료 한도를 더 씀).
 

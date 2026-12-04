@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { MAX_INPUT_LENGTH, toDraftFailure, type DraftFailure } from './api'
-import {
-  draftToForm,
-  TITLE_MAX_LENGTH,
-  toggleAllDay,
-  validateForm,
-  type DraftForm,
-} from './draftForm'
+import { draftToForm, toggleAllDay, validateForm, type DraftForm } from './draftForm'
 import { useCreateScheduleDraft } from './queries'
 import { useSpeechRecognition } from './useSpeechRecognition'
 import styles from './AiWindow.module.css'
@@ -305,7 +299,6 @@ function ConfirmStep({ form, onChange, onBack }: ConfirmStepProps) {
         id={titleId}
         className={styles.input}
         value={form.title}
-        maxLength={TITLE_MAX_LENGTH}
         onChange={(event) => onChange({ ...form, title: event.target.value })}
         autoFocus
       />
