@@ -110,3 +110,31 @@ export function toDraftFailure(error: unknown): DraftFailure {
   }
   return { kind: 'error', message: message ?? '요청을 처리하지 못했어요.' }
 }
+
+/** 일정 생성 API가 돌려주는 일정 (specs/calendar.md "응답"). 등록 뒤 안내에 필요한 값만 적는다. */
+export type CreatedSchedule = { id: number; title: string }
+
+/**
+ * 확인 화면의 일정을 일반 일정 생성 API로 등록한다 (specs/ai.md 6번). AI 전용 저장 API는 없다.
+ * 캘린더 기능이 index.ts로 일정 추가 함수를 내보내면 그것으로 바꾼다.
+ */
+export async function registerSchedule(
+  islandId: number,
+  schedule: ScheduleDraft,
+): Promise<CreatedSchedule> {
+  if (draftSource !== 'real') {
+    // 개발 화면에서 가짜 초안을 고른 경우: 저장하지 않고 성공한 것처럼 돌려준다.
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    return { id: 0, title: schedule.title }
+  }
+  const { data } = await apiClient.post<CreatedSchedule>(`/islands/${islandId}/schedules`, schedule)
+  return data
+}
+
+/** 등록 실패 안내 문구. 입력값 오류(400)는 첫 번째 칸 오류를 그대로 보여 준다. */
+export function toRegisterErrorMessage(error: unknown): string {
+  const status = getHttpStatus(error)
+  if (status === undefined) return '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.'
+  const apiError = getApiError(error)
+  return apiError?.fieldErrors?.[0]?.message ?? apiError?.message ?? '일정을 등록하지 못했어요.'
+}

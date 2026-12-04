@@ -108,7 +108,7 @@ export function validateForm(form: DraftForm): string | null {
 }
 
 /**
- * 확인 화면 입력값을 일정 생성 API에 보낼 모양으로 바꾼다 (캘린더 기능이 생기면 [등록]에서 씀).
+ * 확인 화면 입력값을 일정 생성 API에 보낼 모양으로 바꾼다 ([등록]에서 씀).
  * 시각은 UTC ISO 문자열, 종일 일정의 endDate는 포함하지 않는 다음 날로 되돌린다.
  * validateForm을 통과한 값만 넘긴다 (빈 날짜는 Invalid Date가 된다).
  */
