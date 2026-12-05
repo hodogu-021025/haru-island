@@ -244,3 +244,26 @@ label.label:has(+ .input) {
   opacity: 0.6;
   cursor: default;
 }
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #3e4c59;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* 날짜 칸의 내 하루 기록 이모지. 날짜 숫자 왼쪽에 둔다. */
+.dayMood {
+  margin-right: 4px;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
