@@ -18,6 +18,7 @@ import com.haruisland.common.ratelimit.RateLimiter;
 import com.haruisland.common.security.JwtProperties;
 import com.haruisland.common.security.Role;
 import com.haruisland.common.time.AppTime;
+import com.haruisland.world.WorldFacade;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Optional;
@@ -62,7 +63,8 @@ class LoginServiceTest {
                 limits,
                 loginAccountService,
                 new TokenIssuer(jwtProperties, new AppTime(Clock.systemUTC())),
-                refreshTokenStore);
+                refreshTokenStore,
+                mock(WorldFacade.class));
 
         assertThatThrownBy(() -> loginService.login(new LoginRequest("a@b.com", "password1!"), "203.0.113.7"))
                 .isInstanceOf(RedisConnectionFailureException.class);

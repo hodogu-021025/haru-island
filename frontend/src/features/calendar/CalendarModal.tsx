@@ -37,6 +37,8 @@ export type CalendarModalProps = {
    * AI 섬지기가 422·429·503으로 실패했을 때 인식한 글자를 넘기는 "일반 일정 추가 화면"이다 (specs/ai.md).
    */
   newScheduleTitle?: string
+  /** 처음 보여 줄 날짜('YYYY-MM-DD'). 그 날이 든 달을 연다. 없으면 오늘. AI 섬지기의 일정 조회 결과에서 넘어올 때 쓴다. */
+  initialDate?: string
 }
 
 /**
@@ -122,7 +124,12 @@ function editorKey(editor: Editor | null): string {
   }
 }
 
-function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarModalProps, 'open'>) {
+function CalendarPanel({
+  islandId,
+  onClose,
+  newScheduleTitle,
+  initialDate,
+}: Omit<CalendarModalProps, 'open'>) {
   const headingId = useId()
   const sideRef = useRef<HTMLDivElement>(null)
   const [range, setRange] = useState<{ from: string; to: string } | null>(null)
@@ -372,6 +379,7 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
             <FullCalendar
               plugins={CALENDAR_PLUGINS}
               initialView="dayGridMonth"
+              initialDate={initialDate}
               locale={koLocale}
               height="auto"
               headerToolbar={HEADER_TOOLBAR}

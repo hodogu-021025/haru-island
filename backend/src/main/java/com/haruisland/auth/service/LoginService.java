@@ -13,6 +13,8 @@ import com.haruisland.common.ratelimit.RateLimit;
 import com.haruisland.common.ratelimit.RateLimitProperties;
 import com.haruisland.common.ratelimit.RateLimiter;
 import com.haruisland.common.security.Role;
+import com.haruisland.common.websocket.WsCloseReason;
+import com.haruisland.world.WorldFacade;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.UUID;
@@ -41,6 +43,7 @@ public class LoginService {
     private final LoginAccountService loginAccountService;
     private final TokenIssuer tokenIssuer;
     private final RefreshTokenStore refreshTokenStore;
+    private final WorldFacade worldFacade;
 
     /** 없는 이메일일 때 대신 비교할 해시. 실제 해시와 같은 인코더로 만들어 비교에 걸리는 시간을 맞춘다. */
     private final String dummyPasswordHash;
@@ -52,7 +55,9 @@ public class LoginService {
             RateLimitProperties limits,
             LoginAccountService loginAccountService,
             TokenIssuer tokenIssuer,
-            RefreshTokenStore refreshTokenStore) {
+            RefreshTokenStore refreshTokenStore,
+            WorldFacade worldFacade) {
+        this.worldFacade = worldFacade;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.rateLimiter = rateLimiter;
@@ -91,6 +96,8 @@ public class LoginService {
         IssuedToken refreshToken = tokenIssuer.issueRefreshToken(userId, familyId, jti);
         // 저장에 실패하면 예외가 그대로 나가 500이 된다. 재발급할 수 없는 토큰을 주고 성공이라고 답하지 않는다.
         refreshTokenStore.replace(userId, familyId, jti);
+        // 이전 기기의 실시간 연결을 4004로 끊는다 (specs/world.md). 로그인은 DB 트랜잭션이 없어 커밋 뒤로 미룰 필요가 없다.
+        worldFacade.disconnect(userId, WsCloseReason.OTHER_DEVICE_LOGIN);
         return new LoginResult(accessToken, refreshToken);
     }
 
