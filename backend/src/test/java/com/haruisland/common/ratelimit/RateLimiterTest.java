@@ -153,22 +153,31 @@ class RateLimiterTest {
         assertThat(redisTemplate.hasKey("rate:" + name + ":user:5:20261204")).isTrue();
     }
 
+    /** 로그인처럼 시도하고 틀렸다고 기록한다. 시도가 막혔으면 기록하지 않고 false. */
+    private boolean failOnce(String name, String subject, RateLimit limit) {
+        if (!rateLimiter.tryAttempt(name, subject, limit)) {
+            return false;
+        }
+        rateLimiter.recordFailure(name, subject, limit);
+        return true;
+    }
+
     @Test
     void 실패가_한도만큼_쌓이면_막힌다() {
         String name = uniqueName();
         String subject = "a@b.com:10.0.0.1";
         RateLimit fiveFailures = new RateLimit(5, Duration.ofMinutes(15));
 
-        for (int i = 0; i < 4; i++) {
-            rateLimiter.recordFailure(name, subject, fiveFailures);
+        for (int i = 0; i < 5; i++) {
+            assertThat(failOnce(name, subject, fiveFailures))
+                    .as("%d번째 시도", i + 1)
+                    .isTrue();
         }
-        assertThat(rateLimiter.isBlocked(name, subject, fiveFailures)).isFalse();
 
-        rateLimiter.recordFailure(name, subject, fiveFailures);
-        assertThat(rateLimiter.isBlocked(name, subject, fiveFailures)).isTrue();
-        assertThat(rateLimiter.isBlocked(name, "a@b.com:10.0.0.2", fiveFailures))
+        assertThat(rateLimiter.tryAttempt(name, subject, fiveFailures)).isFalse();
+        assertThat(rateLimiter.tryAttempt(name, "a@b.com:10.0.0.2", fiveFailures))
                 .as("다른 IP는 막히지 않는다")
-                .isFalse();
+                .isTrue();
     }
 
     @Test
@@ -178,12 +187,65 @@ class RateLimiterTest {
         RateLimit fiveFailures = new RateLimit(5, Duration.ofMinutes(15));
 
         for (int i = 0; i < 4; i++) {
-            rateLimiter.recordFailure(name, subject, fiveFailures);
+            failOnce(name, subject, fiveFailures);
         }
-        rateLimiter.clearFailures(name, subject);
-        rateLimiter.recordFailure(name, subject, fiveFailures);
+        assertThat(rateLimiter.tryAttempt(name, subject, fiveFailures)).isTrue();
+        rateLimiter.clearFailures(name, subject); // 5번째 시도는 성공
+        for (int i = 0; i < 4; i++) {
+            failOnce(name, subject, fiveFailures);
+        }
 
-        assertThat(rateLimiter.isBlocked(name, subject, fiveFailures)).isFalse();
+        assertThat(rateLimiter.tryAttempt(name, subject, fiveFailures)).isTrue();
+    }
+
+    /**
+     * 비밀번호 비교는 시도를 센 뒤에 한다. 확인과 기록 사이에 비교 시간(BCrypt 약 100ms)이 끼어 있어, 확인만 먼저 하면 동시에 온 요청이 모두
+     * 차단 전이라고 보고 비교까지 간다 (같은 이메일·IP로 15건을 동시에 보내면 15번 대입).
+     */
+    @Test
+    void 동시에_시도해도_한도만큼만_통과한다() throws Exception {
+        String name = uniqueName();
+        String subject = "a@b.com:10.0.0.1";
+        RateLimit fiveFailures = new RateLimit(5, Duration.ofMinutes(15));
+        int threads = 20;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Boolean>> futures = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            futures.add(pool.submit(() -> {
+                start.await();
+                return rateLimiter.tryAttempt(name, subject, fiveFailures);
+            }));
+        }
+        start.countDown();
+        int allowed = 0;
+        for (Future<Boolean> future : futures) {
+            if (future.get()) {
+                allowed++;
+            }
+        }
+        pool.shutdown();
+
+        assertThat(allowed).isEqualTo(5);
+    }
+
+    @Test
+    void 한도를_넘은_시도는_차단을_걸지_않고_실패만_차단을_건다() {
+        String name = uniqueName();
+        String subject = "a@b.com:10.0.0.1";
+        RateLimit twoFailures = new RateLimit(2, Duration.ofMinutes(15));
+
+        // 동시에 세 번 시도: 두 번은 비교하러 가고 한 번은 막힌다.
+        assertThat(rateLimiter.tryAttempt(name, subject, twoFailures)).isTrue();
+        assertThat(rateLimiter.tryAttempt(name, subject, twoFailures)).isTrue();
+        assertThat(rateLimiter.tryAttempt(name, subject, twoFailures)).isFalse();
+        assertThat(redisTemplate.hasKey("rate:" + name + ":" + subject + ":blocked"))
+                .as("막힌 시도만으로는 차단하지 않는다")
+                .isFalse();
+
+        // 비교하러 간 둘 중 하나가 맞았으면, 진짜 주인이 로그인한 것이라 횟수를 지우고 다시 받는다.
+        rateLimiter.clearFailures(name, subject);
+        assertThat(rateLimiter.tryAttempt(name, subject, twoFailures)).isTrue();
     }
 
     @Test
@@ -192,19 +254,19 @@ class RateLimiterTest {
         String subject = "a@b.com:10.0.0.1";
         RateLimit threeFailures = new RateLimit(3, Duration.ofSeconds(2));
 
-        rateLimiter.recordFailure(name, subject, threeFailures);
+        failOnce(name, subject, threeFailures);
         Thread.sleep(1500); // 첫 실패의 window가 거의 끝날 때까지 기다린다 (Redis TTL이라 MutableClock으로 앞당길 수 없다)
-        rateLimiter.recordFailure(name, subject, threeFailures);
-        rateLimiter.recordFailure(name, subject, threeFailures);
-        assertThat(rateLimiter.isBlocked(name, subject, threeFailures)).isTrue();
+        failOnce(name, subject, threeFailures);
+        failOnce(name, subject, threeFailures);
+        assertThat(rateLimiter.tryAttempt(name, subject, threeFailures)).isFalse();
 
         Thread.sleep(700); // 첫 실패로부터는 window가 지났다
-        assertThat(rateLimiter.isBlocked(name, subject, threeFailures))
+        assertThat(rateLimiter.tryAttempt(name, subject, threeFailures))
                 .as("마지막 실패로부터 window가 지나기 전에는 막혀 있다")
-                .isTrue();
+                .isFalse();
 
         Thread.sleep(1600); // 마지막 실패로부터 window가 지났다
-        assertThat(rateLimiter.isBlocked(name, subject, threeFailures)).isFalse();
+        assertThat(rateLimiter.tryAttempt(name, subject, threeFailures)).isTrue();
     }
 
     @Test
@@ -212,7 +274,7 @@ class RateLimiterTest {
         String name = uniqueName();
         String subject = "a@b.com:10.0.0.1";
 
-        rateLimiter.recordFailure(name, subject, new RateLimit(1, Duration.ofSeconds(30)));
+        failOnce(name, subject, new RateLimit(1, Duration.ofSeconds(30)));
 
         assertThat(redisTemplate.getExpire("rate:" + name + ":" + subject + ":blocked"))
                 .isBetween(1L, 30L);

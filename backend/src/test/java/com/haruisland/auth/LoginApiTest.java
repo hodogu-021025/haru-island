@@ -12,6 +12,8 @@ import com.haruisland.auth.dto.LoginResponse;
 import com.haruisland.auth.repository.RefreshTokenStore;
 import com.haruisland.auth.repository.UserRepository;
 import com.haruisland.auth.service.IssuedToken;
+import com.haruisland.auth.service.LoginService;
+import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.security.AccessToken;
 import com.haruisland.common.security.AccessTokenVerifier;
 import com.haruisland.common.security.JwtClaims;
@@ -24,7 +26,13 @@ import io.jsonwebtoken.Jwts;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
@@ -84,6 +92,9 @@ class LoginApiTest {
 
     @Autowired
     MutableClock clock;
+
+    @Autowired
+    LoginService loginService;
 
     @AfterEach
     void resetClock() {
@@ -286,6 +297,40 @@ class LoginApiTest {
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.code").value("TOO_MANY_REQUESTS"));
         login(user.getEmail(), PASSWORD, uniqueIp()).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("같은 이메일과 IP로 틀린 비밀번호를 동시에 보내도 비밀번호는 5번까지만 비교하고 나머지는 429다")
+    void comparesAtMostFiveTimesUnderConcurrency() throws Exception {
+        User user = signedUpUser();
+        String ip = uniqueIp();
+        int requests = 12; // IP 호출 제한(1분 20회)은 컨트롤러에서 세므로, 서비스를 바로 부르는 여기서는 걸리지 않는다
+        ExecutorService pool = Executors.newFixedThreadPool(requests);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<String>> results = new ArrayList<>();
+        for (int i = 0; i < requests; i++) {
+            results.add(pool.submit(() -> {
+                start.await();
+                try {
+                    loginService.login(new LoginRequest(user.getEmail(), "wrong-password"), ip);
+                    return "OK";
+                } catch (BusinessException e) {
+                    return e.getErrorCode().code();
+                }
+            }));
+        }
+        start.countDown();
+        List<String> codes = new ArrayList<>();
+        for (Future<String> result : results) {
+            codes.add(result.get(30, TimeUnit.SECONDS));
+        }
+        pool.shutdown();
+
+        assertThat(codes.stream().filter("LOGIN_FAILED"::equals).count())
+                .as("비밀번호를 비교한 요청")
+                .isEqualTo(5);
+        assertThat(codes.stream().filter("TOO_MANY_REQUESTS"::equals).count()).isEqualTo(requests - 5);
+        login(user.getEmail(), PASSWORD, ip).andExpect(status().isTooManyRequests());
     }
 
     @Test
