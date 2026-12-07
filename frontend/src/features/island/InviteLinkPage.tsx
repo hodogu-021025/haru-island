@@ -14,10 +14,14 @@ export const PENDING_INVITE_TOKEN_KEY = 'haru.pendingInviteToken'
  */
 export function InviteLinkPage() {
   const { token = '' } = useParams()
-  return <InviteLinkView token={token} />
+  return (
+    <div className={styles.pageWrap}>
+      <InviteLinkView token={token} />
+    </div>
+  )
 }
 
-/** 토큰을 받아 그리는 본체. 개발 화면에서도 쓴다. */
+/** 토큰을 받아 그리는 카드. 개발 화면에서도 쓴다. */
 export function InviteLinkView({ token }: { token: string }) {
   const navigate = useNavigate()
   const info = useInviteLink(token)
@@ -28,9 +32,18 @@ export function InviteLinkView({ token }: { token: string }) {
     rememberToken(token)
     return (
       <main className={styles.page}>
-        <h1 className={styles.title}>섬 초대</h1>
-        <p>초대를 받으려면 먼저 로그인해 주세요. 로그인하면 이 화면으로 다시 돌아와요.</p>
-        <Link to="/">로그인하러 가기</Link>
+        <div className={styles.pageEmoji}>🔑</div>
+        <h1 className={styles.pageTitle}>로그인이 필요해요</h1>
+        <p className={styles.pageText}>
+          초대를 받으려면 먼저 로그인해 주세요.
+          <br />
+          로그인하면 이 화면으로 다시 돌아와요.
+        </p>
+        <div className={styles.pageActions}>
+          <Link to="/" className={`${styles.primaryButton} ${styles.wide}`}>
+            로그인하러 가기
+          </Link>
+        </div>
       </main>
     )
   }
@@ -46,30 +59,49 @@ export function InviteLinkView({ token }: { token: string }) {
 
   return (
     <main className={styles.page}>
-      <h1 className={styles.title}>섬 초대</h1>
-      {info.isPending && <p className={styles.muted}>불러오는 중…</p>}
+      {info.isPending && <p className={styles.muted}>초대를 확인하는 중…</p>}
       {info.isError && (
         <>
-          <p className={styles.error}>
-            {status === 410 ? '유효하지 않은 초대 링크입니다.' : errorMessage(info.error)}
+          <div className={styles.pageEmoji}>🌫️</div>
+          <h1 className={styles.pageTitle}>초대를 열 수 없어요</h1>
+          <p className={styles.pageText}>
+            {status === 410
+              ? '만료됐거나 섬장이 없앤 링크예요. 섬장에게 새 링크를 받아 주세요.'
+              : errorMessage(info.error)}
           </p>
-          <Link to="/">처음 화면으로</Link>
+          <div className={styles.pageActions}>
+            <Link to="/" className={`${styles.secondaryButton} ${styles.wide}`}>
+              처음 화면으로
+            </Link>
+          </div>
         </>
       )}
       {info.data && (
         <>
-          <p>
-            <strong>{info.data.ownerNickname}</strong>님이 <strong>{info.data.islandName}</strong>에
-            초대했어요.
+          <div className={styles.pageEmoji}>🏝️</div>
+          <p className={styles.pageLabel}>섬 초대</p>
+          <h1 className={styles.pageTitle}>{info.data.islandName}</h1>
+          <p className={styles.pageText}>
+            <strong>{info.data.ownerNickname}</strong>님이 섬으로 초대했어요.
           </p>
-          <p className={styles.muted}>
-            지금 {info.data.memberCount}/{MAX_MEMBERS}명 · {formatDate(info.data.expiresAt)}까지
-          </p>
-          <div className={styles.rowActions}>
-            <button type="button" disabled={accept.isPending} onClick={onAccept}>
+          <div className={styles.pageFacts}>
+            <span className={styles.fact}>
+              👥 {info.data.memberCount}/{MAX_MEMBERS}명
+            </span>
+            <span className={styles.fact}>⏳ {formatDate(info.data.expiresAt)}까지</span>
+          </div>
+          <div className={styles.pageActions}>
+            <button
+              type="button"
+              className={`${styles.primaryButton} ${styles.wide}`}
+              disabled={accept.isPending}
+              onClick={onAccept}
+            >
               수락하고 들어가기
             </button>
-            <Link to="/">다음에 할게요</Link>
+            <Link to="/" className={styles.textLink}>
+              다음에 할게요
+            </Link>
           </div>
           {accept.isError && <p className={styles.error}>{errorMessage(accept.error)}</p>}
         </>
