@@ -136,4 +136,21 @@ WebSocket 연결(CONNECT)만으로는 그 사람이 **어느 섬에 있는지** 
 { "type": "ISLAND_INVITE", "inviteId": 41, "islandId": 12, "islandName": "하루의 섬", "inviterNickname": "하루", "expiresAt": "2026-12-14T03:00:00Z" }
 ```
 
+**초대 링크 응답** (없는 토큰, 만료·폐기된 링크는 모두 `410 INVITE_EXPIRED`)
+
+- `POST /api/islands/{islandId}/invite-link` → `201`. 토큰은 256비트 무작위 값을 base64url로 적은 43자이고, 이 응답에서만 볼 수 있습니다. 프론트가 `https://<배포 주소>/invite/{token}`으로 링크를 만듭니다. 섬장만, 다른 섬에 속해 있으면 `409 INVITE_NOT_ALLOWED`.
+
+  ```json
+  { "token": "q1Zy…43자", "expiresAt": "2026-12-14T03:00:00Z" }
+  ```
+- `GET /api/islands/{islandId}/invites`의 `inviteLink`: 유효한 링크가 있으면 `{ "createdAt": "…", "expiresAt": "…" }`, 없으면 `null`. 토큰은 다시 보여 주지 않으므로 링크를 잃어버렸으면 새로 만듭니다.
+- `DELETE /api/islands/{islandId}/invite-link` → `204` (링크가 없어도 `204`).
+- `GET /api/invite-links/{token}` (IP당 1분에 20번, 넘으면 `429 TOO_MANY_REQUESTS`)
+
+  ```json
+  { "islandId": 12, "islandName": "하루의 섬", "ownerNickname": "하루", "memberCount": 2, "expiresAt": "2026-12-14T03:00:00Z" }
+  ```
+- `POST /api/invite-links/{token}/accept` → `200` `{ "islandId": 12, "name": "하루의 섬", "role": "MEMBER" }`. 닉네임 초대 수락과 같은 순서로 검사하고, 이미 그 섬에 있는 사람(섬장 포함)이 수락하면 `409 INVITEE_UNAVAILABLE`입니다. 링크는 여러 사람이 쓸 수 있어서 수락해도 그대로 남습니다.
+- 닉네임 초대든 링크든 다른 섬에 들어가면, 그 사람이 보낸 대기 중 초대는 취소되고 그 사람 섬의 링크는 폐기됩니다.
+
 **다른 기능이 쓰는 `IslandFacade` 메서드**: `requireMember(islandId, userId)`, `isOwner(islandId, userId)`, `memberIds(islandId)`, `countIslandsOf(userId)`(지금 속한 섬 수, 0~2), `countIslands()`(전체 섬 수).
