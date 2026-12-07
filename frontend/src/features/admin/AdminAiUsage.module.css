@@ -1,0 +1,250 @@
+/* 관리자 AI 사용량 화면. 막대는 한 가지 색(크기만 나타냄)이고, 축·눈금은 흐리게 둔다. */
+
+.rangeRow {
+  display: flex;
+  gap: 8px;
+}
+
+.range,
+.rangeActive,
+.button {
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 1px solid #cbd2d9;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.875rem;
+  color: #1f2933;
+  background: #fff;
+  cursor: pointer;
+}
+
+.button {
+  justify-self: start;
+  align-self: flex-start;
+}
+
+.range:hover,
+.button:hover:not(:disabled) {
+  background: #f5f7fa;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.rangeActive {
+  border-color: #1565c0;
+  color: #fff;
+  background: #1565c0;
+}
+
+.range:focus-visible,
+.rangeActive:focus-visible,
+.button:focus-visible {
+  outline: 2px solid #1565c0;
+  outline-offset: 2px;
+}
+
+.errorRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.errorText {
+  margin: 0;
+  color: #c62828;
+}
+
+.subTitle {
+  margin: 8px 0 0;
+  font-size: 1rem;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid #e4e7eb;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.tileLabel {
+  font-size: 0.875rem;
+  color: #52606d;
+}
+
+.tileValue {
+  font-size: 1.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #1f2933;
+}
+
+.tileUnit {
+  margin-left: 2px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #52606d;
+}
+
+.tileDetail {
+  font-size: 0.75rem;
+  color: #7b8794;
+}
+
+.meter {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #e4e7eb;
+}
+
+.meterFill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: #1565c0;
+}
+
+.chart {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid #e4e7eb;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.chartTitle {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #1f2933;
+}
+
+.bars {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 180px;
+  border-bottom: 1px solid #cbd2d9;
+}
+
+.barColumn {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.barValue {
+  min-height: 1rem;
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  color: #52606d;
+}
+
+.barTrack {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+}
+
+.bar {
+  display: block;
+  width: min(28px, 70%);
+  min-height: 0;
+  /* 위쪽 끝만 둥글게, 바닥은 기준선에 붙인다. */
+  border-radius: 4px 4px 0 0;
+  background: #1565c0;
+}
+
+.barColumn:hover .bar {
+  background: #0d47a1;
+}
+
+.barLabel {
+  padding-top: 4px;
+  font-size: 0.6875rem;
+  color: #7b8794;
+  white-space: nowrap;
+}
+
+/* 30일은 칸이 좁아 날짜·값을 하나 걸러 보여 준다. 전체 값은 마우스를 올리거나 표로 본다. */
+.bars[data-dense] .barColumn:nth-child(even) .barLabel,
+.bars[data-dense] .barValue {
+  visibility: hidden;
+}
+
+.tableToggle summary {
+  font-size: 0.8125rem;
+  color: #52606d;
+  cursor: pointer;
+}
+
+.tableToggle[open] summary {
+  margin-bottom: 8px;
+}
+
+.resultList {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.resultRow {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr 3.5rem;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.875rem;
+}
+
+.resultLabel {
+  color: #1f2933;
+}
+
+.resultTrack {
+  display: block;
+  height: 10px;
+}
+
+.resultBar {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: #1565c0;
+}
+
+.resultCount {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: #1f2933;
+}
+
+.cause {
+  min-width: 200px;
+  word-break: break-word;
+}

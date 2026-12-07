@@ -107,6 +107,7 @@
 - 지갑 잔액은 `currency_ledger`의 합과 항상 같아야 합니다. 잔액을 바꾸는 코드는 **내역 기록과 같은 트랜잭션**에서만 실행합니다.
 - 잔액을 바꾸는 코드(구매·충전·환불·관리자 지급)는 모두 지갑 행을 `FOR UPDATE`로 잠그고 읽습니다. 잠금이 없으면 두 요청이 같은 잔액을 읽고 둘 다 성공하며, `balance >= 0` CHECK로는 이를 막지 못합니다.
 - 회원이 탈퇴하면 `ShopFacade.deleteUserData`가 탈퇴 트랜잭션 안에서 `user_items`와 `wallets`를 지웁니다. `currency_ledger`는 추가만 하는 기록이라 남깁니다.
+- 섬 테마를 적용할 때 섬 기능은 `ShopFacade.ownsTheme(userId, themeItemId)`로 섬장이 가진 테마인지 확인합니다. 기본 테마(`null`)와 산 섬 테마(판매를 끝낸 것 포함)는 true, 없는 아이템·테마가 아닌 아이템·사지 않은 테마는 예외 없이 false입니다.
 - 지갑은 회원 가입 때(섬 생성과 같은 트랜잭션) 잔액 0으로 만듭니다. 가입 코드가 발행하는 `UserSignedUpEvent`를 상점 기능의 리스너가 받아 만듭니다 ([받는 법](users.md#signup-event)). 그래서 결제 담당은 **`wallets` 테이블과 이 리스너를 먼저** 올립니다. 나머지 결제·상점 기능은 병행으로 진행합니다.
 
 ## API
