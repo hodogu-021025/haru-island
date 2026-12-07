@@ -81,7 +81,7 @@ public class ScheduleService {
                 ? Schedule.allDay(islandId, author, request.title(), request.startDate(), request.endDate())
                 : Schedule.timed(islandId, author, request.title(), request.startAt(), request.endAt());
         scheduleRepository.saveAndFlush(schedule);
-        return toResponse(schedule, userId, islandFacade.isOwner(islandId, userId), Set.of(userId));
+        return toAuthorResponse(schedule, userId);
     }
 
     @Transactional
@@ -98,7 +98,7 @@ public class ScheduleService {
             schedule.changeToTimed(request.title(), request.startAt(), request.endAt());
         }
         scheduleRepository.flush();
-        return toResponse(schedule, userId, islandFacade.isOwner(islandId, userId), Set.of(userId));
+        return toAuthorResponse(schedule, userId);
     }
 
     @Transactional
@@ -158,6 +158,11 @@ public class ScheduleService {
             throw new BusinessException(
                     CommonErrorCode.INVALID_INPUT, "종일 일정은 시작·끝 날짜를, 시간 일정은 시작·끝 시각을 넣고 끝은 시작보다 늦어야 합니다");
         }
+    }
+
+    /** 방금 만들거나 고친 사람(작성자이자 섬원)에게 주는 응답. 작성자는 언제나 고치고 지울 수 있어서 섬장인지 조회하지 않는다. */
+    private static ScheduleResponse toAuthorResponse(Schedule schedule, Long authorId) {
+        return toResponse(schedule, authorId, false, Set.of(authorId));
     }
 
     private static ScheduleResponse toResponse(Schedule schedule, Long userId, boolean owner, Set<Long> memberIds) {

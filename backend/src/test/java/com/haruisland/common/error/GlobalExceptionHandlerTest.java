@@ -106,6 +106,14 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("읽은 뒤 다른 요청이 먼저 지우거나 바꾼 행을 고치면 500이 아니라 409 CONFLICT")
+    void staleRow() throws Exception {
+        mockMvc.perform(get("/api/_probe/stale"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT"));
+    }
+
+    @Test
     @DisplayName("예상하지 못한 예외는 500 INTERNAL_ERROR이고 예외 메시지는 응답에 나가지 않는다")
     void unexpectedException() throws Exception {
         mockMvc.perform(get("/api/_probe/unexpected"))

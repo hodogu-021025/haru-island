@@ -263,14 +263,21 @@ class ScheduleApiTest {
 
     @Test
     @WithAuthUser(userId = MEMBER)
-    @DisplayName("제목이 비었거나 50자를 넘으면 400이고 어느 입력칸인지 알려 준다")
+    @DisplayName("제목이 비었거나 50자를 넘으면 400이고 어느 입력칸인지 한국어 문구와 함께 알려 준다")
     void rejectsInvalidTitle() throws Exception {
         create("""
                         {"title": " ", "allDay": true, "startDate": "2026-12-05", "endDate": "2026-12-06"}
                         """)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("title"));
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("title"))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("일정 제목을 입력해 주세요"));
+        create("""
+                        {"title": "회의", "startDate": "2026-12-05", "endDate": "2026-12-06"}
+                        """)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("allDay"))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("하루 종일 여부를 골라 주세요"));
         create("{\"title\": \"" + "가".repeat(51)
                         + "\", \"allDay\": true, \"startDate\": \"2026-12-05\", \"endDate\": \"2026-12-06\"}")
                 .andExpect(status().isBadRequest())
