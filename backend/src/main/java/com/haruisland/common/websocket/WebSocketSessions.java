@@ -41,6 +41,10 @@ public class WebSocketSessions implements WebSocketHandlerDecoratorFactory {
         } catch (IOException e) {
             // 이미 끊어지는 중인 연결이다. 닫힘 처리(afterConnectionClosed)는 그대로 이어진다.
             log.debug("WebSocket 연결 닫기 실패: sessionId={}, reason={}", sessionId, reason, e);
+        } catch (RuntimeException e) {
+            // 다른 스레드가 같은 연결로 보내는 중이면 서버(Tomcat 등)에 따라 IllegalStateException이 날 수 있다.
+            // 1분마다 여러 연결을 닫는 만료 확인이 여기서 멈추지 않게 로그만 남긴다.
+            log.warn("WebSocket 연결 닫기 중 예외: sessionId={}, reason={}", sessionId, reason, e);
         }
     }
 
