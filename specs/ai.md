@@ -125,4 +125,8 @@ AI 창의 입력창 아래에 **[일정 만들기]**와 **[일정 물어보기]*
 - 조회([일정 조회](#ai-query))는 Gemini 요청이 2번이라 카운터를 2 올립니다.
 - 호출마다 `ai_calls`에 한 줄을 남깁니다: 사용자, 섬, 종류(`DRAFT` / `QUERY`), 결과(`SUCCESS` / `PARSE_FAILED` / `RATE_LIMITED` / `QUOTA_EXCEEDED` / `PROVIDER_ERROR` / `TIMEOUT`), 실패 원인(제공자 HTTP 상태, 예외 종류, 짧은 메시지), 걸린 시간, 시각. **말한 내용(입력 텍스트)과 LLM 응답 원문은 넣지 않습니다.**
 - 관리자 화면([⑧](admin.md#admin) 2순위)은 이 테이블로 오늘·최근 7일 호출 수, 종류·결과별 건수, **무료 하루 한도 대비 사용률**(`오늘 호출 수 ÷ daily-limit`), 실패 로그 목록을 보여 줍니다. 비용은 무료 등급이라 따로 계산하지 않습니다.
+  - `GET /api/admin/ai-usage?days=7` (1~30일, 오늘 포함): `{ dailyLimit, todayProviderRequests, todayUsagePercent, days: [{ date, calls, providerRequests, successes, failures }], results: [{ result, count }] }`. 날짜는 한국 날짜로 나누고, 호출이 없는 날과 결과도 0으로 채웁니다.
+  - **사용률은 Gemini에 실제로 보낸 요청 수로 셉니다**: 조회는 2번, 호출 제한(`RATE_LIMITED`)·하루 한도(`QUOTA_EXCEEDED`)에 막힌 호출은 0번. `calls`는 막힌 호출까지 포함한 요청 횟수입니다.
+  - `GET /api/admin/ai-usage/failures?before=&size=50` (1~100개): 성공을 뺀 기록을 최근 것부터 `{ items: [{ id, createdAt, userId, islandId, kind, result, failureStatus, failureType, failureMessage, durationMs }], hasMore }`. 다음 쪽은 마지막 `id`를 `before`로 넘깁니다.
+  - 대시보드(⑧)는 `AiFacade.todayUsage()`로 `{ calls, providerRequests, dailyLimit, usagePercent }`를 받습니다.
 - `ai_calls`는 **30일이 지나면 지웁니다** (매일 새벽 배치). 통계에 필요한 기간만 남깁니다.
