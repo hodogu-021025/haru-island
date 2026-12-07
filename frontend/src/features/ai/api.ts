@@ -1,4 +1,5 @@
 import { apiClient, getApiError, getHttpStatus } from '@/shared/api'
+import { toDateString } from '@/shared/lib'
 
 /** 입력 길이 제한. 서버도 같은 값으로 검사한다 (specs/ai.md "비용과 개인정보"). */
 export const MAX_INPUT_LENGTH = 200
@@ -157,13 +158,11 @@ async function fakeAskSchedules(
   start.setHours(19, 0, 0, 0)
   const end = new Date(start.getTime() + 2 * 60 * 60 * 1000)
   const today = new Date()
-  const iso = (date: Date) =>
-    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
   const weekLater = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000)
   return {
     answer: '앞으로 일주일 동안 일정이 1개 있어요. 내일 저녁 7시에 민수랑 저녁 약속이 있어요.',
-    from: iso(today),
-    to: iso(weekLater),
+    from: toDateString(today),
+    to: toDateString(weekLater),
     schedules: [
       {
         id: 0,
