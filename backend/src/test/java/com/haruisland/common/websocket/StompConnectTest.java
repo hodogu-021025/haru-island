@@ -8,10 +8,18 @@ import com.haruisland.common.security.AuthUser;
 import com.haruisland.common.security.Role;
 import com.haruisland.common.websocket.StompTokenVerifier.VerifiedToken;
 import com.haruisland.support.IntegrationTest;
+import java.lang.reflect.Type;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,8 +29,11 @@ import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketHttpHeaders;
+import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
+import org.springframework.web.socket.handler.TextWebSocketHandler;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
 /**
@@ -112,6 +123,160 @@ class StompConnectTest {
         CompletableFuture<StompSession> future = connect("http://evil.example", "Bearer good-token", new Recorder());
 
         assertThatThrownBy(() -> future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class);
+    }
+
+    @Test
+    @DisplayName("CONNECT 대신 STOMP 프레임으로 붙어도 토큰을 확인한다")
+    void rejectsStompFrameWithoutToken() throws Exception {
+        String reply = firstReplyTo("STOMP\naccept-version:1.2\nhost:localhost\n\n\0");
+
+        assertThat(reply).startsWith("ERROR").contains("message:TOKEN_INVALID");
+    }
+
+    @Test
+    @DisplayName("STOMP 프레임도 올바른 토큰이면 연결된다")
+    void connectsWithStompFrame() throws Exception {
+        given(verifier.verify("good-token")).willReturn(new VerifiedToken(new AuthUser(7L, Role.USER), EXPIRES_AT));
+
+        String reply = firstReplyTo("STOMP\naccept-version:1.2\nhost:localhost\nAuthorization:Bearer good-token\n\n\0");
+
+        assertThat(reply).startsWith("CONNECTED");
+    }
+
+    @Test
+    @DisplayName("연결(CONNECT)하지 않고 구독하거나 보내면 거부한다")
+    void rejectsFramesBeforeConnect() throws Exception {
+        // 지금은 Spring이 먼저 막아서 사유가 INTERNAL_ERROR다. Spring이 막지 않게 바뀌어도 인터셉터가 TOKEN_INVALID로 막는다.
+        assertThat(firstReplyTo("SUBSCRIBE\nid:sub-0\ndestination:/topic/island/1/chat\n\n\0"))
+                .startsWith("ERROR");
+        assertThat(firstReplyTo("SEND\ndestination:/app/island/1/enter\n\n\0")).startsWith("ERROR");
+    }
+
+    @Test
+    @DisplayName("연결한 사람도 /topic으로 직접 보낼 수 없다: 구독자에게 전달되지 않고 ACCESS_DENIED로 끊긴다")
+    void rejectsSendingStraightToTopic() throws Exception {
+        given(verifier.verify("good-token")).willReturn(new VerifiedToken(new AuthUser(7L, Role.USER), EXPIRES_AT));
+        given(verifier.verify("other-token")).willReturn(new VerifiedToken(new AuthUser(8L, Role.USER), EXPIRES_AT));
+        String destination = "/topic/island/1/chat";
+
+        StompSession listening =
+                connect(ALLOWED_ORIGIN, "Bearer good-token", new Recorder()).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        CompletableFuture<Object> received = new CompletableFuture<>();
+        listening.subscribe(destination, new StompSessionHandlerAdapter() {
+            @Override
+            public Type getPayloadType(StompHeaders headers) {
+                return byte[].class;
+            }
+
+            @Override
+            public void handleFrame(StompHeaders headers, Object payload) {
+                received.complete(payload);
+            }
+        });
+
+        Recorder sender = new Recorder();
+        StompSession sending =
+                connect(ALLOWED_ORIGIN, "Bearer other-token", sender).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        // 구독에는 응답이 없어서, 서버에 등록될 시간을 준 뒤 보낸다.
+        Thread.sleep(300);
+        sending.send(destination, "{\"userId\":7,\"content\":\"위조\"}".getBytes(StandardCharsets.UTF_8));
+
+        assertThat(sender.errorMessage.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isEqualTo("ACCESS_DENIED");
+        assertThatThrownBy(() -> received.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+        listening.disconnect();
+    }
+
+    @Test
+    @DisplayName("연결한 사람이 SEND 대신 MESSAGE 프레임을 /topic으로 보내도 구독자에게 전달되지 않고 ACCESS_DENIED로 끊긴다")
+    void rejectsMessageFrameStraightToTopic() throws Exception {
+        given(verifier.verify("good-token")).willReturn(new VerifiedToken(new AuthUser(7L, Role.USER), EXPIRES_AT));
+        given(verifier.verify("other-token")).willReturn(new VerifiedToken(new AuthUser(8L, Role.USER), EXPIRES_AT));
+        String destination = "/topic/island/1/chat";
+
+        StompSession listening =
+                connect(ALLOWED_ORIGIN, "Bearer good-token", new Recorder()).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        CompletableFuture<Object> received = new CompletableFuture<>();
+        listening.subscribe(destination, new StompSessionHandlerAdapter() {
+            @Override
+            public Type getPayloadType(StompHeaders headers) {
+                return byte[].class;
+            }
+
+            @Override
+            public void handleFrame(StompHeaders headers, Object payload) {
+                received.complete(payload);
+            }
+        });
+        // 구독에는 응답이 없어서, 서버에 등록될 시간을 준다.
+        Thread.sleep(300);
+
+        // MESSAGE는 서버가 구독자에게 보내는 프레임이라 STOMP 클라이언트로는 보낼 수 없다. WebSocket에 프레임을 그대로 쓴다.
+        // Spring은 SEND와 MESSAGE를 같은 종류로 다뤄서, 막지 않으면 브로커가 구독자에게 그대로 전달한다.
+        List<String> replies = repliesTo(
+                "CONNECT\naccept-version:1.2\nhost:localhost\nAuthorization:Bearer other-token\n\n\0",
+                "MESSAGE\ndestination:" + destination
+                        + "\nmessage-id:forged-1\nsubscription:sub-0\n\n{\"userId\":7,\"content\":\"위조\"}\0");
+
+        assertThat(replies.get(0)).startsWith("CONNECTED");
+        assertThatThrownBy(() -> received.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+        assertThat(replies.get(1)).startsWith("ERROR").contains("message:ACCESS_DENIED");
+        listening.disconnect();
+    }
+
+    /** STOMP 클라이언트를 거치지 않고 프레임을 차례로 보낸다. 프레임 하나를 보낼 때마다 서버가 돌려준 프레임 하나를 기다려 모은다. */
+    private List<String> repliesTo(String... frames) throws Exception {
+        BlockingQueue<String> replies = new LinkedBlockingQueue<>();
+        WebSocketHttpHeaders handshakeHeaders = new WebSocketHttpHeaders();
+        handshakeHeaders.setOrigin(ALLOWED_ORIGIN);
+        WebSocketSession session = new StandardWebSocketClient()
+                .execute(
+                        new TextWebSocketHandler() {
+                            @Override
+                            protected void handleTextMessage(WebSocketSession session, TextMessage message) {
+                                // heartbeat(줄바꿈 하나)는 프레임이 아니다.
+                                if (!message.getPayload().isBlank()) {
+                                    replies.add(message.getPayload());
+                                }
+                            }
+                        },
+                        handshakeHeaders,
+                        URI.create("ws://localhost:" + port + "/ws"))
+                .get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        try {
+            List<String> collected = new ArrayList<>();
+            for (String frame : frames) {
+                session.sendMessage(new TextMessage(frame));
+                String reply = replies.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                collected.add(reply == null ? "(응답 없음)" : reply);
+            }
+            return collected;
+        } finally {
+            session.close();
+        }
+    }
+
+    /** STOMP 클라이언트를 거치지 않고 프레임을 그대로 보낸 뒤, 서버가 처음 돌려준 프레임을 읽는다. */
+    private String firstReplyTo(String frame) throws Exception {
+        CompletableFuture<String> reply = new CompletableFuture<>();
+        WebSocketHttpHeaders handshakeHeaders = new WebSocketHttpHeaders();
+        handshakeHeaders.setOrigin(ALLOWED_ORIGIN);
+        WebSocketSession session = new StandardWebSocketClient()
+                .execute(
+                        new TextWebSocketHandler() {
+                            @Override
+                            protected void handleTextMessage(WebSocketSession session, TextMessage message) {
+                                reply.complete(message.getPayload());
+                            }
+                        },
+                        handshakeHeaders,
+                        URI.create("ws://localhost:" + port + "/ws"))
+                .get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        try {
+            session.sendMessage(new TextMessage(frame));
+            return reply.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } finally {
+            session.close();
+        }
     }
 
     /** CONNECT를 보내고 서버가 돌려준 ERROR 프레임의 message 헤더를 읽는다. */

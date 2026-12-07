@@ -1,0 +1,141 @@
+package com.haruisland.admin;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.haruisland.ai.AiFacade;
+import com.haruisland.ai.AiTodayUsage;
+import com.haruisland.common.security.Role;
+import com.haruisland.common.security.WithAuthUser;
+import com.haruisland.support.IntegrationTest;
+import com.haruisland.support.MutableClock;
+import com.jayway.jsonpath.JsonPath;
+import java.sql.Timestamp;
+import java.time.Instant;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+/** 관리자 대시보드 통계 API (specs/admin.md "대시보드"). */
+@IntegrationTest
+class AdminStatsApiTest {
+
+    /** 한국 시각 2027-03-10 09:00. 오늘 0시 = UTC 03-09 15:00. 다른 테스트가 넣은 회원과 날짜가 겹치지 않게 먼 날로 둔다. */
+    private static final Instant NOW = Instant.parse("2027-03-10T00:00:00Z");
+
+    private static final long ADMIN_ID = 9501;
+    private static final long TODAY_ID = 9502;
+    private static final long YESTERDAY_ID = 9503;
+    private static final long WITHDRAWN_ID = 9504;
+    private static final long MEMBER_ID = 9505;
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @Autowired
+    JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    MutableClock clock;
+
+    @MockitoBean
+    AiFacade aiFacade;
+
+    @BeforeEach
+    void setUp() {
+        clock.fixAt(NOW);
+        jdbcTemplate.update("DELETE FROM users WHERE id IN (?, ?, ?)", TODAY_ID, YESTERDAY_ID, WITHDRAWN_ID);
+        insertUser(ADMIN_ID, "통계관리자", "ADMIN", Instant.parse("2026-12-01T00:00:00Z"));
+        insertUser(MEMBER_ID, "통계주민", "USER", Instant.parse("2026-12-01T00:00:00Z"));
+        when(aiFacade.todayUsage()).thenReturn(new AiTodayUsage(12, 10, 200, 5.0));
+    }
+
+    @AfterEach
+    void cleanUp() {
+        clock.reset();
+        // 이 테스트는 실제로 커밋하므로, 넣은 회원을 직접 지운다.
+        jdbcTemplate.update(
+                "DELETE FROM users WHERE id IN (?, ?, ?, ?, ?)",
+                ADMIN_ID,
+                TODAY_ID,
+                YESTERDAY_ID,
+                WITHDRAWN_ID,
+                MEMBER_ID);
+    }
+
+    @Test
+    @WithAuthUser(userId = ADMIN_ID, role = Role.ADMIN)
+    @DisplayName("가입자 수와 오늘(한국 날짜) 가입자를 세고, 탈퇴 회원은 빼며, 오늘 AI 사용량을 붙인다")
+    void countsMembersAndAiUsage() throws Exception {
+        String before = mockMvc.perform(get("/api/admin/stats"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        insertUser(TODAY_ID, "통계오늘", "USER", Instant.parse("2027-03-09T15:00:00Z")); // 한국 03-10 00:00
+        insertUser(YESTERDAY_ID, "통계어제", "USER", Instant.parse("2027-03-09T14:59:59Z")); // 한국 03-09 23:59:59
+        jdbcTemplate.update(
+                "INSERT INTO users (id, nickname, role, status, withdrawn_at, created_at, updated_at)"
+                        + " OVERRIDING SYSTEM VALUE VALUES (?, NULL, 'USER', 'WITHDRAWN', ?, ?, ?)",
+                WITHDRAWN_ID,
+                Timestamp.from(NOW),
+                Timestamp.from(NOW),
+                Timestamp.from(NOW));
+
+        String after = mockMvc.perform(get("/api/admin/stats"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.todayVisitors").doesNotExist())
+                .andExpect(jsonPath("$.islands").doesNotExist())
+                .andExpect(jsonPath("$.openReports").doesNotExist())
+                .andExpect(jsonPath("$.openInquiries").doesNotExist())
+                .andExpect(jsonPath("$.ai.calls").value(12))
+                .andExpect(jsonPath("$.ai.providerRequests").value(10))
+                .andExpect(jsonPath("$.ai.dailyLimit").value(200))
+                .andExpect(jsonPath("$.ai.usagePercent").value(5.0))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertThat(number(after, "$.members") - number(before, "$.members")).isEqualTo(2);
+        assertThat(number(after, "$.todaySignups") - number(before, "$.todaySignups"))
+                .isEqualTo(1);
+    }
+
+    @Test
+    @WithAuthUser(userId = MEMBER_ID)
+    @DisplayName("관리자가 아니면 403")
+    void forbidsNonAdmin() throws Exception {
+        mockMvc.perform(get("/api/admin/stats")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("로그인하지 않으면 401")
+    void requiresLogin() throws Exception {
+        mockMvc.perform(get("/api/admin/stats")).andExpect(status().isUnauthorized());
+    }
+
+    private static long number(String json, String path) {
+        return JsonPath.<Number>read(json, path).longValue();
+    }
+
+    private void insertUser(long id, String nickname, String role, Instant createdAt) {
+        jdbcTemplate.update(
+                "INSERT INTO users (id, nickname, role, status, created_at, updated_at)"
+                        + " OVERRIDING SYSTEM VALUE VALUES (?, ?, ?, 'ACTIVE', ?, ?)"
+                        + " ON CONFLICT (id) DO NOTHING",
+                id,
+                nickname,
+                role,
+                Timestamp.from(createdAt),
+                Timestamp.from(createdAt));
+    }
+}

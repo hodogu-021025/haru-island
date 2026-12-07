@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { dailyRecordKeys } from '@/features/record'
 import { apiClient } from '@/shared/api'
 import { CalendarModal } from './CalendarModal'
 import { scheduleKeys } from './queries'
@@ -24,6 +25,7 @@ export function DevPage() {
     if (value) apiClient.defaults.headers.common.Authorization = `Bearer ${value}`
     // 다른 사람으로 바꿔 넣었을 때 이전 사람의 editable·deletable이 남지 않게 한다.
     queryClient.removeQueries({ queryKey: ['schedules'] })
+    queryClient.removeQueries({ queryKey: dailyRecordKeys.all })
     return () => {
       delete apiClient.defaults.headers.common.Authorization
     }

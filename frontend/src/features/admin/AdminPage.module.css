@@ -149,6 +149,41 @@
   color: #9aa5b1;
 }
 
+.statError {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  color: #c62828;
+}
+
+.statRetry {
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 1px solid #cbd2d9;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.875rem;
+  color: #1f2933;
+  background: #fff;
+  cursor: pointer;
+}
+
+.statValueReady {
+  font-size: 1.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #1f2933;
+}
+
+.statUnit {
+  margin-left: 2px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #52606d;
+}
+
 .statSource {
   font-size: 0.75rem;
   color: #9aa5b1;
@@ -244,4 +279,111 @@
   .main {
     padding: 16px;
   }
+}
+
+/* 목록 화면 공통: 거르기 칸, 표, 버튼 */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.field {
+  display: grid;
+  gap: 4px;
+  font-size: 0.8125rem;
+  color: #52606d;
+}
+
+.field input,
+.field select {
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid #cbd2d9;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.875rem;
+  color: #1f2933;
+  background: #fff;
+}
+
+.narrowInput {
+  width: 96px;
+}
+
+.button {
+  justify-self: start;
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 1px solid #cbd2d9;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.875rem;
+  color: #1f2933;
+  background: #fff;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  background: #f5f7fa;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.tableWrap {
+  overflow-x: auto;
+  border: 1px solid #e4e7eb;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.table th,
+.table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid #e4e7eb;
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  font-weight: 600;
+  color: #52606d;
+  background: #f5f7fa;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.reason {
+  min-width: 160px;
+  /* 관리자가 쓴 글은 일반 텍스트로만 보여 준다. 줄바꿈은 살린다. */
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.errorText {
+  margin: 0;
+  color: #c62828;
+}
+
+.errorRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
 }

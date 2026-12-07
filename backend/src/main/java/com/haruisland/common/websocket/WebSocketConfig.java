@@ -32,6 +32,9 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     /** 서버와 클라이언트가 10초마다 신호를 주고받는다. 탭이 강제 종료돼 DISCONNECT가 오지 않아도 서버가 죽은 연결을 알아챈다. */
     static final long HEARTBEAT_MS = 10_000;
 
+    /** 클라이언트가 서버 핸들러(@MessageMapping)로 보낼 때 쓰는 앞부분. 클라이언트는 여기로만 보낼 수 있다. */
+    static final String APP_PREFIX = "/app";
+
     private final AppProperties appProperties;
     private final StompAuthChannelInterceptor authInterceptor;
     private final StompErrorHandler errorHandler;
@@ -54,7 +57,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureMessageBroker(MessageBrokerRegistry registry) {
-        registry.setApplicationDestinationPrefixes("/app");
+        registry.setApplicationDestinationPrefixes(APP_PREFIX);
         registry.enableSimpleBroker("/topic", "/queue")
                 .setHeartbeatValue(new long[] {HEARTBEAT_MS, HEARTBEAT_MS})
                 .setTaskScheduler(heartbeatScheduler);

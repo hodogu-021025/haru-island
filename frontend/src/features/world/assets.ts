@@ -2,60 +2,109 @@ import { useGLTF } from '@react-three/drei'
 import { useLayoutEffect } from 'react'
 import { Mesh, MeshStandardMaterial, type Object3D, type Texture } from 'three'
 
-/**
- * 3D 모델 경로와 크기 기준.
+/*
+ * 3D 모델 경로와 크기 기준. 출처와 라이선스는 frontend/ASSETS.md.
  *
- * 장면은 1단위 = 1m로 쓴다 (다른 명세의 "반경 2m", "5m 안"이 화면에서도 같은 거리). Kenney 모델은 캐릭터 키가 약 0.9라서
- * 모두 2배로 키운다. 출처와 라이선스는 frontend/ASSETS.md.
+ * 장면은 1단위 = 1m로 쓴다 (다른 명세의 "반경 2m", "5m 안"이 화면에서도 같은 거리).
  */
+
+/** 지형 모델(Kenney Platformer Kit) 배율. 블록 하나가 2×2m가 되도록 2배로 키운다. */
 export const MODEL_SCALE = 2
 
-const BASE = '/models/kenney-platformer'
+/**
+ * 캐릭터(Kenney Mini Characters) 배율. 원래 키가 0.66~0.84(가운데 약 0.72)라서 2.5배로 키우면 약 1.8m가 된다 (specs/world.md).
+ * 지형과 키트가 달라 원래 크기가 달라서 배율을 따로 둔다.
+ */
+export const CHARACTER_SCALE = 2.5
+
+const TERRAIN_BASE = '/models/kenney-platformer'
+const CHARACTER_BASE = '/models/kenney-mini-characters'
 
 export const MODELS = {
-  character: `${BASE}/character-oobi.glb`,
-  blockGrassLarge: `${BASE}/block-grass-large.glb`,
-  tree: `${BASE}/tree.glb`,
-  treePine: `${BASE}/tree-pine.glb`,
-  flowers: `${BASE}/flowers.glb`,
-  flowersTall: `${BASE}/flowers-tall.glb`,
-  fenceStraight: `${BASE}/fence-straight.glb`,
-  sign: `${BASE}/sign.glb`,
-  rocks: `${BASE}/rocks.glb`,
-  grass: `${BASE}/grass.glb`,
-  mushrooms: `${BASE}/mushrooms.glb`,
+  blockGrassLarge: `${TERRAIN_BASE}/block-grass-large.glb`,
+  tree: `${TERRAIN_BASE}/tree.glb`,
+  treePine: `${TERRAIN_BASE}/tree-pine.glb`,
+  flowers: `${TERRAIN_BASE}/flowers.glb`,
+  flowersTall: `${TERRAIN_BASE}/flowers-tall.glb`,
+  fenceStraight: `${TERRAIN_BASE}/fence-straight.glb`,
+  sign: `${TERRAIN_BASE}/sign.glb`,
+  rocks: `${TERRAIN_BASE}/rocks.glb`,
+  grass: `${TERRAIN_BASE}/grass.glb`,
+  mushrooms: `${TERRAIN_BASE}/mushrooms.glb`,
 } as const
 
 export type ModelName = keyof typeof MODELS
 
 /**
- * 모든 모델을 함께 받기 시작한다. 하나씩 받으면 모델이 차례로 튀어나온다 (React 19는 앞 형제가 멈추면 뒤 형제를 그리지 않아서,
- * 미리 받아 두지 않으면 모델마다 차례로 기다린다). 이미 받았거나 받는 중이면 아무것도 하지 않는다.
+ * 아바타로 쓸 수 있는 캐릭터. 모두 같은 뼈대와 애니메이션(idle, walk 등)을 가져서 어느 것이든 같은 코드로 움직인다.
+ * 다른 사람 아바타와 아바타 꾸미기(specs/shop.md)에서 고를 수 있게 키트의 캐릭터를 모두 넣어 두었다.
+ */
+export const CHARACTERS = [
+  'character-male-a',
+  'character-male-b',
+  'character-male-c',
+  'character-male-d',
+  'character-male-e',
+  'character-male-f',
+  'character-male-g',
+  'character-female-a',
+  'character-female-b',
+  'character-female-c',
+  'character-female-d',
+  'character-female-e',
+  'character-female-f',
+  'character-alien',
+  'character-knight',
+  'character-raider',
+  'character-robot',
+  'character-soldier',
+  'character-worker',
+  'character-zombie',
+] as const
+
+export type CharacterName = (typeof CHARACTERS)[number]
+
+/** 고른 캐릭터가 없을 때 쓰는 기본 캐릭터. */
+export const DEFAULT_CHARACTER: CharacterName = 'character-male-a'
+
+function characterUrl(name: CharacterName): string {
+  return `${CHARACTER_BASE}/${name}.glb`
+}
+
+/**
+ * 지형 모델과 기본 캐릭터를 함께 받기 시작한다. 하나씩 받으면 모델이 차례로 튀어나온다 (React 19는 앞 형제가 멈추면 뒤 형제를 그리지
+ * 않아서, 미리 받아 두지 않으면 모델마다 차례로 기다린다). 이미 받았거나 받는 중이면 아무것도 하지 않는다.
+ *
+ * 캐릭터 20종(약 5MB)을 모두 받지는 않는다. 다른 캐릭터는 화면에 나올 때 받는다.
  *
  * 모듈 맨 위가 아니라 장면을 그릴 때 부른다: 맨 위에서 부르면 개발 화면만 쓰는 지금도 운영 빌드에 three.js가 통째로 들어간다.
  */
 export function preloadModels() {
-  for (const url of Object.values(MODELS)) {
+  for (const url of [...Object.values(MODELS), characterUrl(DEFAULT_CHARACTER)]) {
     useGLTF.preload(url)
   }
 }
 
 /**
- * 이름이 같은 텍스처를 하나로 모아 두는 곳. 모든 GLB가 같은 Textures/colormap.png를 쓰지만 GLB마다 따로 읽어서, 합치지 않으면
+ * 같은 텍스처를 하나로 모아 두는 곳. 한 키트의 GLB는 모두 같은 Textures/colormap.png를 쓰지만 GLB마다 따로 읽어서, 합치지 않으면
  * 같은 그림이 GPU에 모델 수만큼(밉맵 포함 약 1.4MB씩) 올라간다.
+ *
+ * 키는 "키트 폴더 + 텍스처 이름"이다. 두 키트 모두 텍스처 이름이 colormap이지만 그림이 달라서, 이름만으로 합치면 캐릭터가 지형의
+ * 색표로 칠해진다.
  */
 const sharedTextures = /* @__PURE__ */ new Map<string, Texture>()
 
-/** scene 안 머티리얼의 텍스처를 sharedTextures의 것으로 바꾸고, 바꿔서 안 쓰게 된 텍스처는 버린다. 여러 번 불러도 결과가 같다. */
-function shareTextures(scene: Object3D) {
+/** scene 안 머티리얼의 텍스처를 같은 키트의 것으로 바꾸고, 바꿔서 안 쓰게 된 텍스처는 버린다. 여러 번 불러도 결과가 같다. */
+function shareTextures(scene: Object3D, kit: string) {
   scene.traverse((child) => {
     if (!(child instanceof Mesh)) return
     for (const material of [child.material].flat()) {
       if (!(material instanceof MeshStandardMaterial) || !material.map?.name) continue
       const texture = material.map
-      const shared = sharedTextures.get(texture.name)
+      const key = `${kit}/${texture.name}`
+      const shared = sharedTextures.get(key)
       if (!shared) {
-        sharedTextures.set(texture.name, texture)
+        sharedTextures.set(key, texture)
       } else if (shared !== texture) {
         material.map = shared
         texture.dispose()
@@ -66,14 +115,29 @@ function shareTextures(scene: Object3D) {
   })
 }
 
+/** 모델 주소의 폴더(키트). 텍스처를 키트별로 합칠 때 쓴다. */
+function kitOf(url: string): string {
+  return url.slice(0, url.lastIndexOf('/'))
+}
+
 /**
- * 모델 하나 (useGLTF + 텍스처 합치기). 모델은 이 훅으로만 받는다.
+ * 주소 하나의 모델 (useGLTF + 텍스처 합치기).
  *
  * 그리기 전(레이아웃 effect)에 텍스처를 바꾸므로 버리는 텍스처는 GPU에 올라가지 않는다. useGLTF에 주소 배열을 넘기면 주소 하나씩
  * 받을 때와 캐시가 따로라 모델을 한 번 더 읽으니, 여기처럼 주소 하나씩 받는다.
  */
-export function useModel(name: ModelName) {
-  const gltf = useGLTF(MODELS[name])
-  useLayoutEffect(() => shareTextures(gltf.scene), [gltf])
+function useSharedGltf(url: string) {
+  const gltf = useGLTF(url)
+  useLayoutEffect(() => shareTextures(gltf.scene, kitOf(url)), [gltf, url])
   return gltf
+}
+
+/** 지형 모델 하나. 지형 모델은 이 훅으로만 받는다. */
+export function useModel(name: ModelName) {
+  return useSharedGltf(MODELS[name])
+}
+
+/** 캐릭터 모델 하나. 캐릭터는 이 훅으로만 받는다. */
+export function useCharacterModel(name: CharacterName) {
+  return useSharedGltf(characterUrl(name))
 }

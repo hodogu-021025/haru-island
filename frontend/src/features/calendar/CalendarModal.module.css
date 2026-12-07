@@ -104,10 +104,6 @@
   --fc-event-border-color: #2f9e77;
 }
 
-.calendar :global(.fc-daygrid-dot-event).mine :global(.fc-daygrid-event-dot) {
-  border-color: #2f9e77;
-}
-
 .hint {
   margin: 8px 0 0;
   color: #7b8794;
@@ -243,4 +239,46 @@ label.label:has(+ .input) {
 .dangerButton:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #3e4c59;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* 날짜 칸의 내 하루 기록 이모지. 날짜 숫자 왼쪽에 둔다. */
+.dayMood {
+  margin-right: 4px;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+/* 날짜 숫자("29일")가 이모지 때문에 중간에서 줄바꿈되지 않게 한다. */
+.calendar :global(.fc-daygrid-day-number) {
+  white-space: nowrap;
+}
+
+/* 좁은 화면(375px)에서는 한 줄에 다 들어가지 않으므로 이모지를 숫자 위에 둔다. */
+@media (width < 480px) {
+  .calendar :global(.fc-daygrid-day-number) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  .dayMood {
+    margin-right: 0;
+    font-size: 0.875rem;
+  }
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }

@@ -31,7 +31,7 @@
             ├─ amount가 1번에서 저장한 금액과 같은지 확인 ──(다름)──▶ 400 PAYMENT_AMOUNT_MISMATCH
             ├─ 토스 승인 API 호출 (시크릿 키, Idempotency-Key = orderId)
             │     └─ 토스가 거절 (카드 한도 등) ──▶ 주문 FAILED → 502 PAYMENT_CONFIRM_FAILED (재화 안 넣음)
-            └─ 성공 ──▶ 한 트랜잭션에서: 주문을 READY → DONE으로 바꿈 (READY일 때만 바뀌는 조건부 UPDATE)
+            └─ 성공 ──▶ 한 트랜잭션에서: 주문을 DONE으로 바꿈 (READY·FAILED일 때만 바뀌는 조건부 UPDATE)
                           ├─ 바뀜 ──▶ paymentKey·승인 시각 저장, 지갑 += 재화, 재화 내역(CHARGE) 기록
                           └─ 안 바뀜 (다른 요청이 먼저 처리함) ──▶ 재화를 넣지 않고 409 PAYMENT_ALREADY_PROCESSED
 ```
@@ -39,10 +39,18 @@
 - **금액과 재화 수량은 서버가 정하고 서버가 확인합니다.** successUrl의 `amount`는 사용자가 주소를 고쳐 바꿀 수 있어서, 주문 생성 때 저장한 금액과 다르면 승인하지 않습니다. 재화 수량도 주문에 저장한 값으로 넣습니다.
 - **승인 API는 서버에서만** 호출하고, 토스 시크릿 키는 환경변수로 관리합니다. 프론트에는 클라이언트 키만 둡니다.
 - 성공 화면에서 새로고침해 confirm이 두 번 오면, 상태(이미 DONE)로 막고 `409 PAYMENT_ALREADY_PROCESSED`를 줍니다. 재화도 두 번 들어가지 않습니다. 토스 승인 API에도 `Idempotency-Key`를 붙여 중복 승인을 막습니다.
-- **맨 앞의 READY 확인만으로는 부족합니다.** 토스 호출이 트랜잭션 밖이라, 두 요청이 거의 동시에 오면 둘 다 READY 확인을 통과하고 토스도 같은 키라 둘 다 성공을 돌려줍니다. 그래서 재화를 넣는 트랜잭션에서 `UPDATE payments SET status = 'DONE' ... WHERE order_id = ? AND status = 'READY'`로 바꾸고, **바뀐 행이 1개일 때만** 재화를 넣습니다.
+- **맨 앞의 READY 확인만으로는 부족합니다.** 토스 호출이 트랜잭션 밖이라, 두 요청이 거의 동시에 오면 둘 다 READY 확인을 통과하고 토스도 같은 키라 둘 다 성공을 돌려줍니다. 그래서 재화를 넣는 트랜잭션에서 `UPDATE payments SET status = 'DONE' ... WHERE id = ? AND status IN ('READY', 'FAILED')`로 바꾸고, **바뀐 행이 1개일 때만** 재화를 넣습니다.
+  - FAILED도 바꾸는 것은 마지막 방어선입니다. 토스가 이 주문·금액으로 승인했다고 확인해 준 결제는 돈이 이미 나갔으므로, 그 사이 우리 쪽이 실패로 적었더라도 재화를 넣고 `log.error`로 남깁니다.
+- 토스가 같은 멱등키의 첫 요청을 처리 중이라는 `409 IDEMPOTENT_REQUEST_PROCESSING`은 거절이 아니라 결과를 모르는 것으로 봅니다. 거절로 보면 주문이 FAILED가 되어 첫 요청이 승인을 받아도 재화를 넣지 못합니다 (성공 화면 새로고침, React StrictMode의 effect 두 번 실행).
+- 충전 주문 만들기는 사용자별로 1분에 10회까지입니다 ([rate-limit.md](rate-limit.md)). 부를 때마다 주문이 하나씩 생기기 때문입니다.
 - 승인 요청이 시간 초과로 끝나면 결과를 모르는 상태이므로, 토스 결제 조회 API로 실제 상태를 확인한 뒤 반영합니다.
 - successUrl·failUrl은 프론트가 결제창을 열 때 `window.location.origin`으로 만듭니다. 서버가 만드는 주소가 아니므로 CloudFront 뒤의 주소 문제와 무관하고, 결제 API도 `/api/*` 아래라 CloudFront 설정을 더 할 것이 없습니다.
 - 실제 결제(운영 키)로 바꾸려면 사업자 계약이 필요하므로 이 프로젝트 범위 밖입니다.
+- **주문 생성 응답** (`201`): `{ "orderId": "haru_…", "orderName": "조개 100개", "amount": 1000, "currencyAmount": 100 }`. 프론트는 이 값 그대로 결제위젯을 엽니다. 주문 번호는 `haru_` + 무작위 32자입니다.
+- **승인 요청과 응답**: 본문 `{ paymentKey, orderId, amount }`(성공 주소에 붙어 온 값 그대로) → `200 { "orderId": "haru_…", "currencyAmount": 100, "balance": 120 }`. `balance`는 충전 뒤 잔액입니다.
+  - 남의 주문이거나 없는 주문은 `404 NOT_FOUND`, READY가 아닌 주문(이미 승인·실패)은 `409 PAYMENT_ALREADY_PROCESSED`입니다.
+  - 조회로도 결과를 모르면 `502 PAYMENT_CONFIRM_FAILED`이고 주문은 READY로 남습니다. 같은 값으로 다시 승인을 요청하면 이어서 처리됩니다.
+- **내 결제 내역** (`GET /api/payments/me`): `{ items: [{ orderId, packageName, amount, currencyAmount, status, approvedAt, canceledAt, createdAt }] }`, 최근 50개, 최신순. 결제창만 열고 끝낸 READY 주문은 빼고 보여 줍니다.
 
 ## 아이템 구매 (재화 사용)
 ```

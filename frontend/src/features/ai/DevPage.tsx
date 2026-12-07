@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { CalendarModal } from '@/features/calendar'
 import { apiClient } from '@/shared/api'
 import { setDraftSource, type DraftSource } from './api'
 import { AiWindow } from './AiWindow'
@@ -22,7 +23,8 @@ export function DevPage() {
   // 로그인 기능이 apiClient에 토큰을 붙이기 전까지, 실제 API를 확인할 때만 쓰는 임시 칸. 저장하지 않는다.
   const [token, setToken] = useState('')
   const [connectFallback, setConnectFallback] = useState(false)
-  const [fallbackTitle, setFallbackTitle] = useState<string | null>(null)
+  // 3D 연동 뒤처럼 캘린더 모달을 실제로 띄운다. title이 있으면 새 일정 입력 화면으로 연다.
+  const [calendar, setCalendar] = useState<{ title?: string } | null>(null)
 
   const changeSource = (value: string) => {
     const next = SOURCES.find((item) => String(item.value) === value)?.value ?? 'real'
@@ -53,7 +55,7 @@ export function DevPage() {
       </p>
 
       <label>
-        초안 응답{' '}
+        AI 응답{' '}
         <select value={String(source)} onChange={(event) => changeSource(event.target.value)}>
           {SOURCES.map((item) => (
             <option key={item.value} value={String(item.value)}>
@@ -94,7 +96,7 @@ export function DevPage() {
           checked={connectFallback}
           onChange={(event) => setConnectFallback(event.target.checked)}
         />{' '}
-        실패 시 일반 일정 추가 화면 연결됨으로 가정 (3D 연동 후 모습)
+        캘린더 모달 연결 (3D 연동 후 모습: 실패하면 캘린더가 열리고, 조회 답에 [캘린더에서 보기])
       </label>
 
       <div style={{ display: 'flex', gap: 8 }}>
@@ -109,17 +111,19 @@ export function DevPage() {
         </button>
       </div>
 
-      {fallbackTitle !== null && (
-        <p style={{ margin: 0 }}>
-          일반 일정 추가 화면이 열렸다고 가정합니다. 제목 칸: “{fallbackTitle}”
-        </p>
-      )}
-
       <AiWindow
         open={open}
         islandId={islandId}
         onClose={() => setOpen(false)}
-        onFallbackToScheduleForm={connectFallback ? setFallbackTitle : undefined}
+        onFallbackToScheduleForm={connectFallback ? (title) => setCalendar({ title }) : undefined}
+        onOpenCalendar={connectFallback ? () => setCalendar({}) : undefined}
+      />
+
+      <CalendarModal
+        open={calendar !== null}
+        islandId={islandId}
+        onClose={() => setCalendar(null)}
+        newScheduleTitle={calendar?.title}
       />
     </main>
   )

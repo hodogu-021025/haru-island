@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.experimental.Accessors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -52,6 +53,11 @@ public class ExceptionProbeController {
     @GetMapping("/conflict")
     void conflict() {
         throw new DataIntegrityViolationException("duplicate key value: email=someone@example.com");
+    }
+
+    @GetMapping("/stale")
+    void stale() {
+        throw new ObjectOptimisticLockingFailureException("Schedule", 42L);
     }
 
     @GetMapping("/unexpected")

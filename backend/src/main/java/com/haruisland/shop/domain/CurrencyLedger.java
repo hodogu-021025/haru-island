@@ -51,6 +51,14 @@ public class CurrencyLedger extends BaseTimeEntity {
         this.reason = Objects.requireNonNull(reason, "reason");
     }
 
+    /** 충전 결제가 승인되어 재화가 들어온 기록. */
+    public static CurrencyLedger charge(Payment payment) {
+        CurrencyLedger ledger =
+                new CurrencyLedger(payment.getUserId(), payment.getCurrencyAmount(), LedgerReason.CHARGE);
+        ledger.paymentId = payment.getId();
+        return ledger;
+    }
+
     /** 아이템을 사서 재화가 빠져나간 기록. */
     public static CurrencyLedger purchase(Long userId, Item item) {
         CurrencyLedger ledger = new CurrencyLedger(userId, -item.getPrice(), LedgerReason.PURCHASE);

@@ -81,6 +81,16 @@ app:
     ai-per-day: 50                            # AI 초안·조회, 사용자당 하루 (한국 날짜)
     report: { limit: 10, window: 1h }         # 신고 작성, 사용자당
     inquiry: { limit: 10, window: 1h }        # 문의 작성, 사용자당
+    payment-order: { limit: 10, window: 1m }  # 재화 충전 주문 만들기, 사용자당
+
+  # 토스페이먼츠 결제 (specs/shop.md "재화 충전"). 테스트 키라 실제 돈은 나가지 않는다.
+  toss:
+    # 결제위젯 연동 시크릿 키. 비밀값이라 환경변수로만 받는다. 없거나 비어 있어도 앱은 뜨고, 결제 승인만 실패한다.
+    secret-key: ${TOSS_SECRET_KEY:}
+    base-url: https://api.tosspayments.com
+    connect-timeout: 5s
+    # 넘으면 결과를 모르는 것으로 보고 토스 결제 조회로 확인한다.
+    read-timeout: 30s
 
   # AI 섬지기 (specs/ai.md)
   ai:
@@ -88,6 +98,10 @@ app:
     daily-limit: 200
     # Gemini 응답을 기다리는 최대 시간. 프론트는 30초를 기다리므로 그보다 짧게 둔다.
     timeout: 20s
+    # 호출 기록(ai_calls)을 남겨 두는 날 수. 관리자 AI 사용량은 최대 30일을 보므로 30보다 줄이지 않는다 (30 미만이면 앱이 뜨지 않음).
+    retention-days: 30
+    # 오래된 호출 기록을 지우는 시각 (한국 시간 매일 04:30). 사람이 적은 새벽에 돈다.
+    cleanup-cron: "0 30 4 * * *"
 
 logging:
   pattern:

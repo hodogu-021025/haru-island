@@ -47,7 +47,16 @@
 | **3** | 권한 | - | 관리자 권한 부여·회수 (회수 즉시 반영) |
 | **3** | 이용약관, 알림, 공통 코드, 로그, 탈퇴 분석 | 약관 동의, 알림 받기, 탈퇴 사유 선택 | 약관 버전 관리, 전체 알림, 신고 사유·문의 유형 관리, 에러 로그, 탈퇴 사유 통계 |
 
+- **문의** (Leedong77)
+  - 유형은 `ACCOUNT`(계정), `PAYMENT`(결제·재화), `BUG`(오류 신고), `SUGGESTION`(제안), `ETC`(기타)로 고정합니다. 유형 관리(3순위)가 생기기 전까지 바꾸려면 enum과 마이그레이션의 CHECK 제약을 함께 고칩니다.
+  - 제목은 줄바꿈 없이 1~100자, 내용은 1~2000자입니다 (앞뒤 공백을 뺀 뒤 셈, 이모지도 한 글자). 공백만 있거나 제어 문자가 있으면 `400 INVALID_INPUT`입니다 (내용의 줄바꿈·탭은 됨. NUL은 DB가 저장하지 못함).
+  - 사용자는 문의를 **고치거나 지울 수 없습니다.** 관리자가 읽는 중에 내용이 바뀌거나 답변한 문의가 사라지지 않게 하기 위해서입니다. 덧붙일 내용은 새 문의로 씁니다.
+  - 쓰기 제한은 두 가지입니다: 1시간에 10건(`429`), 그리고 **답변을 기다리는(`OPEN`) 문의는 한 사람당 5개까지**(`409 TOO_MANY_OPEN_INQUIRIES`). 시간 제한만으로는 하루 240건까지 쌓일 수 있어서 둘 다 둡니다. 동시에 온 요청이 함께 한도를 넘지 않게, 문의를 쓸 때 그 회원의 쓰기를 트랜잭션 동안 한 줄로 세웁니다 (PostgreSQL advisory lock).
+  - 상태 규칙(DB CHECK): `OPEN`은 답변이 없고, `ANSWERED`는 답변이 있습니다. `CLOSED`는 답변 없이도 닫을 수 있습니다 (스팸 등). 답변·답변 관리자·답변 시각은 함께 있거나 함께 없습니다.
+  - 사용자에게 답변한 관리자는 보여 주지 않습니다. 제목·내용·답변은 공지처럼 **일반 텍스트로만** 보여 주고 HTML로 그리지 않습니다.
+  - 미처리 문의 수(대시보드)는 `status = 'OPEN'`인 문의 수입니다.
 - **공지사항**: `notices` (제목, 내용, 상단 고정 여부, 작성 관리자, 만든·고친 시각). 내용은 **일반 텍스트로만 보여 주고 HTML로 그리지 않습니다** (관리자 계정이 털려도 공지로 스크립트를 심지 못하게). 새 공지 표시는 마지막으로 본 공지 시각을 프론트(localStorage)에 두고 비교하는 정도로 충분합니다.
+- **대시보드 숫자 채우기**: 지금은 가입자 수·오늘 가입자·오늘 AI 호출만 셉니다. 오늘 접속자(`dau` 기록), 섬 수(`IslandFacade`), 미처리 신고·문의(각 기능의 Facade)는 그 기능에 세는 방법이 생기면 `AdminStatsService`에서 Facade를 불러 채웁니다. 그 전에는 `null`이고 화면은 "준비 중"으로 보여 줍니다.
 - **대시보드 오늘 접속자**: 섬 입장 메시지를 받을 때 Redis HyperLogLog `dau:{yyyyMMdd}`에 `PFADD userId`로 넣고 `PFCOUNT`로 셉니다. 사람 수만 세고 누가 들어왔는지는 남기지 않습니다 (TTL 8일).
 - **메시지 가리기**: `chat_messages.blinded = true`로 바꾸고 원문은 지우지 않습니다 (신고 처리 근거). 기록 조회 API는 가린 메시지의 내용 대신 "관리자가 가린 메시지입니다"를 돌려주고, 접속 중인 섬원에게는 `/topic/island/{islandId}/chat`으로 `{ "type": "BLINDED", "messageId": 99 }`를 보내 화면에서도 바로 가립니다.
 - **금칙어**: `banned_words`를 서버 메모리에 캐시하고 바꿀 때 다시 읽습니다. 전체 채팅·근접 말풍선·귓속말을 보낼 때 금칙어를 `***`로 바꿔서 전달합니다 (막지 않고 가림). 닉네임은 가입할 때 `400 INVALID_INPUT`으로 거부합니다 (닉네임 변경 기능은 범위 밖).
@@ -87,10 +96,16 @@
 |---|---|---|
 | `reports` | 신고 (신고자, 대상 종류 `USER`/`CHAT_MESSAGE`, 대상 id, 사유, 설명, **복사한 원문**, 상태 `OPEN`/`DISMISSED`/`WARNED`/`SUSPENDED`, 처리 관리자·시각) | `(reporter_id, target_type, target_id)` unique |
 | `warnings` | 경고 (대상, 사유, 신고 id, 확인 시각) | |
-| `inquiries` | 문의 (작성자, 유형, 제목, 내용, 답변, 답변 관리자, 상태) | |
+| `inquiries` | 문의 (작성자, 유형, 제목, 내용, 답변, 답변 관리자, 답변 시각, 상태) | 상태와 답변이 맞는지 CHECK, `(user_id, id)`·`(status, id)` 인덱스 |
 | `notices` | 공지 (제목, 내용, 상단 고정, 작성 관리자) | |
 | `banned_words` | 금칙어 | 단어 unique |
 | `admin_actions` | 조치 이력 (관리자, 대상 종류·id, 조치 종류, 사유, 시각) | 수정·삭제 없음 |
+
+<a id="record-action"></a>
+**조치 이력 남기기**: 관리자 조치를 만드는 기능(신고·채팅 관리, 문의·공지, 결제·재화)은 `AdminFacade.recordAction(adminId, actionType, targetType, targetId, reason)`을 부릅니다.
+- **조치를 저장하는 같은 트랜잭션 안에서** 부릅니다. 조치가 롤백되면 이력도 남지 않습니다. 트랜잭션 밖에서 부르면 예외(`IllegalTransactionStateException`)가 납니다.
+- 종류는 `AdminActionType`(정지·해제·경고·신고 기각·메시지 가리기·금칙어 등록·삭제·공지 작성·수정·삭제·문의 답변·상태 변경·환불·재화 지급·회수·권한 변경·강제 접속 종료), 대상은 `AdminTargetType`(`USER`, `REPORT`, `CHAT_MESSAGE`, `BANNED_WORD`, `NOTICE`, `INQUIRY`, `PAYMENT`)입니다. 새 종류가 필요하면 enum과 마이그레이션의 CHECK 제약을 함께 고칩니다.
+- `targetId`는 외래 키가 없어 대상이 지워져도 이력은 남습니다. 사유는 앞뒤 공백을 지우고 500자에서 자릅니다.
 
 ## API
 사용자 쪽 (로그인 필요)
@@ -99,16 +114,19 @@
 |---|---|---|
 | GET | `/api/notices` · `/api/notices/{id}` | 공지 목록(고정 먼저) · 상세 |
 | POST | `/api/reports` | 신고 (`targetType`, `targetId`, 사유, 설명). 메시지 신고면 서버가 원문을 복사 |
-| POST | `/api/inquiries` | 문의 작성 |
-| GET | `/api/inquiries/me` · `/api/inquiries/{id}` | 내 문의 목록 · 상세 (남의 문의는 404) |
+| POST | `/api/inquiries` | 문의 작성 `{category, title, content}` → `201` 상세 |
+| GET | `/api/inquiries/me?before=&size=` · `/api/inquiries/{id}` | 내 문의 목록 · 상세 (남의 문의는 404) |
 | GET | `/api/me/warnings?unconfirmed=true` | 확인 안 한 경고 (배너용) |
 | POST | `/api/me/warnings/{id}/confirm` | 경고 확인 |
+
+- **문의 상세**: `{id, category, title, content, status, answer, createdAt, answeredAt}`. 답변 전이면 `answer`·`answeredAt`은 `null`입니다.
+- **내 문의 목록**: 최근 것부터 `{items: [{id, category, title, status, createdAt, answeredAt}], hasMore}`. 내용과 답변은 상세에서만 줍니다. 다음 쪽은 마지막 항목의 id를 `before`로 넘기고, `size`는 1~100(기본 20)입니다.
 
 관리자 (`/api/admin/**`, `ADMIN`만)
 
 | 메서드 | 경로 | 하는 일 | 순위 |
 |---|---|---|---|
-| GET | `/api/admin/stats` | 대시보드 통계 | 1 |
+| GET | `/api/admin/stats` | 대시보드 통계 `{members, todaySignups, todayVisitors, islands, openReports, openInquiries, ai: {calls, providerRequests, dailyLimit, usagePercent}}`. 가입자 수는 탈퇴 회원 제외, 아직 셀 수 없는 값은 `null` | 1 |
 | GET | `/api/admin/members?query=&status=` · `/api/admin/members/{id}` | 회원 검색·목록 · 상세 | 1 |
 | POST | `/api/admin/members/{id}/suspension` | 정지 (기간·사유) | 1 |
 | DELETE | `/api/admin/members/{id}/suspension` | 정지 해제 | 1 |
@@ -119,7 +137,7 @@
 | PATCH | `/api/admin/inquiries/{id}` | 처리 상태 변경 | 1 |
 | POST | `/api/admin/notices` | 공지 작성 | 1 |
 | PUT · DELETE | `/api/admin/notices/{id}` | 공지 수정 · 삭제 | 1 |
-| GET | `/api/admin/actions?adminId=&type=&from=&to=` | 조치 이력 (`from`·`to`는 날짜) | 1 |
+| GET | `/api/admin/actions?adminId=&type=&targetUserId=&from=&to=&before=&size=` | 조치 이력, 최신순 (`from`·`to`는 한국 날짜이고 `to`는 그날을 빼고 셈, 둘 다 주면 `to`가 `from`보다 늦어야 하고 아니면 400 `INVALID_INPUT`, `before`는 이전 페이지 마지막 id, `size` 1~100·기본 50, 응답 `{items, hasMore}`) | 1 |
 | GET | `/api/admin/ai-usage?days=7` | AI 호출 수·결과별 건수·한도 대비 사용률 | 2 |
 | GET | `/api/admin/ai-usage/failures` | AI 실패 로그 | 2 |
 | GET | `/api/admin/payments?userId=&status=` | 결제 내역 | 2 |
