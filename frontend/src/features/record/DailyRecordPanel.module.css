@@ -1,0 +1,154 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid #e4e7eb;
+  border-radius: 12px;
+}
+
+.heading {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.label {
+  margin: 0;
+  color: #3e4c59;
+  font-size: 0.875rem;
+}
+
+.labelRow {
+  display: flex;
+  justify-content: space-between;
+  color: #3e4c59;
+  font-size: 0.875rem;
+}
+
+.moods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mood,
+.moodSelected {
+  width: 36px;
+  height: 36px;
+  border: 1px solid #cbd2d9;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.mood:hover {
+  background: #f0f4f8;
+}
+
+.moodSelected {
+  border: 2px solid #2f9e77;
+  background: #e6f6f0;
+}
+
+.counter,
+.counterOver {
+  font-size: 0.8125rem;
+  color: #7b8794;
+}
+
+.counterOver {
+  color: #c62828;
+}
+
+.input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #cbd2d9;
+  border-radius: 8px;
+  font: inherit;
+}
+
+.input[aria-invalid='true'] {
+  border-color: #c62828;
+}
+
+.saved {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #3e4c59;
+}
+
+.bigEmoji {
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.content,
+.text {
+  margin: 0;
+  color: #3e4c59;
+  font-size: 0.9375rem;
+}
+
+.muted {
+  margin: 0;
+  color: #7b8794;
+  font-size: 0.875rem;
+}
+
+.error {
+  margin: 0;
+  color: #c62828;
+  font-size: 0.8125rem;
+}
+
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.primaryButton,
+.secondaryButton,
+.dangerButton {
+  padding: 8px 14px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.primaryButton {
+  border: 1px solid #2f9e77;
+  background: #2f9e77;
+  color: #fff;
+}
+
+.secondaryButton {
+  border: 1px solid #cbd2d9;
+  background: #fff;
+  color: #3e4c59;
+}
+
+.dangerButton {
+  border: 1px solid #c62828;
+  background: #fff;
+  color: #c62828;
+}
+
+.primaryButton:disabled,
+.dangerButton:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

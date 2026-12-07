@@ -32,6 +32,8 @@ type ScheduleFormPanelProps = {
   scheduleId?: number
   onSaved: (schedule: Schedule) => void
   onCancel: () => void
+  /** 입력값이 처음과 달라졌는지 알린다. 닫기 전에 한 번 물어볼 때 쓴다. */
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 /** 일정 추가·수정 입력 화면. 수정도 모든 값을 다시 보낸다 (specs/calendar.md "요청"). */
@@ -41,6 +43,7 @@ export function ScheduleFormPanel({
   scheduleId,
   onSaved,
   onCancel,
+  onDirtyChange,
 }: ScheduleFormPanelProps) {
   const titleId = useId()
   const titleErrorId = useId()
@@ -60,6 +63,12 @@ export function ScheduleFormPanel({
   const change = (next: ScheduleForm) => {
     setForm(next)
     setError(null)
+    onDirtyChange?.(
+      next.title !== initialForm.title ||
+        next.allDay !== initialForm.allDay ||
+        next.start !== initialForm.start ||
+        next.end !== initialForm.end,
+    )
   }
 
   const submit = (event: FormEvent) => {

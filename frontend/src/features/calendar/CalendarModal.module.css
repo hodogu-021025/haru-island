@@ -104,10 +104,6 @@
   --fc-event-border-color: #2f9e77;
 }
 
-.calendar :global(.fc-daygrid-dot-event).mine :global(.fc-daygrid-event-dot) {
-  border-color: #2f9e77;
-}
-
 .hint {
   margin: 8px 0 0;
   color: #7b8794;
@@ -243,4 +239,27 @@ label.label:has(+ .input) {
 .dangerButton:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #3e4c59;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* 날짜 칸의 내 하루 기록 이모지. 날짜 숫자 왼쪽에 둔다. */
+.dayMood {
+  margin-right: 4px;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
