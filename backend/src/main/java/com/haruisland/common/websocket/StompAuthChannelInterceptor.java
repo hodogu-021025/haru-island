@@ -1,8 +1,9 @@
 package com.haruisland.common.websocket;
 
+import com.haruisland.common.error.BusinessException;
+import com.haruisland.common.error.CommonErrorCode;
 import com.haruisland.common.websocket.StompTokenVerifier.VerifiedToken;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -12,10 +13,16 @@ import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.stereotype.Component;
 
 /**
- * STOMP CONNECT 때 Access Token을 확인하고, 통과하면 연결에 {@link StompPrincipal}을 붙인다.
+ * 클라이언트가 보낸 STOMP 프레임을 브로커와 핸들러에 넘기기 전에 확인한다 (specs/world.md의 연결 인증, specs/security.md).
  *
- * <p>브라우저 WebSocket은 첫 HTTP 연결에 {@code Authorization} 헤더를 붙일 수 없어서, 토큰은 CONNECT 프레임의
- * {@code Authorization: Bearer {토큰}} 헤더로 받는다 (specs/world.md).
+ * <ul>
+ *   <li>연결(CONNECT·STOMP): Access Token을 확인하고, 통과하면 연결에 {@link StompPrincipal}을 붙인다. 브라우저 WebSocket은 첫 HTTP
+ *       연결에 {@code Authorization} 헤더를 붙일 수 없어서, 토큰은 프레임의 {@code Authorization: Bearer {토큰}} 헤더로 받는다.
+ *   <li>그 밖의 프레임(구독, 보내기 등): 연결 검사를 통과한 연결에서만 받는다. Spring은 연결하지 않은 채 보낸 프레임도 브로커에 넘기므로
+ *       여기서 막는다.
+ *   <li>보내기(SEND): {@code /app/}으로만 받는다. {@code /topic}으로 직접 보내면 브로커가 구독자에게 그대로 전달해서, 보낸 사람을
+ *       속인 메시지를 만들 수 있다. 구독자에게 가는 메시지는 서버 코드만 발행한다.
+ * </ul>
  */
 @Component
 @RequiredArgsConstructor
@@ -23,24 +30,36 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
 
     static final String AUTHORIZATION = "Authorization";
     private static final String BEARER = "Bearer ";
+    private static final String APP_PREFIX = WebSocketConfig.APP_PREFIX + "/";
 
-    /** 로그인 기능이 검증기를 등록하기 전에는 모든 연결을 거부한다 (지금 REST가 모두 401인 것과 같다). */
-    private static final StompTokenVerifier REJECT_ALL = token -> {
-        throw new StompConnectRejectedException(WsCloseReason.TOKEN_INVALID);
-    };
-
-    private final ObjectProvider<StompTokenVerifier> verifier;
+    private final StompTokenVerifier verifier;
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
         StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
-        if (accessor == null || accessor.getCommand() != StompCommand.CONNECT) {
+        // heartbeat는 명령이 없다. DISCONNECT는 연결이 끊길 때 Spring이 스스로 만들기도 하므로 그대로 둔다.
+        StompCommand command = accessor == null ? null : accessor.getCommand();
+        if (command == null || command == StompCommand.DISCONNECT) {
             return message;
         }
-        String token = bearerToken(accessor.getFirstNativeHeader(AUTHORIZATION));
-        VerifiedToken verified = verifier.getIfAvailable(() -> REJECT_ALL).verify(token);
-        accessor.setUser(new StompPrincipal(verified.user(), verified.expiresAt()));
+        // STOMP 1.1부터 CONNECT 대신 STOMP 프레임으로도 연결한다. Spring은 둘을 똑같이 받아 주므로 둘 다 확인한다.
+        if (command == StompCommand.CONNECT || command == StompCommand.STOMP) {
+            String token = bearerToken(accessor.getFirstNativeHeader(AUTHORIZATION));
+            VerifiedToken verified = verifier.verify(token);
+            accessor.setUser(new StompPrincipal(verified.user(), verified.expiresAt()));
+            return message;
+        }
+        if (!(accessor.getUser() instanceof StompPrincipal)) {
+            throw new StompConnectRejectedException(WsCloseReason.TOKEN_INVALID);
+        }
+        if (command == StompCommand.SEND && !isAppDestination(accessor.getDestination())) {
+            throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
+        }
         return message;
+    }
+
+    private static boolean isAppDestination(String destination) {
+        return destination != null && destination.startsWith(APP_PREFIX);
     }
 
     private static String bearerToken(String header) {
