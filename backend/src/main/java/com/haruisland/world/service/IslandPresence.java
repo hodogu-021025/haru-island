@@ -85,6 +85,28 @@ public class IslandPresence {
         return users;
     }
 
+    /**
+     * 위치를 저장하고 그 섬에 중계한다. 보낸 사람이 지금 들어가 있는 섬이 아니면 버린다 (specs/world.md).
+     *
+     * <p>초당 10번씩 오는 메시지라 DB로 멤버를 확인하지 않는다. 들어올 때 확인했고, 섬에서 내보내지면 연결이 끊기며 바로 퇴장된다.
+     *
+     * <p>{@code seq}로 거르지 않고 마지막에 받은 것을 저장한다. 새로고침하면 프론트의 {@code seq}가 처음부터 다시 시작할 수 있어서, 서버가
+     * 거르면 그 사람의 이동이 한동안 막힌다. 늦게 온 옛 위치는 받는 쪽이 {@code seq}로 거른다.
+     *
+     * @return 중계했으면 true
+     */
+    public boolean move(Long userId, Long islandId, Pose pose) {
+        synchronized (this) {
+            Present now = present.get(userId);
+            if (now == null || !now.islandId().equals(islandId)) {
+                return false;
+            }
+            present.put(userId, new Present(islandId, pose));
+        }
+        messaging.convertAndSend(moveTopic(islandId), UserPose.of(userId, pose));
+        return true;
+    }
+
     /** 연결이 끊겼다. 섬에 들어가 있었으면 5초 뒤 퇴장시킨다. 이미 기다리는 중이면 처음부터 다시 센다. */
     public void startLeaveTimer(Long userId) {
         synchronized (this) {
@@ -150,6 +172,10 @@ public class IslandPresence {
 
     static String presenceTopic(Long islandId) {
         return "/topic/island/" + islandId + "/presence";
+    }
+
+    static String moveTopic(Long islandId) {
+        return "/topic/island/" + islandId + "/move";
     }
 
     /**
