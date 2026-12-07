@@ -149,6 +149,41 @@
   color: #9aa5b1;
 }
 
+.statError {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  color: #c62828;
+}
+
+.statRetry {
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 1px solid #cbd2d9;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.875rem;
+  color: #1f2933;
+  background: #fff;
+  cursor: pointer;
+}
+
+.statValueReady {
+  font-size: 1.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #1f2933;
+}
+
+.statUnit {
+  margin-left: 2px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #52606d;
+}
+
 .statSource {
   font-size: 0.75rem;
   color: #9aa5b1;
