@@ -12,8 +12,12 @@ import java.lang.reflect.Type;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
@@ -180,6 +184,75 @@ class StompConnectTest {
         assertThat(sender.errorMessage.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isEqualTo("ACCESS_DENIED");
         assertThatThrownBy(() -> received.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
         listening.disconnect();
+    }
+
+    @Test
+    @DisplayName("연결한 사람이 SEND 대신 MESSAGE 프레임을 /topic으로 보내도 구독자에게 전달되지 않고 ACCESS_DENIED로 끊긴다")
+    void rejectsMessageFrameStraightToTopic() throws Exception {
+        given(verifier.verify("good-token")).willReturn(new VerifiedToken(new AuthUser(7L, Role.USER), EXPIRES_AT));
+        given(verifier.verify("other-token")).willReturn(new VerifiedToken(new AuthUser(8L, Role.USER), EXPIRES_AT));
+        String destination = "/topic/island/1/chat";
+
+        StompSession listening =
+                connect(ALLOWED_ORIGIN, "Bearer good-token", new Recorder()).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        CompletableFuture<Object> received = new CompletableFuture<>();
+        listening.subscribe(destination, new StompSessionHandlerAdapter() {
+            @Override
+            public Type getPayloadType(StompHeaders headers) {
+                return byte[].class;
+            }
+
+            @Override
+            public void handleFrame(StompHeaders headers, Object payload) {
+                received.complete(payload);
+            }
+        });
+        // 구독에는 응답이 없어서, 서버에 등록될 시간을 준다.
+        Thread.sleep(300);
+
+        // MESSAGE는 서버가 구독자에게 보내는 프레임이라 STOMP 클라이언트로는 보낼 수 없다. WebSocket에 프레임을 그대로 쓴다.
+        // Spring은 SEND와 MESSAGE를 같은 종류로 다뤄서, 막지 않으면 브로커가 구독자에게 그대로 전달한다.
+        List<String> replies = repliesTo(
+                "CONNECT\naccept-version:1.2\nhost:localhost\nAuthorization:Bearer other-token\n\n\0",
+                "MESSAGE\ndestination:" + destination
+                        + "\nmessage-id:forged-1\nsubscription:sub-0\n\n{\"userId\":7,\"content\":\"위조\"}\0");
+
+        assertThat(replies.get(0)).startsWith("CONNECTED");
+        assertThatThrownBy(() -> received.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+        assertThat(replies.get(1)).startsWith("ERROR").contains("message:ACCESS_DENIED");
+        listening.disconnect();
+    }
+
+    /** STOMP 클라이언트를 거치지 않고 프레임을 차례로 보낸다. 프레임 하나를 보낼 때마다 서버가 돌려준 프레임 하나를 기다려 모은다. */
+    private List<String> repliesTo(String... frames) throws Exception {
+        BlockingQueue<String> replies = new LinkedBlockingQueue<>();
+        WebSocketHttpHeaders handshakeHeaders = new WebSocketHttpHeaders();
+        handshakeHeaders.setOrigin(ALLOWED_ORIGIN);
+        WebSocketSession session = new StandardWebSocketClient()
+                .execute(
+                        new TextWebSocketHandler() {
+                            @Override
+                            protected void handleTextMessage(WebSocketSession session, TextMessage message) {
+                                // heartbeat(줄바꿈 하나)는 프레임이 아니다.
+                                if (!message.getPayload().isBlank()) {
+                                    replies.add(message.getPayload());
+                                }
+                            }
+                        },
+                        handshakeHeaders,
+                        URI.create("ws://localhost:" + port + "/ws"))
+                .get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        try {
+            List<String> collected = new ArrayList<>();
+            for (String frame : frames) {
+                session.sendMessage(new TextMessage(frame));
+                String reply = replies.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                collected.add(reply == null ? "(응답 없음)" : reply);
+            }
+            return collected;
+        } finally {
+            session.close();
+        }
     }
 
     /** STOMP 클라이언트를 거치지 않고 프레임을 그대로 보낸 뒤, 서버가 처음 돌려준 프레임을 읽는다. */

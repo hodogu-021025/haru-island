@@ -51,7 +51,7 @@ class ScheduleQueryApiTest {
     /** 한국 시각 2026-12-04(금) 10:00. */
     private static final Instant NOW = Instant.parse("2026-12-04T01:00:00Z");
 
-    private static final long USER_ID = 9102;
+    private static final long USER_ID = 10101;
     private static final long ISLAND_ID = 1;
 
     private static final LocalDate MONDAY = LocalDate.of(2026, 11, 30);
@@ -93,8 +93,11 @@ class ScheduleQueryApiTest {
     }
 
     @AfterEach
-    void resetClock() {
+    void cleanUp() {
         clock.reset();
+        // 이 테스트는 실제로 커밋하므로 넣은 행을 직접 지운다.
+        jdbcTemplate.update("DELETE FROM ai_calls WHERE user_id = ?", USER_ID);
+        jdbcTemplate.update("DELETE FROM users WHERE id = ?", USER_ID);
     }
 
     @Test
@@ -179,6 +182,23 @@ class ScheduleQueryApiTest {
 
         verify(calendarFacade, never()).findSchedules(any(), any(), any());
         assertThat(lastCall()).containsEntry("kind", "QUERY").containsEntry("result", "PARSE_FAILED");
+    }
+
+    @Test
+    @WithAuthUser(userId = USER_ID)
+    @DisplayName("하루 한도가 1 남았으면 조회(요청 2번)는 503으로 막히고, 막힌 호출은 하루 카운터를 올리지 않는다")
+    void dailyQuotaBlockedCallIsNotCounted() throws Exception {
+        // 한도(application.yml의 app.ai.daily-limit = 200)에서 1 남았다고 둔다.
+        redisTemplate.opsForValue().set("ai:calls:20261204", "199");
+
+        requestQuery("이번 주 일정")
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("AI_UNAVAILABLE"));
+
+        verify(llm, never()).range(anyString(), any());
+        assertThat(lastCall()).containsEntry("result", "QUOTA_EXCEEDED");
+        // 올렸다면 201이 되어, 남은 1번(일정 초안)까지 막힌다.
+        assertThat(redisTemplate.opsForValue().get("ai:calls:20261204")).isEqualTo("199");
     }
 
     @Test

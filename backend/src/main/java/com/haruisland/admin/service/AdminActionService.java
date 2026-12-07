@@ -31,6 +31,7 @@ public class AdminActionService {
 
     private final AdminActionRepository actionRepository;
     private final AdminUserRepository userRepository;
+    private final AppTime appTime;
 
     /**
      * 조치를 남긴다. 부르는 쪽의 트랜잭션에 함께 들어가서, 조치가 롤백되면 기록도 남지 않는다. 트랜잭션 밖에서 부르면 혼자 커밋되지 않고 {@code IllegalTransactionStateException}이 난다 ({@code MANDATORY}).
@@ -66,8 +67,8 @@ public class AdminActionService {
                         adminId,
                         type,
                         targetUserId,
-                        from == null ? null : from.atStartOfDay(AppTime.ZONE).toInstant(),
-                        to == null ? null : to.atStartOfDay(AppTime.ZONE).toInstant(),
+                        from == null ? null : appTime.startOfDay(from),
+                        to == null ? null : appTime.startOfDay(to),
                         before),
                 query -> query.sortBy(Sort.by(Sort.Direction.DESC, "id"))
                         .limit(size + 1)
