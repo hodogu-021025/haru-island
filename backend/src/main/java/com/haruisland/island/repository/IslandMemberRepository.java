@@ -3,6 +3,7 @@ package com.haruisland.island.repository;
 import com.haruisland.island.domain.IslandMember;
 import com.haruisland.island.domain.IslandRole;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -37,4 +38,6 @@ public interface IslandMemberRepository extends JpaRepository<IslandMember, Long
 
     /** 그 회원이 지금 속한 섬 수 (섬장인 섬 포함). {@code (user_id, role)} unique 인덱스로 센다. */
     long countByUserId(Long userId);
+
+    Optional<IslandMember> findByIslandIdAndUserId(Long islandId, Long userId);
 }

@@ -27,6 +27,7 @@ REST 에러는 [CONVENTIONS.md의 에러 응답 형식](../CONVENTIONS.md#error-
 | 409 | `OWNER_HAS_MEMBERS` | 수락하려는데 내 섬에 섬원이 있음 | 내 섬에 섬원이 있으면 수락할 수 없다고 안내 |
 | 409 | `ISLAND_FULL` | 섬 인원이 이미 6명 (초대 보내기·수락 모두) | "섬 인원이 가득 찼습니다" |
 | 410 | `INVITE_EXPIRED` | 초대·링크가 만료·취소·폐기됐거나 이미 처리됨, 없는 링크 토큰 | 초대 목록 새로고침 / "유효하지 않은 초대 링크입니다" |
+| 409 | `OWNER_CANNOT_LEAVE` | 섬장이 내 섬에서 나가기를 부름 | (정상 화면에서는 버튼이 없음) |
 | 400 | `PAYMENT_AMOUNT_MISMATCH` | 결제 승인 요청 금액이 주문 금액과 다름 | 결제 실패 화면 |
 | 409 | `PAYMENT_ALREADY_PROCESSED` | 이미 승인된 주문을 다시 승인 요청 | 결제 완료 화면 그대로 |
 | 409 | `INSUFFICIENT_BALANCE` | 재화가 아이템 가격보다 적음 | "재화가 부족합니다" + 충전 버튼 |

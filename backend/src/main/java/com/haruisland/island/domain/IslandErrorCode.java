@@ -18,7 +18,8 @@ public enum IslandErrorCode implements ErrorCode {
     ISLAND_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "이미 다른 섬에 속해 있습니다. 그 섬에서 나와야 수락할 수 있습니다"),
     OWNER_HAS_MEMBERS(HttpStatus.CONFLICT, "내 섬에 섬원이 있으면 다른 섬의 초대를 수락할 수 없습니다"),
     ISLAND_FULL(HttpStatus.CONFLICT, "섬 인원이 가득 찼습니다"),
-    INVITE_EXPIRED(HttpStatus.GONE, "유효하지 않은 초대입니다");
+    INVITE_EXPIRED(HttpStatus.GONE, "유효하지 않은 초대입니다"),
+    OWNER_CANNOT_LEAVE(HttpStatus.CONFLICT, "섬장은 내 섬에서 나갈 수 없습니다");
 
     private final HttpStatus status;
     private final String message;
