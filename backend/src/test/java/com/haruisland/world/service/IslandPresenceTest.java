@@ -48,6 +48,9 @@ class IslandPresenceTest {
     WorldFacade worldFacade;
 
     @Autowired
+    IslandEnterService enterService;
+
+    @Autowired
     JdbcTemplate jdbcTemplate;
 
     @Autowired
@@ -253,6 +256,27 @@ class IslandPresenceTest {
         String leave = bobClient.nextMessage(presence(home), Duration.ofSeconds(2));
         assertThat(JsonPath.<String>read(leave, "$.type")).isEqualTo("LEAVE");
         assertThat(aliceClient.closeStatus()).isEqualTo(WsCloseReason.ISLAND_ACCESS_REVOKED.toCloseStatus());
+    }
+
+    @Test
+    @DisplayName("서버가 연결을 끊은 뒤 늦게 도착한 입장은 접속자에 넣지 않는다 (멤버 확인 직후 섬에서 내보내진 경우)")
+    void lateEnterAfterServerDisconnectIsIgnored() throws Exception {
+        RawStompClient bobClient = connect(bob);
+        enterAndWait(bobClient, bob, home);
+        watch(bobClient, presence(home));
+        RawStompClient aliceClient = connect(alice);
+        String aliceSession = "이미 끊긴 연결";
+        worldFacade.disconnect(alice, WsCloseReason.ISLAND_ACCESS_REVOKED);
+        aliceClient.closeStatus();
+
+        // 멤버 확인을 통과한 입장 처리가 끊기보다 늦게 섬에 넣으려는 상황과 같다.
+        enterService.enter(alice, aliceSession, home);
+
+        assertThat(bobClient.nextMessage(presence(home), QUIET)).isNull();
+        String snapshot = enterAndWait(bobClient, bob, home);
+        assertThat(JsonPath.<List<Number>>read(snapshot, "$.users[*].userId"))
+                .extracting(Number::longValue)
+                .containsExactly(bob);
     }
 
     // ---- 도우미 ----

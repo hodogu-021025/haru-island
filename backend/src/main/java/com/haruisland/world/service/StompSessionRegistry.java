@@ -4,10 +4,14 @@ import com.haruisland.common.time.AppTime;
 import com.haruisland.common.websocket.StompPrincipal;
 import com.haruisland.common.websocket.WebSocketSessions;
 import com.haruisland.common.websocket.WsCloseReason;
+import com.haruisland.world.dto.UserPose;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -118,6 +122,26 @@ public class StompSessionRegistry {
         if (removed[0] != null) {
             sessions.close(removed[0].sessionId(), reason);
         }
+    }
+
+    /**
+     * 그 연결이 지금 매핑된 연결일 때만 섬에 넣는다. 아니면 아무것도 하지 않는다.
+     *
+     * <p>입장은 멤버 확인(DB)과 섬에 넣기 사이에 틈이 있다. 그 틈에 섬에서 내보내져 {@link #disconnect}가 먼저 실행되면, 확인을 통과한
+     * 입장이 뒤늦게 다시 넣고, 매핑이 없어 끊김 처리도 퇴장 대기를 걸지 않아 유령으로 남는다. 매핑 확인과 넣기를 {@link #disconnect}와 같은
+     * 잠금 안에서 해서, 끊기 전이면 넣은 뒤 끊기가 지우고 끊은 뒤면 넣지 않는다.
+     *
+     * @return 들어간 섬의 접속자. 매핑된 연결이 아니면(이미 끊겼거나 밀려남) 빈 값
+     */
+    public Optional<List<UserPose>> enterIfCurrent(Long userId, String sessionId, Long islandId) {
+        AtomicReference<List<UserPose>> entered = new AtomicReference<>();
+        current.computeIfPresent(userId, (id, mapped) -> {
+            if (mapped.sessionId().equals(sessionId)) {
+                entered.set(presence.enter(userId, islandId));
+            }
+            return mapped;
+        });
+        return Optional.ofNullable(entered.get());
     }
 
     /**

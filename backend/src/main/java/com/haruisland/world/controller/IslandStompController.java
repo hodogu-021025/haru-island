@@ -7,8 +7,10 @@ import com.haruisland.world.service.IslandPresence;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.stereotype.Controller;
 
 /**
@@ -24,8 +26,11 @@ public class IslandStompController {
 
     /** 섬 입장. 응답은 {@code /user/queue/island/snapshot}, 다른 사람에게는 presence 채널의 {@code JOIN}. */
     @MessageMapping("/island/{islandId}/enter")
-    public void enter(@DestinationVariable Long islandId, StompPrincipal principal) {
-        enterService.enter(principal.user().userId(), islandId);
+    public void enter(
+            @DestinationVariable Long islandId,
+            @Header(SimpMessageHeaderAccessor.SESSION_ID_HEADER) String sessionId,
+            StompPrincipal principal) {
+        enterService.enter(principal.user().userId(), sessionId, islandId);
     }
 
     /** 내 위치. 지금 들어가 있는 섬이면 {@code /topic/island/{islandId}/move}로 userId를 붙여 중계한다. */
