@@ -562,6 +562,7 @@ class MemoApiTest {
 
 - `@IntegrationTest`: 실제 PostgreSQL·Redis로 앱을 띄웁니다. Flyway 파일이 틀리면 여기서 걸립니다.
 - `@WithAuthUser(userId = 7)`: 로그인한 요청을 만듭니다 (Spring의 `@WithMockUser`는 쓰지 않습니다).
+- **회원 번호를 고정해서 SQL로 넣을 때**는 테스트 클래스마다 다른 백 단위 번호대(예: 9601~9699)를 씁니다. 같은 테스트 DB를 여러 테스트가 함께 쓰므로, 번호가 겹치면 테스트 순서에 따라 `users_pkey` 충돌로 실패합니다. 쓰기 전에 `grep -rn "static final long" backend/src/test`로 겹치지 않는지 확인합니다. `@Transactional` 없이 실제로 커밋하는 테스트는 `@AfterEach`에서 넣은 행을 지웁니다.
 - `MutableClock.fixAt(...)`: 시각을 고정합니다. 테스트가 끝나면 `reset()`.
 - `@MockitoBean`: 아직 없는 다른 기능이나 외부 서비스(토스, Gemini, LiveKit)를 가짜로 바꿉니다. **테스트는 실제 외부 서비스를 부르지 않습니다.**
 

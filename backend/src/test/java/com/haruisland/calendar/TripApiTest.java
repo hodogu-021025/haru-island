@@ -37,11 +37,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class TripApiTest {
 
-    static final long OWNER = 9501;
-    static final long MEMBER = 9502;
-    static final long OTHER = 9503;
-    static final long OUTSIDER = 9504;
-    static final long LEFT = 9505;
+    static final long OWNER = 9701;
+    static final long MEMBER = 9702;
+    static final long OTHER = 9703;
+    static final long OUTSIDER = 9704;
+    static final long LEFT = 9705;
 
     /** 12월 5일~6일 (1박 2일, 끝 날짜 미포함) */
     static final String JEJU = """

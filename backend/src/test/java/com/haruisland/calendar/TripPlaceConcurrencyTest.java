@@ -32,8 +32,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @IntegrationTest
 class TripPlaceConcurrencyTest {
 
-    static final long OWNER = 9401;
-    static final long MEMBER = 9402;
+    // 테스트끼리 회원 번호가 겹치지 않게 클래스마다 다른 번호대를 쓴다 (CONVENTIONS.md "백엔드 테스트").
+    static final long OWNER = 9601;
+    static final long MEMBER = 9602;
 
     @Autowired
     TripPlaceService tripPlaceService;
