@@ -1,4 +1,3 @@
-import { toDateString } from '@/shared/lib'
 import type { Mood } from './api'
 
 /** 고를 수 있는 기분 6개와 이모지. 순서대로 보여 준다. 서버의 Mood와 같은 값이어야 한다. */
@@ -23,10 +22,18 @@ export function contentLength(content: string): number {
   return [...content.trim()].length
 }
 
+/** 한국 날짜 'YYYY-MM-DD'. en-CA 형식이 마침 YYYY-MM-DD다. */
+const seoulDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Seoul',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
 /**
- * 기록을 쓸 수 있는 날짜인지 (오늘과 지난 날짜). 서버는 한국 날짜로 판단하고, 여기서는 브라우저 날짜로 미리 거른다.
+ * 기록을 쓸 수 있는 날짜인지 (오늘과 지난 날짜). 서버와 같이 한국 날짜로 판단해, 다른 시간대의 브라우저에서도 결과가 같다.
  * 'YYYY-MM-DD'끼리는 글자 순서가 날짜 순서와 같다.
  */
-export function isWritableDate(date: string): boolean {
-  return date <= toDateString(new Date())
+export function isWritableDate(date: string, now: Date = new Date()): boolean {
+  return date <= seoulDate.format(now)
 }

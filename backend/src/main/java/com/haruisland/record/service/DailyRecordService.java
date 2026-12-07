@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -66,6 +67,12 @@ public class DailyRecordService {
     @Transactional
     public void delete(Long userId, LocalDate date) {
         dailyRecordRepository.deleteByUserIdAndRecordDate(userId, date);
+    }
+
+    /** 탈퇴하는 회원의 기록을 모두 지운다. 탈퇴 처리와 같은 트랜잭션이어야 하므로 이미 열린 트랜잭션 안에서만 부를 수 있다 (MANDATORY). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void deleteAllOf(Long userId) {
+        dailyRecordRepository.deleteAllByUserId(userId);
     }
 
     private static void validateRange(LocalDate from, LocalDate to) {
