@@ -3,6 +3,7 @@ package com.haruisland.ai;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.haruisland.ai.service.AiCallCleanup;
+import com.haruisland.ai.service.AiCallCleanupJob;
 import com.haruisland.support.IntegrationTest;
 import com.haruisland.support.MutableClock;
 import java.sql.Timestamp;
@@ -26,6 +27,9 @@ class AiCallCleanupTest {
 
     @Autowired
     AiCallCleanup cleanup;
+
+    @Autowired
+    AiCallCleanupJob job;
 
     @Autowired
     MutableClock clock;
@@ -68,6 +72,18 @@ class AiCallCleanupTest {
                         .map(Timestamp::toInstant)
                         .toList();
         assertThat(left).containsExactly(Instant.parse("2026-11-30T15:00:00Z"), Instant.parse("2026-12-30T19:00:00Z"));
+    }
+
+    @Test
+    @DisplayName("스케줄러가 부르는 runDaily()도 트랜잭션 안에서 지운다")
+    void scheduledRunDeletes() {
+        insertCall("2026-11-01T00:00:00Z");
+        insertCall("2026-12-30T19:00:00Z");
+
+        job.runDaily();
+
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM ai_calls", Integer.class))
+                .isEqualTo(1);
     }
 
     @Test

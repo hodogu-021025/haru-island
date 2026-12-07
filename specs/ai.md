@@ -130,5 +130,5 @@ AI 창의 입력창 아래에 **[일정 만들기]**와 **[일정 물어보기]*
   - `GET /api/admin/ai-usage/failures?before=&size=50` (1~100개): 성공을 뺀 기록을 최근 것부터 `{ items: [{ id, createdAt, userId, islandId, kind, result, failureStatus, failureType, failureMessage, durationMs }], hasMore }`. 다음 쪽은 마지막 `id`를 `before`로 넘깁니다.
   - 대시보드(⑧)는 `AiFacade.todayUsage()`로 `{ calls, providerRequests, dailyLimit, usagePercent }`를 받습니다.
 - `ai_calls`는 **30일이 지나면 지웁니다** (매일 새벽 배치). 통계에 필요한 기간만 남깁니다.
-  - `AiCallCleanup`이 한국 시간 매일 04:30(`app.ai.cleanup-cron`)에, 한국 날짜로 오늘에서 30일(`app.ai.retention-days`) 전 0시보다 먼저 남긴 기록을 지웁니다. 관리자 AI 사용량이 보는 최근 30일보다 하루를 더 남깁니다.
+  - `AiCallCleanupJob`이 한국 시간 매일 04:30(`app.ai.cleanup-cron`)에, 한국 날짜로 오늘에서 30일(`app.ai.retention-days`) 전 0시보다 먼저 남긴 기록을 지웁니다(`AiCallCleanup`). 관리자 AI 사용량이 보는 최근 30일보다 하루를 더 남기고, 남기는 날 수는 30보다 작게 둘 수 없습니다.
   - 정해진 시각 작업은 `common/config/SchedulingConfig`(`@EnableScheduling`)로 켭니다. 서버가 1대라 잠금은 두지 않았습니다.
