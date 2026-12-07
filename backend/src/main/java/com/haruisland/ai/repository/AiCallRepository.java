@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.List;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -32,6 +33,11 @@ public interface AiCallRepository extends JpaRepository<AiCall, Long> {
     /** {@code before}보다 오래된 실패를 최근 것부터 (다음 쪽). */
     @Query("select c from AiCall c where c.result <> :success and c.id < :before order by c.id desc")
     List<AiCall> findFailuresBefore(@Param("success") AiCallResult success, @Param("before") Long before, Limit limit);
+
+    /** {@code cutoff}보다 먼저 남긴 호출 기록을 한 번에 지운다 (행을 읽지 않음). 지운 행 수를 돌려준다. */
+    @Modifying
+    @Query("delete from AiCall c where c.createdAt < :cutoff")
+    int deleteCreatedBefore(@Param("cutoff") Instant cutoff);
 
     interface DailyCount {
         LocalDate getDay();
