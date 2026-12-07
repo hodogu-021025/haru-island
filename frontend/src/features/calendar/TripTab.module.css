@@ -1,0 +1,240 @@
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.listHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.monthNav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.month {
+  margin: 0;
+  min-width: 7em;
+  font-size: 1.0625rem;
+  text-align: center;
+}
+
+.tripCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tripCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid #e4e7eb;
+  border-left: 4px solid #e8913a;
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tripCard:hover {
+  background: #fffaf3;
+}
+
+.tripTitle {
+  font-weight: 600;
+  color: #1f2933;
+}
+
+.form {
+  max-width: 420px;
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.detailHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.detailTitle {
+  margin: 0 0 4px;
+  font-size: 1.125rem;
+}
+
+/* 넓은 화면은 왼쪽에 날짜별 장소, 오른쪽에 지도. 좁으면 장소 목록 아래에 지도가 온다 (specs/trip.md). */
+.detailBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (width >= 840px) {
+  .detailBody {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.days {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.search {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dayTitle {
+  margin: 0;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #e4e7eb;
+  font-size: 0.9375rem;
+}
+
+.dayDate {
+  margin-left: 4px;
+  color: #7b8794;
+  font-weight: 400;
+  font-size: 0.8125rem;
+}
+
+.places {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.place {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e4e7eb;
+  border-radius: 10px;
+}
+
+/* 지도 핀과 같은 순서 번호 */
+.order {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #e8913a;
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.placeBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.placeName {
+  margin: 0;
+  font-weight: 600;
+  color: #1f2933;
+}
+
+.memo {
+  margin: 2px 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #f5f7fa;
+  color: #3e4c59;
+  font-size: 0.875rem;
+}
+
+.placeActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.iconButton,
+.textButton,
+.daySelect {
+  padding: 4px 8px;
+  border: 1px solid #cbd2d9;
+  border-radius: 6px;
+  background: #fff;
+  color: #3e4c59;
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.iconButton {
+  min-width: 30px;
+}
+
+.iconButton:disabled,
+.daySelect:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.memoForm {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0;
+}
+
+.memoRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.map {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+  padding: 24px;
+  border: 1px dashed #cbd2d9;
+  border-radius: 12px;
+  background: #f5f7fa;
+  color: #7b8794;
+  font-size: 0.875rem;
+  text-align: center;
+}

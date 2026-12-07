@@ -36,6 +36,50 @@
   font-size: 1.125rem;
 }
 
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-right: auto;
+  margin-left: 12px;
+}
+
+.tab,
+.tabActive {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #52606d;
+  font: inherit;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.tab:hover {
+  background: #f0f4f8;
+}
+
+.tabActive {
+  background: #e3f4ee;
+  color: #1f6f53;
+  font-weight: 600;
+}
+
+/* 여행 탭: 달력은 숨겨 두기만 해서, 돌아오면 보던 달이 그대로다. */
+.body[hidden] {
+  display: none;
+}
+
+.tripBody {
+  padding: 12px 20px 20px;
+}
+
+/* 여행 기간 띠 (일정과 다른 색) */
+.trip {
+  --fc-event-bg-color: #e8913a;
+  --fc-event-border-color: #e8913a;
+}
+
 .headerActions {
   display: flex;
   align-items: center;

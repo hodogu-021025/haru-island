@@ -15,6 +15,9 @@ import { getApiError } from '@/shared/api'
 import { toDateString } from '@/shared/lib'
 import type { Schedule } from './api'
 import { useSchedules } from './queries'
+import type { Trip } from './tripApi'
+import { useTrips } from './tripQueries'
+import { TripTab, type TripView } from './TripTab'
 import {
   addDays,
   formatDate,
@@ -86,6 +89,21 @@ function toEvent(schedule: Schedule): EventInput {
   }
 }
 
+/** 여행 띠의 이벤트 id. 일정 id와 겹치지 않게 앞에 붙인다. */
+const TRIP_EVENT_PREFIX = 'trip-'
+
+/** 여행 기간을 여러 날에 걸친 띠로 (일정과 다른 색). 끝 날짜는 서버와 FullCalendar 모두 포함하지 않는 다음 날이다. */
+function tripToEvent(trip: Trip): EventInput {
+  return {
+    id: `${TRIP_EVENT_PREFIX}${trip.id}`,
+    title: `✈ ${trip.title}`,
+    allDay: true,
+    start: trip.startDate,
+    end: trip.endDate,
+    classNames: [styles.trip ?? ''],
+  }
+}
+
 function editorKey(editor: Editor | null): string {
   if (!editor) return ''
   switch (editor.mode) {
@@ -112,10 +130,16 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
   // 입력 화면에 쓰던 내용이 있으면 닫거나 다른 화면으로 바꾸기 전에 한 번 묻는다.
   const [dirty, setDirty] = useState(false)
   const [showRecords, setShowRecords] = useState(loadShowRecords)
+  const [tab, setTab] = useState<'calendar' | 'trip'>('calendar')
+  const [tripView, setTripViewState] = useState<TripView>({ mode: 'list' })
   const schedules = useSchedules(islandId, range)
   const records = useDailyRecords(range, showRecords)
+  const trips = useTrips(islandId, range)
 
-  const events = useMemo(() => (schedules.data ?? []).map(toEvent), [schedules.data])
+  const events = useMemo(
+    () => [...(trips.data ?? []).map(tripToEvent), ...(schedules.data ?? []).map(toEvent)],
+    [schedules.data, trips.data],
+  )
   const recordByDate = useMemo(() => {
     const map = new Map<string, DailyRecord>()
     if (showRecords) for (const record of records.data ?? []) map.set(record.date, record)
@@ -134,18 +158,26 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
     setDirty(false)
   }
 
+  const setTripView = (next: TripView) => {
+    setTripViewState(next)
+    setDirty(false)
+  }
+
   /** 쓰던 내용을 버려도 되는지. 쓰던 것이 없으면 묻지 않는다. */
   const canDiscard = useCallback(
     () => !dirty || window.confirm('쓰던 내용이 사라져요. 닫을까요?'),
     [dirty],
   )
 
-  // Esc는 입력 화면이 열려 있으면 그것부터 닫고, 아니면 모달을 닫는다.
+  // Esc는 입력 화면(여행 탭에서는 목록이 아닌 화면)이 열려 있으면 그것부터 닫고, 아니면 모달을 닫는다.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       if (!canDiscard()) return
-      if (editor) {
+      if (tab === 'trip' && tripView.mode !== 'list') {
+        setTripViewState({ mode: 'list' })
+        setDirty(false)
+      } else if (tab === 'calendar' && editor) {
         setEditorState(null)
         setDirty(false)
       } else {
@@ -154,7 +186,18 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [editor, onClose, canDiscard])
+  }, [editor, onClose, canDiscard, tab, tripView.mode])
+
+  /** 탭을 바꾸면 쓰던 내용이 있던 화면은 닫는다. 보던 여행·일정은 그대로 둔다. */
+  const switchTab = (next: 'calendar' | 'trip') => {
+    if (next === tab || !canDiscard()) return
+    if (tab === 'trip' && (tripView.mode === 'create' || tripView.mode === 'edit')) {
+      setTripViewState({ mode: 'list' })
+    }
+    if (tab === 'calendar' && editor && editor.mode !== 'view') setEditorState(null)
+    setDirty(false)
+    setTab(next)
+  }
 
   // 좁은 화면에서는 입력 화면이 달력 아래에 열리므로, 열리면 그 화면이 보이게 내린다.
   useEffect(() => {
@@ -187,6 +230,13 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
 
   const onEventClick = (info: EventClickArg) => {
     if (!canDiscard()) return
+    // 여행 띠를 누르면 여행 탭에서 그 여행을 연다.
+    if (info.event.id.startsWith(TRIP_EVENT_PREFIX)) {
+      setEditor(null)
+      setTripView({ mode: 'detail', tripId: Number(info.event.id.slice(TRIP_EVENT_PREFIX.length)) })
+      setTab('trip')
+      return
+    }
     setEditor({ mode: 'view', scheduleId: Number(info.event.id) })
   }
 
@@ -224,32 +274,56 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
           <h2 id={headingId} className={styles.title}>
             섬 캘린더
           </h2>
-          <div className={styles.headerActions}>
-            <label className={styles.toggle}>
-              <input
-                type="checkbox"
-                checked={showRecords}
-                onChange={(event) => {
-                  // 하루 기록을 쓰던 중에 끄면 그 화면이 닫히므로 먼저 묻는다.
-                  if (!event.target.checked && editor?.mode === 'day' && !canDiscard()) return
-                  setShowRecords(event.target.checked)
-                  saveShowRecords(event.target.checked)
-                  if (!event.target.checked && editor?.mode === 'day') setEditor(null)
-                }}
-              />
-              내 기록 보기
-            </label>
+          <div className={styles.tabs} role="tablist" aria-label="캘린더 보기">
             <button
               type="button"
-              className={styles.primaryButton}
-              onClick={() => {
-                if (!canDiscard()) return
-                const today = toDateString(new Date())
-                setEditor({ mode: 'create', form: newScheduleForm(today, addDays(today, 1)) })
-              }}
+              role="tab"
+              aria-selected={tab === 'calendar'}
+              className={tab === 'calendar' ? styles.tabActive : styles.tab}
+              onClick={() => switchTab('calendar')}
             >
-              + 일정
+              달력
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'trip'}
+              className={tab === 'trip' ? styles.tabActive : styles.tab}
+              onClick={() => switchTab('trip')}
+            >
+              여행
+            </button>
+          </div>
+          <div className={styles.headerActions}>
+            {tab === 'calendar' && (
+              <>
+                <label className={styles.toggle}>
+                  <input
+                    type="checkbox"
+                    checked={showRecords}
+                    onChange={(event) => {
+                      // 하루 기록을 쓰던 중에 끄면 그 화면이 닫히므로 먼저 묻는다.
+                      if (!event.target.checked && editor?.mode === 'day' && !canDiscard()) return
+                      setShowRecords(event.target.checked)
+                      saveShowRecords(event.target.checked)
+                      if (!event.target.checked && editor?.mode === 'day') setEditor(null)
+                    }}
+                  />
+                  내 기록 보기
+                </label>
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  onClick={() => {
+                    if (!canDiscard()) return
+                    const today = toDateString(new Date())
+                    setEditor({ mode: 'create', form: newScheduleForm(today, addDays(today, 1)) })
+                  }}
+                >
+                  + 일정
+                </button>
+              </>
+            )}
             <button
               type="button"
               className={styles.closeButton}
@@ -261,7 +335,19 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
           </div>
         </header>
 
-        <div className={styles.body}>
+        {tab === 'trip' && (
+          <div className={styles.tripBody}>
+            <TripTab
+              islandId={islandId}
+              view={tripView}
+              onViewChange={setTripView}
+              canDiscard={canDiscard}
+              onDirtyChange={setDirty}
+            />
+          </div>
+        )}
+
+        <div className={styles.body} hidden={tab !== 'calendar'}>
           <div className={styles.calendar}>
             {loadError && (
               <p className={styles.error} role="alert">
