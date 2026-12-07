@@ -78,3 +78,29 @@ export async function fetchAdminActions(
   })
   return data
 }
+
+/** 대시보드 숫자 (GET /api/admin/stats). 아직 셀 수 없는 값은 null이다. */
+export type AdminStats = {
+  /** 탈퇴 회원을 뺀 가입자 수 */
+  members: number
+  /** 오늘(한국 날짜) 가입자 수 */
+  todaySignups: number
+  todayVisitors: number | null
+  islands: number | null
+  openReports: number | null
+  openInquiries: number | null
+  ai: {
+    /** 오늘 AI 창에서 요청한 횟수 (막힌 호출 포함) */
+    calls: number
+    /** 오늘 Gemini에 보낸 요청 수 */
+    providerRequests: number
+    dailyLimit: number
+    /** providerRequests ÷ dailyLimit × 100 */
+    usagePercent: number
+  }
+}
+
+export async function fetchAdminStats(): Promise<AdminStats> {
+  const { data } = await apiClient.get<AdminStats>('/admin/stats')
+  return data
+}
