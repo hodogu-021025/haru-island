@@ -33,8 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class DailyRecordApiTest {
 
-    static final long ME = 9101;
-    static final long OTHER = 9102;
+    static final long ME = 9801;
+    static final long OTHER = 9802;
     static final String BASE = "/api/me/daily-records";
 
     @Autowired

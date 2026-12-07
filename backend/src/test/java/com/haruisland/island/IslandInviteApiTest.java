@@ -39,10 +39,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class IslandInviteApiTest {
 
-    static final long OWNER = 9601;
-    static final long ALONE = 9602;
-    static final long OTHER_OWNER = 9603;
-    static final long OTHER_MEMBER = 9604;
+    static final long OWNER = 8101;
+    static final long ALONE = 8102;
+    static final long OTHER_OWNER = 8103;
+    static final long OTHER_MEMBER = 8104;
 
     @Autowired
     MockMvc mockMvc;
@@ -189,8 +189,8 @@ class IslandInviteApiTest {
     void inviteeStateChangedBeforeAccept() throws Exception {
         long inviteId = inviteId(invite(OWNER, ownersIsland, "혼자B"));
 
-        insertUserWithIsland(9605, "새섬원");
-        insertMember(alonesIsland, 9605, "MEMBER");
+        insertUserWithIsland(8105, "새섬원");
+        insertMember(alonesIsland, 8105, "MEMBER");
         expectError(as(ALONE, post("/api/invites/" + inviteId + "/accept")), 409, "OWNER_HAS_MEMBERS");
 
         jdbcTemplate.update("DELETE FROM island_members WHERE island_id = ? AND role = 'MEMBER'", alonesIsland);
@@ -295,7 +295,7 @@ class IslandInviteApiTest {
     /** 섬에 섬원을 {@code count}명 더 넣는다. */
     private void fillUp(long islandId, int count) {
         for (int i = 0; i < count; i++) {
-            long userId = 9610 + i;
+            long userId = 8110 + i;
             insertUserWithIsland(userId, "채움" + i);
             insertMember(islandId, userId, "MEMBER");
         }
