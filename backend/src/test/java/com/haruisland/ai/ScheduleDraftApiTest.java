@@ -113,14 +113,16 @@ class ScheduleDraftApiTest {
 
     @Test
     @WithAuthUser(userId = USER_ID)
-    @DisplayName("빈 문장이나 200자가 넘는 문장은 400이고, LLM을 부르지 않는다")
+    @DisplayName("빈 문장이나 200자가 넘는 문장은 400이고 한국어로 안내하며, LLM을 부르지 않는다")
     void rejectsInvalidText() throws Exception {
         requestDraft(" ")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("일정 내용을 입력해 주세요"));
         requestDraft("가".repeat(201))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("text"));
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("text"))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("일정 내용은 200자 이하여야 합니다"));
 
         verify(llm, never()).draft(anyString(), any());
     }

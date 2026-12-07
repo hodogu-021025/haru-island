@@ -187,3 +187,8 @@ export function formatPeriod(schedule: Schedule): string {
     toDateString(start) === toDateString(end) ? timeFormat.format(end) : dateTimeFormat.format(end)
   return `${dateTimeFormat.format(start)} ~ ${endText}`
 }
+
+/** 'YYYY-MM-DD'를 "12월 5일 (토)"처럼. */
+export function formatDate(date: string): string {
+  return dateFormat.format(parseDate(date))
+}

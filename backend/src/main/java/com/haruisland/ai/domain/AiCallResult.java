@@ -12,5 +12,10 @@ public enum AiCallResult {
     /** LLM 제공자 오류 → 503 */
     PROVIDER_ERROR,
     /** 제한 시간 안에 답이 오지 않음 → 503 */
-    TIMEOUT
+    TIMEOUT;
+
+    /** LLM 제공자에게 요청을 보낸 결과인지. 호출 제한·하루 한도에 막힌 호출은 Gemini를 부르지 않아 무료 한도를 쓰지 않는다. */
+    public boolean calledProvider() {
+        return this != RATE_LIMITED && this != QUOTA_EXCEEDED;
+    }
 }

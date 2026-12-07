@@ -1,14 +1,27 @@
-import type { DatesSetArg, EventClickArg, EventInput } from '@fullcalendar/core'
+import type { DatesSetArg, DayCellContentArg, EventClickArg, EventInput } from '@fullcalendar/core'
 import koLocale from '@fullcalendar/core/locales/ko'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import interactionPlugin, { type DateClickArg } from '@fullcalendar/interaction'
 import FullCalendar from '@fullcalendar/react'
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  DailyRecordPanel,
+  isWritableDate,
+  moodInfo,
+  useDailyRecords,
+  type DailyRecord,
+} from '@/features/record'
 import { getApiError } from '@/shared/api'
 import { toDateString } from '@/shared/lib'
 import type { Schedule } from './api'
 import { useSchedules } from './queries'
-import { addDays, newScheduleForm, scheduleToForm, type ScheduleForm } from './scheduleForm'
+import {
+  addDays,
+  formatDate,
+  newScheduleForm,
+  scheduleToForm,
+  type ScheduleForm,
+} from './scheduleForm'
 import { ScheduleDetail, ScheduleFormPanel } from './ScheduleEditor'
 import styles from './CalendarModal.module.css'
 
@@ -36,6 +49,30 @@ type Editor =
   | { mode: 'create'; form: ScheduleForm }
   | { mode: 'view'; scheduleId: number }
   | { mode: 'edit'; schedule: Schedule }
+  /** 오늘·지난 날짜를 눌렀을 때: 그 날의 하루 기록과 [이 날 일정 추가] */
+  | { mode: 'day'; date: string }
+
+/** "내 기록 보기" 토글. 모달을 다시 열어도 유지되도록 브라우저에 저장한다. */
+const SHOW_RECORDS_KEY = 'haru.calendar.showDailyRecords'
+
+function loadShowRecords(): boolean {
+  try {
+    return localStorage.getItem(SHOW_RECORDS_KEY) !== 'false'
+  } catch {
+    return true
+  }
+}
+
+function saveShowRecords(value: boolean) {
+  try {
+    localStorage.setItem(SHOW_RECORDS_KEY, String(value))
+  } catch {
+    // 저장소를 못 쓰면 이번에 열린 동안만 기억한다.
+  }
+}
+
+/** 이 너비보다 좁으면 입력 화면이 달력 아래에 열린다 (CalendarModal.module.css의 .body). */
+const NARROW_QUERY = '(width < 840px)'
 
 function toEvent(schedule: Schedule): EventInput {
   return {
@@ -49,48 +86,126 @@ function toEvent(schedule: Schedule): EventInput {
   }
 }
 
+function editorKey(editor: Editor | null): string {
+  if (!editor) return ''
+  switch (editor.mode) {
+    case 'create':
+      return `create-${editor.form.start}`
+    case 'view':
+      return `view-${editor.scheduleId}`
+    case 'edit':
+      return `edit-${editor.schedule.id}`
+    case 'day':
+      return `day-${editor.date}`
+  }
+}
+
 function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarModalProps, 'open'>) {
   const headingId = useId()
+  const sideRef = useRef<HTMLDivElement>(null)
   const [range, setRange] = useState<{ from: string; to: string } | null>(null)
-  const [editorState, setEditor] = useState<Editor | null>(() => {
+  const [editorState, setEditorState] = useState<Editor | null>(() => {
     if (newScheduleTitle === undefined) return null
     const today = toDateString(new Date())
     return { mode: 'create', form: newScheduleForm(today, addDays(today, 1), newScheduleTitle) }
   })
+  // 입력 화면에 쓰던 내용이 있으면 닫거나 다른 화면으로 바꾸기 전에 한 번 묻는다.
+  const [dirty, setDirty] = useState(false)
+  const [showRecords, setShowRecords] = useState(loadShowRecords)
   const schedules = useSchedules(islandId, range)
+  const records = useDailyRecords(range, showRecords)
 
   const events = useMemo(() => (schedules.data ?? []).map(toEvent), [schedules.data])
+  const recordByDate = useMemo(() => {
+    const map = new Map<string, DailyRecord>()
+    if (showRecords) for (const record of records.data ?? []) map.set(record.date, record)
+    return map
+  }, [records.data, showRecords])
   const viewing =
     editorState?.mode === 'view'
       ? schedules.data?.find((s) => s.id === editorState.scheduleId)
       : undefined
   // 보고 있던 일정이 다시 불러온 목록에 없으면 (다른 섬원이 지웠거나 다른 달로 넘김) 보기 화면을 닫은 것으로 본다.
   const editor = editorState?.mode === 'view' && !viewing ? null : editorState
+  const openedKey = editorKey(editor)
+
+  const setEditor = (next: Editor | null) => {
+    setEditorState(next)
+    setDirty(false)
+  }
+
+  /** 쓰던 내용을 버려도 되는지. 쓰던 것이 없으면 묻지 않는다. */
+  const canDiscard = useCallback(
+    () => !dirty || window.confirm('쓰던 내용이 사라져요. 닫을까요?'),
+    [dirty],
+  )
 
   // Esc는 입력 화면이 열려 있으면 그것부터 닫고, 아니면 모달을 닫는다.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
-      if (editor) setEditor(null)
-      else onClose()
+      if (!canDiscard()) return
+      if (editor) {
+        setEditorState(null)
+        setDirty(false)
+      } else {
+        onClose()
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [editor, onClose])
+  }, [editor, onClose, canDiscard])
+
+  // 좁은 화면에서는 입력 화면이 달력 아래에 열리므로, 열리면 그 화면이 보이게 내린다.
+  useEffect(() => {
+    if (!openedKey || !window.matchMedia(NARROW_QUERY).matches) return
+    sideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [openedKey])
+
+  const close = () => {
+    if (canDiscard()) onClose()
+  }
 
   const onDatesSet = (info: DatesSetArg) => {
     const from = toDateString(info.start)
     const to = toDateString(info.end)
     setRange((prev) => (prev?.from === from && prev.to === to ? prev : { from, to }))
+    // 다른 달로 넘기면 보던 일정 화면을 닫는다. 닫지 않으면 그 달로 돌아왔을 때 닫혔던 화면이 저절로 다시 열린다.
+    setEditor((prev) => (prev?.mode === 'view' ? null : prev))
   }
 
   const onDateClick = (info: DateClickArg) => {
-    setEditor({ mode: 'create', form: newScheduleForm(info.dateStr, addDays(info.dateStr, 1)) })
+    if (!canDiscard()) return
+    // 오늘·지난 날짜는 하루 기록을 함께 보여 주고, 앞으로의 날짜는 바로 새 일정이다.
+    if (showRecords && isWritableDate(info.dateStr)) {
+      setEditor({ mode: 'day', date: info.dateStr })
+    } else {
+      setEditor({ mode: 'create', form: newScheduleForm(info.dateStr, addDays(info.dateStr, 1)) })
+    }
   }
 
   const onEventClick = (info: EventClickArg) => {
+    if (!canDiscard()) return
     setEditor({ mode: 'view', scheduleId: Number(info.event.id) })
   }
+
+  const renderDayCell = useCallback(
+    (arg: DayCellContentArg) => {
+      const record = recordByDate.get(toDateString(arg.date))
+      const mood = record ? moodInfo(record.mood) : null
+      return (
+        <>
+          {mood && (
+            <span className={styles.dayMood} role="img" aria-label={`내 기분: ${mood.label}`}>
+              {mood.emoji}
+            </span>
+          )}
+          {arg.dayNumberText}
+        </>
+      )
+    },
+    [recordByDate],
+  )
 
   const loadError = schedules.isError
     ? (getApiError(schedules.error)?.message ?? '일정을 불러오지 못했어요. 연결을 확인해 주세요.')
@@ -100,7 +215,7 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
     <div
       className={styles.backdrop}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose()
+        if (event.target === event.currentTarget) close()
       }}
     >
       <div className={styles.panel} role="dialog" aria-modal="true" aria-labelledby={headingId}>
@@ -109,10 +224,25 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
             섬 캘린더
           </h2>
           <div className={styles.headerActions}>
+            <label className={styles.toggle}>
+              <input
+                type="checkbox"
+                checked={showRecords}
+                onChange={(event) => {
+                  // 하루 기록을 쓰던 중에 끄면 그 화면이 닫히므로 먼저 묻는다.
+                  if (!event.target.checked && editor?.mode === 'day' && !canDiscard()) return
+                  setShowRecords(event.target.checked)
+                  saveShowRecords(event.target.checked)
+                  if (!event.target.checked && editor?.mode === 'day') setEditor(null)
+                }}
+              />
+              내 기록 보기
+            </label>
             <button
               type="button"
               className={styles.primaryButton}
               onClick={() => {
+                if (!canDiscard()) return
                 const today = toDateString(new Date())
                 setEditor({ mode: 'create', form: newScheduleForm(today, addDays(today, 1)) })
               }}
@@ -122,7 +252,7 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
             <button
               type="button"
               className={styles.closeButton}
-              onClick={onClose}
+              onClick={close}
               aria-label="캘린더 닫기"
             >
               ×
@@ -144,39 +274,87 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
               height="auto"
               headerToolbar={{ left: 'prev,next today', center: 'title', right: '' }}
               dayMaxEvents={3}
+              // 내 일정·남의 일정 색이 보이도록 하루 안의 시간 일정도 띠로 그린다.
+              eventDisplay="block"
+              // 밤늦게 시작해 새벽에 끝나는 일정은 시작한 날에만 보인다 (오전 9시 전에 끝나면).
+              nextDayThreshold="09:00:00"
               events={events}
+              dayCellContent={renderDayCell}
               datesSet={onDatesSet}
               dateClick={onDateClick}
               eventClick={onEventClick}
             />
-            <p className={styles.hint}>날짜를 누르면 새 일정, 일정을 누르면 자세히 볼 수 있어요.</p>
+            <p className={styles.hint}>
+              {showRecords
+                ? '날짜를 누르면 하루 기록과 새 일정, 일정을 누르면 자세히 볼 수 있어요.'
+                : '날짜를 누르면 새 일정, 일정을 누르면 자세히 볼 수 있어요.'}
+            </p>
           </div>
 
           {editor && (
-            <div className={styles.side}>
+            <div className={styles.side} ref={sideRef}>
+              {editor.mode === 'day' && (
+                <div className={styles.day}>
+                  <h3 className={styles.editorTitle}>{formatDate(editor.date)}</h3>
+                  <DailyRecordPanel
+                    key={editor.date}
+                    date={editor.date}
+                    record={recordByDate.get(editor.date)}
+                    loading={records.isPending}
+                    loadFailed={records.isError}
+                    onDirtyChange={setDirty}
+                  />
+                  <div className={styles.actions}>
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      onClick={() => {
+                        if (!canDiscard()) return
+                        setEditor({
+                          mode: 'create',
+                          form: newScheduleForm(editor.date, addDays(editor.date, 1)),
+                        })
+                      }}
+                    >
+                      + 이 날 일정 추가
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      onClick={() => {
+                        if (canDiscard()) setEditor(null)
+                      }}
+                    >
+                      닫기
+                    </button>
+                  </div>
+                </div>
+              )}
               {editor.mode === 'create' && (
                 <ScheduleFormPanel
                   // 다른 날짜를 누르면 입력값을 새로 시작한다.
-                  key={`create-${editor.form.start}`}
+                  key={openedKey}
                   islandId={islandId}
                   initialForm={editor.form}
                   onSaved={() => setEditor(null)}
                   onCancel={() => setEditor(null)}
+                  onDirtyChange={setDirty}
                 />
               )}
               {editor.mode === 'edit' && (
                 <ScheduleFormPanel
-                  key={`edit-${editor.schedule.id}`}
+                  key={openedKey}
                   islandId={islandId}
                   initialForm={scheduleToForm(editor.schedule)}
                   scheduleId={editor.schedule.id}
                   onSaved={(saved) => setEditor({ mode: 'view', scheduleId: saved.id })}
                   onCancel={() => setEditor({ mode: 'view', scheduleId: editor.schedule.id })}
+                  onDirtyChange={setDirty}
                 />
               )}
               {viewing && (
                 <ScheduleDetail
-                  key={`view-${viewing.id}`}
+                  key={openedKey}
                   islandId={islandId}
                   schedule={viewing}
                   onEdit={() => setEditor({ mode: 'edit', schedule: viewing })}
