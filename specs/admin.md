@@ -48,6 +48,7 @@
 | **3** | 이용약관, 알림, 공통 코드, 로그, 탈퇴 분석 | 약관 동의, 알림 받기, 탈퇴 사유 선택 | 약관 버전 관리, 전체 알림, 신고 사유·문의 유형 관리, 에러 로그, 탈퇴 사유 통계 |
 
 - **공지사항**: `notices` (제목, 내용, 상단 고정 여부, 작성 관리자, 만든·고친 시각). 내용은 **일반 텍스트로만 보여 주고 HTML로 그리지 않습니다** (관리자 계정이 털려도 공지로 스크립트를 심지 못하게). 새 공지 표시는 마지막으로 본 공지 시각을 프론트(localStorage)에 두고 비교하는 정도로 충분합니다.
+- **대시보드 숫자 채우기**: 지금은 가입자 수·오늘 가입자·오늘 AI 호출만 셉니다. 오늘 접속자(`dau` 기록), 섬 수(`IslandFacade`), 미처리 신고·문의(각 기능의 Facade)는 그 기능에 세는 방법이 생기면 `AdminStatsService`에서 Facade를 불러 채웁니다. 그 전에는 `null`이고 화면은 "준비 중"으로 보여 줍니다.
 - **대시보드 오늘 접속자**: 섬 입장 메시지를 받을 때 Redis HyperLogLog `dau:{yyyyMMdd}`에 `PFADD userId`로 넣고 `PFCOUNT`로 셉니다. 사람 수만 세고 누가 들어왔는지는 남기지 않습니다 (TTL 8일).
 - **메시지 가리기**: `chat_messages.blinded = true`로 바꾸고 원문은 지우지 않습니다 (신고 처리 근거). 기록 조회 API는 가린 메시지의 내용 대신 "관리자가 가린 메시지입니다"를 돌려주고, 접속 중인 섬원에게는 `/topic/island/{islandId}/chat`으로 `{ "type": "BLINDED", "messageId": 99 }`를 보내 화면에서도 바로 가립니다.
 - **금칙어**: `banned_words`를 서버 메모리에 캐시하고 바꿀 때 다시 읽습니다. 전체 채팅·근접 말풍선·귓속말을 보낼 때 금칙어를 `***`로 바꿔서 전달합니다 (막지 않고 가림). 닉네임은 가입할 때 `400 INVALID_INPUT`으로 거부합니다 (닉네임 변경 기능은 범위 밖).
@@ -114,7 +115,7 @@
 
 | 메서드 | 경로 | 하는 일 | 순위 |
 |---|---|---|---|
-| GET | `/api/admin/stats` | 대시보드 통계 | 1 |
+| GET | `/api/admin/stats` | 대시보드 통계 `{members, todaySignups, todayVisitors, islands, openReports, openInquiries, ai: {calls, providerRequests, dailyLimit, usagePercent}}`. 가입자 수는 탈퇴 회원 제외, 아직 셀 수 없는 값은 `null` | 1 |
 | GET | `/api/admin/members?query=&status=` · `/api/admin/members/{id}` | 회원 검색·목록 · 상세 | 1 |
 | POST | `/api/admin/members/{id}/suspension` | 정지 (기간·사유) | 1 |
 | DELETE | `/api/admin/members/{id}/suspension` | 정지 해제 | 1 |

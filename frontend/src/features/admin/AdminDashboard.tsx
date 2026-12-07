@@ -1,33 +1,87 @@
+import type { AdminStats } from './api'
+import { useAdminStats } from './queries'
 import styles from './AdminPage.module.css'
 
-/** 대시보드 숫자 (specs/admin.md 1순위). 값은 GET /api/admin/stats가 생기면 채운다. */
-const STAT_CARDS = [
-  { label: '가입자 수', source: '회원' },
-  { label: '오늘 접속자', source: '실시간 동기화' },
-  { label: '섬 수', source: '섬' },
-  { label: '미처리 신고', source: '신고' },
-  { label: '미처리 문의', source: '문의' },
-  { label: '오늘 AI 호출', source: 'AI 섬지기' },
-] as const
+const COUNT = new Intl.NumberFormat('ko-KR')
+
+type StatCard = {
+  label: string
+  /** 아직 셀 수 없으면 null ("준비 중") */
+  value: (stats: AdminStats) => number | null
+  unit: string
+  /** 카드 아래 작은 글씨. 값을 셀 수 있을 때 보여 준다. */
+  detail?: (stats: AdminStats) => string
+  /** 값이 null일 때 어느 기능이 생기면 채워지는지 */
+  source: string
+}
+
+/** 대시보드 숫자 (specs/admin.md 1순위). 순서는 명세의 대시보드 항목 순서다. */
+const STAT_CARDS: StatCard[] = [
+  {
+    label: '가입자 수',
+    value: (stats) => stats.members,
+    unit: '명',
+    detail: (stats) => `오늘 가입 ${COUNT.format(stats.todaySignups)}명`,
+    source: '회원',
+  },
+  {
+    label: '오늘 접속자',
+    value: (stats) => stats.todayVisitors,
+    unit: '명',
+    source: '실시간 동기화',
+  },
+  { label: '섬 수', value: (stats) => stats.islands, unit: '개', source: '섬' },
+  { label: '미처리 신고', value: (stats) => stats.openReports, unit: '건', source: '신고' },
+  { label: '미처리 문의', value: (stats) => stats.openInquiries, unit: '건', source: '문의' },
+  {
+    label: '오늘 AI 호출',
+    value: (stats) => stats.ai.calls,
+    unit: '회',
+    detail: (stats) =>
+      `한도 사용률 ${stats.ai.usagePercent}% (${COUNT.format(stats.ai.providerRequests)}/${COUNT.format(stats.ai.dailyLimit)})`,
+    source: 'AI 섬지기',
+  },
+]
 
 export function AdminDashboard() {
+  const stats = useAdminStats()
+
   return (
     <section className={styles.section}>
       <h2 className={styles.sectionTitle}>대시보드</h2>
+      {stats.isError && (
+        <p className={styles.statError} role="alert">
+          통계를 불러오지 못했어요.
+          <button type="button" className={styles.statRetry} onClick={() => void stats.refetch()}>
+            다시 시도
+          </button>
+        </p>
+      )}
       <ul className={styles.statGrid}>
-        {STAT_CARDS.map((card) => (
-          <li key={card.label} className={styles.statCard}>
-            <span className={styles.statLabel}>{card.label}</span>
-            <span className={styles.statValue} aria-label="아직 값 없음">
-              —
-            </span>
-            <span className={styles.statSource}>{card.source}</span>
-          </li>
-        ))}
+        {STAT_CARDS.map((card) => {
+          const value = stats.data ? card.value(stats.data) : null
+          return (
+            <li key={card.label} className={styles.statCard}>
+              <span className={styles.statLabel}>{card.label}</span>
+              {value === null ? (
+                <span className={styles.statValue}>{stats.isPending ? '…' : '—'}</span>
+              ) : (
+                <span className={styles.statValueReady}>
+                  {COUNT.format(value)}
+                  <span className={styles.statUnit}>{card.unit}</span>
+                </span>
+              )}
+              <span className={styles.statSource}>
+                {value !== null && stats.data && card.detail
+                  ? card.detail(stats.data)
+                  : value === null && stats.data
+                    ? `준비 중 · ${card.source}`
+                    : card.source}
+              </span>
+            </li>
+          )
+        })}
       </ul>
-      <p className={styles.hint}>
-        숫자는 대시보드 통계 API(GET /api/admin/stats)를 만들면 채워집니다.
-      </p>
     </section>
   )
 }
