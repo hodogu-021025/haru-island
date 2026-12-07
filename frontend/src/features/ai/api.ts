@@ -22,7 +22,7 @@ export type ScheduleDraft = {
  * 개발 화면(/dev/ai)에서만 가짜 응답으로 바꿀 수 있다: 422·429·503은 실제로 일으키기 어려워서 실패 흐름을 보려고 남겨 둔다.
  */
 
-/** 개발 화면에서 고르는 응답. 'real'이면 실제 API를 부른다. */
+/** 개발 화면에서 고르는 응답 (초안·조회 공통). 'real'이면 실제 API를 부른다. */
 export type DraftSource = 'real' | 'success' | 422 | 429 | 503
 
 let draftSource: DraftSource = 'real'
@@ -111,30 +111,82 @@ export function toDraftFailure(error: unknown): DraftFailure {
   return { kind: 'error', message: message ?? '요청을 처리하지 못했어요.' }
 }
 
-/** 일정 생성 API가 돌려주는 일정 (specs/calendar.md "응답"). 등록 뒤 안내에 필요한 값만 적는다. */
-export type CreatedSchedule = { id: number; title: string }
-
-/**
- * 확인 화면의 일정을 일반 일정 생성 API로 등록한다 (specs/ai.md 6번). AI 전용 저장 API는 없다.
- * 캘린더 기능이 index.ts로 일정 추가 함수를 내보내면 그것으로 바꾼다.
- */
-export async function registerSchedule(
-  islandId: number,
-  schedule: ScheduleDraft,
-): Promise<CreatedSchedule> {
-  if (draftSource !== 'real') {
-    // 개발 화면에서 가짜 초안을 고른 경우: 저장하지 않고 성공한 것처럼 돌려준다.
-    await new Promise((resolve) => setTimeout(resolve, 400))
-    return { id: 0, title: schedule.title }
-  }
-  const { data } = await apiClient.post<CreatedSchedule>(`/islands/${islandId}/schedules`, schedule)
-  return data
-}
-
 /** 등록 실패 안내 문구. 입력값 오류(400)는 첫 번째 칸 오류를 그대로 보여 준다. */
 export function toRegisterErrorMessage(error: unknown): string {
   const status = getHttpStatus(error)
   if (status === undefined) return '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.'
   const apiError = getApiError(error)
   return apiError?.fieldErrors?.[0]?.message ?? apiError?.message ?? '일정을 등록하지 못했어요.'
+}
+
+/** 일정 조회 답에 담긴 일정 하나. 서버가 실제로 조회한 그대로다 (종일 일정의 endDate는 포함하지 않는 다음 날). */
+export type QueriedSchedule = {
+  id: number
+  title: string
+  allDay: boolean
+  startAt: string | null
+  endAt: string | null
+  startDate: string | null
+  endDate: string | null
+}
+
+/**
+ * 일정 조회 답 (specs/ai.md "일정 조회").
+ * - answer: AI가 쓴 글이라 틀릴 수 있다. 일반 텍스트로만 보여 준다 (HTML·마크다운으로 그리지 않음)
+ * - from·to: 조회한 기간 ('YYYY-MM-DD', to는 포함하지 않음)
+ * - schedules: 서버가 조회한 일정 최대 50개, total: 기간 안의 전체 개수
+ */
+export type ScheduleQueryResult = {
+  answer: string
+  from: string
+  to: string
+  schedules: QueriedSchedule[]
+  total: number
+}
+
+async function fakeAskSchedules(
+  source: Exclude<DraftSource, 'real'>,
+): Promise<ScheduleQueryResult> {
+  await new Promise((resolve) => setTimeout(resolve, 700))
+  if (source !== 'success') {
+    const { code, message } = FAKE_ERRORS[source]
+    throw new FakeApiError(source, code, message)
+  }
+  const start = new Date()
+  start.setDate(start.getDate() + 1)
+  start.setHours(19, 0, 0, 0)
+  const end = new Date(start.getTime() + 2 * 60 * 60 * 1000)
+  const today = new Date()
+  const iso = (date: Date) =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  const weekLater = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000)
+  return {
+    answer: '앞으로 일주일 동안 일정이 1개 있어요. 내일 저녁 7시에 민수랑 저녁 약속이 있어요.',
+    from: iso(today),
+    to: iso(weekLater),
+    schedules: [
+      {
+        id: 0,
+        title: '민수랑 저녁 약속',
+        allDay: false,
+        startAt: start.toISOString(),
+        endAt: end.toISOString(),
+        startDate: null,
+        endDate: null,
+      },
+    ],
+    total: 1,
+  }
+}
+
+/** 섬 일정에 대해 묻는다. 읽기만 하고 아무것도 저장하지 않는다. */
+export async function askSchedules(islandId: number, text: string): Promise<ScheduleQueryResult> {
+  if (draftSource !== 'real') return fakeAskSchedules(draftSource)
+  // Gemini 요청이 두 번 가서 초안보다 오래 걸릴 수 있다.
+  const { data } = await apiClient.post<ScheduleQueryResult>(
+    `/islands/${islandId}/ai/schedule-query`,
+    { text },
+    { timeout: 45_000 },
+  )
+  return data
 }

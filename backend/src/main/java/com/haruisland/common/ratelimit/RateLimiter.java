@@ -123,7 +123,7 @@ public class RateLimiter {
         try {
             return Boolean.TRUE.equals(redisTemplate.hasKey(blockedKey(name, subject)));
         } catch (DataAccessException e) {
-            log.warn("실패 횟수 확인 실패, 통과시킴: name={}", name, e);
+            log.warn("실패 횟수 확인 실패, 통과시킴: name={}, cause={}", name, e.toString());
             return false;
         }
     }
@@ -140,7 +140,7 @@ public class RateLimiter {
                     String.valueOf(limit.window().toMillis()),
                     String.valueOf(limit.limit()));
         } catch (DataAccessException e) {
-            log.warn("실패 횟수 증가 실패, 통과시킴: name={}", name, e);
+            log.warn("실패 횟수 증가 실패, 통과시킴: name={}, cause={}", name, e.toString());
         }
     }
 
@@ -149,7 +149,7 @@ public class RateLimiter {
         try {
             redisTemplate.delete(key(name, subject));
         } catch (DataAccessException e) {
-            log.warn("실패 횟수 삭제 실패: name={}", name, e);
+            log.warn("실패 횟수 삭제 실패: name={}, cause={}", name, e.toString());
         }
     }
 
@@ -171,7 +171,7 @@ public class RateLimiter {
         try {
             return redisTemplate.execute(INCREMENT_SCRIPT, List.of(key), String.valueOf(window.toMillis()));
         } catch (DataAccessException e) {
-            log.warn("호출 횟수 증가 실패, 통과시킴: name={}", name, e);
+            log.warn("호출 횟수 증가 실패, 통과시킴: name={}, cause={}", name, e.toString());
             return null;
         }
     }

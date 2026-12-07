@@ -271,6 +271,8 @@ export class StompConnectionManager {
     try {
       token = await auth.refresh()
     } catch {
+      // 재발급을 기다리는 사이에 stop()됐으면(로그아웃) 다시 연결하지 않는다. 아래 성공 경로와 같은 확인이다.
+      if (this.auth !== auth) return
       // 재발급 요청 자체가 실패함 (네트워크): 잠시 뒤 지금 토큰으로 다시 해 본다. 만료면 TOKEN_EXPIRED로 다시 온다.
       this.retryLater(auth.getToken())
       return

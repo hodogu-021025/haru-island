@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -112,6 +113,16 @@ public class GlobalExceptionHandler {
                 ? cause.getConstraintName()
                 : null;
         log.warn("DB 제약 위반: constraint={}", constraint);
+        return respond(CommonErrorCode.CONFLICT, null);
+    }
+
+    /**
+     * 읽은 뒤 고치거나 지우려는 사이에 다른 요청이 그 행을 먼저 지우거나 바꿨다 (예: 삭제 버튼을 두 번 누름, 섬장의 삭제와 작성자의 수정이 겹침).
+     * 서버 오류가 아니라 요청이 겹친 것이므로, 프론트가 화면을 새로 고치도록 409로 답한다 (specs/errors.md).
+     */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    ResponseEntity<ErrorResponse> handleStaleRow(OptimisticLockingFailureException e) {
+        log.warn("동시에 바뀐 행: {}", e.getClass().getSimpleName());
         return respond(CommonErrorCode.CONFLICT, null);
     }
 
