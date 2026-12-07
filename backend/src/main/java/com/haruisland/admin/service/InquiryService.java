@@ -59,6 +59,12 @@ public class InquiryService {
         return new InquiryListResponse(items, hasMore);
     }
 
+    /** 답변을 기다리는(OPEN) 문의 수. 관리자 대시보드의 "미처리 문의"다. {@code (status, id)} 인덱스로 센다. */
+    @Transactional(readOnly = true)
+    public long countOpen() {
+        return inquiryRepository.countByStatus(InquiryStatus.OPEN);
+    }
+
     /** 내 문의 상세. 없거나 남의 문의면 {@code 404}. */
     @Transactional(readOnly = true)
     public InquiryResponse getMine(Long userId, Long inquiryId) {
