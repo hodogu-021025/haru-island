@@ -9,6 +9,7 @@ import com.haruisland.common.security.WithAuthUser;
 import com.haruisland.support.IntegrationTest;
 import java.sql.Timestamp;
 import java.time.Instant;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,11 +21,11 @@ import org.springframework.test.web.servlet.MockMvc;
 @IntegrationTest
 class AdminMemberApiTest {
 
-    private static final long ADMIN_ID = 9301;
-    private static final long KIM_ID = 9302;
-    private static final long LEE_ID = 9303;
-    private static final long SUSPENDED_ID = 9304;
-    private static final long WITHDRAWN_ID = 9305;
+    private static final long ADMIN_ID = 9901;
+    private static final long KIM_ID = 9902;
+    private static final long LEE_ID = 9903;
+    private static final long SUSPENDED_ID = 9904;
+    private static final long WITHDRAWN_ID = 9905;
 
     private static final Instant SUSPENDED_UNTIL = Instant.parse("2027-01-01T00:00:00Z");
 
@@ -45,6 +46,13 @@ class AdminMemberApiTest {
                         + " OVERRIDING SYSTEM VALUE VALUES (?, NULL, 'USER', 'WITHDRAWN', now(), now(), now())"
                         + " ON CONFLICT (id) DO NOTHING",
                 WITHDRAWN_ID);
+    }
+
+    @AfterEach
+    void cleanUp() {
+        // 이 테스트는 실제로 커밋하므로, 넣은 회원을 직접 지운다.
+        jdbcTemplate.update(
+                "DELETE FROM users WHERE id IN (?, ?, ?, ?, ?)", ADMIN_ID, KIM_ID, LEE_ID, SUSPENDED_ID, WITHDRAWN_ID);
     }
 
     @Test
