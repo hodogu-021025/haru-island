@@ -86,7 +86,8 @@ export type AdminStats = {
   /** 오늘(한국 날짜) 가입자 수 */
   todaySignups: number
   todayVisitors: number | null
-  islands: number | null
+  /** 섬 수 (IslandFacade.countIslands) */
+  islands: number
   openReports: number | null
   openInquiries: number | null
   ai: {
