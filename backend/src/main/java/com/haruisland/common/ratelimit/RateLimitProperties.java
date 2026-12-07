@@ -18,6 +18,7 @@ import org.springframework.validation.annotation.Validated;
  * @param aiPerDay AI 초안·조회의 하루 횟수, 사용자 기준 (날짜는 한국 날짜)
  * @param report 신고 작성, 사용자 기준
  * @param inquiry 문의 작성, 사용자 기준
+ * @param paymentOrder 재화 충전 주문 만들기, 사용자 기준
  */
 @Validated
 @ConfigurationProperties(prefix = "app.rate-limit")
@@ -28,4 +29,5 @@ public record RateLimitProperties(
         @Valid @NotNull RateLimit aiPerMinute,
         @Positive int aiPerDay,
         @Valid @NotNull RateLimit report,
-        @Valid @NotNull RateLimit inquiry) {}
+        @Valid @NotNull RateLimit inquiry,
+        @Valid @NotNull RateLimit paymentOrder) {}
