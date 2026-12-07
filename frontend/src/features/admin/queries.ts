@@ -1,9 +1,18 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { fetchAdminActions, fetchAdminMe, type AdminActionFilter } from './api'
+import {
+  fetchAdminActions,
+  fetchAdminMe,
+  fetchAdminMember,
+  fetchAdminMembers,
+  type AdminActionFilter,
+  type AdminMemberFilter,
+} from './api'
 
 export const adminKeys = {
   me: ['admin', 'me'] as const,
   actions: (filter: AdminActionFilter) => ['admin', 'actions', filter] as const,
+  members: (filter: AdminMemberFilter) => ['admin', 'members', filter] as const,
+  member: (id: number) => ['admin', 'member', id] as const,
 }
 
 /** 관리자 화면 입장 확인. 401·403은 다시 시도해도 같으므로 재시도하지 않는다. */
@@ -25,5 +34,25 @@ export function useAdminActions(filter: AdminActionFilter) {
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (lastPage) =>
       lastPage.hasMore ? lastPage.items[lastPage.items.length - 1]?.id : undefined,
+  })
+}
+
+/** 회원 목록. [더 보기]를 누르면 마지막 id 앞의 회원을 이어서 불러온다. */
+export function useAdminMembers(filter: AdminMemberFilter) {
+  return useInfiniteQuery({
+    queryKey: adminKeys.members(filter),
+    queryFn: ({ pageParam }) => fetchAdminMembers(filter, pageParam),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (lastPage) =>
+      lastPage.hasMore ? lastPage.items[lastPage.items.length - 1]?.id : undefined,
+  })
+}
+
+/** 회원 상세. 없는 회원(404)은 다시 시도해도 같으므로 재시도하지 않는다. */
+export function useAdminMember(id: number) {
+  return useQuery({
+    queryKey: adminKeys.member(id),
+    queryFn: () => fetchAdminMember(id),
+    retry: false,
   })
 }

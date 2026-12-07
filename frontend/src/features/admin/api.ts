@@ -78,3 +78,52 @@ export async function fetchAdminActions(
   })
   return data
 }
+
+/** 회원 상태 (users.status). 서버의 UserStatus와 같다. */
+export type UserStatus = 'ACTIVE' | 'SUSPENDED' | 'WITHDRAWN'
+
+export type AdminMember = {
+  id: number
+  /** 탈퇴한 회원은 "탈퇴한 사용자" */
+  nickname: string
+  role: Role
+  status: UserStatus
+  /** 정지 기한(UTC ISO). 정지가 아니거나 기한 없는 정지면 null */
+  suspendedUntil: string | null
+  /** 가입 시각(UTC ISO) */
+  createdAt: string
+}
+
+export type AdminMemberPage = { items: AdminMember[]; hasMore: boolean }
+
+export type AdminMemberDetail = AdminMember & {
+  withdrawnAt: string | null
+  /** 경고 기능이 생기기 전에는 null */
+  warningCount: number | null
+  /** 섬 기능에 셀 방법이 생기기 전에는 null */
+  islandCount: number | null
+}
+
+/** 회원 검색. query는 닉네임 일부 또는 회원 번호. */
+export type AdminMemberFilter = {
+  query?: string
+  status?: UserStatus
+}
+
+export const MEMBER_PAGE_SIZE = 50
+
+/** 회원 목록, 최근 가입한 회원부터. 다음 쪽은 받은 마지막 id를 before로 넘긴다. */
+export async function fetchAdminMembers(
+  filter: AdminMemberFilter,
+  before?: number,
+): Promise<AdminMemberPage> {
+  const { data } = await apiClient.get<AdminMemberPage>('/admin/members', {
+    params: { ...filter, before, size: MEMBER_PAGE_SIZE },
+  })
+  return data
+}
+
+export async function fetchAdminMember(id: number): Promise<AdminMemberDetail> {
+  const { data } = await apiClient.get<AdminMemberDetail>(`/admin/members/${id}`)
+  return data
+}
