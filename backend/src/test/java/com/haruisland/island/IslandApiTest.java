@@ -1,5 +1,6 @@
 package com.haruisland.island;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -88,6 +89,39 @@ class IslandApiTest {
     @DisplayName("로그인하지 않으면 401")
     void requiresLogin() throws Exception {
         mockMvc.perform(get("/api/islands/me")).andExpect(status().isUnauthorized());
+    }
+
+    // ---------------------------------------------------------------- 섬 정보
+
+    @Test
+    @WithAuthUser(userId = MEMBER)
+    @DisplayName("섬원은 섬 정보와 멤버 목록을 볼 수 있고, 섬장이 먼저 온다")
+    void islandDetail() throws Exception {
+        mockMvc.perform(get("/api/islands/" + ownersIslandId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.islandId").value(ownersIslandId))
+                .andExpect(jsonPath("$.name").value("섬장의 섬"))
+                .andExpect(jsonPath("$.themeItemId").value(nullValue()))
+                .andExpect(jsonPath("$.members.length()").value(2))
+                .andExpect(jsonPath("$.members[0].userId").value(OWNER))
+                .andExpect(jsonPath("$.members[0].nickname").value("섬장"))
+                .andExpect(jsonPath("$.members[0].role").value("OWNER"))
+                .andExpect(jsonPath("$.members[1].userId").value(MEMBER))
+                .andExpect(jsonPath("$.members[1].nickname").value("섬원"))
+                .andExpect(jsonPath("$.members[1].role").value("MEMBER"))
+                .andExpect(jsonPath("$.members[0].length()").value(3));
+    }
+
+    @Test
+    @WithAuthUser(userId = ALONE)
+    @DisplayName("멤버가 아닌 섬과 없는 섬은 같은 403 NOT_ISLAND_MEMBER")
+    void islandDetailRequiresMember() throws Exception {
+        mockMvc.perform(get("/api/islands/" + ownersIslandId))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("NOT_ISLAND_MEMBER"));
+        mockMvc.perform(get("/api/islands/" + Long.MAX_VALUE))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("NOT_ISLAND_MEMBER"));
     }
 
     private void insertUser(long id, String nickname) {
