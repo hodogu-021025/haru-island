@@ -49,6 +49,18 @@ export function DevPage() {
     <main style={{ padding: 24, maxWidth: 640 }}>
       <h1>섬과 멤버 개발 화면</h1>
       <p>
+        <button
+          type="button"
+          onClick={() => {
+            if (!preview) togglePreview(true)
+            setOpen(true)
+          }}
+          style={{ padding: '10px 16px', fontSize: '1rem', fontWeight: 600 }}
+        >
+          로그인 없이 예시로 섬 관리 열기
+        </button>
+      </p>
+      <p>
         <label>
           <input
             type="checkbox"
