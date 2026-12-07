@@ -2,8 +2,10 @@ package com.haruisland.world.service;
 
 import com.haruisland.world.dto.Pose;
 import com.haruisland.world.dto.PresenceEvent;
+import com.haruisland.world.dto.UserPose;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ScheduledFuture;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -44,6 +46,43 @@ public class IslandPresence {
             SimpMessageSendingOperations messaging, @Qualifier("messageBrokerTaskScheduler") TaskScheduler scheduler) {
         this.messaging = messaging;
         this.scheduler = scheduler;
+    }
+
+    /**
+     * 섬에 들어간다. 멤버 확인은 부르는 쪽이 먼저 한다.
+     *
+     * <ul>
+     *   <li>이미 그 섬에 있으면(5초 안에 다시 붙음) 알림 없이 위치를 그대로 둔다.
+     *   <li>다른 섬에 있었으면 그 섬에 {@code LEAVE}를 보낸다. 아바타는 한 번에 한 섬에만 있다.
+     *   <li>새로 들어왔으면 그 섬에 {@code JOIN}을 보낸다.
+     * </ul>
+     *
+     * @return 들어간 뒤 그 섬에 있는 사람 모두의 위치 (자신 포함)
+     */
+    public List<UserPose> enter(Long userId, Long islandId) {
+        Present left = null;
+        boolean joined = false;
+        List<UserPose> users;
+        synchronized (this) {
+            cancelLeaveTimerLocked(userId);
+            Present before = present.get(userId);
+            if (before == null || !before.islandId().equals(islandId)) {
+                if (before != null) {
+                    left = remove(userId);
+                }
+                present.put(userId, new Present(islandId, null));
+                joined = true;
+            }
+            users = present.entrySet().stream()
+                    .filter(entry -> entry.getValue().islandId().equals(islandId))
+                    .map(entry -> UserPose.of(entry.getKey(), entry.getValue().pose()))
+                    .toList();
+        }
+        publishLeave(userId, left);
+        if (joined) {
+            messaging.convertAndSend(presenceTopic(islandId), PresenceEvent.join(userId));
+        }
+        return users;
     }
 
     /** 연결이 끊겼다. 섬에 들어가 있었으면 5초 뒤 퇴장시킨다. 이미 기다리는 중이면 처음부터 다시 센다. */
