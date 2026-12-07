@@ -3,6 +3,8 @@ package com.haruisland.common.websocket;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
 import com.haruisland.common.websocket.StompTokenVerifier.VerifiedToken;
+import java.util.EnumSet;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -22,6 +24,8 @@ import org.springframework.stereotype.Component;
  *       여기서 막는다.
  *   <li>보내기(SEND): {@code /app/}으로만 받는다. {@code /topic}으로 직접 보내면 브로커가 구독자에게 그대로 전달해서, 보낸 사람을
  *       속인 메시지를 만들 수 있다. 구독자에게 가는 메시지는 서버 코드만 발행한다.
+ *   <li>서버만 보내는 프레임(MESSAGE·RECEIPT·ERROR·CONNECTED): 클라이언트가 보내면 막는다. Spring은 클라이언트가 보낸 MESSAGE를
+ *       SEND와 같은 종류로 다뤄서, 두면 {@code /topic}으로 보낸 MESSAGE 프레임이 SEND 검사를 피해 구독자에게 그대로 전달된다.
  * </ul>
  */
 @Component
@@ -31,6 +35,10 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     static final String AUTHORIZATION = "Authorization";
     private static final String BEARER = "Bearer ";
     private static final String APP_PREFIX = WebSocketConfig.APP_PREFIX + "/";
+
+    /** 서버가 클라이언트에게만 보내는 프레임. 클라이언트에게서 오면 받지 않는다. */
+    private static final Set<StompCommand> SERVER_ONLY_COMMANDS =
+            EnumSet.of(StompCommand.MESSAGE, StompCommand.RECEIPT, StompCommand.ERROR, StompCommand.CONNECTED);
 
     private final StompTokenVerifier verifier;
 
@@ -51,6 +59,9 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
         }
         if (!(accessor.getUser() instanceof StompPrincipal)) {
             throw new StompConnectRejectedException(WsCloseReason.TOKEN_INVALID);
+        }
+        if (SERVER_ONLY_COMMANDS.contains(command)) {
+            throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
         }
         if (command == StompCommand.SEND && !isAppDestination(accessor.getDestination())) {
             throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
