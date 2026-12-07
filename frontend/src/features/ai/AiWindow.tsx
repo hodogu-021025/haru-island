@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useId, useState } from 'react'
-import { MAX_INPUT_LENGTH, toDraftFailure, toRegisterErrorMessage, type DraftFailure } from './api'
+import { useCreateSchedule } from '@/features/calendar'
+import {
+  MAX_INPUT_LENGTH,
+  toDraftFailure,
+  toRegisterErrorMessage,
+  type DraftFailure,
+  type ScheduleQueryResult,
+} from './api'
 import {
   draftToForm,
   formToSchedule,
@@ -7,7 +14,8 @@ import {
   validateForm,
   type DraftForm,
 } from './draftForm'
-import { useCreateScheduleDraft, useRegisterSchedule } from './queries'
+import { formatScheduleWhen } from './queryFormat'
+import { useAskSchedules, useCreateScheduleDraft } from './queries'
 import { useSpeechRecognition } from './useSpeechRecognition'
 import styles from './AiWindow.module.css'
 
@@ -20,6 +28,11 @@ export type AiWindowProps = {
    * 캘린더(D) 화면이 생기면 3D 연동(팀장)에서 연결한다. 없으면 AI 창 안에서 안내만 보여 준다.
    */
   onFallbackToScheduleForm?: (title: string) => void
+  /**
+   * 캘린더 모달을 연다 (이번 주가 보이는 처음 화면). 일정 조회 답의 [캘린더에서 보기]와,
+   * 조회가 422·429·503으로 실패했을 때 쓴다. 3D 연동(팀장)에서 연결한다. 없으면 버튼을 숨기고 안내만 보여 준다.
+   */
+  onOpenCalendar?: () => void
 }
 
 /**
@@ -44,13 +57,15 @@ function readNoticeConfirmed(): boolean {
 type Step =
   | { name: 'input' }
   | { name: 'confirm'; form: DraftForm }
-  | { name: 'fallback'; failure: DraftFailure }
+  | { name: 'fallback'; failure: DraftFailure; mode: 'draft' | 'query' }
   | { name: 'done'; title: string }
+  | { name: 'answer'; result: ScheduleQueryResult }
 
 function AiWindowPanel({
   islandId,
   onClose,
   onFallbackToScheduleForm,
+  onOpenCalendar,
 }: Omit<AiWindowProps, 'open'>) {
   const titleId = useId()
   const inputId = useId()
@@ -64,7 +79,9 @@ function AiWindowPanel({
   }, [])
   const speech = useSpeechRecognition({ onFinal: appendFinal })
   const createDraft = useCreateScheduleDraft(islandId)
-  const register = useRegisterSchedule(islandId)
+  const askSchedules = useAskSchedules(islandId)
+  const register = useCreateSchedule(islandId)
+  const busy = createDraft.isPending || askSchedules.isPending
 
   // 안내를 확인한 뒤에는 창이 열리자마자 듣기 시작한다.
   const { supported, start } = speech
@@ -92,7 +109,7 @@ function AiWindowPanel({
   const requestDraft = () => {
     const input = text.trim()
     // 듣는 중에는 보내지 않는다: 멈춘 뒤에 도착하는 마지막 문장이 요청에서 빠질 수 있다.
-    if (!input || createDraft.isPending || speech.listening) return
+    if (!input || busy || speech.listening) return
     setRequestError(null)
     createDraft.mutate(input, {
       onSuccess: (draft) => setStep({ name: 'confirm', form: draftToForm(draft) }),
@@ -108,9 +125,40 @@ function AiWindowPanel({
           onClose()
           return
         }
-        setStep({ name: 'fallback', failure })
+        setStep({ name: 'fallback', failure, mode: 'draft' })
       },
     })
+  }
+
+  // [일정 물어보기]: 답과 서버가 실제로 조회한 목록을 함께 보여 준다.
+  const requestQuery = () => {
+    const input = text.trim()
+    if (!input || busy || speech.listening) return
+    setRequestError(null)
+    askSchedules.mutate(input, {
+      onSuccess: (result) => setStep({ name: 'answer', result }),
+      onError: (error) => {
+        const failure = toDraftFailure(error)
+        if (failure.kind === 'error') {
+          setRequestError(failure.message)
+          return
+        }
+        // AI가 안 되면 캘린더를 직접 열어 보게 한다 (specs/ai.md "일정 조회").
+        if (onOpenCalendar) {
+          onOpenCalendar()
+          onClose()
+          return
+        }
+        setStep({ name: 'fallback', failure, mode: 'query' })
+      },
+    })
+  }
+
+  // [캘린더에서 보기]
+  const openCalendar = () => {
+    if (!onOpenCalendar) return
+    onOpenCalendar()
+    onClose()
   }
 
   // [다시 말하기]: 입력 화면으로 돌아가며 바로 다시 듣는다.
@@ -244,7 +292,7 @@ function AiWindowPanel({
                 type="button"
                 className={styles.primaryButton}
                 onClick={requestDraft}
-                disabled={!text.trim() || createDraft.isPending || speech.listening}
+                disabled={!text.trim() || busy || speech.listening}
                 title={speech.listening ? '듣기가 끝나면 누를 수 있어요' : undefined}
               >
                 {createDraft.isPending ? '정리하는 중…' : '일정 만들기'}
@@ -252,10 +300,11 @@ function AiWindowPanel({
               <button
                 type="button"
                 className={styles.secondaryButton}
-                disabled
-                title="캘린더 일정 API가 생기면 연결됩니다"
+                onClick={requestQuery}
+                disabled={!text.trim() || busy || speech.listening}
+                title={speech.listening ? '듣기가 끝나면 누를 수 있어요' : undefined}
               >
-                일정 물어보기
+                {askSchedules.isPending ? '찾아보는 중…' : '일정 물어보기'}
               </button>
             </div>
           </div>
@@ -267,6 +316,12 @@ function AiWindowPanel({
             onSubmit={submitSchedule}
             submitting={register.isPending}
             submitError={register.isError ? toRegisterErrorMessage(register.error) : null}
+          />
+        ) : step.name === 'answer' ? (
+          <AnswerStep
+            result={step.result}
+            onOpenCalendar={onOpenCalendar ? openCalendar : undefined}
+            onAskAgain={startOver}
           />
         ) : step.name === 'done' ? (
           <div className={styles.body}>
@@ -287,13 +342,23 @@ function AiWindowPanel({
             <p className={styles.error} role="alert">
               {step.failure.message}
             </p>
-            <p className={styles.info}>
-              말씀하신 내용은 그대로 두었어요. 일반 일정 추가 화면에서 날짜와 시간만 골라 주세요.
-            </p>
-            <p className={styles.quote}>“{text.trim()}”</p>
-            <p className={styles.hint}>
-              (캘린더 화면이 연결되면 여기서 일정 추가 화면이 자동으로 열립니다.)
-            </p>
+            {step.mode === 'draft' ? (
+              <>
+                <p className={styles.info}>
+                  말씀하신 내용은 그대로 두었어요. 일반 일정 추가 화면에서 날짜와 시간만 골라
+                  주세요.
+                </p>
+                <p className={styles.quote}>“{text.trim()}”</p>
+                <p className={styles.hint}>
+                  (캘린더 화면이 연결되면 여기서 일정 추가 화면이 자동으로 열립니다.)
+                </p>
+              </>
+            ) : (
+              <>
+                <p className={styles.info}>캘린더에서 일정을 직접 확인해 주세요.</p>
+                <p className={styles.hint}>(캘린더 화면이 연결되면 여기서 캘린더가 열립니다.)</p>
+              </>
+            )}
             <div className={styles.actions}>
               <button
                 type="button"
@@ -425,5 +490,52 @@ function MicIcon() {
         strokeLinecap="round"
       />
     </svg>
+  )
+}
+
+type AnswerStepProps = {
+  result: ScheduleQueryResult
+  onOpenCalendar?: () => void
+  onAskAgain: () => void
+}
+
+/** 일정 조회 답. AI 답 아래에 서버가 실제로 조회한 목록을 보여 줘서, 답이 틀려도 바로 확인할 수 있게 한다. */
+function AnswerStep({ result, onOpenCalendar, onAskAgain }: AnswerStepProps) {
+  const hidden = result.total - result.schedules.length
+  return (
+    <div className={styles.body}>
+      {/* AI가 쓴 글이라 일반 텍스트로만 보여 준다 (HTML·마크다운으로 그리지 않음). */}
+      <p className={styles.quote} aria-live="polite">
+        {result.answer}
+      </p>
+
+      {result.schedules.length > 0 && (
+        <ul className={styles.scheduleList} aria-label="찾은 일정">
+          {result.schedules.map((schedule) => (
+            <li key={schedule.id} className={styles.scheduleItem}>
+              <span className={styles.scheduleWhen}>{formatScheduleWhen(schedule)}</span>
+              <span className={styles.scheduleTitle}>{schedule.title}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {hidden > 0 && <p className={styles.hint}>외 {hidden}개는 캘린더에서 볼 수 있어요.</p>}
+
+      <div className={styles.actions}>
+        {onOpenCalendar && (
+          <button type="button" className={styles.primaryButton} onClick={onOpenCalendar} autoFocus>
+            캘린더에서 보기
+          </button>
+        )}
+        <button
+          type="button"
+          className={styles.secondaryButton}
+          onClick={onAskAgain}
+          autoFocus={!onOpenCalendar}
+        >
+          다시 물어보기
+        </button>
+      </div>
+    </div>
   )
 }
