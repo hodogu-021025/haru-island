@@ -1,57 +1,58 @@
 # 코드 오너. 바꾼 파일마다 그 파일의 코드 오너 중 한 명이 승인해야 dev/main에 머지됩니다 (CONTRIBUTING.md "리뷰 규칙").
 # 아래로 갈수록 우선합니다: 한 파일에 여러 줄이 맞으면 마지막 줄의 코드 오너만 적용됩니다.
-# 묶음 폴더에는 hodogu-021025(전체 팀장)와 그 묶음의 팀장을 함께 적어서, 둘 중 한 명의 승인이면 됩니다.
+# 묶음 폴더에는 그 묶음의 팀장만 적습니다. PR을 열면 그 팀장만 리뷰어로 지정되고, 그 팀장의 승인으로 머지됩니다.
+# 묶음 팀장 본인의 PR은 승인할 다른 코드 오너가 없어서, 총괄 팀장(hodogu-021025)이 확인한 뒤 관리자 권한으로 머지합니다.
 
-# 기본: 전체 팀장. 공통 코드(common, auth), 설정, 규칙 문서, 3D 장면, 배포는 여기에 남습니다.
+# 기본: 총괄 팀장. 공통 코드(common, auth), 설정, 규칙 문서, 3D 장면, 배포는 여기에 남습니다.
 * @hodogu-021025
 
 # 마이그레이션은 한 폴더에 모든 기능이 함께 있어서 두 팀장 모두 승인할 수 있게 둡니다. 버전 순서는 CI가 검사합니다.
-/backend/src/main/resources/db/migration/ @hodogu-021025 @kpj9218 @fhxjzk
+/backend/src/main/resources/db/migration/ @kpj9218 @fhxjzk
 
 # ---------------------------------------------------------------- 1팀: 섬·실시간·채팅 (팀장 kpj9218)
 # 섬과 멤버(donggu1121), 실시간 동기화·음성·화상(kpj9218), 채팅·신고(weenybeeny03)
-/backend/src/main/java/com/haruisland/island/ @hodogu-021025 @kpj9218
-/backend/src/main/java/com/haruisland/world/ @hodogu-021025 @kpj9218
-/backend/src/main/java/com/haruisland/chat/ @hodogu-021025 @kpj9218
-/backend/src/main/java/com/haruisland/media/ @hodogu-021025 @kpj9218
-/backend/src/test/java/com/haruisland/island/ @hodogu-021025 @kpj9218
-/backend/src/test/java/com/haruisland/world/ @hodogu-021025 @kpj9218
-/backend/src/test/java/com/haruisland/chat/ @hodogu-021025 @kpj9218
-/backend/src/test/java/com/haruisland/media/ @hodogu-021025 @kpj9218
-/frontend/src/features/island/ @hodogu-021025 @kpj9218
-/frontend/src/features/chat/ @hodogu-021025 @kpj9218
-/frontend/src/features/media/ @hodogu-021025 @kpj9218
-# 프론트 world 폴더는 3D 장면(전체 팀장)이고, 그 안의 좌표 동기화(sync)만 1팀이 맡습니다.
-/frontend/src/features/world/sync/ @hodogu-021025 @kpj9218
-/frontend/src/shared/ws/ @hodogu-021025 @kpj9218
-/specs/island.md @hodogu-021025 @kpj9218
-/specs/world.md @hodogu-021025 @kpj9218
-/specs/chat.md @hodogu-021025 @kpj9218
-/specs/media.md @hodogu-021025 @kpj9218
+/backend/src/main/java/com/haruisland/island/ @kpj9218
+/backend/src/main/java/com/haruisland/world/ @kpj9218
+/backend/src/main/java/com/haruisland/chat/ @kpj9218
+/backend/src/main/java/com/haruisland/media/ @kpj9218
+/backend/src/test/java/com/haruisland/island/ @kpj9218
+/backend/src/test/java/com/haruisland/world/ @kpj9218
+/backend/src/test/java/com/haruisland/chat/ @kpj9218
+/backend/src/test/java/com/haruisland/media/ @kpj9218
+/frontend/src/features/island/ @kpj9218
+/frontend/src/features/chat/ @kpj9218
+/frontend/src/features/media/ @kpj9218
+# 프론트 world 폴더는 3D 장면(총괄 팀장)이고, 그 안의 좌표 동기화(sync)만 1팀이 맡습니다.
+/frontend/src/features/world/sync/ @kpj9218
+/frontend/src/shared/ws/ @kpj9218
+/specs/island.md @kpj9218
+/specs/world.md @kpj9218
+/specs/chat.md @kpj9218
+/specs/media.md @kpj9218
 
 # ---------------------------------------------------------------- 2팀: 일정·AI·관리자·상점 (팀장 fhxjzk)
 # 캘린더·하루 기록·여행(fhxjzk), AI 섬지기·관리자 기본(DOHYEON0330), 결제·상점·문의·공지(Leedong77)
-/backend/src/main/java/com/haruisland/calendar/ @hodogu-021025 @fhxjzk
-/backend/src/main/java/com/haruisland/record/ @hodogu-021025 @fhxjzk
-/backend/src/main/java/com/haruisland/ai/ @hodogu-021025 @fhxjzk
-/backend/src/main/java/com/haruisland/admin/ @hodogu-021025 @fhxjzk
-/backend/src/main/java/com/haruisland/shop/ @hodogu-021025 @fhxjzk
-/backend/src/test/java/com/haruisland/calendar/ @hodogu-021025 @fhxjzk
-/backend/src/test/java/com/haruisland/record/ @hodogu-021025 @fhxjzk
-/backend/src/test/java/com/haruisland/ai/ @hodogu-021025 @fhxjzk
-/backend/src/test/java/com/haruisland/admin/ @hodogu-021025 @fhxjzk
-/backend/src/test/java/com/haruisland/shop/ @hodogu-021025 @fhxjzk
-/frontend/src/features/calendar/ @hodogu-021025 @fhxjzk
-/frontend/src/features/record/ @hodogu-021025 @fhxjzk
-/frontend/src/features/ai/ @hodogu-021025 @fhxjzk
-/frontend/src/features/admin/ @hodogu-021025 @fhxjzk
-/frontend/src/features/shop/ @hodogu-021025 @fhxjzk
-/specs/calendar.md @hodogu-021025 @fhxjzk
-/specs/trip.md @hodogu-021025 @fhxjzk
-/specs/record.md @hodogu-021025 @fhxjzk
-/specs/ai.md @hodogu-021025 @fhxjzk
-/specs/admin.md @hodogu-021025 @fhxjzk
-/specs/shop.md @hodogu-021025 @fhxjzk
+/backend/src/main/java/com/haruisland/calendar/ @fhxjzk
+/backend/src/main/java/com/haruisland/record/ @fhxjzk
+/backend/src/main/java/com/haruisland/ai/ @fhxjzk
+/backend/src/main/java/com/haruisland/admin/ @fhxjzk
+/backend/src/main/java/com/haruisland/shop/ @fhxjzk
+/backend/src/test/java/com/haruisland/calendar/ @fhxjzk
+/backend/src/test/java/com/haruisland/record/ @fhxjzk
+/backend/src/test/java/com/haruisland/ai/ @fhxjzk
+/backend/src/test/java/com/haruisland/admin/ @fhxjzk
+/backend/src/test/java/com/haruisland/shop/ @fhxjzk
+/frontend/src/features/calendar/ @fhxjzk
+/frontend/src/features/record/ @fhxjzk
+/frontend/src/features/ai/ @fhxjzk
+/frontend/src/features/admin/ @fhxjzk
+/frontend/src/features/shop/ @fhxjzk
+/specs/calendar.md @fhxjzk
+/specs/trip.md @fhxjzk
+/specs/record.md @fhxjzk
+/specs/ai.md @fhxjzk
+/specs/admin.md @fhxjzk
+/specs/shop.md @fhxjzk
 
-# 코드 오너 규칙 자체는 전체 팀장만 바꿉니다 (맨 아래에 둬서 위의 어떤 줄보다 우선).
+# 코드 오너 규칙 자체는 총괄 팀장만 바꿉니다 (맨 아래에 둬서 위의 어떤 줄보다 우선).
 /.github/CODEOWNERS @hodogu-021025
