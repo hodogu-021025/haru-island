@@ -25,8 +25,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @IntegrationTest
 class InviteNotificationTest {
 
-    static final long OWNER = 9701;
-    static final long INVITEE = 9702;
+    static final long OWNER = 8201;
+    static final long INVITEE = 8202;
 
     @Autowired
     IslandInviteService inviteService;
