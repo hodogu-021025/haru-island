@@ -4,6 +4,7 @@ import {
   fetchAdminMe,
   fetchAdminMember,
   fetchAdminMembers,
+  fetchAdminStats,
   type AdminActionFilter,
   type AdminMemberFilter,
 } from './api'
@@ -11,6 +12,7 @@ import {
 export const adminKeys = {
   me: ['admin', 'me'] as const,
   actions: (filter: AdminActionFilter) => ['admin', 'actions', filter] as const,
+  stats: ['admin', 'stats'] as const,
   members: (filter: AdminMemberFilter) => ['admin', 'members', filter] as const,
   member: (id: number) => ['admin', 'member', id] as const,
 }
@@ -34,6 +36,15 @@ export function useAdminActions(filter: AdminActionFilter) {
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (lastPage) =>
       lastPage.hasMore ? lastPage.items[lastPage.items.length - 1]?.id : undefined,
+  })
+}
+
+/** 대시보드 숫자. 화면을 켜 둔 동안 1분마다 새로 센다. */
+export function useAdminStats() {
+  return useQuery({
+    queryKey: adminKeys.stats,
+    queryFn: fetchAdminStats,
+    refetchInterval: 60_000,
   })
 }
 

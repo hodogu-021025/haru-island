@@ -287,6 +287,20 @@ class ScheduleApiTest {
 
     @Test
     @WithAuthUser(userId = MEMBER)
+    @DisplayName("제목에 줄바꿈(\\n, \\r, U+0085, U+2028, U+2029)이 있으면 400이고 필드는 title")
+    void rejectsTitleWithLineBreak() throws Exception {
+        for (String lineBreak : new String[] {"\\n", "\\r", "\\u0085", "\\u2028", "\\u2029"}) {
+            create("{\"title\": \"점심" + lineBreak
+                            + "회의\", \"allDay\": true, \"startDate\": \"2026-12-05\", \"endDate\": \"2026-12-06\"}")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("title"))
+                    .andExpect(jsonPath("$.fieldErrors[0].message").value("일정 제목은 줄바꿈 없이 50자 이하여야 합니다"));
+        }
+        assertThat(countSchedules()).isZero();
+    }
+
+    @Test
+    @WithAuthUser(userId = MEMBER)
     @DisplayName("제목 길이는 앞뒤 공백을 뺀 글자 수로 센다: 공백 포함 54자, 이모지 50개도 50자라 저장된다")
     void countsTitleLengthAfterStrip() throws Exception {
         String fifty = "가".repeat(50);
