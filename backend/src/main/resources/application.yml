@@ -82,6 +82,7 @@ app:
     report: { limit: 10, window: 1h }         # 신고 작성, 사용자당
     inquiry: { limit: 10, window: 1h }        # 문의 작성, 사용자당
     payment-order: { limit: 10, window: 1m }  # 재화 충전 주문 만들기, 사용자당
+    chat: { limit: 10, window: 10s }          # 전체 채팅 보내기, 사용자당
 
   # 토스페이먼츠 결제 (specs/shop.md "재화 충전"). 테스트 키라 실제 돈은 나가지 않는다.
   toss:

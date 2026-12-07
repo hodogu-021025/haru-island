@@ -296,6 +296,7 @@ class RateLimiterTest {
         assertThat(limits.report()).isEqualTo(new RateLimit(10, Duration.ofHours(1)));
         assertThat(limits.inquiry()).isEqualTo(new RateLimit(10, Duration.ofHours(1)));
         assertThat(limits.paymentOrder()).isEqualTo(new RateLimit(10, Duration.ofMinutes(1)));
+        assertThat(limits.chat()).isEqualTo(new RateLimit(10, Duration.ofSeconds(10)));
     }
 
     private static MockHttpServletRequest requestFrom(String ip) {
