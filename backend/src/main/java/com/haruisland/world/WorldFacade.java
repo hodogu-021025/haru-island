@@ -23,7 +23,8 @@ public class WorldFacade {
     private final StompSessionRegistry sessionRegistry;
 
     /**
-     * 그 사용자의 실시간 연결을 사유 코드로 끊는다. 연결돼 있지 않으면 아무것도 하지 않는다 (specs/world.md의 연결 종료 사유 코드).
+     * 그 사용자의 실시간 연결을 사유 코드로 끊고, 섬에 들어가 있었으면 바로 퇴장(LEAVE)시킨다. 연결돼 있지 않으면 아무것도 하지 않는다
+     * (specs/world.md의 연결 종료 사유 코드).
      *
      * <ul>
      *   <li>로그인: 다른 기기 로그인 {@code OTHER_DEVICE_LOGIN}, 로그아웃·재사용 감지·강제 로그아웃 {@code LOGGED_OUT}
