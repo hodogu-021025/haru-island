@@ -24,9 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class IslandApiTest {
 
-    static final long OWNER = 9101;
-    static final long MEMBER = 9102;
-    static final long ALONE = 9103;
+    static final long OWNER = 8801;
+    static final long MEMBER = 8802;
+    static final long ALONE = 8803;
 
     @Autowired
     MockMvc mockMvc;
