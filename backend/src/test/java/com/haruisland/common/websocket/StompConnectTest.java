@@ -171,7 +171,8 @@ class StompConnectTest {
     void rejectsSendingStraightToTopic() throws Exception {
         given(verifier.verify("good-token")).willReturn(new VerifiedToken(new AuthUser(7L, Role.USER), EXPIRES_AT));
         given(verifier.verify("other-token")).willReturn(new VerifiedToken(new AuthUser(8L, Role.USER), EXPIRES_AT));
-        String destination = "/topic/island/1/chat";
+        // 섬 채널은 그 섬 멤버만 구독할 수 있어서(world의 IslandSubscriptionGuard), 구독 확인이 없는 주소로 시험한다.
+        String destination = "/topic/test/chat";
 
         StompSession listening =
                 connect(ALLOWED_ORIGIN, "Bearer good-token", new Recorder()).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
@@ -205,7 +206,8 @@ class StompConnectTest {
     void rejectsMessageFrameStraightToTopic() throws Exception {
         given(verifier.verify("good-token")).willReturn(new VerifiedToken(new AuthUser(7L, Role.USER), EXPIRES_AT));
         given(verifier.verify("other-token")).willReturn(new VerifiedToken(new AuthUser(8L, Role.USER), EXPIRES_AT));
-        String destination = "/topic/island/1/chat";
+        // 위 테스트와 같이 구독 확인이 없는 주소로 시험한다.
+        String destination = "/topic/test/chat";
 
         StompSession listening =
                 connect(ALLOWED_ORIGIN, "Bearer good-token", new Recorder()).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
