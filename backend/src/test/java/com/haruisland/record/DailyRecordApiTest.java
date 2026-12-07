@@ -33,8 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class DailyRecordApiTest {
 
-    static final long ME = 9101;
-    static final long OTHER = 9102;
+    static final long ME = 9801;
+    static final long OTHER = 9802;
     static final String BASE = "/api/me/daily-records";
 
     @Autowired
@@ -140,11 +140,14 @@ class DailyRecordApiTest {
 
     @Test
     @WithAuthUser(userId = ME)
-    @DisplayName("한 줄에 줄바꿈이 있으면 400이고 필드는 content")
+    @DisplayName("한 줄에 줄바꿈(\\n, \\r, U+0085, U+2028, U+2029)이 있으면 400이고 필드는 content")
     void contentNewline() throws Exception {
-        write("2026-12-03", "{\"mood\": \"GOOD\", \"content\": \"첫 줄\\n둘째 줄\"}")
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("content"));
+        for (String lineBreak : new String[] {"\\n", "\\r", "\\u0085", "\\u2028", "\\u2029"}) {
+            write("2026-12-03", "{\"mood\": \"GOOD\", \"content\": \"첫 줄" + lineBreak + "둘째 줄\"}")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("content"));
+        }
+        assertThat(countRecords(ME)).isZero();
     }
 
     @Test

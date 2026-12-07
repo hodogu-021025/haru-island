@@ -38,7 +38,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -59,7 +62,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @IntegrationTest
 @Transactional
+@ExtendWith(OutputCaptureExtension.class)
 class PaymentApiTest {
+
+    private static final String NOT_APPLIED_LOG = "토스 승인을 반영하지 못함";
 
     private static final AtomicInteger NICKNAMES = new AtomicInteger();
     private static final Instant APPROVED_AT = Instant.parse("2026-12-04T08:00:00Z");
@@ -335,7 +341,7 @@ class PaymentApiTest {
 
     @Test
     @DisplayName("환불 중·취소된 주문에는 승인을 반영하지 않는다")
-    void doesNotApproveRefundingOrder() throws Exception {
+    void doesNotApproveRefundingOrder(CapturedOutput output) throws Exception {
         long userId = insertUserWithBalance(0);
         String orderId = createOrder(userId);
         jdbcTemplate.update(
@@ -349,6 +355,7 @@ class PaymentApiTest {
                 .isEqualTo(ShopErrorCode.PAYMENT_ALREADY_PROCESSED);
         assertThat(paymentRow(orderId)).containsEntry("status", "CANCELED");
         assertThat(balanceOf(userId)).isZero();
+        assertThat(output).contains(NOT_APPLIED_LOG);
     }
 
     @Test
@@ -393,8 +400,8 @@ class PaymentApiTest {
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    @DisplayName("두 탭에서 동시에 승인을 요청해도 하나만 재화를 넣고 나머지는 PAYMENT_ALREADY_PROCESSED다")
-    void concurrentConfirm() throws Exception {
+    @DisplayName("두 탭에서 동시에 승인을 요청해도 하나만 재화를 넣고 나머지는 PAYMENT_ALREADY_PROCESSED다. 정상 경우라 ERROR 로그를 남기지 않는다")
+    void concurrentConfirm(CapturedOutput output) throws Exception {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         long userId = tx.execute(status -> insertUserWithBalance(0));
         String orderId = paymentService.createOrder(userId, packageId()).orderId();
@@ -428,6 +435,7 @@ class PaymentApiTest {
             assertThat(outcomes).containsExactlyInAnyOrder("OK", ShopErrorCode.PAYMENT_ALREADY_PROCESSED.code());
             assertThat(balanceOf(userId)).isEqualTo(100L);
             assertThat(chargeCount(userId)).isOne();
+            assertThat(output).doesNotContain(NOT_APPLIED_LOG);
         } finally {
             executor.shutdownNow();
             // 이 테스트는 실제로 커밋하므로 직접 지운다.

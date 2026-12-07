@@ -50,8 +50,11 @@ class AiCallCleanupTest {
     }
 
     @AfterEach
-    void resetClock() {
+    void cleanUp() {
         clock.reset();
+        // 이 테스트는 실제로 커밋하므로, 넣은 기록과 회원을 직접 지운다.
+        jdbcTemplate.update("DELETE FROM ai_calls WHERE user_id = ?", USER_ID);
+        jdbcTemplate.update("DELETE FROM users WHERE id = ?", USER_ID);
     }
 
     @Test

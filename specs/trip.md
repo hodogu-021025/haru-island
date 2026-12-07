@@ -68,5 +68,64 @@
 | DELETE | `/api/islands/{islandId}/trips/{tripId}/places/{placeId}` | 장소 삭제 |
 | PUT | `/api/islands/{islandId}/trips/{tripId}/days/{dayNumber}/order` | 그 날의 순서 바꾸기 (`placeIds` 전체) |
 
+<a id="trip-request"></a>
+### 요청
+여행 만들기·고치기는 모든 값을 다시 보냅니다. `endDate`는 포함하지 않으므로 12월 5일~6일(1박 2일)은 `2026-12-05`~`2026-12-07`입니다.
+
+```json
+{ "title": "제주 여행", "startDate": "2026-12-05", "endDate": "2026-12-07" }
+```
+
+장소 추가는 카카오 장소 검색 결과에서 고른 값(`id`, `place_name`, 도로명 또는 지번 주소, `y`, `x`)을 보냅니다.
+
+```json
+{ "dayNumber": 1, "kakaoPlaceId": "8259425", "name": "협재해변", "address": "제주 제주시 한림읍 협재리 2497-1",
+  "latitude": 33.394, "longitude": 126.239, "memo": "해 질 때" }
+```
+
+| 값 | 규칙 |
+|---|---|
+| `title` | 필수. 앞뒤 공백을 뺀 1~50자 (이모지도 한 글자) |
+| `startDate`, `endDate` | 필수. 끝이 시작보다 늦고 기간은 30일까지 |
+| `dayNumber` | 필수. 1부터 여행 일수까지 |
+| `kakaoPlaceId` | 필수. 숫자 1~20자리 |
+| `name` | 필수. 앞뒤 공백을 뺀 1~100자 |
+| `address` | 선택. 200자까지 |
+| `latitude`, `longitude` | 필수. -90~90, -180~180 |
+| `memo` | 선택. 100자까지. 비우면 메모 없음 |
+
+- 장소 고치기(`PATCH .../places/{placeId}`)는 **보낸 값만** 바꿉니다: `{ "dayNumber": 2 }`는 둘째 날의 맨 뒤로 옮기기, `{ "memo": "..." }`는 메모 고치기, `{ "memo": "" }`는 메모 지우기입니다.
+- 순서 바꾸기(`PUT .../days/{dayNumber}/order`)는 `{ "placeIds": [12, 10, 11] }`처럼 그 날의 장소 id를 **전부** 바꾼 순서대로 보냅니다.
+- 입력값이 틀리면 `400 INVALID_INPUT`이고 `fieldErrors[0].field`가 그 값의 이름입니다. 기간, 여행 일수 밖의 날도 `400 INVALID_INPUT`입니다.
+
+<a id="trip-response"></a>
+### 응답
+여행 목록은 `{ "items": [여행, ...] }`(시작 순서, 장소 없음), 만들기(`201`)·고치기는 여행 하나, 보기는 여행과 날짜별 장소입니다. 장소 추가(`201`)·고치기는 장소 하나, 장소 삭제·순서 바꾸기·여행 삭제는 `204`입니다.
+
+```json
+{
+  "trip": { "id": 7, "title": "제주 여행", "startDate": "2026-12-05", "endDate": "2026-12-07", "dayCount": 2,
+            "authorId": 3, "authorName": "하루", "editable": true, "deletable": true },
+  "days": [
+    { "dayNumber": 1, "date": "2026-12-05", "places": [
+      { "id": 10, "dayNumber": 1, "position": 0, "kakaoPlaceId": "8259425", "name": "협재해변",
+        "address": "제주 제주시 한림읍 협재리 2497-1", "latitude": 33.394, "longitude": 126.239,
+        "memo": "해 질 때", "addedById": 5, "addedByName": "바다" } ] },
+    { "dayNumber": 2, "date": "2026-12-06", "places": [] }
+  ]
+}
+```
+
+| 값 | 뜻 |
+|---|---|
+| `dayCount` | 여행 일수 (1박 2일이면 2) |
+| `authorName`, `addedByName` | 섬을 나갔으면 "나간 섬원", 탈퇴했으면 "탈퇴한 사용자" |
+| `editable`, `deletable` | 요청한 사람이 여행 제목·기간을 고치거나 여행을 지울 수 있는지 (만든 사람 + 섬장). 장소 편집은 섬원 모두라 권한 값이 없습니다 |
+| `days` | 첫째 날부터 마지막 날까지 빠짐없이 있고, 장소가 없는 날은 `places`가 빈 목록 |
+| `position` | 그 날 안의 순서 (0부터 빈틈없이) |
+
+- 다른 섬의 여행·다른 여행의 장소 번호면 `404 NOT_FOUND`, 섬 멤버가 아니면 `403 NOT_ISLAND_MEMBER`입니다.
+- 조회 기간은 `to`가 `from`보다 늦고 62일 이하여야 하며, 아니면 `400 INVALID_INPUT`입니다.
+
 - 코드는 캘린더 담당이 맡으므로 별도 기능 패키지를 만들지 않고 `calendar`(백엔드)와 `features/calendar`(프론트) 안에 둡니다.
 - 나중에 검토: 장소를 일정으로 바로 만들기, AI 섬지기에게 "둘째 날 어디 가?" 묻기.

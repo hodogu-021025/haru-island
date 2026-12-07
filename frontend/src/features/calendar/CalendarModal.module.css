@@ -258,6 +258,25 @@ label.label:has(+ .input) {
   line-height: 1;
 }
 
+/* 날짜 숫자("29일")가 이모지 때문에 중간에서 줄바꿈되지 않게 한다. */
+.calendar :global(.fc-daygrid-day-number) {
+  white-space: nowrap;
+}
+
+/* 좁은 화면(375px)에서는 한 줄에 다 들어가지 않으므로 이모지를 숫자 위에 둔다. */
+@media (width < 480px) {
+  .calendar :global(.fc-daygrid-day-number) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  .dayMood {
+    margin-right: 0;
+    font-size: 0.875rem;
+  }
+}
+
 .day {
   display: flex;
   flex-direction: column;
