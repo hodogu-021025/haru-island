@@ -237,21 +237,6 @@ class AdminInquiryApiTest {
     }
 
     @Test
-    @DisplayName("대시보드의 미처리 문의 수는 OPEN 문의만 센다")
-    void dashboardCountsOpenInquiries() throws Exception {
-        long adminId = insertUser("ADMIN");
-        long userId = insertUser("USER");
-        long before = openInquiries(adminId);
-
-        insertInquiry(userId, "열린 문의 1", "OPEN");
-        insertInquiry(userId, "열린 문의 2", "OPEN");
-        insertInquiry(userId, "닫은 문의", "CLOSED");
-        insertAnswered(userId, "답한 문의", adminId);
-
-        assertThat(openInquiries(adminId) - before).isEqualTo(2);
-    }
-
-    @Test
     @DisplayName("관리자가 아니면 403, 로그인하지 않으면 401")
     void requiresAdmin() throws Exception {
         long userId = insertUser("USER");
@@ -376,15 +361,6 @@ class AdminInquiryApiTest {
         jdbcTemplate.update("DELETE FROM admin_actions WHERE admin_id = ?", adminId);
         jdbcTemplate.update("DELETE FROM inquiries WHERE user_id = ?", userId);
         jdbcTemplate.update("DELETE FROM users WHERE id IN (?, ?)", adminId, userId);
-    }
-
-    private long openInquiries(long adminId) throws Exception {
-        String body = admin(get("/api/admin/stats"), adminId)
-                .andExpect(status().isOk())
-                .andReturn()
-                .getResponse()
-                .getContentAsString();
-        return JsonPath.<Number>read(body, "$.openInquiries").longValue();
     }
 
     private ResultActions admin(

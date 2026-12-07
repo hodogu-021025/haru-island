@@ -96,7 +96,7 @@ class AdminStatsApiTest {
                 .andExpect(jsonPath("$.todayVisitors").doesNotExist())
                 .andExpect(jsonPath("$.islands").doesNotExist())
                 .andExpect(jsonPath("$.openReports").doesNotExist())
-                .andExpect(jsonPath("$.openInquiries").isNumber())
+                .andExpect(jsonPath("$.openInquiries").doesNotExist())
                 .andExpect(jsonPath("$.ai.calls").value(12))
                 .andExpect(jsonPath("$.ai.providerRequests").value(10))
                 .andExpect(jsonPath("$.ai.dailyLimit").value(200))

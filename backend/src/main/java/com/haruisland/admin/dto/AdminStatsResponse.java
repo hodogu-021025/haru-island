@@ -10,7 +10,7 @@ import com.haruisland.ai.AiTodayUsage;
  * @param todayVisitors 오늘 접속자 수. 섬 입장 때 세는 기능(Redis {@code dau:{yyyyMMdd}})이 생기기 전에는 null
  * @param islands 섬 수. 섬 기능에 세는 방법이 생기기 전에는 null
  * @param openReports 미처리 신고 수. 신고 기능이 생기기 전에는 null
- * @param openInquiries 미처리 문의 수 (답변을 기다리는 OPEN 문의)
+ * @param openInquiries 미처리 문의 수. 문의 기능이 생기기 전에는 null
  * @param ai 오늘 AI 호출 수와 무료 하루 한도 대비 사용률
  */
 public record AdminStatsResponse(

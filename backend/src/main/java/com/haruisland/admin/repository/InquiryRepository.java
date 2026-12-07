@@ -46,9 +46,6 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
 
     List<Inquiry> findByStatusAndIdLessThanOrderByIdDesc(InquiryStatus status, Long beforeId, Limit limit);
 
-    /** 그 상태의 문의 수 (대시보드의 미처리 문의는 OPEN). */
-    long countByStatus(InquiryStatus status);
-
     /**
      * 문의 한 건을 행 잠금({@code FOR UPDATE})으로 읽는다. 답변·상태 바꾸기가 쓴다.
      *
