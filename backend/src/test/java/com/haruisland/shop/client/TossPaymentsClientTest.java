@@ -7,6 +7,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withTooManyRequests;
 
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -94,6 +96,18 @@ class TossPaymentsClientTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .body("{\"code\":\"TOO_MANY_REQUESTS\",\"message\":\"요청이 너무 많습니다\"}"));
         assertThat(client.confirm("pk_1", "haru_order1", 1000)).isInstanceOf(TossResult.Unknown.class);
+    }
+
+    @Test
+    @DisplayName("승인: 같은 멱등키의 첫 요청이 처리 중이라는 409는 거절이 아니라 결과를 모르는 것이다")
+    void confirmIdempotentRequestProcessing() {
+        server.expect(requestTo(BASE_URL + "/v1/payments/confirm"))
+                .andRespond(withStatus(HttpStatus.CONFLICT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"code\":\"IDEMPOTENT_REQUEST_PROCESSING\",\"message\":\"이전 요청이 처리 중입니다.\"}"));
+
+        assertThat(client.confirm("pk_1", "haru_order1", 1000))
+                .isEqualTo(new TossResult.Unknown("IDEMPOTENT_REQUEST_PROCESSING"));
     }
 
     @Test

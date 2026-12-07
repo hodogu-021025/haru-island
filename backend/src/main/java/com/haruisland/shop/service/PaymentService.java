@@ -2,6 +2,8 @@ package com.haruisland.shop.service;
 
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
+import com.haruisland.common.ratelimit.RateLimitProperties;
+import com.haruisland.common.ratelimit.RateLimiter;
 import com.haruisland.shop.client.TossPaymentsClient;
 import com.haruisland.shop.client.TossResult;
 import com.haruisland.shop.domain.CurrencyPackage;
@@ -39,10 +41,17 @@ public class PaymentService {
     private final PaymentRepository paymentRepository;
     private final TossPaymentsClient tossPaymentsClient;
     private final ChargeRecorder chargeRecorder;
+    private final RateLimiter rateLimiter;
+    private final RateLimitProperties rateLimits;
 
-    /** 판매 중인 패키지로 READY 주문을 만든다. 금액과 재화 수량은 패키지 값을 복사한다. */
+    /**
+     * 판매 중인 패키지로 READY 주문을 만든다. 금액과 재화 수량은 패키지 값을 복사한다.
+     *
+     * <p>부를 때마다 주문이 하나씩 생기므로 사용자별 호출 횟수를 제한한다 ({@code app.rate-limit.payment-order}, 넘으면 429).
+     */
     @Transactional
     public OrderResponse createOrder(Long userId, Long packageId) {
+        rateLimiter.checkUser("payment-order", userId, rateLimits.paymentOrder());
         CurrencyPackage currencyPackage = currencyPackageRepository
                 .findByIdAndOnSaleTrue(packageId)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));

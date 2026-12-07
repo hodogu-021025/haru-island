@@ -21,6 +21,7 @@ import com.haruisland.shop.client.TossPaymentsClient;
 import com.haruisland.shop.client.TossResult;
 import com.haruisland.shop.domain.ShopErrorCode;
 import com.haruisland.shop.dto.ConfirmPaymentRequest;
+import com.haruisland.shop.service.ChargeRecorder;
 import com.haruisland.shop.service.PaymentService;
 import com.haruisland.support.IntegrationTest;
 import jakarta.persistence.EntityManager;
@@ -72,6 +73,9 @@ class PaymentApiTest {
 
     @Autowired
     PaymentService paymentService;
+
+    @Autowired
+    ChargeRecorder chargeRecorder;
 
     @Autowired
     PlatformTransactionManager transactionManager;
@@ -298,6 +302,56 @@ class PaymentApiTest {
     }
 
     @Test
+    @DisplayName("주문 만들기는 사용자별로 1분에 10번까지다 (넘으면 TOO_MANY_REQUESTS)")
+    void createOrderRateLimited() throws Exception {
+        long userId = insertUserWithBalance(0);
+        for (int i = 0; i < 10; i++) {
+            createOrder(userId);
+        }
+
+        mockMvc.perform(post("/api/payments/orders")
+                        .with(loggedInAs(userId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"packageId\":" + packageId() + "}"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("TOO_MANY_REQUESTS"));
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM payments WHERE user_id = ?", Long.class, userId))
+                .isEqualTo(10L);
+    }
+
+    @Test
+    @DisplayName("실패로 적었던 주문이라도 토스가 승인했다고 확인해 주면 DONE으로 바꾸고 재화를 넣는다 (마지막 방어선)")
+    void approveFailedOrder() throws Exception {
+        long userId = insertUserWithBalance(0);
+        String orderId = createOrder(userId);
+        jdbcTemplate.update("UPDATE payments SET status = 'FAILED' WHERE order_id = ?", orderId);
+
+        chargeRecorder.approve(paymentIdOf(orderId), PAYMENT_KEY, APPROVED_AT);
+
+        assertThat(paymentRow(orderId)).containsEntry("status", "DONE");
+        assertThat(balanceOf(userId)).isEqualTo(100L);
+        assertThat(chargeCount(userId)).isOne();
+    }
+
+    @Test
+    @DisplayName("환불 중·취소된 주문에는 승인을 반영하지 않는다")
+    void doesNotApproveRefundingOrder() throws Exception {
+        long userId = insertUserWithBalance(0);
+        String orderId = createOrder(userId);
+        jdbcTemplate.update(
+                "UPDATE payments SET status = 'CANCELED', payment_key = 'tgen_old_key', approved_at = now(),"
+                        + " canceled_at = now() WHERE order_id = ?",
+                orderId);
+
+        assertThatThrownBy(() -> chargeRecorder.approve(paymentIdOf(orderId), PAYMENT_KEY, APPROVED_AT))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ShopErrorCode.PAYMENT_ALREADY_PROCESSED);
+        assertThat(paymentRow(orderId)).containsEntry("status", "CANCELED");
+        assertThat(balanceOf(userId)).isZero();
+    }
+
+    @Test
     @DisplayName("로그인하지 않으면 주문·승인·내역 모두 쓸 수 없다")
     void requiresLogin() throws Exception {
         mockMvc.perform(post("/api/payments/orders")
@@ -384,7 +438,63 @@ class PaymentApiTest {
         }
     }
 
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("첫 승인이 토스에서 처리되는 동안 두 번째 요청이 와도, 주문은 실패가 되지 않고 첫 요청이 재화를 넣는다")
+    void secondConfirmWhileFirstIsProcessing() throws Exception {
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        long userId = tx.execute(status -> insertUserWithBalance(0));
+        String orderId = paymentService.createOrder(userId, packageId()).orderId();
+        CountDownLatch secondDone = new CountDownLatch(1);
+        AtomicInteger calls = new AtomicInteger();
+        // 첫 호출은 두 번째 요청이 끝날 때까지 토스가 처리 중인 것처럼 기다렸다가 승인한다.
+        // 두 번째 호출은 토스가 409 IDEMPOTENT_REQUEST_PROCESSING을 준 것과 같다 (클라이언트가 Unknown으로 바꿈).
+        given(tossPaymentsClient.confirm(anyString(), anyString(), anyLong())).willAnswer(invocation -> {
+            if (calls.incrementAndGet() == 1) {
+                secondDone.await(10, TimeUnit.SECONDS);
+                return new TossResult.Approved(PAYMENT_KEY, orderId, 1000, APPROVED_AT);
+            }
+            return new TossResult.Unknown("IDEMPOTENT_REQUEST_PROCESSING");
+        });
+        given(tossPaymentsClient.lookup(anyString())).willReturn(new TossResult.Unknown("IN_PROGRESS"));
+        ConfirmPaymentRequest request = new ConfirmPaymentRequest(PAYMENT_KEY, orderId, 1000L);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<String> first = executor.submit(() -> outcomeOf(() -> paymentService.confirm(userId, request)));
+            while (calls.get() < 1) {
+                Thread.onSpinWait();
+            }
+            String second = outcomeOf(() -> paymentService.confirm(userId, request));
+            secondDone.countDown();
+
+            assertThat(second).isEqualTo(ShopErrorCode.PAYMENT_CONFIRM_FAILED.code());
+            assertThat(first.get(10, TimeUnit.SECONDS)).isEqualTo("OK");
+            assertThat(paymentRow(orderId)).containsEntry("status", "DONE");
+            assertThat(balanceOf(userId)).isEqualTo(100L);
+        } finally {
+            executor.shutdownNow();
+            // 이 테스트는 실제로 커밋하므로 직접 지운다.
+            jdbcTemplate.update("DELETE FROM currency_ledger WHERE user_id = ?", userId);
+            jdbcTemplate.update("DELETE FROM payments WHERE user_id = ?", userId);
+            jdbcTemplate.update("DELETE FROM wallets WHERE user_id = ?", userId);
+            jdbcTemplate.update("DELETE FROM users WHERE id = ?", userId);
+        }
+    }
+
     // ---------------------------------------------------------------- 도우미
+
+    private static String outcomeOf(Runnable confirm) {
+        try {
+            confirm.run();
+            return "OK";
+        } catch (BusinessException e) {
+            return e.getErrorCode().code();
+        }
+    }
+
+    private long paymentIdOf(String orderId) {
+        return jdbcTemplate.queryForObject("SELECT id FROM payments WHERE order_id = ?", Long.class, orderId);
+    }
 
     private String createOrder(long userId) throws Exception {
         String body = mockMvc.perform(post("/api/payments/orders")

@@ -7,6 +7,7 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Base64;
 import java.util.Map;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -29,8 +30,17 @@ import org.springframework.web.client.RestClientException;
 @Component
 public class TossPaymentsClient {
 
-    /** 같은 결제 키를 이미 승인한 경우 토스가 주는 코드. 결과를 모르는 것으로 보고 조회로 확인한다. */
-    private static final String ALREADY_PROCESSED_PAYMENT = "ALREADY_PROCESSED_PAYMENT";
+    /**
+     * 승인 요청에 4xx로 답했지만 거절이 아닌 코드. 결과를 모르는 것으로 보고 조회로 확인한다.
+     *
+     * <ul>
+     *   <li>{@code ALREADY_PROCESSED_PAYMENT}: 같은 결제 키를 이미 승인함
+     *   <li>{@code IDEMPOTENT_REQUEST_PROCESSING}(409): 같은 멱등키의 첫 요청이 아직 처리 중. 거절로 보면 주문이 FAILED가 되어, 첫 요청이
+     *       승인을 받아도 재화를 넣지 못한다 (성공 화면 새로고침, React StrictMode의 effect 두 번 실행).
+     * </ul>
+     */
+    private static final Set<String> NOT_REJECTED_CODES =
+            Set.of("ALREADY_PROCESSED_PAYMENT", "IDEMPOTENT_REQUEST_PROCESSING");
 
     private final TossProperties properties;
     private final RestClient restClient;
@@ -78,8 +88,7 @@ public class TossPaymentsClient {
         } catch (HttpClientErrorException e) {
             TossError error = readError(e);
             // 429(요청이 너무 많음)는 토스가 처리하지 않았다는 뜻일 뿐이라 거절로 보지 않는다.
-            if (ALREADY_PROCESSED_PAYMENT.equals(error.code())
-                    || e.getStatusCode().value() == 429) {
+            if (NOT_REJECTED_CODES.contains(error.code()) || e.getStatusCode().value() == 429) {
                 return new TossResult.Unknown(error.code());
             }
             return new TossResult.Rejected(error.code(), error.message());
