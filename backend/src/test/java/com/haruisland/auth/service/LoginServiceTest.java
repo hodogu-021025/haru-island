@@ -34,7 +34,7 @@ class LoginServiceTest {
     void failsWhenRefreshTokenCannotBeStored() {
         JwtProperties jwtProperties = new JwtProperties("a".repeat(32), Duration.ofMinutes(30), Duration.ofDays(14));
         RateLimit limit = new RateLimit(5, Duration.ofMinutes(15));
-        RateLimitProperties limits = new RateLimitProperties(limit, limit, limit, limit, 50, limit, limit);
+        RateLimitProperties limits = new RateLimitProperties(limit, limit, limit, limit, 50, limit, limit, limit);
 
         User user = mock(User.class);
         when(user.getId()).thenReturn(7L);
@@ -50,10 +50,14 @@ class LoginServiceTest {
                 .when(refreshTokenStore)
                 .replace(anyLong(), anyString(), anyString());
 
+        // 실패 횟수 제한은 이 테스트와 상관없으므로 시도를 허락한다 (가짜의 기본값 false면 429에서 멈춘다).
+        RateLimiter rateLimiter = mock(RateLimiter.class);
+        when(rateLimiter.tryAttempt(anyString(), anyString(), any())).thenReturn(true);
+
         LoginService loginService = new LoginService(
                 userRepository,
                 passwordEncoder,
-                mock(RateLimiter.class),
+                rateLimiter,
                 limits,
                 loginAccountService,
                 new TokenIssuer(jwtProperties, new AppTime(Clock.systemUTC())),
