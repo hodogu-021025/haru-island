@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber'
 import type { RefObject } from 'react'
 import type { Group } from 'three'
-import { MODEL_SCALE } from '../assets'
+import { CHARACTER_SCALE } from '../assets'
 import { useInputStore } from '../input/inputStore'
 import { dampAngle, facingAngle, frameDelta, stepPosition } from '../movement'
 import { canStandAt } from '../terrain/islandLayout'
@@ -44,7 +44,7 @@ export function MyAvatar({ avatarRef }: { avatarRef: RefObject<Group | null> }) 
 
   return (
     <group ref={avatarRef}>
-      <primitive object={model} scale={MODEL_SCALE} />
+      <primitive object={model} scale={CHARACTER_SCALE} />
     </group>
   )
 }
