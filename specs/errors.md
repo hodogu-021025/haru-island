@@ -21,6 +21,7 @@ REST 에러는 [CONVENTIONS.md의 에러 응답 형식](../CONVENTIONS.md#error-
 | 403 | `ADMIN_TARGET_FORBIDDEN` | 관리자가 자기 자신이나 다른 관리자를 정지·경고 | "관리자 계정에는 할 수 없습니다" |
 | 409 | `ALREADY_REPORTED` | 같은 대상을 다시 신고 | "이미 신고했습니다" |
 | 409 | `TOO_MANY_OPEN_INQUIRIES` | 답변을 기다리는(`OPEN`) 문의가 이미 5개 있는데 새 문의를 씀 | "답변을 기다리는 문의가 5개 있어 더 보낼 수 없습니다" |
+| 409 | `TOO_MANY_PINNED_NOTICES` | 고정 공지가 이미 3개인데 공지를 고정하려 함 | (관리자 화면) "공지는 3개까지 고정할 수 있습니다" |
 | 404 | `USER_NOT_FOUND` | 초대한 닉네임의 회원이 없음 | 입력칸에 표시 |
 | 409 | `INVITE_NOT_ALLOWED` | 초대를 보낼 수 없음: 내가 다른 섬에 속해 있음 | "다른 섬에서 나와야 초대할 수 있습니다" |
 | 409 | `INVITEE_UNAVAILABLE` | 받는 사람이 초대를 받을 수 없는 상태 (섬원이 있거나 이미 다른 섬 소속) | "지금은 초대할 수 없는 사용자입니다" |
