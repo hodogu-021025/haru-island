@@ -22,4 +22,10 @@ public class OwnedItemService {
     public void deleteOwnedItems(Long userId) {
         userItemRepository.deleteByUserId(userId);
     }
+
+    /** 그 회원이 그 섬 테마를 가졌는지. 없는 아이템, 테마가 아닌 아이템, 사지 않은 테마는 모두 false. */
+    @Transactional(readOnly = true)
+    public boolean ownsTheme(Long userId, Long themeItemId) {
+        return userItemRepository.ownsTheme(userId, themeItemId);
+    }
 }
