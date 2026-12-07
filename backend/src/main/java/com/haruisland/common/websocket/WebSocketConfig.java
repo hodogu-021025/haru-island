@@ -11,6 +11,7 @@ import org.springframework.scheduling.TaskScheduler;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
+import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
 
 /**
  * WebSocket(STOMP) 설정. 실시간 동기화·채팅·알림이 함께 쓴다.
@@ -38,6 +39,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final AppProperties appProperties;
     private final StompAuthChannelInterceptor authInterceptor;
     private final StompErrorHandler errorHandler;
+    private final WebSocketSessions sessions;
 
     private TaskScheduler heartbeatScheduler;
 
@@ -67,5 +69,11 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
         registration.interceptors(authInterceptor);
+    }
+
+    /** 서버가 연결을 사유 코드로 닫을 수 있게 열린 연결을 기억한다. */
+    @Override
+    public void configureWebSocketTransport(WebSocketTransportRegistration registration) {
+        registration.addDecoratorFactory(sessions);
     }
 }

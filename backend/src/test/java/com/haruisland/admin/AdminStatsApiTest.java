@@ -61,7 +61,10 @@ class AdminStatsApiTest {
     @AfterEach
     void cleanUp() {
         clock.reset();
-        // 이 테스트는 실제로 커밋하므로, 넣은 회원을 직접 지운다.
+        // 이 테스트는 실제로 커밋하므로, 넣은 섬·문의·회원을 직접 지운다.
+        jdbcTemplate.update("DELETE FROM inquiries WHERE user_id IN (?, ?)", TODAY_ID, MEMBER_ID);
+        jdbcTemplate.update("DELETE FROM island_members WHERE user_id IN (?, ?)", TODAY_ID, MEMBER_ID);
+        jdbcTemplate.update("DELETE FROM islands WHERE owner_id IN (?, ?)", TODAY_ID, MEMBER_ID);
         jdbcTemplate.update(
                 "DELETE FROM users WHERE id IN (?, ?, ?, ?, ?)",
                 ADMIN_ID,
@@ -73,7 +76,7 @@ class AdminStatsApiTest {
 
     @Test
     @WithAuthUser(userId = ADMIN_ID, role = Role.ADMIN)
-    @DisplayName("가입자 수와 오늘(한국 날짜) 가입자를 세고, 탈퇴 회원은 빼며, 오늘 AI 사용량을 붙인다")
+    @DisplayName("가입자 수와 오늘(한국 날짜) 가입자, 섬 수, 답변을 기다리는 문의 수를 세고, 탈퇴 회원은 빼며, 오늘 AI 사용량을 붙인다")
     void countsMembersAndAiUsage() throws Exception {
         String before = mockMvc.perform(get("/api/admin/stats"))
                 .andExpect(status().isOk())
@@ -90,13 +93,17 @@ class AdminStatsApiTest {
                 Timestamp.from(NOW),
                 Timestamp.from(NOW),
                 Timestamp.from(NOW));
+        insertIsland(TODAY_ID);
+        insertIsland(MEMBER_ID);
+        insertInquiry(MEMBER_ID, "OPEN");
+        insertInquiry(TODAY_ID, "OPEN");
+        insertInquiry(MEMBER_ID, "ANSWERED"); // 답변한 문의와 닫은 문의는 세지 않는다
+        insertInquiry(MEMBER_ID, "CLOSED");
 
         String after = mockMvc.perform(get("/api/admin/stats"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.todayVisitors").doesNotExist())
-                .andExpect(jsonPath("$.islands").doesNotExist())
                 .andExpect(jsonPath("$.openReports").doesNotExist())
-                .andExpect(jsonPath("$.openInquiries").doesNotExist())
                 .andExpect(jsonPath("$.ai.calls").value(12))
                 .andExpect(jsonPath("$.ai.providerRequests").value(10))
                 .andExpect(jsonPath("$.ai.dailyLimit").value(200))
@@ -108,6 +115,9 @@ class AdminStatsApiTest {
         assertThat(number(after, "$.members") - number(before, "$.members")).isEqualTo(2);
         assertThat(number(after, "$.todaySignups") - number(before, "$.todaySignups"))
                 .isEqualTo(1);
+        assertThat(number(after, "$.islands") - number(before, "$.islands")).isEqualTo(2);
+        assertThat(number(after, "$.openInquiries") - number(before, "$.openInquiries"))
+                .isEqualTo(2);
     }
 
     @Test
@@ -125,6 +135,31 @@ class AdminStatsApiTest {
 
     private static long number(String json, String path) {
         return JsonPath.<Number>read(json, path).longValue();
+    }
+
+    private void insertIsland(long ownerId) {
+        Long islandId = jdbcTemplate.queryForObject(
+                "INSERT INTO islands (owner_id, name, created_at, updated_at) VALUES (?, '통계의 섬', now(), now()) RETURNING id",
+                Long.class,
+                ownerId);
+        jdbcTemplate.update(
+                "INSERT INTO island_members (island_id, user_id, role, created_at, updated_at)"
+                        + " VALUES (?, ?, 'OWNER', now(), now())",
+                islandId,
+                ownerId);
+    }
+
+    /** ANSWERED는 답변·답변 관리자·답변 시각이 함께 있어야 한다 (DB CHECK). CLOSED는 답변 없이 닫은 문의로 넣는다. */
+    private void insertInquiry(long userId, String status) {
+        boolean answered = status.equals("ANSWERED");
+        jdbcTemplate.update(
+                "INSERT INTO inquiries (user_id, category, title, content, status, answer, answered_by, answered_at,"
+                        + " created_at, updated_at) VALUES (?, 'ETC', '통계 문의', '내용', ?, ?, ?, ?, now(), now())",
+                userId,
+                status,
+                answered ? "답변" : null,
+                answered ? ADMIN_ID : null,
+                answered ? Timestamp.from(NOW) : null);
     }
 
     private void insertUser(long id, String nickname, String role, Instant createdAt) {
