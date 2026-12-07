@@ -23,7 +23,7 @@ CREATE UNIQUE INDEX uk_island_invites_island_id_invitee_id_pending
     ON island_invites (island_id, invitee_id) WHERE status = 'PENDING';
 
 -- 내가 받은 대기 중 초대 목록
-CREATE INDEX ix_island_invites_invitee_id_pending ON island_invites (invitee_id) WHERE status = 'PENDING';
+CREATE INDEX idx_island_invites_invitee_id_pending ON island_invites (invitee_id) WHERE status = 'PENDING';
 
 -- 수락하면 받는 사람이 보낸 대기 중 초대를 모두 취소한다
-CREATE INDEX ix_island_invites_inviter_id_pending ON island_invites (inviter_id) WHERE status = 'PENDING';
+CREATE INDEX idx_island_invites_inviter_id_pending ON island_invites (inviter_id) WHERE status = 'PENDING';

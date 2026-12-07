@@ -1,4 +1,31 @@
+/*
+ * 섬 캘린더 창.
+ * 방향: 섬 위에 펼친 종이 다이어리. 따뜻한 흰 바탕, 가는 선, 강조색은 섬의 잔디 초록 하나.
+ * 일정 종류(내 일정·섬원 일정·여행)만 옅은 색 띠로 나눈다.
+ * 색은 .backdrop 변수로 모아 두고, 창 안의 여행 탭(TripTab)과 하루 기록(DailyRecordPanel)도 같은 변수를 쓴다.
+ */
 .backdrop {
+  --isle-ink: #2b2925;
+  --isle-ink-2: #6b665c;
+  --isle-ink-3: #9c968a;
+  --isle-line: #ebe5d9;
+  --isle-line-soft: #f3eee5;
+  --isle-surface: #fffdf9;
+  --isle-surface-2: #f8f4ec;
+  --isle-accent: #3d7a52;
+  --isle-accent-hover: #336947;
+  --isle-accent-soft: #e7f0e9;
+  --isle-sky: #4a7fa0;
+  --isle-sky-soft: #e8f1f6;
+  --isle-amber: #c47a26;
+  --isle-amber-text: #8a5414;
+  --isle-amber-soft: #fbf0e0;
+  --isle-danger: #b4463c;
+  --isle-danger-soft: #fbecea;
+  --isle-radius: 14px;
+  --isle-radius-small: 10px;
+  --isle-focus: 0 0 0 3px rgb(61 122 82 / 28%);
+
   position: fixed;
   inset: 0;
   z-index: 100;
@@ -6,7 +33,8 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgb(15 23 42 / 40%);
+  background: rgb(24 32 28 / 38%);
+  backdrop-filter: blur(3px);
 }
 
 .panel {
@@ -15,9 +43,13 @@
   width: min(1040px, 100%);
   max-height: calc(100vh - 32px);
   overflow-y: auto;
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 20px 48px rgb(15 23 42 / 25%);
+  border-radius: 20px;
+  background: var(--isle-surface);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 60%) inset,
+    0 24px 60px rgb(24 32 28 / 28%);
+  color: var(--isle-ink);
+  font-size: 0.9375rem;
   /* 한국어 단어 중간에서 줄이 바뀌지 않게 한다. */
   word-break: keep-all;
   overflow-wrap: anywhere;
@@ -25,15 +57,64 @@
 
 .header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 16px 20px 0;
+  gap: 12px;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--isle-line-soft);
 }
 
 .title {
   margin: 0;
-  font-size: 1.125rem;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* 달력 / 여행: 회색 홈 안에서 고른 쪽만 흰 조각이 올라온다 */
+.tabs {
+  display: inline-flex;
+  margin-right: auto;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--isle-surface-2);
+}
+
+.tab,
+.tabActive {
+  min-width: 64px;
+  padding: 6px 14px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--isle-ink-2);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.tab:hover {
+  color: var(--isle-ink);
+}
+
+.tabActive {
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(24 32 28 / 12%);
+  color: var(--isle-ink);
+  font-weight: 600;
+}
+
+/* 여행 탭: 달력은 숨겨 두기만 해서, 돌아오면 보던 달이 그대로다. */
+.body[hidden] {
+  display: none;
+}
+
+.tripBody {
+  padding: 16px 20px 20px;
 }
 
 .headerActions {
@@ -43,26 +124,30 @@
 }
 
 .closeButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 32px;
   height: 32px;
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: #52606d;
-  font-size: 1.5rem;
+  color: var(--isle-ink-3);
+  font-size: 1.375rem;
   line-height: 1;
   cursor: pointer;
 }
 
 .closeButton:hover {
-  background: #f0f4f8;
+  background: var(--isle-surface-2);
+  color: var(--isle-ink);
 }
 
 .body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  padding: 12px 20px 20px;
+  gap: 20px;
+  padding: 16px 20px 20px;
 }
 
 /* 넓은 화면에서는 입력 화면을 달력 오른쪽에 둔다. 좁으면 달력 아래로 내려간다. */
@@ -75,65 +160,231 @@
 .calendar {
   min-width: 0;
   /* FullCalendar 색은 CSS 변수로 바꾼다. */
-  --fc-today-bg-color: #fff8e1;
-  --fc-event-bg-color: #7b93db;
-  --fc-event-border-color: #7b93db;
-  --fc-button-bg-color: #52606d;
-  --fc-button-border-color: #52606d;
-  --fc-button-active-bg-color: #3e4c59;
-  --fc-button-active-border-color: #3e4c59;
-  --fc-button-hover-bg-color: #3e4c59;
-  --fc-button-hover-border-color: #3e4c59;
+  --fc-border-color: var(--isle-line-soft);
+  --fc-page-bg-color: var(--isle-surface);
+  --fc-neutral-bg-color: var(--isle-surface-2);
+  --fc-today-bg-color: transparent;
+  --fc-event-bg-color: var(--isle-sky-soft);
+  --fc-event-border-color: var(--isle-sky);
+  --fc-event-text-color: #2c5770;
+  --fc-button-text-color: var(--isle-ink);
+  --fc-button-bg-color: #fff;
+  --fc-button-border-color: var(--isle-line);
+  --fc-button-hover-bg-color: var(--isle-surface-2);
+  --fc-button-hover-border-color: var(--isle-line);
+  --fc-button-active-bg-color: var(--isle-surface-2);
+  --fc-button-active-border-color: var(--isle-line);
+}
+
+/* 달 이동 줄: 왼쪽에 "2026년 12월", 버튼은 작고 조용하게 */
+.calendar :global(.fc .fc-toolbar.fc-header-toolbar) {
+  margin-bottom: 12px;
 }
 
 .calendar :global(.fc-toolbar-title) {
+  color: var(--isle-ink);
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.calendar :global(.fc .fc-button) {
+  padding: 4px 10px;
+  border-radius: 8px;
+  box-shadow: none;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.calendar :global(.fc .fc-button-group > .fc-button) {
+  padding: 4px 8px;
+}
+
+.calendar :global(.fc .fc-button .fc-icon) {
   font-size: 1.125rem;
+  color: var(--isle-ink-2);
+}
+
+.calendar :global(.fc .fc-button:disabled) {
+  color: var(--isle-ink-3);
+  opacity: 1;
+}
+
+.calendar :global(.fc .fc-button:focus),
+.calendar :global(.fc .fc-button-primary:not(:disabled):active:focus) {
+  box-shadow: var(--isle-focus);
+}
+
+/* 표: 바깥 테두리 없이, 칸 사이에만 가는 선 */
+.calendar :global(.fc-theme-standard .fc-scrollgrid) {
+  border: none;
+}
+
+.calendar :global(.fc-theme-standard td),
+.calendar :global(.fc-theme-standard th) {
+  border-color: var(--isle-line-soft);
+}
+
+.calendar :global(.fc-theme-standard td:first-child),
+.calendar :global(.fc-theme-standard th:first-child) {
+  border-left: none;
+}
+
+.calendar :global(.fc-theme-standard td:last-child),
+.calendar :global(.fc-theme-standard th:last-child) {
+  border-right: none;
+}
+
+.calendar :global(.fc-col-header-cell) {
+  border-width: 0 0 1px;
+  background: transparent;
+}
+
+.calendar :global(.fc-col-header-cell-cushion) {
+  padding: 8px 4px;
+  color: var(--isle-ink-3);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.calendar :global(.fc-day-sun .fc-col-header-cell-cushion),
+.calendar :global(.fc-day-sun .fc-daygrid-day-number) {
+  color: #c0503f;
+}
+
+.calendar :global(.fc-day-sat .fc-col-header-cell-cushion),
+.calendar :global(.fc-day-sat .fc-daygrid-day-number) {
+  color: var(--isle-sky);
 }
 
 .calendar :global(.fc-daygrid-day) {
   cursor: pointer;
+  transition: background-color 0.12s;
 }
 
-.calendar :global(.fc-event) {
+.calendar :global(.fc-daygrid-day:hover) {
+  background: var(--isle-surface-2);
+}
+
+.calendar :global(.fc-daygrid-day-frame) {
+  min-height: 88px;
+}
+
+/* 오른쪽에 하루 화면을 연 날짜: 칸 안쪽에 초록 테두리 */
+.calendar .selectedDay,
+.calendar .selectedDay:hover {
+  background: var(--isle-accent-soft);
+  box-shadow: inset 0 0 0 2px var(--isle-accent);
+}
+
+/* 날짜 숫자: 칸 왼쪽 위에 작게 */
+.calendar :global(.fc .fc-daygrid-day-top) {
+  flex-direction: row;
+  padding: 6px 6px 2px;
+}
+
+.calendar :global(.fc-daygrid-day-number) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  color: var(--isle-ink);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  /* 숫자가 이모지 때문에 중간에서 줄바꿈되지 않게 한다. */
+  white-space: nowrap;
+}
+
+.calendar :global(.fc-day-other .fc-daygrid-day-number) {
+  color: var(--isle-ink-3);
+  opacity: 0.6;
+}
+
+/* 오늘: 숫자만 초록 동그라미 */
+.calendar :global(.fc-day-today .fc-daygrid-day-number) {
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--isle-accent);
+  color: #fff;
+  font-weight: 700;
+}
+
+/* 일정·여행 띠: 옅은 바탕에 왼쪽 색 줄 하나 */
+.calendar :global(.fc-daygrid-event) {
+  margin: 1px 4px 0;
+  padding: 1px 6px;
+  border-width: 0 0 0 3px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.5;
   cursor: pointer;
+}
+
+.calendar :global(.fc-daygrid-event:hover) {
+  filter: saturate(1.3) brightness(0.98);
+}
+
+.calendar :global(.fc-event-time) {
+  font-weight: 600;
 }
 
 /* 내가 쓴 일정 (고칠 수 있는 일정) */
 .mine {
-  --fc-event-bg-color: #2f9e77;
-  --fc-event-border-color: #2f9e77;
+  --fc-event-bg-color: var(--isle-accent-soft);
+  --fc-event-border-color: var(--isle-accent);
+  --fc-event-text-color: #2a5a3a;
+}
+
+/* 여행 기간 띠 */
+.trip {
+  --fc-event-bg-color: var(--isle-amber-soft);
+  --fc-event-border-color: var(--isle-amber);
+  --fc-event-text-color: var(--isle-amber-text);
 }
 
 .hint {
-  margin: 8px 0 0;
-  color: #7b8794;
+  margin: 12px 0 0;
+  color: var(--isle-ink-3);
   font-size: 0.8125rem;
 }
 
+/* 오른쪽 칸: 달력과 가는 선으로만 나눈다 */
 .side {
   min-width: 0;
+}
+
+@media (width >= 840px) {
+  .side {
+    padding-left: 20px;
+    border-left: 1px solid var(--isle-line-soft);
+  }
 }
 
 .editor {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 16px;
-  border: 1px solid #e4e7eb;
-  border-radius: 12px;
+  gap: 12px;
 }
 
 .editorTitle {
-  margin: 0 0 4px;
+  margin: 0;
+  color: var(--isle-ink);
   font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
 .label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  color: #3e4c59;
-  font-size: 0.875rem;
+  gap: 6px;
+  color: var(--isle-ink-2);
+  font-size: 0.8125rem;
+  font-weight: 500;
 }
 
 /* 제목 라벨은 글자 수를 같은 줄 오른쪽에 둔다. */
@@ -144,31 +395,58 @@ label.label:has(+ .input) {
 
 .counter,
 .counterOver {
-  font-size: 0.8125rem;
-  color: #7b8794;
+  color: var(--isle-ink-3);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .counterOver {
-  color: #c62828;
+  color: var(--isle-danger);
 }
 
 .input {
   width: 100%;
-  padding: 8px 10px;
-  border: 1px solid #cbd2d9;
-  border-radius: 8px;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--isle-line);
+  border-radius: var(--isle-radius-small);
+  background: #fff;
+  color: var(--isle-ink);
   font: inherit;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.input:focus {
+  border-color: var(--isle-accent);
+  outline: none;
+  box-shadow: var(--isle-focus);
+}
+
+.input:disabled {
+  background: var(--isle-surface-2);
+  color: var(--isle-ink-3);
 }
 
 .input[aria-invalid='true'] {
-  border-color: #c62828;
+  border-color: var(--isle-danger);
 }
 
 .checkbox {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  color: var(--isle-ink);
   font-size: 0.875rem;
+}
+
+.checkbox input,
+.toggle input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--isle-accent);
 }
 
 .period {
@@ -178,74 +456,109 @@ label.label:has(+ .input) {
 
 .error {
   margin: 0;
-  color: #c62828;
+  color: var(--isle-danger);
   font-size: 0.8125rem;
 }
 
 .detailText {
   margin: 0;
-  color: #3e4c59;
-  font-size: 0.9375rem;
+  color: var(--isle-ink);
 }
 
 .detailMeta {
   margin: 0;
-  color: #7b8794;
+  color: var(--isle-ink-3);
   font-size: 0.8125rem;
 }
 
 .confirm {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--isle-radius-small);
+  background: var(--isle-danger-soft);
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 4px;
 }
 
 .primaryButton,
 .secondaryButton,
 .dangerButton {
-  padding: 8px 14px;
-  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--isle-radius-small);
   font: inherit;
   font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
 }
 
 .primaryButton {
-  border: 1px solid #2f9e77;
-  background: #2f9e77;
+  background: var(--isle-accent);
   color: #fff;
 }
 
-.secondaryButton {
-  border: 1px solid #cbd2d9;
-  background: #fff;
-  color: #3e4c59;
+.primaryButton:hover:not(:disabled) {
+  background: var(--isle-accent-hover);
 }
 
-.dangerButton {
-  border: 1px solid #c62828;
+.secondaryButton {
+  border-color: var(--isle-line);
   background: #fff;
-  color: #c62828;
+  color: var(--isle-ink);
+}
+
+.secondaryButton:hover:not(:disabled) {
+  background: var(--isle-surface-2);
+}
+
+/* 지우기는 테두리 없이 빨간 글자만. 눌러야 확인 칸이 열린다. */
+.dangerButton {
+  background: transparent;
+  color: var(--isle-danger);
+}
+
+.dangerButton:hover:not(:disabled) {
+  background: var(--isle-danger-soft);
+}
+
+.primaryButton:focus-visible,
+.secondaryButton:focus-visible,
+.dangerButton:focus-visible,
+.tab:focus-visible,
+.tabActive:focus-visible,
+.closeButton:focus-visible,
+.toggle:focus-within {
+  outline: none;
+  box-shadow: var(--isle-focus);
 }
 
 .primaryButton:disabled,
 .dangerButton:disabled {
-  opacity: 0.6;
+  opacity: 0.5;
   cursor: default;
 }
 
 .toggle {
   display: flex;
   align-items: center;
-  gap: 4px;
-  color: #3e4c59;
+  gap: 6px;
+  padding: 0 4px;
+  border-radius: 6px;
+  color: var(--isle-ink-2);
   font-size: 0.8125rem;
   white-space: nowrap;
   cursor: pointer;
@@ -253,32 +566,54 @@ label.label:has(+ .input) {
 
 /* 날짜 칸의 내 하루 기록 이모지. 날짜 숫자 왼쪽에 둔다. */
 .dayMood {
-  margin-right: 4px;
-  font-size: 1rem;
+  font-size: 0.9375rem;
   line-height: 1;
 }
 
-/* 날짜 숫자("29일")가 이모지 때문에 중간에서 줄바꿈되지 않게 한다. */
-.calendar :global(.fc-daygrid-day-number) {
-  white-space: nowrap;
-}
-
-/* 좁은 화면(375px)에서는 한 줄에 다 들어가지 않으므로 이모지를 숫자 위에 둔다. */
+/* 좁은 화면(375px): 여백을 줄이고, 이모지를 숫자 위에 둔다. */
 @media (width < 480px) {
+  .header {
+    padding: 14px 14px 12px;
+  }
+
+  .body,
+  .tripBody {
+    padding: 12px 10px 16px;
+  }
+
+  .calendar :global(.fc-daygrid-day-frame) {
+    min-height: 72px;
+  }
+
+  .calendar :global(.fc .fc-daygrid-day-top) {
+    justify-content: center;
+    padding: 4px 0 2px;
+  }
+
   .calendar :global(.fc-daygrid-day-number) {
-    display: flex;
     flex-direction: column;
-    align-items: flex-end;
+    gap: 1px;
+    height: auto;
+    padding: 2px 4px;
+  }
+
+  .calendar :global(.fc-day-today .fc-daygrid-day-number) {
+    border-radius: 10px;
+  }
+
+  .calendar :global(.fc-daygrid-event) {
+    margin: 1px 2px 0;
+    padding: 0 3px;
+    font-size: 0.6875rem;
   }
 
   .dayMood {
-    margin-right: 0;
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
   }
 }
 
 .day {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
