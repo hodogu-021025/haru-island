@@ -238,8 +238,8 @@ function AiWindowPanel({
                   onClick={speech.listening ? speech.stop : speech.start}
                   aria-pressed={speech.listening}
                   aria-label={speech.listening ? '듣기 멈추기' : '말하기'}
-                  // 정리하는 동안 새로 들으면, 확인 화면으로 넘어간 뒤에도 보이지 않는 채로 계속 녹음된다.
-                  disabled={createDraft.isPending}
+                  // 정리하거나 찾아보는 동안 새로 들으면, 다음 화면으로 넘어간 뒤에도 보이지 않는 채로 계속 녹음된다.
+                  disabled={busy}
                   autoFocus
                 >
                   <MicIcon />
@@ -273,7 +273,7 @@ function AiWindowPanel({
               onChange={(event) => setText(event.target.value)}
               maxLength={MAX_INPUT_LENGTH}
               rows={3}
-              readOnly={createDraft.isPending}
+              readOnly={busy}
               placeholder="예: 다음 주 금요일 저녁 7시에 민수랑 저녁 약속"
               autoFocus={!supported}
             />

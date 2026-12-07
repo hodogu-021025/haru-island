@@ -93,6 +93,12 @@
 | `banned_words` | 금칙어 | 단어 unique |
 | `admin_actions` | 조치 이력 (관리자, 대상 종류·id, 조치 종류, 사유, 시각) | 수정·삭제 없음 |
 
+<a id="record-action"></a>
+**조치 이력 남기기**: 관리자 조치를 만드는 기능(신고·채팅 관리, 문의·공지, 결제·재화)은 `AdminFacade.recordAction(adminId, actionType, targetType, targetId, reason)`을 부릅니다.
+- **조치를 저장하는 같은 트랜잭션 안에서** 부릅니다. 조치가 롤백되면 이력도 남지 않습니다. 트랜잭션 밖에서 부르면 예외(`IllegalTransactionStateException`)가 납니다.
+- 종류는 `AdminActionType`(정지·해제·경고·신고 기각·메시지 가리기·금칙어 등록·삭제·공지 작성·수정·삭제·문의 답변·상태 변경·환불·재화 지급·회수·권한 변경·강제 접속 종료), 대상은 `AdminTargetType`(`USER`, `REPORT`, `CHAT_MESSAGE`, `BANNED_WORD`, `NOTICE`, `INQUIRY`, `PAYMENT`)입니다. 새 종류가 필요하면 enum과 마이그레이션의 CHECK 제약을 함께 고칩니다.
+- `targetId`는 외래 키가 없어 대상이 지워져도 이력은 남습니다. 사유는 앞뒤 공백을 지우고 500자에서 자릅니다.
+
 ## API
 사용자 쪽 (로그인 필요)
 
@@ -120,7 +126,7 @@
 | PATCH | `/api/admin/inquiries/{id}` | 처리 상태 변경 | 1 |
 | POST | `/api/admin/notices` | 공지 작성 | 1 |
 | PUT · DELETE | `/api/admin/notices/{id}` | 공지 수정 · 삭제 | 1 |
-| GET | `/api/admin/actions?adminId=&type=&from=&to=` | 조치 이력 (`from`·`to`는 날짜) | 1 |
+| GET | `/api/admin/actions?adminId=&type=&targetUserId=&from=&to=&before=&size=` | 조치 이력, 최신순 (`from`·`to`는 한국 날짜이고 `to`는 그날을 빼고 셈, 둘 다 주면 `to`가 `from`보다 늦어야 하고 아니면 400 `INVALID_INPUT`, `before`는 이전 페이지 마지막 id, `size` 1~100·기본 50, 응답 `{items, hasMore}`) | 1 |
 | GET | `/api/admin/ai-usage?days=7` | AI 호출 수·결과별 건수·한도 대비 사용률 | 2 |
 | GET | `/api/admin/ai-usage/failures` | AI 실패 로그 | 2 |
 | GET | `/api/admin/payments?userId=&status=` | 결제 내역 | 2 |

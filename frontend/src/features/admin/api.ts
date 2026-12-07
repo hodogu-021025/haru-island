@@ -18,6 +18,67 @@ export async function fetchAdminMe(): Promise<AdminMe> {
   return data
 }
 
+/** 관리자 조치 종류 (specs/admin.md "조치 이력"). 서버의 AdminActionType과 같다. */
+export type AdminActionType =
+  | 'SUSPEND'
+  | 'UNSUSPEND'
+  | 'WARN'
+  | 'REPORT_DISMISS'
+  | 'MESSAGE_BLIND'
+  | 'BANNED_WORD_ADD'
+  | 'BANNED_WORD_DELETE'
+  | 'NOTICE_CREATE'
+  | 'NOTICE_UPDATE'
+  | 'NOTICE_DELETE'
+  | 'INQUIRY_ANSWER'
+  | 'INQUIRY_STATUS_CHANGE'
+  | 'REFUND'
+  | 'CURRENCY_GRANT'
+  | 'CURRENCY_REVOKE'
+  | 'ROLE_CHANGE'
+  | 'FORCE_DISCONNECT'
+
+export type AdminTargetType =
+  'USER' | 'REPORT' | 'CHAT_MESSAGE' | 'BANNED_WORD' | 'NOTICE' | 'INQUIRY' | 'PAYMENT'
+
+export type AdminAction = {
+  id: number
+  /** UTC ISO 시각 */
+  createdAt: string
+  adminId: number
+  adminName: string | null
+  actionType: AdminActionType
+  targetType: AdminTargetType
+  targetId: number | null
+  /** 대상이 회원일 때만 닉네임 */
+  targetName: string | null
+  reason: string | null
+}
+
+export type AdminActionPage = { items: AdminAction[]; hasMore: boolean }
+
+/** 조치 이력 거르기. 날짜는 'YYYY-MM-DD'(한국 날짜), to는 포함하지 않는다. */
+export type AdminActionFilter = {
+  adminId?: number
+  type?: AdminActionType
+  targetUserId?: number
+  from?: string
+  to?: string
+}
+
+export const ACTION_PAGE_SIZE = 50
+
+/** 조치 이력, 최근 것부터. 다음 쪽은 받은 마지막 id를 before로 넘긴다. */
+export async function fetchAdminActions(
+  filter: AdminActionFilter,
+  before?: number,
+): Promise<AdminActionPage> {
+  const { data } = await apiClient.get<AdminActionPage>('/admin/actions', {
+    params: { ...filter, before, size: ACTION_PAGE_SIZE },
+  })
+  return data
+}
+
 /** 대시보드 숫자 (GET /api/admin/stats). 아직 셀 수 없는 값은 null이다. */
 export type AdminStats = {
   /** 탈퇴 회원을 뺀 가입자 수 */
