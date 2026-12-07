@@ -1,11 +1,13 @@
 package com.haruisland.island.controller;
 
 import com.haruisland.common.security.AuthUser;
+import com.haruisland.island.dto.IslandDetailResponse;
 import com.haruisland.island.dto.MyIslandListResponse;
 import com.haruisland.island.service.IslandService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -20,5 +22,11 @@ public class IslandController {
     @GetMapping("/me")
     MyIslandListResponse myIslands(@AuthenticationPrincipal AuthUser user) {
         return islandService.myIslands(user.userId());
+    }
+
+    /** 섬 정보와 멤버 목록. 섬 멤버만. */
+    @GetMapping("/{islandId}")
+    IslandDetailResponse island(@PathVariable Long islandId, @AuthenticationPrincipal AuthUser user) {
+        return islandService.getIsland(islandId, user.userId());
     }
 }

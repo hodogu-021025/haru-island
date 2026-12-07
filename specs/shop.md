@@ -76,6 +76,7 @@
   }
   ```
   `amount`는 충전·지급이면 +, 구매·회수면 -입니다. `itemId`는 구매 내역에만 있고 나머지는 `null`입니다.
+- **내 아이템 응답** (`GET /api/me/items`): `{ items: [{ itemId, name, type, assetKey, purchasedAt }] }`, 최근에 산 것부터. 한 번 사면 계속 가지므로 판매를 끝낸 아이템도 보여 줍니다. 판매 아이템 수보다 많아질 수 없어 쪽을 나누지 않습니다. `itemId`는 섬 테마 적용 요청의 `itemId`로 그대로 씁니다. 착용·배치 상태는 아바타·섬 꾸미기를 설계할 때 더합니다.
 - 산 아이템은 환불하지 않습니다 (재화로 산 것이라 돈이 오간 것이 아님).
 - **섬 테마 적용**: 섬장이 자기가 가진 테마를 `PUT /api/islands/{islandId}/theme`(본문 `itemId`, 기본 테마로 되돌릴 때는 `null`)으로 적용합니다. 서버는 섬장인지(아니면 `403 NOT_ISLAND_OWNER`), 그 테마를 가졌는지(아니면 `404 NOT_FOUND`) 확인하고 `islands.theme_item_id`를 바꾼 뒤 presence 채널로 `THEME` 이벤트를 보냅니다. 섬 입장 스냅샷에도 테마를 넣습니다. 테마는 프론트에 정의한 색 묶음의 이름(예: `sunset`)이라, 3D 담당은 그 이름에 맞는 하늘·바다·조명 값만 읽어 적용하면 됩니다.
 - 아바타 꾸미기를 착용하면 다른 섬원에게 보여야 하므로, 착용 정보는 섬 입장 스냅샷과 `JOIN`에 함께 넣고 바꿀 때 presence 채널로 알립니다. 자세한 형식은 섬 꾸미기 설계 때 정합니다.
@@ -107,6 +108,7 @@
 - 지갑 잔액은 `currency_ledger`의 합과 항상 같아야 합니다. 잔액을 바꾸는 코드는 **내역 기록과 같은 트랜잭션**에서만 실행합니다.
 - 잔액을 바꾸는 코드(구매·충전·환불·관리자 지급)는 모두 지갑 행을 `FOR UPDATE`로 잠그고 읽습니다. 잠금이 없으면 두 요청이 같은 잔액을 읽고 둘 다 성공하며, `balance >= 0` CHECK로는 이를 막지 못합니다.
 - 회원이 탈퇴하면 `ShopFacade.deleteUserData`가 탈퇴 트랜잭션 안에서 `user_items`와 `wallets`를 지웁니다. `currency_ledger`는 추가만 하는 기록이라 남깁니다.
+- 섬 테마를 적용할 때 섬 기능은 `ShopFacade.ownsTheme(userId, themeItemId)`로 섬장이 가진 테마인지 확인합니다. 기본 테마(`null`)와 산 섬 테마(판매를 끝낸 것 포함)는 true, 없는 아이템·테마가 아닌 아이템·사지 않은 테마는 예외 없이 false입니다.
 - 지갑은 회원 가입 때(섬 생성과 같은 트랜잭션) 잔액 0으로 만듭니다. 가입 코드가 발행하는 `UserSignedUpEvent`를 상점 기능의 리스너가 받아 만듭니다 ([받는 법](users.md#signup-event)). 그래서 결제 담당은 **`wallets` 테이블과 이 리스너를 먼저** 올립니다. 나머지 결제·상점 기능은 병행으로 진행합니다.
 
 ## API
@@ -119,4 +121,4 @@
 | GET | `/api/me/wallet` | 내 잔액과 최근 재화 내역 |
 | GET | `/api/shop/items` | 아이템 목록 (내가 가진 것 표시) |
 | POST | `/api/shop/items/{itemId}/purchase` | 아이템 구매 |
-| GET | `/api/me/items` | 내 아이템 |
+| GET | `/api/me/items` | 내 아이템 (최근에 산 것부터) |

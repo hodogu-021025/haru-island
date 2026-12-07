@@ -59,8 +59,16 @@ class AdminStatsApiTest {
     }
 
     @AfterEach
-    void resetClock() {
+    void cleanUp() {
         clock.reset();
+        // 이 테스트는 실제로 커밋하므로, 넣은 회원을 직접 지운다.
+        jdbcTemplate.update(
+                "DELETE FROM users WHERE id IN (?, ?, ?, ?, ?)",
+                ADMIN_ID,
+                TODAY_ID,
+                YESTERDAY_ID,
+                WITHDRAWN_ID,
+                MEMBER_ID);
     }
 
     @Test
