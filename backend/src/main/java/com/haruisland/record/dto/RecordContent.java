@@ -10,6 +10,7 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import java.util.regex.Pattern;
 
 /**
  * 하루 기록 한 줄 규칙: 줄바꿈이 없고, 앞뒤 공백을 뺀 뒤 {@link DailyRecord#CONTENT_MAX_LENGTH}자 이하 (이모지도 한 글자).
@@ -30,14 +31,16 @@ public @interface RecordContent {
 
     class Validator implements ConstraintValidator<RecordContent, String> {
 
+        /** \n·\r뿐 아니라 U+0085, U+2028, U+2029 같은 줄바꿈도 막는다. */
+        private static final Pattern LINE_BREAK = Pattern.compile("\\R");
+
         @Override
         public boolean isValid(String value, ConstraintValidatorContext context) {
             String content = DailyRecord.normalizeContent(value);
             if (content == null) {
                 return true;
             }
-            return content.indexOf('\n') < 0
-                    && content.indexOf('\r') < 0
+            return !LINE_BREAK.matcher(content).find()
                     && content.codePointCount(0, content.length()) <= DailyRecord.CONTENT_MAX_LENGTH;
         }
     }
