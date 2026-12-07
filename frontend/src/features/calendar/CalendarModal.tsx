@@ -399,7 +399,8 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
                     key={editor.date}
                     date={editor.date}
                     record={recordByDate.get(editor.date)}
-                    loading={records.isPending}
+                    // 달을 넘긴 직후에는 이전 달 기록을 임시로 들고 있다. 이때 쓰기 화면을 열면 있던 기록을 모르고 덮어쓴다.
+                    loading={records.isPending || records.isPlaceholderData}
                     loadFailed={records.isError}
                     onDirtyChange={setDirty}
                   />

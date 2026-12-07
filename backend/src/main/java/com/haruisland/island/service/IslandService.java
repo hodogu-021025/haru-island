@@ -4,8 +4,13 @@ import com.haruisland.common.error.BusinessException;
 import com.haruisland.island.domain.Island;
 import com.haruisland.island.domain.IslandErrorCode;
 import com.haruisland.island.domain.IslandMember;
+import com.haruisland.island.domain.IslandRole;
+import com.haruisland.island.dto.MyIslandListResponse;
+import com.haruisland.island.dto.MyIslandResponse;
 import com.haruisland.island.repository.IslandMemberRepository;
 import com.haruisland.island.repository.IslandRepository;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -51,5 +56,25 @@ public class IslandService {
     @Transactional(readOnly = true)
     public Set<Long> memberIds(Long islandId) {
         return Set.copyOf(islandMemberRepository.findUserIdsByIslandId(islandId));
+    }
+
+    /** 내가 속한 섬 목록. 내 섬(OWNER)이 먼저 온다. */
+    @Transactional(readOnly = true)
+    public MyIslandListResponse myIslands(Long userId) {
+        List<MyIslandResponse> items = islandMemberRepository.findWithIslandByUserId(userId).stream()
+                .sorted(Comparator.comparing(m -> m.getRole() == IslandRole.OWNER ? 0 : 1))
+                .map(MyIslandResponse::from)
+                .toList();
+        return new MyIslandListResponse(items);
+    }
+
+    @Transactional(readOnly = true)
+    public long countIslandsOf(Long userId) {
+        return islandMemberRepository.countByUserId(userId);
+    }
+
+    @Transactional(readOnly = true)
+    public long countIslands() {
+        return islandRepository.count();
     }
 }
