@@ -50,10 +50,14 @@ class LoginServiceTest {
                 .when(refreshTokenStore)
                 .replace(anyLong(), anyString(), anyString());
 
+        // 실패 횟수 제한은 이 테스트와 상관없으므로 시도를 허락한다 (가짜의 기본값 false면 429에서 멈춘다).
+        RateLimiter rateLimiter = mock(RateLimiter.class);
+        when(rateLimiter.tryAttempt(anyString(), anyString(), any())).thenReturn(true);
+
         LoginService loginService = new LoginService(
                 userRepository,
                 passwordEncoder,
-                mock(RateLimiter.class),
+                rateLimiter,
                 limits,
                 loginAccountService,
                 new TokenIssuer(jwtProperties, new AppTime(Clock.systemUTC())),

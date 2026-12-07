@@ -69,7 +69,8 @@ public class LoginService {
     public LoginResult login(LoginRequest request, String clientIp) {
         RateLimit failureLimit = limits.loginFailure();
         String subject = request.email() + ":" + clientIp;
-        if (rateLimiter.isBlocked(FAILURE_LIMIT_NAME, subject, failureLimit)) {
+        // 비교하기 전에 시도를 센다: 동시에 몇 건이 와도 비밀번호 비교는 한도(5번)까지만 한다.
+        if (!rateLimiter.tryAttempt(FAILURE_LIMIT_NAME, subject, failureLimit)) {
             throw new BusinessException(CommonErrorCode.TOO_MANY_REQUESTS);
         }
 
