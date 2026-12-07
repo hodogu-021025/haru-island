@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
+import { toDateString } from '@/shared/lib'
 import { ACTION_LABELS, TARGET_LABELS } from './actionLabels'
 import type { AdminAction, AdminActionFilter, AdminActionType } from './api'
 import { useAdminActions } from './queries'
@@ -6,11 +7,13 @@ import styles from './AdminPage.module.css'
 
 const TIME = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'short', timeStyle: 'short' })
 
-/** 'YYYY-MM-DD'의 다음 날. 화면의 "끝 날짜"는 포함이고, API의 to는 포함하지 않아서 하루를 더한다. */
+/**
+ * 'YYYY-MM-DD'의 다음 날. 화면의 "끝 날짜"는 포함이고, API의 to는 포함하지 않아서 하루를 더한다.
+ * 현지 날짜로 읽어 하루 더한 뒤 toDateString으로 만든다 (toISOString은 UTC 날짜라 쓰지 않음).
+ */
 function nextDay(value: string): string {
-  const [year, month, day] = value.split('-').map(Number)
-  const date = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, (day ?? 1) + 1))
-  return date.toISOString().slice(0, 10)
+  const [year = 1970, month = 1, day = 1] = value.split('-').map(Number)
+  return toDateString(new Date(year, month - 1, day + 1))
 }
 
 function targetText(action: AdminAction): string {

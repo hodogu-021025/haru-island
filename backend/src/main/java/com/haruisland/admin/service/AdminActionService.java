@@ -8,6 +8,8 @@ import com.haruisland.admin.dto.AdminActionResponse;
 import com.haruisland.admin.repository.AdminActionRepository;
 import com.haruisland.admin.repository.AdminUserRepository;
 import com.haruisland.auth.domain.User;
+import com.haruisland.common.error.BusinessException;
+import com.haruisland.common.error.CommonErrorCode;
 import com.haruisland.common.time.AppTime;
 import java.time.LocalDate;
 import java.util.HashSet;
@@ -19,6 +21,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 조치 이력 남기기와 조회 (specs/admin.md "조치 이력"). */
@@ -30,18 +33,19 @@ public class AdminActionService {
     private final AdminUserRepository userRepository;
 
     /**
-     * 조치를 남긴다. 부르는 쪽의 트랜잭션에 함께 들어가서, 조치가 롤백되면 기록도 남지 않는다 (트랜잭션 밖에서 부르면 혼자 커밋된다).
+     * 조치를 남긴다. 부르는 쪽의 트랜잭션에 함께 들어가서, 조치가 롤백되면 기록도 남지 않는다. 트랜잭션 밖에서 부르면 혼자 커밋되지 않고 {@code IllegalTransactionStateException}이 난다 ({@code MANDATORY}).
      *
      * @param reason 사유. 비었으면 null로, 500글자가 넘으면 잘라서 남긴다
      */
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
     public void record(
             Long adminId, AdminActionType actionType, AdminTargetType targetType, Long targetId, String reason) {
         actionRepository.save(AdminAction.of(adminId, actionType, targetType, targetId, reason));
     }
 
     /**
-     * 조치 이력을 최근 것부터 {@code size}개 준다. 날짜는 한국 날짜이고 {@code to}는 포함하지 않는다.
+     * 조치 이력을 최근 것부터 {@code size}개 준다. 날짜는 한국 날짜이고 {@code to}는 포함하지 않는다. {@code to}가 {@code from}보다
+     * 늦지 않으면 {@code 400 INVALID_INPUT} (일정 기간 조회와 같은 규칙).
      *
      * @param targetUserId 이 회원이 대상인 조치만 (회원 상세 화면)
      */
@@ -54,6 +58,9 @@ public class AdminActionService {
             LocalDate to,
             Long before,
             int size) {
+        if (from != null && to != null && !to.isAfter(from)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT, "끝 날짜는 시작 날짜보다 늦어야 합니다");
+        }
         List<AdminAction> rows = actionRepository.findBy(
                 AdminActionRepository.matching(
                         adminId,
