@@ -217,12 +217,15 @@ class ScheduleQueryApiTest {
 
     @Test
     @WithAuthUser(userId = USER_ID)
-    @DisplayName("빈 질문이나 200자가 넘는 질문은 400이다")
+    @DisplayName("빈 질문이나 200자가 넘는 질문은 400이고 한국어로 안내한다")
     void rejectsInvalidText() throws Exception {
-        requestQuery(" ").andExpect(status().isBadRequest());
+        requestQuery(" ")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("질문을 입력해 주세요"));
         requestQuery("가".repeat(201))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("text"));
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("text"))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("질문은 200자 이하여야 합니다"));
 
         verify(llm, never()).range(anyString(), any());
     }
