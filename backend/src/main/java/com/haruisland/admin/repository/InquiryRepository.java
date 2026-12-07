@@ -2,10 +2,12 @@ package com.haruisland.admin.repository;
 
 import com.haruisland.admin.domain.Inquiry;
 import com.haruisland.admin.domain.InquiryStatus;
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -32,4 +34,28 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
             value = "SELECT CAST(pg_advisory_xact_lock(:namespace, CAST(:userId % 2147483647 AS integer)) AS text)",
             nativeQuery = true)
     String lockWritesOf(@Param("namespace") int namespace, @Param("userId") long userId);
+
+    /** 모든 문의, 최근 것부터 (관리자 목록). */
+    List<Inquiry> findAllByOrderByIdDesc(Limit limit);
+
+    /** {@code beforeId}보다 오래된 문의, 최근 것부터 (관리자 목록 다음 쪽). */
+    List<Inquiry> findByIdLessThanOrderByIdDesc(Long beforeId, Limit limit);
+
+    /** 그 상태의 문의, 최근 것부터. {@code (status, id)} 인덱스로 읽는다. */
+    List<Inquiry> findByStatusOrderByIdDesc(InquiryStatus status, Limit limit);
+
+    List<Inquiry> findByStatusAndIdLessThanOrderByIdDesc(InquiryStatus status, Long beforeId, Limit limit);
+
+    /** 그 상태의 문의 수 (대시보드의 미처리 문의는 OPEN). */
+    long countByStatus(InquiryStatus status);
+
+    /**
+     * 문의 한 건을 행 잠금({@code FOR UPDATE})으로 읽는다. 답변·상태 바꾸기가 쓴다.
+     *
+     * <p>잠그지 않으면 두 관리자가 함께 처리할 때 둘 다 "답변 없음"을 보고 둘 다 저장하거나, 옛 값을 읽은 쪽이 행 전체를 덮어써 먼저 단 답변을
+     * 지운다 (Hibernate는 바뀐 엔티티의 모든 칸을 저장한다).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT i FROM Inquiry i WHERE i.id = :id")
+    Optional<Inquiry> findByIdForUpdate(@Param("id") Long id);
 }

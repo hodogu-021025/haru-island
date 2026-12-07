@@ -77,4 +77,43 @@ public class Inquiry extends BaseTimeEntity {
     public static Inquiry write(Long userId, InquiryCategory category, String title, String content) {
         return new Inquiry(userId, category, title, content);
     }
+
+    /** 답변이 있는지. */
+    public boolean isAnswered() {
+        return answer != null;
+    }
+
+    /**
+     * 관리자가 답변한다. 상태는 {@code ANSWERED}가 된다 (답변 없이 닫힌 문의도 답하면 다시 열림). 답변은 앞뒤 공백을 빼고 저장한다.
+     *
+     * <p>이미 답변이 있으면 덮어쓰지 않는다. 처음 답변이 남지 않고, 두 관리자가 동시에 답하면 나중 답변이 말없이 덮어쓰기 때문이다. 부르는 쪽이 먼저
+     * {@link #isAnswered()}로 확인한다.
+     */
+    public void answer(Long adminId, String answer, Instant now) {
+        if (isAnswered()) {
+            throw new IllegalStateException("이미 답변한 문의");
+        }
+        this.answer = Objects.requireNonNull(answer, "answer").strip();
+        this.answeredBy = Objects.requireNonNull(adminId, "adminId");
+        this.answeredAt = Objects.requireNonNull(now, "now");
+        this.status = InquiryStatus.ANSWERED;
+    }
+
+    /**
+     * 처리 상태를 바꾼다. 닫기({@code CLOSED})는 언제나 되고, 다시 열기는 답변이 없으면 {@code OPEN}, 있으면 {@code ANSWERED}로만 된다
+     * (DB CHECK와 같은 규칙). 답변을 다는 것은 {@link #answer}로 한다.
+     *
+     * @return 바꿀 수 있으면 true. 지금 상태와 맞지 않으면 false이고 아무것도 바꾸지 않는다
+     */
+    public boolean changeStatus(InquiryStatus next) {
+        boolean allowed = switch (Objects.requireNonNull(next, "next")) {
+            case CLOSED -> true;
+            case OPEN -> !isAnswered();
+            case ANSWERED -> isAnswered();
+        };
+        if (allowed) {
+            this.status = next;
+        }
+        return allowed;
+    }
 }

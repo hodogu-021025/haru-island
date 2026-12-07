@@ -178,7 +178,8 @@ class NoticeApiTest {
                 .containsEntry("title", "새 제목")
                 .containsEntry("content", "새 내용")
                 .containsEntry("pinned", false);
-        assertThat(actionsOf(id)).containsExactly("NOTICE_UPDATE:" + adminId + ":새 제목");
+        // 제목이 바뀌면 이전 제목도 남긴다 (고친 뒤 지워도 무엇이었는지 남게).
+        assertThat(actionsOf(id)).containsExactly("NOTICE_UPDATE:" + adminId + ":옛 제목 → 새 제목");
 
         send(put("/api/admin/notices/{id}", deleted), adminId, Role.ADMIN, "제목", "내용", false)
                 .andExpect(status().isNotFound());
@@ -260,9 +261,16 @@ class NoticeApiTest {
                 .andExpect(status().isBadRequest());
         send(post("/api/admin/notices"), adminId, Role.ADMIN, "제목", "내용\u0000", false)
                 .andExpect(status().isBadRequest());
+        // 줄·문단 구분 문자(U+2028, U+2029)도 제목에서는 줄바꿈으로 본다
+        send(post("/api/admin/notices"), adminId, Role.ADMIN, "첫 줄\u2028둘째 줄", "내용", false)
+                .andExpect(status().isBadRequest());
+        send(post("/api/admin/notices"), adminId, Role.ADMIN, "첫 줄\u2029둘째 줄", "내용", false)
+                .andExpect(status().isBadRequest());
         send(post("/api/admin/notices"), adminId, Role.ADMIN, "제목", "내용", null)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("pinned"))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("고정 여부를 골라 주세요"));
 
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM notices", Integer.class))
                 .isEqualTo(1);
@@ -395,7 +403,9 @@ class NoticeApiTest {
     private void waitUntilSomeoneWaitsForLock() throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM pg_locks WHERE NOT granted AND locktype IN ('transactionid', 'tuple')",
+                        // 공지 행을 잠그려고 기다리는 요청만 센다 (다른 세션의 잠금 대기와 헷갈리지 않게).
+                        "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+                                + " AND query ILIKE '%from notices%'",
                         Integer.class)
                 == 0) {
             if (System.nanoTime() > deadline) {
