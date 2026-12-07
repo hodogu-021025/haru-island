@@ -1,232 +1,225 @@
 /*
- * 하루 기록 창. 캘린더 창 안에서는 그 창의 --isle-* 섬 색을 이어받는다.
- * 기록 개발 화면처럼 따로 쓰일 때를 위해 같은 색을 기본값으로 둔다.
+ * 하루 기록 창. 캘린더 창 안에서는 그 창의 --isle-* 변수를 이어받는다.
+ * 기록 개발 화면처럼 따로 쓰일 때를 위해 같은 값을 기본값으로 둔다.
  */
 .panel {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px;
-  border-radius: var(--isle-radius, 18px);
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--isle-line, #ebe5d9);
+  border-radius: var(--isle-radius, 14px);
   background: #fff;
-  box-shadow: var(--isle-shadow, 0 4px 0 rgb(125 82 54 / 12%), 0 10px 24px rgb(74 58 46 / 10%));
-  color: var(--isle-ink, #4a3a2e);
+  color: var(--isle-ink, #2b2925);
 }
 
 .heading {
-  margin: 0 0 4px;
-  color: var(--isle-ink, #4a3a2e);
-  font-size: 1rem;
-  font-weight: 800;
-}
-
-.heading::before {
-  content: '📔' / '';
-  margin-right: 6px;
+  margin: 0;
+  color: var(--isle-ink-2, #6b665c);
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 
 .label {
   margin: 0;
-  color: var(--isle-ink-soft, #7a6552);
-  font-size: 0.875rem;
-  font-weight: 600;
+  color: var(--isle-ink-2, #6b665c);
+  font-size: 0.8125rem;
+  font-weight: 500;
 }
 
 .labelRow {
   display: flex;
   justify-content: space-between;
-  color: var(--isle-ink-soft, #7a6552);
-  font-size: 0.875rem;
-  font-weight: 600;
+  color: var(--isle-ink-2, #6b665c);
+  font-size: 0.8125rem;
+  font-weight: 500;
 }
 
+/* 기분 고르기: 여섯 칸을 한 줄에 고르게 */
 .moods {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 4px;
 }
 
-/* 기분 고르기: 라벤더 색 동그라미. 여섯 개가 옆 칸(300px) 한 줄에 들어가는 크기다. */
 .mood,
 .moodSelected {
-  width: 38px;
-  height: 38px;
-  border: 2px solid var(--isle-line, #eadcc2);
-  border-radius: 50%;
-  background: var(--isle-cream, #fffaf0);
+  height: 40px;
+  border: 1px solid var(--isle-line, #ebe5d9);
+  border-radius: 10px;
+  background: #fff;
   font-size: 1.25rem;
   line-height: 1;
   cursor: pointer;
-  transition: transform 0.1s;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+
+.mood {
+  filter: grayscale(0.35);
 }
 
 .mood:hover {
-  border-color: var(--isle-lavender, #c8b6ea);
-  background: var(--isle-lavender-light, #efe8fb);
-  transform: translateY(-2px);
+  background: var(--isle-surface-2, #f8f4ec);
+  filter: none;
 }
 
 .moodSelected {
-  border: 3px solid #8a6fc4;
-  background: var(--isle-lavender-light, #efe8fb);
-  transform: scale(1.08);
+  border-color: var(--isle-accent, #3d7a52);
+  background: var(--isle-accent-soft, #e7f0e9);
+  box-shadow: inset 0 0 0 1px var(--isle-accent, #3d7a52);
 }
 
 .mood:focus-visible,
 .moodSelected:focus-visible {
-  outline: 3px solid var(--isle-sky, #a8d4ea);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--isle-focus, 0 0 0 3px rgb(61 122 82 / 28%));
 }
 
 .counter,
 .counterOver {
-  color: var(--isle-ink-soft, #7a6552);
-  font-size: 0.8125rem;
-  font-weight: 400;
+  color: var(--isle-ink-3, #9c968a);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .counterOver {
-  color: var(--isle-danger, #c4554d);
+  color: var(--isle-danger, #b4463c);
 }
 
 .input {
   width: 100%;
-  padding: 9px 12px;
-  border: 2px solid var(--isle-line, #eadcc2);
-  border-radius: var(--isle-radius-small, 12px);
-  background: var(--isle-cream, #fffaf0);
-  color: var(--isle-ink, #4a3a2e);
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--isle-line, #ebe5d9);
+  border-radius: var(--isle-radius-small, 10px);
+  background: #fff;
+  color: var(--isle-ink, #2b2925);
   font: inherit;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
 
 .input:focus {
-  border-color: var(--isle-lavender, #c8b6ea);
+  border-color: var(--isle-accent, #3d7a52);
   outline: none;
-  background: #fff;
+  box-shadow: var(--isle-focus, 0 0 0 3px rgb(61 122 82 / 28%));
 }
 
 .input[aria-invalid='true'] {
-  border-color: var(--isle-danger, #c4554d);
+  border-color: var(--isle-danger, #b4463c);
 }
 
-/* 저장된 기록: 라벤더 쪽지 */
+/* 저장된 기록: 큰 이모지 옆에 기분 이름 */
 .saved {
   display: flex;
   align-items: center;
   gap: 10px;
   margin: 0;
-  padding: 8px 12px;
-  border-radius: var(--isle-radius-small, 12px);
-  background: var(--isle-lavender-light, #efe8fb);
-  color: var(--isle-ink, #4a3a2e);
+  color: var(--isle-ink, #2b2925);
   font-weight: 600;
 }
 
 .bigEmoji {
-  font-size: 2rem;
+  font-size: 1.75rem;
   line-height: 1;
 }
 
 .content,
 .text {
   margin: 0;
-  color: var(--isle-ink, #4a3a2e);
+  color: var(--isle-ink, #2b2925);
   font-size: 0.9375rem;
+  line-height: 1.5;
 }
 
 .muted {
   margin: 0;
-  color: var(--isle-ink-soft, #7a6552);
-  font-size: 0.875rem;
+  color: var(--isle-ink-3, #9c968a);
+  font-size: 0.8125rem;
 }
 
 .error {
   margin: 0;
-  color: var(--isle-danger, #c4554d);
+  color: var(--isle-danger, #b4463c);
   font-size: 0.8125rem;
 }
 
 .confirm {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: var(--isle-radius-small, 12px);
-  background: var(--isle-danger-light, #fbe6e3);
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--isle-radius-small, 10px);
+  background: var(--isle-danger-soft, #fbecea);
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 4px;
 }
 
-/* 버튼: 캘린더 창과 같은 젤리 모양 */
+/* 버튼: 캘린더 창과 같은 모양 */
 .primaryButton,
 .secondaryButton,
 .dangerButton {
-  padding: 8px 16px;
-  border: 2px solid transparent;
-  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--isle-radius-small, 10px);
   font: inherit;
   font-size: 0.875rem;
-  font-weight: 700;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transition:
-    transform 0.08s,
-    box-shadow 0.08s;
+    background-color 0.15s,
+    border-color 0.15s;
 }
 
 .primaryButton {
-  border-color: var(--isle-grass-dark, #4c8a4a);
-  background: var(--isle-grass-dark, #4c8a4a);
-  box-shadow: 0 3px 0 #356634;
+  background: var(--isle-accent, #3d7a52);
   color: #fff;
 }
 
-.secondaryButton {
-  border-color: var(--isle-line, #eadcc2);
-  background: #fff;
-  box-shadow: 0 3px 0 var(--isle-line, #eadcc2);
-  color: var(--isle-ink, #4a3a2e);
-}
-
-.dangerButton {
-  border-color: var(--isle-danger, #c4554d);
-  background: #fff;
-  box-shadow: 0 3px 0 var(--isle-danger-light, #fbe6e3);
-  color: var(--isle-danger, #c4554d);
-}
-
 .primaryButton:hover:not(:disabled) {
-  background: #437d41;
+  background: var(--isle-accent-hover, #336947);
+}
+
+.secondaryButton {
+  border-color: var(--isle-line, #ebe5d9);
+  background: #fff;
+  color: var(--isle-ink, #2b2925);
 }
 
 .secondaryButton:hover:not(:disabled) {
-  background: var(--isle-paper, #fdf3df);
+  background: var(--isle-surface-2, #f8f4ec);
+}
+
+.dangerButton {
+  background: transparent;
+  color: var(--isle-danger, #b4463c);
 }
 
 .dangerButton:hover:not(:disabled) {
-  background: var(--isle-danger-light, #fbe6e3);
-}
-
-.primaryButton:active:not(:disabled),
-.secondaryButton:active:not(:disabled),
-.dangerButton:active:not(:disabled) {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 transparent;
+  background: var(--isle-danger-soft, #fbecea);
 }
 
 .primaryButton:focus-visible,
 .secondaryButton:focus-visible,
 .dangerButton:focus-visible {
-  outline: 3px solid var(--isle-sky, #a8d4ea);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--isle-focus, 0 0 0 3px rgb(61 122 82 / 28%));
 }
 
 .primaryButton:disabled,
 .dangerButton:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: default;
 }

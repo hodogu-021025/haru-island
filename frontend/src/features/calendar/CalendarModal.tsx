@@ -251,11 +251,22 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
               {mood.emoji}
             </span>
           )}
-          {arg.dayNumberText}
+          {/* "7일"에서 "일"을 빼고 숫자만 보여 준다. 칸이 좁아도 한 줄에 들어간다. */}
+          {arg.dayNumberText.replace(/일$/, '')}
         </>
       )
     },
     [recordByDate],
+  )
+
+  // 오른쪽에 하루 화면을 연 날짜는 달력에서도 표시한다.
+  const selectedDate = editorState?.mode === 'day' ? editorState.date : null
+  const dayCellClassNames = useCallback(
+    (arg: DayCellContentArg) =>
+      selectedDate !== null && toDateString(arg.date) === selectedDate
+        ? [styles.selectedDay ?? '']
+        : [],
+    [selectedDate],
   )
 
   const loadError = schedules.isError
@@ -367,6 +378,7 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
               nextDayThreshold="09:00:00"
               events={events}
               dayCellContent={renderDayCell}
+              dayCellClassNames={dayCellClassNames}
               datesSet={onDatesSet}
               dateClick={onDateClick}
               eventClick={onEventClick}

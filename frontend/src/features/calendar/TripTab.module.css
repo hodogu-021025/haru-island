@@ -1,8 +1,11 @@
-/* 여행 탭. 색은 캘린더 창(.backdrop)의 --isle-* 변수를 이어받는다. */
+/*
+ * 여행 탭. 색은 캘린더 창(.backdrop)의 --isle-* 변수를 이어받는다.
+ * 장소는 하루 동선처럼 번호 점을 점선으로 이어 보여 준다 (지도 핀과 같은 번호).
+ */
 .list {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .listHeader {
@@ -16,64 +19,61 @@
 .monthNav {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .month {
   margin: 0;
-  min-width: 7em;
+  min-width: 7.5em;
   color: var(--isle-ink);
-  font-size: 1.125rem;
-  font-weight: 800;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   text-align: center;
 }
 
 .tripCards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 14px;
+  gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* 여행 카드: 꽃 색 띠를 단 둥근 카드 */
 .tripCard {
   display: flex;
   flex-direction: column;
   gap: 4px;
   width: 100%;
-  padding: 14px 16px 14px 20px;
-  border: none;
-  border-left: 6px solid var(--isle-flower);
+  padding: 14px 16px;
+  border: 1px solid var(--isle-line);
   border-radius: var(--isle-radius);
   background: #fff;
-  box-shadow: var(--isle-shadow);
-  color: var(--isle-ink-soft);
+  color: var(--isle-ink-2);
   font: inherit;
+  font-size: 0.8125rem;
   text-align: left;
   cursor: pointer;
-  transition: transform 0.1s;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
 
 .tripCard:hover {
-  background: var(--isle-flower-light);
-  transform: translateY(-2px);
+  border-color: #e3cfae;
+  box-shadow: 0 4px 14px rgb(43 41 37 / 8%);
 }
 
 .tripCard:focus-visible {
-  outline: 3px solid var(--isle-sky);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--isle-focus);
 }
 
 .tripTitle {
   color: var(--isle-ink);
-  font-weight: 800;
-}
-
-.tripTitle::before {
-  content: '✈️' / '';
-  margin-right: 6px;
+  font-size: 0.9375rem;
+  font-weight: 700;
 }
 
 .form {
@@ -83,7 +83,7 @@
 .detail {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 20px;
 }
 
 .detailHeader {
@@ -92,23 +92,25 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 16px;
-  border-radius: var(--isle-radius);
-  background: var(--isle-flower-light);
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--isle-line-soft);
+  color: var(--isle-ink-3);
+  font-size: 0.8125rem;
 }
 
 .detailTitle {
   margin: 0 0 4px;
-  color: var(--isle-flower-dark);
-  font-size: 1.25rem;
-  font-weight: 800;
+  color: var(--isle-ink);
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 /* 넓은 화면은 왼쪽에 날짜별 장소, 오른쪽에 지도. 좁으면 장소 목록 아래에 지도가 온다 (specs/trip.md). */
 .detailBody {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: 24px;
 }
 
 @media (width >= 840px) {
@@ -120,73 +122,83 @@
 .days {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 24px;
   min-width: 0;
 }
 
 .search {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+  color: var(--isle-ink-3);
+  font-size: 0.8125rem;
 }
 
 .day {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 4px;
 }
 
-/* "1일째" 제목: 잔디 색 리본 */
+/* "1일째  12월 19일 (토)" */
 .dayTitle {
-  align-self: flex-start;
-  margin: 0;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: var(--isle-grass-light);
-  color: var(--isle-grass-dark);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 6px;
+  color: var(--isle-ink);
   font-size: 0.9375rem;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .dayDate {
-  margin-left: 4px;
-  color: var(--isle-ink-soft);
-  font-weight: 500;
+  color: var(--isle-ink-3);
   font-size: 0.8125rem;
+  font-weight: 500;
 }
 
+/* 동선: 번호 점 사이를 점선으로 잇는다 */
 .places {
   display: flex;
   flex-direction: column;
-  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .place {
+  position: relative;
   display: flex;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: var(--isle-radius);
-  background: #fff;
-  box-shadow: var(--isle-shadow);
+  gap: 14px;
+  padding: 10px 8px 14px 0;
 }
 
-/* 지도 핀과 같은 순서 번호: 꽃 색 동그라미 */
+.place:not(:last-child)::before {
+  position: absolute;
+  top: 38px;
+  bottom: -10px;
+  left: 13px;
+  border-left: 2px dashed #e6c9a0;
+  content: '';
+}
+
 .order {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
+  border: 2px solid var(--isle-surface);
   border-radius: 50%;
-  background: var(--isle-flower);
-  box-shadow: 0 2px 0 var(--isle-flower-dark);
+  background: var(--isle-amber);
+  box-shadow: 0 0 0 1px #e6c9a0;
   color: #fff;
-  font-size: 0.875rem;
-  font-weight: 800;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .placeBody {
@@ -195,78 +207,85 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  color: var(--isle-ink-soft);
-  font-size: 0.875rem;
+  padding-top: 3px;
+  color: var(--isle-ink-3);
+  font-size: 0.8125rem;
 }
 
 .placeName {
   margin: 0;
   color: var(--isle-ink);
-  font-size: 1rem;
-  font-weight: 800;
+  font-size: 0.9375rem;
+  font-weight: 600;
 }
 
-/* 메모: 노란 쪽지 느낌 */
 .memo {
-  margin: 4px 0 2px;
+  margin: 6px 0 2px;
   padding: 6px 10px;
-  border-radius: 10px;
-  background: #fff4cc;
+  border-left: 3px solid #e6c9a0;
+  border-radius: 0 8px 8px 0;
+  background: var(--isle-amber-soft);
   color: var(--isle-ink);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
 }
 
 .placeActions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   margin-top: 8px;
 }
 
+/* 장소 조작 버튼: 작고 조용하게. 마우스를 올리면 또렷해진다. */
 .iconButton,
 .textButton,
 .daySelect {
-  padding: 4px 10px;
-  border: 2px solid var(--isle-line);
-  border-radius: 999px;
-  background: var(--isle-cream);
-  color: var(--isle-ink);
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--isle-line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--isle-ink-2);
   font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 600;
+  font-size: 0.75rem;
+  font-weight: 500;
   cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
 }
 
 .iconButton:hover:not(:disabled),
 .textButton:hover:not(:disabled),
 .daySelect:hover:not(:disabled) {
-  border-color: var(--isle-grass);
-  background: var(--isle-grass-light);
+  background: var(--isle-surface-2);
+  color: var(--isle-ink);
 }
 
 .iconButton:focus-visible,
 .textButton:focus-visible,
 .daySelect:focus-visible {
-  outline: 3px solid var(--isle-sky);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow: var(--isle-focus);
 }
 
 .iconButton {
-  min-width: 32px;
+  min-width: 28px;
+  padding: 0;
 }
 
 .iconButton:disabled,
 .daySelect:disabled {
-  opacity: 0.4;
+  opacity: 0.35;
   cursor: default;
 }
 
 .memoForm {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin: 4px 0;
+  gap: 6px;
+  margin: 6px 0 2px;
 }
 
 .memoRow {
@@ -275,17 +294,31 @@
   gap: 8px;
 }
 
-/* 지도 자리: 바다 색 */
+/* 지도 자리: 옅은 모눈 위에 안내 문구 */
 .map {
+  position: sticky;
+  top: 0;
+  align-self: start;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 280px;
+  min-height: 320px;
   padding: 24px;
-  border: 3px dashed var(--isle-sky);
+  border: 1px solid var(--isle-line);
   border-radius: var(--isle-radius);
-  background: var(--isle-sky-light);
-  color: var(--isle-sky-dark);
-  font-size: 0.875rem;
+  background-color: var(--isle-sky-soft);
+  background-image:
+    linear-gradient(rgb(74 127 160 / 8%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(74 127 160 / 8%) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: #45708b;
+  font-size: 0.8125rem;
   text-align: center;
+}
+
+@media (width < 840px) {
+  .map {
+    position: static;
+    min-height: 220px;
+  }
 }
