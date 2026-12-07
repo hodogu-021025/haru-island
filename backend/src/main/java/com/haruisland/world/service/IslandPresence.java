@@ -1,0 +1,126 @@
+package com.haruisland.world.service;
+
+import com.haruisland.world.dto.Pose;
+import com.haruisland.world.dto.PresenceEvent;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ScheduledFuture;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.messaging.simp.SimpMessageSendingOperations;
+import org.springframework.scheduling.TaskScheduler;
+import org.springframework.stereotype.Component;
+
+/**
+ * 누가 어느 섬에 들어가 있고 마지막 위치가 어디인지 (specs/world.md의 입장·퇴장과 좌표 정리).
+ *
+ * <ul>
+ *   <li>연결이 끊기면 바로 지우지 않고 5초 기다린다. 그 안에 다시 붙으면 아무 알림도 보내지 않는다 (잠깐 끊겼다 붙을 때 깜빡임 방지).
+ *   <li>서버가 일부러 끊은 경우(로그아웃, 섬에서 내보냄 등)는 기다리지 않고 바로 퇴장시킨다.
+ *   <li>접속자를 지우는 곳은 {@link #remove} 하나뿐이다. 여러 곳에서 지우면 빠뜨리기 쉽고, 빠진 항목은 새로 들어온 사람에게 유령 아바타로
+ *       보인다.
+ * </ul>
+ *
+ * <p>상태 변경은 이 객체 하나로 잠근다. 친구끼리 쓰는 섬이라 접속자가 많지 않다. 알림 발행은 잠금 밖에서 한다.
+ *
+ * <p>서버 1대 기준이라 메모리에 둔다. 서버를 여러 대로 늘리면 Redis로 옮겨야 한다.
+ */
+@Component
+public class IslandPresence {
+
+    static final Duration LEAVE_DELAY = Duration.ofSeconds(5);
+
+    private final SimpMessageSendingOperations messaging;
+    private final TaskScheduler scheduler;
+
+    /** userId → 지금 들어가 있는 섬과 마지막 위치. 이 객체로 잠그고 쓴다. */
+    private final Map<Long, Present> present = new HashMap<>();
+
+    /** userId → 퇴장 대기 타이머. 이 객체로 잠그고 쓴다. */
+    private final Map<Long, LeaveTimer> leaveTimers = new HashMap<>();
+
+    /** 퇴장 대기는 STOMP heartbeat에 쓰는 스케줄러를 같이 쓴다. */
+    public IslandPresence(
+            SimpMessageSendingOperations messaging, @Qualifier("messageBrokerTaskScheduler") TaskScheduler scheduler) {
+        this.messaging = messaging;
+        this.scheduler = scheduler;
+    }
+
+    /** 연결이 끊겼다. 섬에 들어가 있었으면 5초 뒤 퇴장시킨다. 이미 기다리는 중이면 처음부터 다시 센다. */
+    public void startLeaveTimer(Long userId) {
+        synchronized (this) {
+            if (!present.containsKey(userId)) {
+                return;
+            }
+            cancelLeaveTimerLocked(userId);
+            LeaveTimer timer = new LeaveTimer();
+            leaveTimers.put(userId, timer);
+            // 스케줄러는 자기 시계로 시각을 잰다. AppTime 시계는 테스트에서 고정할 수 있어 여기 쓰면 타이머가 어긋난다.
+            timer.future = scheduler.schedule(
+                    () -> leaveAfterWait(userId, timer),
+                    scheduler.getClock().instant().plus(LEAVE_DELAY));
+        }
+    }
+
+    /** 다시 연결됐다. 퇴장 대기 중이면 취소한다 (퇴장·입장 알림 없음). */
+    public void cancelLeaveTimer(Long userId) {
+        synchronized (this) {
+            cancelLeaveTimerLocked(userId);
+        }
+    }
+
+    /** 서버가 연결을 일부러 끊었다. 기다리지 않고 바로 퇴장시킨다. 섬에 없으면 아무것도 하지 않는다. */
+    public void leaveNow(Long userId) {
+        Present removed;
+        synchronized (this) {
+            cancelLeaveTimerLocked(userId);
+            removed = remove(userId);
+        }
+        publishLeave(userId, removed);
+    }
+
+    /** 5초가 지났다. 그동안 취소되거나 새 타이머로 바뀌지 않았을 때만 퇴장시킨다. */
+    private void leaveAfterWait(Long userId, LeaveTimer timer) {
+        Present removed;
+        synchronized (this) {
+            if (!leaveTimers.remove(userId, timer)) {
+                return;
+            }
+            removed = remove(userId);
+        }
+        publishLeave(userId, removed);
+    }
+
+    /** 섬을 떠나는 사람을 지운다. 접속자를 지우는 유일한 곳이다. 잠금 안에서 부른다. */
+    private Present remove(Long userId) {
+        return present.remove(userId);
+    }
+
+    private void cancelLeaveTimerLocked(Long userId) {
+        LeaveTimer timer = leaveTimers.remove(userId);
+        if (timer != null && timer.future != null) {
+            timer.future.cancel(false);
+        }
+    }
+
+    private void publishLeave(Long userId, Present removed) {
+        if (removed != null) {
+            messaging.convertAndSend(presenceTopic(removed.islandId()), PresenceEvent.leave(userId));
+        }
+    }
+
+    static String presenceTopic(Long islandId) {
+        return "/topic/island/" + islandId + "/presence";
+    }
+
+    /**
+     * @param islandId 지금 들어가 있는 섬
+     * @param pose 마지막 위치. 들어온 뒤 아직 움직이지 않았으면 null
+     */
+    record Present(Long islandId, Pose pose) {}
+
+    /** 타이머마다 다른 객체라서, 끝난 타이머가 그 뒤에 새로 건 타이머를 지우지 않는다. */
+    private static final class LeaveTimer {
+        private ScheduledFuture<?> future;
+    }
+}
