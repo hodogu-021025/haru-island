@@ -86,7 +86,6 @@ class AdminStatsApiTest {
         String after = mockMvc.perform(get("/api/admin/stats"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.todayVisitors").doesNotExist())
-                .andExpect(jsonPath("$.islands").doesNotExist())
                 .andExpect(jsonPath("$.openReports").doesNotExist())
                 .andExpect(jsonPath("$.openInquiries").doesNotExist())
                 .andExpect(jsonPath("$.ai.calls").value(12))
@@ -100,6 +99,9 @@ class AdminStatsApiTest {
         assertThat(number(after, "$.members") - number(before, "$.members")).isEqualTo(2);
         assertThat(number(after, "$.todaySignups") - number(before, "$.todaySignups"))
                 .isEqualTo(1);
+        // 섬은 IslandFacade로 센다 (여기서 넣은 회원은 가입 이벤트를 거치지 않아 섬이 없다).
+        assertThat(number(after, "$.islands"))
+                .isEqualTo(jdbcTemplate.queryForObject("SELECT count(*) FROM islands", Long.class));
     }
 
     @Test
