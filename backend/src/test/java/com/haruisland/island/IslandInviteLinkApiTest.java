@@ -1,6 +1,7 @@
 package com.haruisland.island;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -277,6 +279,51 @@ class IslandInviteLinkApiTest {
     void requiresLogin() throws Exception {
         mockMvc.perform(get("/api/invite-links/" + InviteLinkToken.generate().value()))
                 .andExpect(status().isUnauthorized());
+    }
+
+    // ---------------------------------------------------------------- DB 제약
+    // PostgreSQL은 트랜잭션 안에서 SQL 하나가 실패하면 이후 쿼리를 모두 거부하므로, 실패를 확인하는 검사는 테스트마다 하나씩 둔다.
+
+    @Test
+    @DisplayName("DB가 한 섬에 폐기되지 않은 링크 두 개를 막는다")
+    void rejectsTwoActiveLinks() {
+        insertLink(ownersIsland, "a".repeat(64), false);
+
+        assertThatThrownBy(() -> insertLink(ownersIsland, "b".repeat(64), false))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("uk_island_invite_links_island_id_active");
+    }
+
+    @Test
+    @DisplayName("폐기된 링크는 여러 개 있어도 된다 (부분 unique)")
+    void allowsManyRevokedLinks() {
+        insertLink(ownersIsland, "a".repeat(64), true);
+        insertLink(ownersIsland, "b".repeat(64), true);
+        insertLink(ownersIsland, "c".repeat(64), false);
+
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM island_invite_links WHERE island_id = ?", Long.class, ownersIsland))
+                .isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("DB가 같은 토큰 해시를 막는다")
+    void rejectsDuplicateTokenHash() {
+        insertLink(ownersIsland, "a".repeat(64), true);
+
+        assertThatThrownBy(() -> insertLink(ownersIsland, "a".repeat(64), false))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("uk_island_invite_links_token_hash");
+    }
+
+    private void insertLink(long islandId, String tokenHash, boolean revoked) {
+        jdbcTemplate.update(
+                "INSERT INTO island_invite_links (island_id, creator_id, token_hash, expires_at, revoked, created_at,"
+                        + " updated_at) VALUES (?, ?, ?, now() + interval '7 days', ?, now(), now())",
+                islandId,
+                OWNER,
+                tokenHash,
+                revoked);
     }
 
     // ---------------------------------------------------------------- 도우미

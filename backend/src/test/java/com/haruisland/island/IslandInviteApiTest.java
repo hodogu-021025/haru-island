@@ -1,6 +1,7 @@
 package com.haruisland.island;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -262,6 +264,43 @@ class IslandInviteApiTest {
         expectError(invite(OWNER, ownersIsland, " "), 400, "INVALID_INPUT");
     }
 
+    // ---------------------------------------------------------------- DB 제약
+    // PostgreSQL은 트랜잭션 안에서 SQL 하나가 실패하면 이후 쿼리를 모두 거부하므로, 실패를 확인하는 검사는 테스트마다 하나씩 둔다.
+
+    @Test
+    @DisplayName("DB가 같은 섬에서 같은 사람에게 가는 대기 중 초대 두 개를 막는다")
+    void rejectsTwoPendingInvitesToSamePerson() {
+        insertPendingInvite(ownersIsland, OWNER, ALONE);
+
+        assertThatThrownBy(() -> insertPendingInvite(ownersIsland, OWNER, ALONE))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("uk_island_invites_island_id_invitee_id_pending");
+    }
+
+    @Test
+    @DisplayName("대기 중이 아닌 초대는 같은 사람에게 여러 개 있어도 된다 (부분 unique)")
+    void allowsFinishedInvitesToSamePerson() {
+        long first = insertPendingInvite(ownersIsland, OWNER, ALONE);
+        jdbcTemplate.update("UPDATE island_invites SET status = 'DECLINED' WHERE id = ?", first);
+
+        insertPendingInvite(ownersIsland, OWNER, ALONE);
+
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM island_invites WHERE island_id = ? AND invitee_id = ?",
+                        Long.class,
+                        ownersIsland,
+                        ALONE))
+                .isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("DB가 나 자신에게 보내는 초대를 막는다")
+    void rejectsSelfInvite() {
+        assertThatThrownBy(() -> insertPendingInvite(ownersIsland, OWNER, OWNER))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_island_invites_not_self");
+    }
+
     // ---------------------------------------------------------------- 도우미
 
     private ResultActions invite(long userId, long islandId, String nickname) throws Exception {
@@ -323,5 +362,15 @@ class IslandInviteApiTest {
                 islandId,
                 userId,
                 role);
+    }
+
+    private long insertPendingInvite(long islandId, long inviterId, long inviteeId) {
+        return jdbcTemplate.queryForObject(
+                "INSERT INTO island_invites (island_id, inviter_id, invitee_id, status, expires_at, created_at, updated_at)"
+                        + " VALUES (?, ?, ?, 'PENDING', now() + interval '7 days', now(), now()) RETURNING id",
+                Long.class,
+                islandId,
+                inviterId,
+                inviteeId);
     }
 }

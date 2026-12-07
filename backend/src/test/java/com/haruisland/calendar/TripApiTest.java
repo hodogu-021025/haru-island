@@ -115,6 +115,10 @@ class TripApiTest {
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
         as(MEMBER, json(post(base), trip("한 달", "2026-12-01", "2026-12-31"))).andExpect(status().isCreated());
         as(MEMBER, json(post(base), trip("한 달 하루", "2026-12-01", "2027-01-01"))).andExpect(status().isBadRequest());
+        // 날 수가 int 범위를 넘는 끝 날짜도 400이다 (int로 줄이면 음수가 되어 검사를 통과했다).
+        as(MEMBER, json(post(base), trip("아주 먼 날", "2026-12-01", "+6000000-01-01")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
     }
 
     @Test
