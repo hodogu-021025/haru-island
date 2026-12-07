@@ -56,6 +56,7 @@
 **탈퇴하면** (탈퇴 처리 자체는 로그인 담당이 만들고, 내 섬을 지우는 메서드를 `IslandFacade`로 제공합니다)
 - **섬장이 탈퇴**: 내 섬과 그 섬의 일정·여행 계획·채팅 기록·초대가 모두 삭제되고, 섬원은 섬에서 나가게 됩니다. 섬원은 원래 자기 섬이 있으므로 "혼자" 상태로 돌아갑니다. 그 섬에 들어가 있던 섬원은 close 4006으로 끊기고 내 섬으로 이동합니다. 탈퇴 전 경고 화면에서 섬원 수와 함께 이 사실을 보여 줍니다.
 - **섬원이 탈퇴**: 들어가 있던 섬에서 나가는 것과 같고, 그 섬에 남긴 일정·채팅은 "탈퇴한 사용자"로 남습니다.
+- 로그인 담당은 탈퇴 트랜잭션 안에서 `IslandFacade.deleteUserData(userId)`를 부릅니다. 섬 행을 id 순서대로 잠근 뒤 섬원으로 속한 섬에서 나가고(`IslandMemberRemovedEvent` `LEFT`), 내 섬을 지우고(DB의 ON DELETE CASCADE로 소속·초대·링크·일정·여행·채팅도 지워짐, 남은 섬원마다 `ISLAND_DELETED`), 받은 대기 중 초대를 취소합니다. 여러 번 불러도 됩니다.
 
 <a id="island-enter"></a>
 ## 섬 입장 (접속 중인 섬)
@@ -155,4 +156,4 @@ WebSocket 연결(CONNECT)만으로는 그 사람이 **어느 섬에 있는지** 
 - `POST /api/invite-links/{token}/accept` → `200` `{ "islandId": 12, "name": "하루의 섬", "role": "MEMBER" }`. 닉네임 초대 수락과 같은 순서로 검사하고, 이미 그 섬에 있는 사람(섬장 포함)이 수락하면 `409 INVITEE_UNAVAILABLE`입니다. 링크는 여러 사람이 쓸 수 있어서 수락해도 그대로 남습니다.
 - 닉네임 초대든 링크든 다른 섬에 들어가면, 그 사람이 보낸 대기 중 초대는 취소되고 그 사람 섬의 링크는 폐기됩니다.
 
-**다른 기능이 쓰는 `IslandFacade` 메서드**: `requireMember(islandId, userId)`, `isOwner(islandId, userId)`, `memberIds(islandId)`, `countIslandsOf(userId)`(지금 속한 섬 수, 0~2), `countIslands()`(전체 섬 수).
+**다른 기능이 쓰는 `IslandFacade` 메서드**: `requireMember(islandId, userId)`, `isOwner(islandId, userId)`, `memberIds(islandId)`, `countIslandsOf(userId)`(지금 속한 섬 수, 0~2), `countIslands()`(전체 섬 수), `deleteUserData(userId)`(탈퇴 때, 탈퇴 트랜잭션 안에서).

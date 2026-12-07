@@ -47,4 +47,10 @@ public interface IslandInviteRepository extends JpaRepository<IslandInvite, Long
     @Query("update IslandInvite i set i.status = com.haruisland.island.domain.InviteStatus.CANCELED, i.updatedAt = :now"
             + " where i.inviterId = :inviterId and i.status = com.haruisland.island.domain.InviteStatus.PENDING")
     int cancelPendingSentBy(@Param("inviterId") Long inviterId, @Param("now") Instant now);
+
+    /** 그 사람이 받은 대기 중 초대를 모두 취소한다. 탈퇴하면 받을 사람이 없으므로. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update IslandInvite i set i.status = com.haruisland.island.domain.InviteStatus.CANCELED, i.updatedAt = :now"
+            + " where i.inviteeId = :inviteeId and i.status = com.haruisland.island.domain.InviteStatus.PENDING")
+    int cancelPendingReceivedBy(@Param("inviteeId") Long inviteeId, @Param("now") Instant now);
 }
