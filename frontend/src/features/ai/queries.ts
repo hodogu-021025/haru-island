@@ -1,21 +1,16 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { createScheduleDraft, registerSchedule, type ScheduleDraft } from './api'
+import { useMutation } from '@tanstack/react-query'
+import { askSchedules, createScheduleDraft } from './api'
 
-/** 일정 초안 만들기. 초안은 저장되지 않으므로 캐시를 무효화할 것이 없다. */
+/** 일정 초안 만들기. 초안은 저장되지 않으므로 캐시를 무효화할 것이 없다. 등록은 캘린더의 useCreateSchedule로 한다. */
 export function useCreateScheduleDraft(islandId: number) {
   return useMutation({
     mutationFn: (text: string) => createScheduleDraft(islandId, text),
   })
 }
 
-/**
- * 확인한 초안을 섬 일정으로 등록한다. 등록되면 캘린더가 쓰는 일정 목록 캐시를 다시 불러오게 한다.
- * 쿼리 키 ['schedules', islandId]는 specs/calendar.md "실시간 갱신"과 같다.
- */
-export function useRegisterSchedule(islandId: number) {
-  const queryClient = useQueryClient()
+/** 일정 물어보기. 읽기만 하므로 캐시를 무효화할 것이 없다. */
+export function useAskSchedules(islandId: number) {
   return useMutation({
-    mutationFn: (schedule: ScheduleDraft) => registerSchedule(islandId, schedule),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['schedules', islandId] }),
+    mutationFn: (text: string) => askSchedules(islandId, text),
   })
 }
