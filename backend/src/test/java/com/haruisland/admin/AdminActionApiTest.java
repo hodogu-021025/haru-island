@@ -13,6 +13,7 @@ import com.haruisland.common.security.WithAuthUser;
 import com.haruisland.support.IntegrationTest;
 import java.sql.Timestamp;
 import java.time.Instant;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,13 @@ class AdminActionApiTest {
         insertUser(ADMIN_ID, "관리자하나", "ADMIN");
         insertUser(OTHER_ADMIN_ID, "관리자둘", "ADMIN");
         insertUser(MEMBER_ID, "섬주민", "USER");
+    }
+
+    @AfterEach
+    void cleanUp() {
+        // 이 테스트는 실제로 커밋하므로 넣은 행을 직접 지운다.
+        jdbcTemplate.update("DELETE FROM admin_actions");
+        jdbcTemplate.update("DELETE FROM users WHERE id IN (?, ?, ?)", ADMIN_ID, OTHER_ADMIN_ID, MEMBER_ID);
     }
 
     @Test

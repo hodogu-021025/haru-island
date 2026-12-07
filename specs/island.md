@@ -93,3 +93,24 @@ WebSocket 연결(CONNECT)만으로는 그 사람이 **어느 섬에 있는지** 
 | DELETE | `/api/islands/{islandId}/members/me` | 섬 나가기 |
 | DELETE | `/api/islands/{islandId}/members/{userId}` | 섬원 내보내기 (섬장만) |
 | PUT | `/api/islands/{islandId}/theme` | 섬 테마 적용 (섬장만, 가진 테마만. [⑦](shop.md#payment)) |
+
+**`GET /api/islands/me` 응답**: 내 섬(`OWNER`)이 먼저, 초대받은 섬(`MEMBER`)이 다음입니다. 프론트는 여기서 섬 번호를 알아 `SEND /app/island/{islandId}/enter`로 들어갑니다.
+
+```json
+{ "items": [
+  { "islandId": 12, "name": "하루의 섬", "role": "OWNER" },
+  { "islandId": 7, "name": "바다의 섬", "role": "MEMBER" }
+] }
+```
+
+**`GET /api/islands/{islandId}` 응답**: 섬 멤버만 볼 수 있고, 아니거나 없는 섬이면 `403 NOT_ISLAND_MEMBER`입니다. 멤버는 섬장이 먼저, 그다음 들어온 순서입니다. `themeItemId`가 `null`이면 기본 테마입니다.
+
+```json
+{ "islandId": 12, "name": "하루의 섬", "themeItemId": null,
+  "members": [
+    { "userId": 3, "nickname": "하루", "role": "OWNER" },
+    { "userId": 8, "nickname": "바다", "role": "MEMBER" }
+  ] }
+```
+
+**다른 기능이 쓰는 `IslandFacade` 메서드**: `requireMember(islandId, userId)`, `isOwner(islandId, userId)`, `memberIds(islandId)`, `countIslandsOf(userId)`(지금 속한 섬 수, 0~2), `countIslands()`(전체 섬 수).

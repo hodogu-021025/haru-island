@@ -130,7 +130,8 @@ public class TripService {
     }
 
     private static void validatePeriod(LocalDate startDate, LocalDate endDate) {
-        if (!endDate.isAfter(startDate) || Trip.daysBetween(startDate, endDate) > Trip.MAX_DAYS) {
+        // 날 수는 long으로 비교한다. int로 줄이면 아주 먼 끝 날짜가 음수가 되어 검사를 통과한다.
+        if (!endDate.isAfter(startDate) || ChronoUnit.DAYS.between(startDate, endDate) > Trip.MAX_DAYS) {
             throw new BusinessException(
                     CommonErrorCode.INVALID_INPUT, "여행 끝 날짜는 시작 날짜보다 늦어야 하고, 기간은 " + Trip.MAX_DAYS + "일까지입니다");
         }

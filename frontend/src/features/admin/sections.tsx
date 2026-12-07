@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react'
 import { AdminActions } from './AdminActions'
+import { AdminAiUsage } from './AdminAiUsage'
 import { AdminDashboard } from './AdminDashboard'
 import { SectionPlaceholder } from './SectionPlaceholder'
 
@@ -103,11 +104,7 @@ export const adminSections: AdminSection[] = [
     group: 'AI',
     owner: 'DOHYEON0330',
     priority: 2,
-    element: placeholder(
-      'AI 사용량',
-      'DOHYEON0330',
-      '오늘·최근 7일 호출 수, 결과별 건수, 무료 한도 대비 사용률, 실패 로그',
-    ),
+    element: <AdminAiUsage />,
   },
 ]
 
