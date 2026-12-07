@@ -45,6 +45,9 @@ public class Island extends BaseTimeEntity {
         return new Island(ownerId, ownerNickname + DEFAULT_NAME_SUFFIX);
     }
 
+    /** 섬 하나의 최대 인원 (섬장 포함, specs/island.md). */
+    public static final int MAX_MEMBERS = 6;
+
     public boolean isOwnedBy(Long userId) {
         return ownerId.equals(userId);
     }

@@ -1,6 +1,7 @@
 package com.haruisland.island.repository;
 
 import com.haruisland.island.domain.IslandMember;
+import com.haruisland.island.domain.IslandRole;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -22,6 +23,17 @@ public interface IslandMemberRepository extends JpaRepository<IslandMember, Long
             + " from IslandMember m join User u on u.id = m.userId"
             + " where m.island.id = :islandId order by m.id")
     List<MemberWithUser> findWithUserByIslandId(@Param("islandId") Long islandId);
+
+    /** 섬 인원 (섬장 포함). */
+    long countByIslandId(Long islandId);
+
+    /** 그 회원이 그 역할로 속한 섬이 있는지. MEMBER면 "다른 섬에 속해 있음". */
+    boolean existsByUserIdAndRole(Long userId, IslandRole role);
+
+    /** 그 회원의 내 섬에 섬원(섬장 말고)이 있는지. */
+    @Query("select count(m) > 0 from IslandMember m"
+            + " where m.island.ownerId = :userId and m.role = com.haruisland.island.domain.IslandRole.MEMBER")
+    boolean ownIslandHasMembers(@Param("userId") Long userId);
 
     /** 그 회원이 지금 속한 섬 수 (섬장인 섬 포함). {@code (user_id, role)} unique 인덱스로 센다. */
     long countByUserId(Long userId);
