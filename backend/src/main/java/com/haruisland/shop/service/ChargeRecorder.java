@@ -42,9 +42,12 @@ public class ChargeRecorder {
         PaymentStatus before = paymentRepository.findStatusById(paymentId).orElseThrow();
         int updated = paymentRepository.markDoneIfNotProcessed(paymentId, paymentKey, approvedAt, appTime.now());
         if (updated == 0) {
-            if (before != PaymentStatus.DONE) {
+            // UPDATE 전에 읽은 before는 동시에 온 다른 요청이 커밋하기 전 값(READY)일 수 있다.
+            // UPDATE가 그 요청의 행 잠금을 기다린 뒤이므로, 다시 읽으면 커밋된 상태가 보인다.
+            PaymentStatus now = paymentRepository.findStatusById(paymentId).orElseThrow();
+            if (now != PaymentStatus.DONE) {
                 // 토스에서는 승인됐는데 주문이 환불 중·취소 상태라 반영하지 못함. 관리자가 찾아볼 수 있게 남긴다.
-                log.error("토스 승인을 반영하지 못함: paymentId={}, status={}", paymentId, before);
+                log.error("토스 승인을 반영하지 못함: paymentId={}, status={}", paymentId, now);
             }
             throw new BusinessException(ShopErrorCode.PAYMENT_ALREADY_PROCESSED);
         }
