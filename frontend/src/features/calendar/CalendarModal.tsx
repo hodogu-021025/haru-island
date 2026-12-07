@@ -82,6 +82,8 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
     const from = toDateString(info.start)
     const to = toDateString(info.end)
     setRange((prev) => (prev?.from === from && prev.to === to ? prev : { from, to }))
+    // 다른 달로 넘기면 보던 일정 화면을 닫는다. 닫지 않으면 그 달로 돌아왔을 때 닫혔던 화면이 저절로 다시 열린다.
+    setEditor((prev) => (prev?.mode === 'view' ? null : prev))
   }
 
   const onDateClick = (info: DateClickArg) => {

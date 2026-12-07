@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { getHttpStatus } from '@/shared/api'
+import { getApiError, getHttpStatus } from '@/shared/api'
 import { useAdminMe } from './queries'
 import { adminSections, findSection, type AdminSection } from './sections'
 import styles from './AdminPage.module.css'
@@ -32,6 +32,11 @@ export function AdminPage({ skipAuthCheck = false }: Props) {
       return (
         <Notice title="로그인이 필요해요" text="관리자 계정으로 로그인한 뒤 다시 열어 주세요." />
       )
+    }
+    // 정지된 계정은 새로고침해도 같으므로, 서버가 준 안내(정지 기한 포함)를 그대로 보여 준다 (specs/auth.md).
+    const apiError = getApiError(me.error)
+    if (apiError?.code === 'ACCOUNT_SUSPENDED') {
+      return <Notice title="정지된 계정이에요" text={apiError.message} />
     }
     return <Notice title="내 정보를 불러오지 못했어요" text="잠시 뒤 새로고침해 주세요." />
   }
