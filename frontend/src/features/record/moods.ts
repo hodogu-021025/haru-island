@@ -22,18 +22,25 @@ export function contentLength(content: string): number {
   return [...content.trim()].length
 }
 
-/** 한국 날짜 'YYYY-MM-DD'. en-CA 형식이 마침 YYYY-MM-DD다. */
-const seoulDate = new Intl.DateTimeFormat('en-CA', {
+const seoulDateParts = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Seoul',
   year: 'numeric',
   month: '2-digit',
   day: '2-digit',
 })
 
+/** 한국 날짜 'YYYY-MM-DD'. 지역 표기 순서에 기대지 않고 연·월·일을 따로 꺼내 붙인다. */
+function seoulDateString(now: Date): string {
+  const parts = seoulDateParts.formatToParts(now)
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? ''
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+
 /**
  * 기록을 쓸 수 있는 날짜인지 (오늘과 지난 날짜). 서버와 같이 한국 날짜로 판단해, 다른 시간대의 브라우저에서도 결과가 같다.
  * 'YYYY-MM-DD'끼리는 글자 순서가 날짜 순서와 같다.
  */
 export function isWritableDate(date: string, now: Date = new Date()): boolean {
-  return date <= seoulDate.format(now)
+  return date <= seoulDateString(now)
 }
