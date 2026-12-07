@@ -227,6 +227,8 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
                 type="checkbox"
                 checked={showRecords}
                 onChange={(event) => {
+                  // 하루 기록을 쓰던 중에 끄면 그 화면이 닫히므로 먼저 묻는다.
+                  if (!event.target.checked && editor?.mode === 'day' && !canDiscard()) return
                   setShowRecords(event.target.checked)
                   saveShowRecords(event.target.checked)
                   if (!event.target.checked && editor?.mode === 'day') setEditor(null)
@@ -297,6 +299,7 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
                     date={editor.date}
                     record={recordByDate.get(editor.date)}
                     loading={records.isPending}
+                    loadFailed={records.isError}
                     onDirtyChange={setDirty}
                   />
                   <div className={styles.actions}>

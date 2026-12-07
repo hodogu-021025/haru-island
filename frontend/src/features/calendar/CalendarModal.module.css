@@ -104,10 +104,6 @@
   --fc-event-border-color: #2f9e77;
 }
 
-.calendar :global(.fc-daygrid-dot-event).mine :global(.fc-daygrid-event-dot) {
-  border-color: #2f9e77;
-}
-
 .hint {
   margin: 8px 0 0;
   color: #7b8794;

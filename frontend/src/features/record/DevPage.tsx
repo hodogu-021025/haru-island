@@ -50,6 +50,7 @@ export function DevPage() {
             date={date}
             record={records.data?.find((record) => record.date === date)}
             loading={records.isPending}
+            loadFailed={records.isError}
           />
           <p>
             이 달의 기록:{' '}

@@ -12,6 +12,8 @@ export type DailyRecordPanelProps = {
   record: DailyRecord | undefined
   /** 기록 목록을 아직 불러오는 중이면 true */
   loading?: boolean
+  /** 기록 목록을 불러오지 못했으면 true. 있던 기록을 모르고 덮어쓰지 않도록 쓰기 화면을 열지 않는다. */
+  loadFailed?: boolean
   /** 쓰던 내용이 처음과 달라졌는지 알린다. 닫기 전에 한 번 물어볼 때 쓴다. */
   onDirtyChange?: (dirty: boolean) => void
 }
@@ -20,12 +22,28 @@ export type DailyRecordPanelProps = {
  * 하루 기록 보기·쓰기 (specs/record.md). 기록이 있으면 보기, 없으면 바로 쓰기 화면이다.
  * 오늘과 지난 날짜만 쓸 수 있다.
  */
-export function DailyRecordPanel({ date, record, loading, onDirtyChange }: DailyRecordPanelProps) {
+export function DailyRecordPanel({
+  date,
+  record,
+  loading,
+  loadFailed,
+  onDirtyChange,
+}: DailyRecordPanelProps) {
   if (!isWritableDate(date)) {
     return (
       <section className={styles.panel} aria-label="하루 기록">
         <h3 className={styles.heading}>하루 기록</h3>
         <p className={styles.muted}>하루 기록은 오늘과 지난 날짜에만 쓸 수 있어요.</p>
+      </section>
+    )
+  }
+  if (loadFailed && !record) {
+    return (
+      <section className={styles.panel} aria-label="하루 기록">
+        <h3 className={styles.heading}>하루 기록</h3>
+        <p className={styles.error} role="alert">
+          기록을 불러오지 못했어요. 연결을 확인하고 다시 열어 주세요.
+        </p>
       </section>
     )
   }
