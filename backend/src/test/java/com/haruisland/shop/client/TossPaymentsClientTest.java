@@ -156,7 +156,96 @@ class TossPaymentsClientTest {
 
         assertThat(withoutKey.confirm("pk_1", "haru_order1", 1000))
                 .isEqualTo(new TossResult.Rejected("TOSS_NOT_CONFIGURED", "결제 설정이 아직 되어 있지 않습니다"));
+        assertThat(withoutKey.cancel("pk_1", "refund_haru_order1", "관리자 환불"))
+                .isEqualTo(new TossCancelResult.Rejected("TOSS_NOT_CONFIGURED", "결제 설정이 아직 되어 있지 않습니다"));
+        // 키가 없으면 취소 요청도 못 보냈으므로, 되돌려도 되게 취소되지 않음으로 답한다.
+        assertThat(withoutKey.cancelStatus("pk_1")).isInstanceOf(TossCancelResult.Rejected.class);
         server.verify();
+    }
+
+    @Test
+    @DisplayName("취소: 결제 키 경로로, 멱등키와 취소 사유를 넣어 보내고 CANCELED면 취소됨")
+    void cancelCanceled() {
+        server.expect(requestTo(BASE_URL + "/v1/payments/pk_1/cancel"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("Idempotency-Key", "refund_haru_order1"))
+                .andExpect(jsonPath("$.cancelReason").value("관리자 환불"))
+                .andRespond(withSuccess(
+                        "{\"paymentKey\":\"pk_1\",\"orderId\":\"haru_order1\",\"status\":\"CANCELED\"}",
+                        MediaType.APPLICATION_JSON));
+
+        assertThat(client.cancel("pk_1", "refund_haru_order1", "관리자 환불")).isEqualTo(new TossCancelResult.Canceled());
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("취소: 이미 취소된 결제라는 응답은 취소됨, 그 밖의 4xx는 토스의 코드와 문구로 거절됨")
+    void cancelRejectedOrAlreadyCanceled() {
+        server.expect(requestTo(BASE_URL + "/v1/payments/pk_1/cancel"))
+                .andRespond(withBadRequest()
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"code\":\"ALREADY_CANCELED_PAYMENT\",\"message\":\"이미 취소된 결제 입니다.\"}"));
+        assertThat(client.cancel("pk_1", "refund_haru_order1", "관리자 환불")).isEqualTo(new TossCancelResult.Canceled());
+
+        server.reset();
+        server.expect(requestTo(BASE_URL + "/v1/payments/pk_1/cancel"))
+                .andRespond(withBadRequest()
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"code\":\"NOT_CANCELABLE_PAYMENT\",\"message\":\"취소 할 수 없는 결제 입니다.\"}"));
+        assertThat(client.cancel("pk_1", "refund_haru_order1", "관리자 환불"))
+                .isEqualTo(new TossCancelResult.Rejected("NOT_CANCELABLE_PAYMENT", "취소 할 수 없는 결제 입니다."));
+
+        server.reset();
+        server.expect(requestTo(BASE_URL + "/v1/payments/pk_1/cancel")).andRespond(withBadRequest());
+        assertThat(client.cancel("pk_1", "refund_haru_order1", "관리자 환불"))
+                .isEqualTo(new TossCancelResult.Rejected("HTTP_400", "결제를 취소하지 못했습니다"));
+    }
+
+    @Test
+    @DisplayName("취소: 같은 멱등키의 첫 요청이 처리 중(409), 429, 토스 서버 오류, CANCELED가 아닌 2xx는 결과를 모르는 것이다")
+    void cancelUnknown() {
+        server.expect(requestTo(BASE_URL + "/v1/payments/pk_1/cancel"))
+                .andRespond(withStatus(HttpStatus.CONFLICT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"code\":\"IDEMPOTENT_REQUEST_PROCESSING\",\"message\":\"처리 중입니다\"}"));
+        assertThat(client.cancel("pk_1", "refund_haru_order1", "관리자 환불")).isInstanceOf(TossCancelResult.Unknown.class);
+
+        server.reset();
+        server.expect(requestTo(BASE_URL + "/v1/payments/pk_1/cancel")).andRespond(withTooManyRequests());
+        assertThat(client.cancel("pk_1", "refund_haru_order1", "관리자 환불")).isInstanceOf(TossCancelResult.Unknown.class);
+
+        server.reset();
+        server.expect(requestTo(BASE_URL + "/v1/payments/pk_1/cancel")).andRespond(withServerError());
+        assertThat(client.cancel("pk_1", "refund_haru_order1", "관리자 환불")).isInstanceOf(TossCancelResult.Unknown.class);
+
+        server.reset();
+        server.expect(requestTo(BASE_URL + "/v1/payments/pk_1/cancel"))
+                .andRespond(withSuccess("{\"status\":\"PARTIAL_CANCELED\"}", MediaType.APPLICATION_JSON));
+        assertThat(client.cancel("pk_1", "refund_haru_order1", "관리자 환불"))
+                .isEqualTo(new TossCancelResult.Unknown("PARTIAL_CANCELED"));
+    }
+
+    @Test
+    @DisplayName("취소 확인 조회: CANCELED면 취소됨, DONE이면 취소되지 않음, 그 밖의 상태나 조회 실패는 결과를 모름")
+    void cancelStatus() {
+        server.expect(requestTo(BASE_URL + "/v1/payments/pk_1"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("{\"status\":\"CANCELED\"}", MediaType.APPLICATION_JSON));
+        assertThat(client.cancelStatus("pk_1")).isEqualTo(new TossCancelResult.Canceled());
+
+        server.reset();
+        server.expect(requestTo(BASE_URL + "/v1/payments/pk_1"))
+                .andRespond(withSuccess("{\"status\":\"DONE\"}", MediaType.APPLICATION_JSON));
+        assertThat(client.cancelStatus("pk_1")).isEqualTo(new TossCancelResult.Rejected("DONE", "결제가 취소되지 않았습니다"));
+
+        server.reset();
+        server.expect(requestTo(BASE_URL + "/v1/payments/pk_1"))
+                .andRespond(withSuccess("{\"status\":\"IN_PROGRESS\"}", MediaType.APPLICATION_JSON));
+        assertThat(client.cancelStatus("pk_1")).isEqualTo(new TossCancelResult.Unknown("IN_PROGRESS"));
+
+        server.reset();
+        server.expect(requestTo(BASE_URL + "/v1/payments/pk_1")).andRespond(withBadRequest());
+        assertThat(client.cancelStatus("pk_1")).isInstanceOf(TossCancelResult.Unknown.class);
     }
 
     private TossPaymentsClient clientWith(String secretKey) {

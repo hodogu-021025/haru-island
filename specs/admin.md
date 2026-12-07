@@ -159,7 +159,7 @@
 | GET | `/api/admin/ai-usage?days=7` | AI 호출 수·결과별 건수·한도 대비 사용률 | 2 |
 | GET | `/api/admin/ai-usage/failures` | AI 실패 로그 | 2 |
 | GET | `/api/admin/payments?userId=&status=` | 결제 내역 | 2 |
-| POST | `/api/admin/payments/{id}/refund` | 환불 (재화 회수 포함) | 2 |
+| POST | `/api/admin/payments/{id}/refund` | 환불 `{reason}` (재화 회수 포함) → `{paymentId, status}` (`CANCELED`, 토스 결과를 모르면 `REFUNDING`) | 2 |
 | GET | `/api/admin/members/{id}/wallet` | 사용자 재화 잔액·내역 | 2 |
 | POST | `/api/admin/members/{id}/wallet/grant` · `/revoke` | 재화 지급 · 회수 (수량·사유) | 2 |
 | POST | `/api/admin/chat-messages/{id}/blind` | 메시지 가리기 | 2 |
