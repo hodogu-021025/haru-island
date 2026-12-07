@@ -18,7 +18,15 @@ public interface DailyRecordRepository extends JpaRepository<DailyRecord, Long> 
             Long userId, LocalDate from, LocalDate to);
 
     /** 지울 기록이 없어도 오류가 아니다 (지우기는 몇 번 해도 결과가 같다). */
-    long deleteByUserIdAndRecordDate(Long userId, LocalDate recordDate);
+    /**
+     * 그 날짜의 기록을 읽지 않고 바로 지운다. 없으면 0.
+     *
+     * <p>읽은 뒤 지우면(파생 삭제 메서드) 같은 날짜를 동시에 지운 두 요청 중 늦은 쪽이 "이미 지워진 행"으로 409가 된다. 없는 날짜를 지워도 204여야 한다
+     * (specs/record.md).
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM DailyRecord r WHERE r.userId = :userId AND r.recordDate = :recordDate")
+    int deleteByUserIdAndRecordDate(@Param("userId") Long userId, @Param("recordDate") LocalDate recordDate);
 
     /**
      * 그 회원의 기록을 한 번의 DELETE로 지운다 (탈퇴).
