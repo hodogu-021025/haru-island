@@ -76,6 +76,7 @@
   }
   ```
   `amount`는 충전·지급이면 +, 구매·회수면 -입니다. `itemId`는 구매 내역에만 있고 나머지는 `null`입니다.
+- **내 아이템 응답** (`GET /api/me/items`): `{ items: [{ itemId, name, type, assetKey, purchasedAt }] }`, 최근에 산 것부터. 한 번 사면 계속 가지므로 판매를 끝낸 아이템도 보여 줍니다. 판매 아이템 수보다 많아질 수 없어 쪽을 나누지 않습니다. `itemId`는 섬 테마 적용 요청의 `itemId`로 그대로 씁니다. 착용·배치 상태는 아바타·섬 꾸미기를 설계할 때 더합니다.
 - 산 아이템은 환불하지 않습니다 (재화로 산 것이라 돈이 오간 것이 아님).
 - **섬 테마 적용**: 섬장이 자기가 가진 테마를 `PUT /api/islands/{islandId}/theme`(본문 `itemId`, 기본 테마로 되돌릴 때는 `null`)으로 적용합니다. 서버는 섬장인지(아니면 `403 NOT_ISLAND_OWNER`), 그 테마를 가졌는지(아니면 `404 NOT_FOUND`) 확인하고 `islands.theme_item_id`를 바꾼 뒤 presence 채널로 `THEME` 이벤트를 보냅니다. 섬 입장 스냅샷에도 테마를 넣습니다. 테마는 프론트에 정의한 색 묶음의 이름(예: `sunset`)이라, 3D 담당은 그 이름에 맞는 하늘·바다·조명 값만 읽어 적용하면 됩니다.
 - 아바타 꾸미기를 착용하면 다른 섬원에게 보여야 하므로, 착용 정보는 섬 입장 스냅샷과 `JOIN`에 함께 넣고 바꿀 때 presence 채널로 알립니다. 자세한 형식은 섬 꾸미기 설계 때 정합니다.
@@ -120,4 +121,4 @@
 | GET | `/api/me/wallet` | 내 잔액과 최근 재화 내역 |
 | GET | `/api/shop/items` | 아이템 목록 (내가 가진 것 표시) |
 | POST | `/api/shop/items/{itemId}/purchase` | 아이템 구매 |
-| GET | `/api/me/items` | 내 아이템 |
+| GET | `/api/me/items` | 내 아이템 (최근에 산 것부터) |

@@ -22,6 +22,8 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
 
     long countByUserIdAndStatus(Long userId, InquiryStatus status);
 
+    long countByStatus(InquiryStatus status);
+
     /**
      * 이 회원의 문의 쓰기를 트랜잭션이 끝날 때까지 한 줄로 세운다 (PostgreSQL advisory lock, 커밋·롤백 때 풀림).
      *

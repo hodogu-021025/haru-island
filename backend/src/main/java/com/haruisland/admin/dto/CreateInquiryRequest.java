@@ -8,11 +8,11 @@ import jakarta.validation.constraints.NotNull;
 public record CreateInquiryRequest(
         @NotNull InquiryCategory category,
 
-        @InquiryText(
+        @PlainText(
                 max = Inquiry.TITLE_MAX_LENGTH,
                 singleLine = true,
                 message = "제목은 줄바꿈 없이 1~" + Inquiry.TITLE_MAX_LENGTH + "자로 입력해 주세요")
         String title,
 
-        @InquiryText(max = Inquiry.CONTENT_MAX_LENGTH, message = "내용은 1~" + Inquiry.CONTENT_MAX_LENGTH + "자로 입력해 주세요")
+        @PlainText(max = Inquiry.CONTENT_MAX_LENGTH, message = "내용은 1~" + Inquiry.CONTENT_MAX_LENGTH + "자로 입력해 주세요")
         String content) {}

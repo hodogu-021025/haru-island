@@ -46,7 +46,9 @@ import org.springframework.web.socket.messaging.WebSocketStompClient;
 class StompConnectTest {
 
     private static final String ALLOWED_ORIGIN = "http://localhost:5173";
-    private static final Instant EXPIRES_AT = Instant.parse("2026-12-04T03:30:00Z");
+    /** 연결 중 만료 확인(4001)에 걸리지 않도록 먼 미래로 둔다. */
+    private static final Instant EXPIRES_AT = Instant.parse("2099-01-01T00:00:00Z");
+
     private static final long TIMEOUT_SECONDS = 5;
 
     @LocalServerPort
@@ -84,6 +86,18 @@ class StompConnectTest {
                         .get(TIMEOUT_SECONDS, TimeUnit.SECONDS)
                         .getHeartbeat())
                 .containsExactly(WebSocketConfig.HEARTBEAT_MS, WebSocketConfig.HEARTBEAT_MS);
+        session.disconnect();
+    }
+
+    @Test
+    @DisplayName("Bearer의 대소문자는 가리지 않는다 (REST와 같음)")
+    void acceptsLowercaseBearer() throws Exception {
+        given(verifier.verify("good-token")).willReturn(new VerifiedToken(new AuthUser(7L, Role.USER), EXPIRES_AT));
+
+        StompSession session =
+                connect(ALLOWED_ORIGIN, "bearer good-token", new Recorder()).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+
+        assertThat(session.isConnected()).isTrue();
         session.disconnect();
     }
 

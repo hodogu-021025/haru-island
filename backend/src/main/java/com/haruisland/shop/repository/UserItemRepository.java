@@ -1,6 +1,7 @@
 package com.haruisland.shop.repository;
 
 import com.haruisland.shop.domain.UserItem;
+import java.util.List;
 import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -12,6 +13,9 @@ public interface UserItemRepository extends JpaRepository<UserItem, Long> {
     /** 그 회원이 가진 아이템 id. 아이템 목록에서 "가진 것" 표시에 쓴다. */
     @Query("SELECT ui.itemId FROM UserItem ui WHERE ui.userId = :userId")
     Set<Long> findItemIdsByUserId(@Param("userId") Long userId);
+
+    /** 그 회원의 보유 기록, 최근에 산 것부터. */
+    List<UserItem> findByUserIdOrderByIdDesc(Long userId);
 
     boolean existsByUserIdAndItemId(Long userId, Long itemId);
 
