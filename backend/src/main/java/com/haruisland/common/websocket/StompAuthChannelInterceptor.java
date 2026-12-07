@@ -2,6 +2,7 @@ package com.haruisland.common.websocket;
 
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
+import com.haruisland.common.time.AppTime;
 import com.haruisland.common.websocket.StompTokenVerifier.VerifiedToken;
 import java.util.EnumSet;
 import java.util.Set;
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Component;
  *       연결에 {@code Authorization} 헤더를 붙일 수 없어서, 토큰은 프레임의 {@code Authorization: Bearer {토큰}} 헤더로 받는다.
  *   <li>그 밖의 프레임(구독, 보내기 등): 연결 검사를 통과한 연결에서만 받는다. Spring은 연결하지 않은 채 보낸 프레임도 브로커에 넘기므로
  *       여기서 막는다.
+ *   <li>구독·보내기(SUBSCRIBE·SEND): 토큰 만료 시각이 지났으면 연결을 {@code TOKEN_EXPIRED}(4001)로 닫고 그 프레임은 버린다.
  *   <li>보내기(SEND): {@code /app/}으로만 받는다. {@code /topic}으로 직접 보내면 브로커가 구독자에게 그대로 전달해서, 보낸 사람을
  *       속인 메시지를 만들 수 있다. 구독자에게 가는 메시지는 서버 코드만 발행한다.
  *   <li>서버만 보내는 프레임(MESSAGE·RECEIPT·ERROR·CONNECTED): 클라이언트가 보내면 막는다. Spring은 클라이언트가 보낸 MESSAGE를
@@ -41,6 +43,8 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
             EnumSet.of(StompCommand.MESSAGE, StompCommand.RECEIPT, StompCommand.ERROR, StompCommand.CONNECTED);
 
     private final StompTokenVerifier verifier;
+    private final WebSocketSessions sessions;
+    private final AppTime appTime;
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
@@ -57,11 +61,14 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
             accessor.setUser(new StompPrincipal(verified.user(), verified.expiresAt()));
             return message;
         }
-        if (!(accessor.getUser() instanceof StompPrincipal)) {
+        if (!(accessor.getUser() instanceof StompPrincipal principal)) {
             throw new StompConnectRejectedException(WsCloseReason.TOKEN_INVALID);
         }
         if (SERVER_ONLY_COMMANDS.contains(command)) {
             throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
+        }
+        if ((command == StompCommand.SEND || command == StompCommand.SUBSCRIBE) && expired(accessor, principal)) {
+            return null;
         }
         if (command == StompCommand.SEND && !isAppDestination(accessor.getDestination())) {
             throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
@@ -69,12 +76,28 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
         return message;
     }
 
+    /**
+     * 만료됐으면 연결을 닫는다. 가만히 있는 연결은 world 기능이 1분마다 따로 확인한다.
+     *
+     * <p>프론트는 4001을 받으면 재발급한 뒤 다시 연결한다.
+     */
+    private boolean expired(StompHeaderAccessor accessor, StompPrincipal principal) {
+        if (appTime.now().isBefore(principal.expiresAt())) {
+            return false;
+        }
+        sessions.close(accessor.getSessionId(), WsCloseReason.TOKEN_EXPIRED);
+        return true;
+    }
+
     private static boolean isAppDestination(String destination) {
         return destination != null && destination.startsWith(APP_PREFIX);
     }
 
+    /** REST(JwtAuthenticationFilter)와 같이 {@code Bearer}의 대소문자는 가리지 않는다 (RFC 6750). */
     private static String bearerToken(String header) {
-        if (header == null || !header.startsWith(BEARER) || header.length() == BEARER.length()) {
+        if (header == null
+                || header.length() <= BEARER.length()
+                || !header.regionMatches(true, 0, BEARER, 0, BEARER.length())) {
             throw new StompConnectRejectedException(WsCloseReason.TOKEN_INVALID);
         }
         return header.substring(BEARER.length());
