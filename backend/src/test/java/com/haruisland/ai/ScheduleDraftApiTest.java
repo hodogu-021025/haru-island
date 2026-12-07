@@ -82,8 +82,11 @@ class ScheduleDraftApiTest {
     }
 
     @AfterEach
-    void resetClock() {
+    void cleanUp() {
         clock.reset();
+        // 이 테스트는 실제로 커밋하므로 넣은 행을 직접 지운다.
+        jdbcTemplate.update("DELETE FROM ai_calls WHERE user_id = ?", USER_ID);
+        jdbcTemplate.update("DELETE FROM users WHERE id = ?", USER_ID);
     }
 
     @Test
@@ -202,7 +205,7 @@ class ScheduleDraftApiTest {
 
     @Test
     @WithAuthUser(userId = USER_ID)
-    @DisplayName("서버 전체 하루 한도에 닿으면 Gemini를 부르지 않고 503")
+    @DisplayName("서버 전체 하루 한도에 닿으면 Gemini를 부르지 않고 503이고, 막힌 호출은 하루 카운터를 올리지 않는다")
     void dailyQuotaExceeded() throws Exception {
         // 한도(application.yml의 app.ai.daily-limit = 200)를 이미 다 썼다고 둔다.
         redisTemplate.opsForValue().set("ai:calls:20261204", "200");
@@ -213,6 +216,7 @@ class ScheduleDraftApiTest {
 
         verify(llm, never()).draft(anyString(), any());
         assertThat(lastCall()).containsEntry("result", "QUOTA_EXCEEDED").containsEntry("failure_type", "DAILY_LIMIT");
+        assertThat(redisTemplate.opsForValue().get("ai:calls:20261204")).isEqualTo("200");
     }
 
     @Test

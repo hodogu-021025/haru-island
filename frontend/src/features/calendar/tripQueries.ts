@@ -1,0 +1,96 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  addTripPlace,
+  createTrip,
+  deleteTrip,
+  deleteTripPlace,
+  fetchTrip,
+  fetchTrips,
+  reorderTripDay,
+  updateTrip,
+  updateTripPlace,
+  type TripInput,
+  type TripPlaceInput,
+  type TripPlaceUpdate,
+} from './tripApi'
+
+/**
+ * 여행 쿼리 키. 실시간 갱신 알림({ type: 'UPDATED', tripId })을 받으면 tripKeys.island(islandId)로
+ * 그 섬의 목록과 열린 여행을 모두 다시 불러온다 (specs/trip.md "여러 사람이 동시에 고칠 때").
+ */
+export const tripKeys = {
+  island: (islandId: number) => ['trips', islandId] as const,
+  range: (islandId: number, from: string, to: string) =>
+    ['trips', islandId, 'list', from, to] as const,
+  detail: (islandId: number, tripId: number) => ['trips', islandId, 'detail', tripId] as const,
+}
+
+/** 기간과 겹치는 여행 (캘린더 띠, 여행 목록). */
+export function useTrips(islandId: number, range: { from: string; to: string } | null) {
+  return useQuery({
+    queryKey: tripKeys.range(islandId, range?.from ?? '', range?.to ?? ''),
+    queryFn: () => fetchTrips(islandId, range?.from ?? '', range?.to ?? ''),
+    enabled: range !== null,
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useTrip(islandId: number, tripId: number) {
+  return useQuery({
+    queryKey: tripKeys.detail(islandId, tripId),
+    queryFn: () => fetchTrip(islandId, tripId),
+  })
+}
+
+export function useCreateTrip(islandId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: TripInput) => createTrip(islandId, input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: tripKeys.island(islandId) }),
+  })
+}
+
+/** 여행 고치기·지우기와 장소 편집은 실패해도 다시 불러온다: 403·404·409는 그사이 다른 섬원이 바꾼 경우라 화면을 서버에 맞춘다. */
+export function useUpdateTrip(islandId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ tripId, input }: { tripId: number; input: TripInput }) =>
+      updateTrip(islandId, tripId, input),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: tripKeys.island(islandId) }),
+  })
+}
+
+export function useDeleteTrip(islandId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (tripId: number) => deleteTrip(islandId, tripId),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: tripKeys.island(islandId) }),
+  })
+}
+
+/** 장소 편집. 목록(캘린더 띠)에는 장소가 없으므로 그 여행만 다시 불러온다. */
+export function useTripPlaceMutations(islandId: number, tripId: number) {
+  const queryClient = useQueryClient()
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: tripKeys.detail(islandId, tripId) })
+  return {
+    add: useMutation({
+      mutationFn: (input: TripPlaceInput) => addTripPlace(islandId, tripId, input),
+      onSettled: refresh,
+    }),
+    update: useMutation({
+      mutationFn: ({ placeId, update }: { placeId: number; update: TripPlaceUpdate }) =>
+        updateTripPlace(islandId, tripId, placeId, update),
+      onSettled: refresh,
+    }),
+    remove: useMutation({
+      mutationFn: (placeId: number) => deleteTripPlace(islandId, tripId, placeId),
+      onSettled: refresh,
+    }),
+    reorder: useMutation({
+      mutationFn: ({ dayNumber, placeIds }: { dayNumber: number; placeIds: number[] }) =>
+        reorderTripDay(islandId, tripId, dayNumber, placeIds),
+      onSettled: refresh,
+    }),
+  }
+}
