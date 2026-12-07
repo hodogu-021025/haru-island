@@ -32,7 +32,9 @@ export function InviteLinkView({ token }: { token: string }) {
     rememberToken(token)
     return (
       <main className={styles.page}>
-        <div className={styles.pageEmoji}>🔑</div>
+        <div className={styles.pageMarkQuiet} aria-hidden="true">
+          🔑
+        </div>
         <h1 className={styles.pageTitle}>로그인이 필요해요</h1>
         <p className={styles.pageText}>
           초대를 받으려면 먼저 로그인해 주세요.
@@ -62,7 +64,9 @@ export function InviteLinkView({ token }: { token: string }) {
       {info.isPending && <p className={styles.muted}>초대를 확인하는 중…</p>}
       {info.isError && (
         <>
-          <div className={styles.pageEmoji}>🌫️</div>
+          <div className={styles.pageMarkQuiet} aria-hidden="true">
+            🌫️
+          </div>
           <h1 className={styles.pageTitle}>초대를 열 수 없어요</h1>
           <p className={styles.pageText}>
             {status === 410
@@ -78,18 +82,24 @@ export function InviteLinkView({ token }: { token: string }) {
       )}
       {info.data && (
         <>
-          <div className={styles.pageEmoji}>🏝️</div>
-          <p className={styles.pageLabel}>섬 초대</p>
-          <h1 className={styles.pageTitle}>{info.data.islandName}</h1>
-          <p className={styles.pageText}>
-            <strong>{info.data.ownerNickname}</strong>님이 섬으로 초대했어요.
-          </p>
-          <div className={styles.pageFacts}>
-            <span className={styles.fact}>
-              👥 {info.data.memberCount}/{MAX_MEMBERS}명
-            </span>
-            <span className={styles.fact}>⏳ {formatDate(info.data.expiresAt)}까지</span>
+          <div className={styles.pageMark} aria-hidden="true">
+            🏝️
           </div>
+          <p className={styles.pageLabel}>섬 초대장</p>
+          <h1 className={styles.pageTitle}>{info.data.islandName}</h1>
+          <p className={styles.pageText}>{info.data.ownerNickname}님이 함께 지내자고 초대했어요.</p>
+          <dl className={styles.pageFacts}>
+            <div className={styles.fact}>
+              <dt className={styles.factLabel}>지금 인원</dt>
+              <dd className={styles.factValue}>
+                {info.data.memberCount} / {MAX_MEMBERS}명
+              </dd>
+            </div>
+            <div className={styles.fact}>
+              <dt className={styles.factLabel}>초대 기한</dt>
+              <dd className={styles.factValue}>{formatDate(info.data.expiresAt)}까지</dd>
+            </div>
+          </dl>
           <div className={styles.pageActions}>
             <button
               type="button"

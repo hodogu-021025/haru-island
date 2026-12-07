@@ -1,6 +1,12 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
-import { MAX_MEMBERS, inviteLinkUrl, type CreatedInviteLink, type MyIsland } from './api'
-import { avatarColor, errorMessage, formatDate, initial } from './format'
+import {
+  MAX_MEMBERS,
+  inviteLinkUrl,
+  type CreatedInviteLink,
+  type IslandMember,
+  type MyIsland,
+} from './api'
+import { avatarStyle, errorMessage, formatDate, initial } from './format'
 import {
   useAcceptInvite,
   useCancelInvite,
@@ -63,19 +69,16 @@ function IslandPanel({ islandId, onClose }: Omit<IslandModalProps, 'open'>) {
         aria-labelledby={headingId}
         onClick={(event) => event.stopPropagation()}
       >
-        <div className={styles.header}>
-          <div className={styles.headerTop}>
+        <header className={styles.header}>
+          <div className={styles.titleGroup}>
             <h2 id={headingId} className={styles.title}>
-              🏝️ 섬 관리
+              섬 관리
             </h2>
-            <button
-              type="button"
-              className={styles.closeButton}
-              onClick={onClose}
-              aria-label="닫기"
-            >
-              ✕
-            </button>
+            {selected && (
+              <p className={styles.subtitle}>
+                {selected.name} · {selected.role === 'OWNER' ? '내가 섬장' : '초대받아 들어온 섬'}
+              </p>
+            )}
           </div>
           {islands.length > 1 && (
             <div className={styles.tabs} role="tablist" aria-label="내가 속한 섬">
@@ -93,95 +96,109 @@ function IslandPanel({ islandId, onClose }: Omit<IslandModalProps, 'open'>) {
               ))}
             </div>
           )}
-        </div>
+          <button type="button" className={styles.closeButton} onClick={onClose} aria-label="닫기">
+            ×
+          </button>
+        </header>
 
         <div className={styles.body}>
-          {myIslands.isPending && <p className={styles.empty}>불러오는 중…</p>}
+          <ReceivedInvites />
+          {myIslands.isPending && <p className={styles.muted}>불러오는 중…</p>}
           {myIslands.isError && <p className={styles.error}>{errorMessage(myIslands.error)}</p>}
-          {selected && <MembersCard key={selected.islandId} island={selected} />}
-          {selected?.role === 'OWNER' &&
-            (inOtherIsland ? (
-              <p className={styles.empty}>
-                다른 섬에 들어가 있는 동안에는 내 섬으로 초대할 수 없어요.
-              </p>
-            ) : (
-              <InviteCard islandId={selected.islandId} />
-            ))}
-          <ReceivedCard />
+          {selected && (
+            <div className={styles.columns}>
+              <MembersSection key={selected.islandId} island={selected} />
+              {selected.role === 'OWNER' && (
+                <div className={styles.side}>
+                  {inOtherIsland ? (
+                    <p className={styles.note}>
+                      다른 섬에 들어가 있는 동안에는 내 섬으로 초대할 수 없어요.
+                    </p>
+                  ) : (
+                    <InviteSection islandId={selected.islandId} />
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>
   )
 }
 
-function MembersCard({ island }: { island: MyIsland }) {
+// ---------------------------------------------------------------- 섬 사람들
+
+function MembersSection({ island }: { island: MyIsland }) {
+  const titleId = useId()
   const detail = useIsland(island.islandId)
   const leave = useLeaveIsland()
   const kick = useKickMember()
   const isOwner = island.role === 'OWNER'
   const members = detail.data?.members ?? []
+  const emptySeats = detail.data ? Math.max(0, MAX_MEMBERS - members.length) : 0
 
   const onLeave = () => {
     if (window.confirm(`${island.name}에서 나갈까요? 다시 들어가려면 초대를 받아야 해요.`)) {
       leave.mutate(island.islandId)
     }
   }
-  const onKick = (userId: number, nickname: string) => {
-    if (window.confirm(`${nickname}님을 섬에서 내보낼까요?`)) {
-      kick.mutate({ islandId: island.islandId, userId })
+  const onKick = (member: IslandMember) => {
+    if (window.confirm(`${member.nickname}님을 섬에서 내보낼까요?`)) {
+      kick.mutate({ islandId: island.islandId, userId: member.userId })
     }
   }
 
   return (
-    <section className={styles.card}>
-      <div className={styles.cardHeader}>
-        <h3 className={styles.cardTitle}>{detail.data?.name ?? island.name}</h3>
-        <span className={styles.count}>
-          {members.length} / {MAX_MEMBERS}명
-        </span>
+    <section className={styles.section} aria-labelledby={titleId}>
+      <div className={styles.sectionHeader}>
+        <h3 id={titleId} className={styles.sectionTitle}>
+          섬 사람들
+        </h3>
+        {detail.data && (
+          <span className={styles.count}>
+            {members.length} / {MAX_MEMBERS}명
+          </span>
+        )}
       </div>
-      <div className={styles.meter} aria-hidden="true">
-        <div
-          className={styles.meterFill}
-          style={{ width: `${(members.length / MAX_MEMBERS) * 100}%` }}
-        />
-      </div>
+      {detail.isPending && <p className={styles.muted}>불러오는 중…</p>}
       {detail.isError && <p className={styles.error}>{errorMessage(detail.error)}</p>}
-      <ul className={styles.list} aria-label="섬 멤버">
-        {members.map((member) => (
-          <li key={member.userId} className={styles.row}>
-            <span
-              className={styles.avatar}
-              style={{ background: avatarColor(member.userId) }}
-              aria-hidden="true"
-            >
-              {initial(member.nickname)}
-            </span>
-            <span className={styles.rowMain}>
-              <span className={styles.rowTitle}>
-                {member.nickname}
-                {member.role === 'OWNER' && <span className={styles.ownerBadge}>👑 섬장</span>}
-              </span>
-            </span>
-            {isOwner && member.role === 'MEMBER' && (
-              <button
-                type="button"
-                className={styles.ghostButton}
-                disabled={kick.isPending}
-                onClick={() => onKick(member.userId, member.nickname)}
-              >
-                내보내기
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+      {detail.data && (
+        <ul className={styles.seats}>
+          {members.map((member) => (
+            <li key={member.userId} className={styles.seat}>
+              <Avatar userId={member.userId} nickname={member.nickname} />
+              <span className={styles.seatName}>{member.nickname}</span>
+              {member.role === 'OWNER' ? (
+                <span className={styles.ownerTag}>섬장</span>
+              ) : isOwner ? (
+                <button
+                  type="button"
+                  className={styles.seatAction}
+                  disabled={kick.isPending}
+                  onClick={() => onKick(member)}
+                  aria-label={`${member.nickname}님 내보내기`}
+                >
+                  내보내기
+                </button>
+              ) : (
+                <span className={styles.seatRole}>섬원</span>
+              )}
+            </li>
+          ))}
+          {Array.from({ length: emptySeats }, (_, index) => (
+            <li key={`empty-${index}`} className={styles.seatEmpty}>
+              빈 자리
+            </li>
+          ))}
+        </ul>
+      )}
       {kick.isError && <p className={styles.error}>{errorMessage(kick.error)}</p>}
       {!isOwner && (
         <>
           <button
             type="button"
-            className={`${styles.dangerButton} ${styles.wide}`}
+            className={styles.leaveButton}
             disabled={leave.isPending}
             onClick={onLeave}
           >
@@ -194,7 +211,30 @@ function MembersCard({ island }: { island: MyIsland }) {
   )
 }
 
-function InviteCard({ islandId }: { islandId: number }) {
+function Avatar({
+  userId,
+  nickname,
+  small = false,
+}: {
+  userId: number
+  nickname: string
+  small?: boolean
+}) {
+  return (
+    <span
+      className={small ? styles.avatarSmall : styles.avatar}
+      style={avatarStyle(userId)}
+      aria-hidden="true"
+    >
+      {initial(nickname)}
+    </span>
+  )
+}
+
+// ---------------------------------------------------------------- 초대
+
+function InviteSection({ islandId }: { islandId: number }) {
+  const titleId = useId()
   const sent = useSentInvites(islandId, true)
   const send = useSendInvite()
   const cancel = useCancelInvite()
@@ -209,75 +249,73 @@ function InviteCard({ islandId }: { islandId: number }) {
   }
 
   return (
-    <section className={styles.card}>
-      <h3 className={styles.cardTitle}>친구 초대</h3>
-      <form className={styles.form} onSubmit={onSubmit}>
-        <input
-          className={styles.input}
-          value={nickname}
-          onChange={(event) => setNickname(event.target.value)}
-          placeholder="닉네임으로 초대"
-          aria-label="초대할 사람의 닉네임"
-          maxLength={30}
-        />
-        <button
-          type="submit"
-          className={styles.primaryButton}
-          disabled={send.isPending || nickname.trim() === ''}
-        >
-          초대
-        </button>
-      </form>
-      {send.isError && <p className={styles.error}>{errorMessage(send.error)}</p>}
-      {send.isSuccess && (
-        <p className={styles.success}>{send.data.nickname}님에게 초대를 보냈어요.</p>
-      )}
+    <>
+      <section className={styles.section} aria-labelledby={titleId}>
+        <h3 id={titleId} className={styles.sectionTitle}>
+          친구 초대
+        </h3>
+        <form className={styles.form} onSubmit={onSubmit}>
+          <input
+            className={styles.input}
+            value={nickname}
+            onChange={(event) => setNickname(event.target.value)}
+            placeholder="친구 닉네임"
+            aria-label="초대할 사람의 닉네임"
+            maxLength={30}
+          />
+          <button
+            type="submit"
+            className={styles.primaryButton}
+            disabled={send.isPending || nickname.trim() === ''}
+          >
+            초대 보내기
+          </button>
+        </form>
+        {send.isError && <p className={styles.error}>{errorMessage(send.error)}</p>}
+        {send.isSuccess && (
+          <p className={styles.success}>{send.data.nickname}님에게 초대를 보냈어요.</p>
+        )}
 
-      {pending.length > 0 && (
-        <>
-          <h4 className={styles.subTitle}>수락을 기다리는 초대</h4>
-          <ul className={styles.list} aria-label="보낸 초대">
-            {pending.map((invite) => (
-              <li key={invite.inviteId} className={styles.row}>
-                <span
-                  className={styles.avatar}
-                  style={{ background: avatarColor(invite.userId) }}
-                  aria-hidden="true"
-                >
-                  {initial(invite.nickname)}
-                </span>
-                <span className={styles.rowMain}>
-                  <span className={styles.rowTitle}>{invite.nickname}</span>
-                  <span className={styles.rowSub}>{formatDate(invite.expiresAt)}까지</span>
-                </span>
-                <button
-                  type="button"
-                  className={styles.ghostButton}
-                  disabled={cancel.isPending}
-                  onClick={() => cancel.mutate({ islandId, inviteId: invite.inviteId })}
-                >
-                  취소
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {cancel.isError && <p className={styles.error}>{errorMessage(cancel.error)}</p>}
+        {pending.length > 0 && (
+          <div>
+            <p className={styles.label}>답을 기다리는 초대</p>
+            <ul className={styles.list} aria-label="보낸 초대">
+              {pending.map((invite) => (
+                <li key={invite.inviteId} className={styles.row}>
+                  <Avatar userId={invite.userId} nickname={invite.nickname} small />
+                  <span className={styles.rowMain}>
+                    <span className={styles.rowTitle}>{invite.nickname}</span>
+                    <span className={styles.rowSub}>{formatDate(invite.expiresAt)}까지</span>
+                  </span>
+                  <button
+                    type="button"
+                    className={styles.quietButton}
+                    disabled={cancel.isPending}
+                    onClick={() => cancel.mutate({ islandId, inviteId: invite.inviteId })}
+                  >
+                    취소
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {cancel.isError && <p className={styles.error}>{errorMessage(cancel.error)}</p>}
+      </section>
 
-      <div className={styles.divider} />
-      <InviteLinkBox islandId={islandId} hasLink={sent.data?.inviteLink ?? null} />
-    </section>
+      <InviteLinkSection islandId={islandId} hasLink={sent.data?.inviteLink ?? null} />
+    </>
   )
 }
 
-function InviteLinkBox({
+function InviteLinkSection({
   islandId,
   hasLink,
 }: {
   islandId: number
   hasLink: { expiresAt: string } | null
 }) {
+  const titleId = useId()
   const create = useCreateInviteLink()
   const revoke = useRevokeInviteLink()
   // 토큰 원문은 만든 응답에서만 볼 수 있어서, 이 모달이 열려 있는 동안만 들고 있는다.
@@ -311,105 +349,118 @@ function InviteLinkBox({
   const visible = created && hasLink ? created : null
 
   return (
-    <>
-      <div>
-        <h4 className={styles.subTitle}>초대 링크</h4>
-        <p className={styles.muted}>
-          메신저로 보내면 받은 사람이 로그인한 뒤 수락해서 들어와요. 7일 동안 쓸 수 있어요.
-        </p>
-      </div>
-      {visible && (
-        <div className={styles.form}>
-          <input
-            className={styles.linkInput}
-            readOnly
-            value={inviteLinkUrl(visible.token)}
-            aria-label="초대 링크"
-            onFocus={(event) => event.target.select()}
-          />
-          <button type="button" className={styles.primaryButton} onClick={() => void onCopy()}>
-            {copied ? '복사됨 ✓' : '복사'}
-          </button>
-        </div>
-      )}
-      {hasLink && !visible && (
-        <p className={styles.empty}>
-          {formatDate(hasLink.expiresAt)}까지 쓸 수 있는 링크가 있어요.
-          <br />
-          주소는 만들 때만 볼 수 있어서, 다시 보내려면 새로 만들어 주세요.
-        </p>
-      )}
-      <div className={styles.buttonRow}>
-        <button
-          type="button"
-          className={hasLink ? styles.secondaryButton : styles.primaryButton}
-          disabled={create.isPending}
-          onClick={onCreate}
-        >
-          {hasLink ? '새 링크 만들기' : '🔗 링크 만들기'}
-        </button>
-        {hasLink && (
+    <section className={styles.section} aria-labelledby={titleId}>
+      <h3 id={titleId} className={styles.sectionTitle}>
+        초대 링크
+      </h3>
+      <div className={styles.linkBox}>
+        {visible ? (
+          <div className={styles.form}>
+            <input
+              className={styles.linkInput}
+              readOnly
+              value={inviteLinkUrl(visible.token)}
+              aria-label="초대 링크"
+              onFocus={(event) => event.target.select()}
+            />
+            <button type="button" className={styles.primaryButton} onClick={() => void onCopy()}>
+              {copied ? '복사했어요' : '복사'}
+            </button>
+          </div>
+        ) : hasLink ? (
+          <>
+            <p className={styles.linkStatus}>
+              <span className={styles.dot} aria-hidden="true" />
+              {formatDate(hasLink.expiresAt)}까지 쓸 수 있는 링크가 있어요
+            </p>
+            <p className={styles.muted}>
+              주소는 만들 때만 보여요. 다시 보내려면 새로 만들어 주세요.
+            </p>
+          </>
+        ) : (
+          <p className={styles.muted}>
+            메신저로 보내면 받은 사람이 로그인한 뒤 수락해서 들어와요. 7일 동안 쓸 수 있어요.
+          </p>
+        )}
+        <div className={styles.buttonRow}>
           <button
             type="button"
-            className={styles.dangerButton}
-            disabled={revoke.isPending}
-            onClick={onRevoke}
+            className={hasLink ? styles.secondaryButton : styles.primaryButton}
+            disabled={create.isPending}
+            onClick={onCreate}
           >
-            링크 없애기
+            {hasLink ? '새 링크 만들기' : '링크 만들기'}
           </button>
-        )}
+          {hasLink && (
+            <button
+              type="button"
+              className={styles.quietButton}
+              disabled={revoke.isPending}
+              onClick={onRevoke}
+            >
+              링크 없애기
+            </button>
+          )}
+        </div>
       </div>
       {create.isError && <p className={styles.error}>{errorMessage(create.error)}</p>}
       {revoke.isError && <p className={styles.error}>{errorMessage(revoke.error)}</p>}
-    </>
+    </section>
   )
 }
 
-function ReceivedCard() {
+// ---------------------------------------------------------------- 받은 초대
+
+/** 받은 초대가 있을 때만 본문 맨 위에 띠로 보여 준다. */
+function ReceivedInvites() {
   const received = useReceivedInvites()
   const accept = useAcceptInvite()
   const decline = useDeclineInvite()
   const invites = received.data ?? []
   const busy = accept.isPending || decline.isPending
 
+  if (invites.length === 0 && !accept.isSuccess && !accept.isError && !decline.isError) {
+    return null
+  }
+
   return (
-    <section className={styles.card}>
-      <div className={styles.cardHeader}>
-        <h3 className={styles.cardTitle}>받은 초대</h3>
-        {invites.length > 0 && <span className={styles.count}>{invites.length}건</span>}
-      </div>
-      {invites.length === 0 && <p className={styles.empty}>받은 초대가 없어요.</p>}
-      <ul className={styles.list}>
-        {invites.map((invite) => (
-          <li key={invite.inviteId} className={styles.row}>
-            <span className={styles.rowMain}>
-              <span className={styles.rowTitle}>{invite.islandName}</span>
-              <span className={styles.rowSub}>
-                {invite.inviterNickname}님의 초대 · {invite.memberCount}/{MAX_MEMBERS}명 ·{' '}
-                {formatDate(invite.expiresAt)}까지
-              </span>
-            </span>
-            <span className={styles.rowActions}>
-              <button
-                type="button"
-                className={styles.secondaryButton}
-                disabled={busy}
-                onClick={() => decline.mutate(invite.inviteId)}
-              >
-                거절
-              </button>
-              <button
-                type="button"
-                className={styles.primaryButton}
-                disabled={busy}
-                onClick={() => accept.mutate(invite.inviteId)}
-              >
-                수락
-              </button>
-            </span>
-          </li>
-        ))}
-      </ul>
+    <section className={styles.received} aria-label="받은 초대">
+      {invites.length > 0 && (
+        <>
+          <p className={styles.label}>받은 초대 {invites.length}건</p>
+          <ul className={styles.list}>
+            {invites.map((invite) => (
+              <li key={invite.inviteId} className={styles.row}>
+                <span className={styles.rowMain}>
+                  <span className={styles.rowTitle}>{invite.islandName}</span>
+                  <span className={styles.rowSub}>
+                    {invite.inviterNickname}님의 초대 · {invite.memberCount}/{MAX_MEMBERS}명 ·{' '}
+                    {formatDate(invite.expiresAt)}까지
+                  </span>
+                </span>
+                <span className={styles.rowActions}>
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    disabled={busy}
+                    onClick={() => decline.mutate(invite.inviteId)}
+                  >
+                    거절
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.primaryButton}
+                    disabled={busy}
+                    onClick={() => accept.mutate(invite.inviteId)}
+                  >
+                    수락
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {accept.isSuccess && <p className={styles.success}>{accept.data.name}에 들어갔어요.</p>}
       {accept.isError && <p className={styles.error}>{errorMessage(accept.error)}</p>}
       {decline.isError && <p className={styles.error}>{errorMessage(decline.error)}</p>}
