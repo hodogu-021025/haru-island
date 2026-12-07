@@ -52,4 +52,14 @@ public class IslandService {
     public Set<Long> memberIds(Long islandId) {
         return Set.copyOf(islandMemberRepository.findUserIdsByIslandId(islandId));
     }
+
+    @Transactional(readOnly = true)
+    public long countIslandsOf(Long userId) {
+        return islandMemberRepository.countByUserId(userId);
+    }
+
+    @Transactional(readOnly = true)
+    public long countIslands() {
+        return islandRepository.count();
+    }
 }

@@ -12,4 +12,7 @@ public interface IslandMemberRepository extends JpaRepository<IslandMember, Long
 
     @Query("select m.userId from IslandMember m where m.island.id = :islandId")
     List<Long> findUserIdsByIslandId(@Param("islandId") Long islandId);
+
+    /** 그 회원이 지금 속한 섬 수 (섬장인 섬 포함). {@code (user_id, role)} unique 인덱스로 센다. */
+    long countByUserId(Long userId);
 }

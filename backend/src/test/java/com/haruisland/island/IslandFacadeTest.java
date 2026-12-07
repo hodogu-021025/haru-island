@@ -181,6 +181,36 @@ class IslandFacadeTest {
                 .hasMessageContaining("ck_island_members_role");
     }
 
+    @Test
+    @DisplayName("회원별 섬 수는 지금 속한 섬만 센다 (내 섬 포함, 나간 섬 제외)")
+    void countIslandsOf() {
+        long ownerId = insertUser();
+        long memberId = insertUser();
+        Long islandId = createIsland(ownerId);
+        createIsland(memberId);
+
+        assertThat(islandFacade.countIslandsOf(memberId)).isEqualTo(1);
+
+        insertMember(islandId, memberId, "MEMBER");
+        assertThat(islandFacade.countIslandsOf(memberId)).isEqualTo(2);
+        assertThat(islandFacade.countIslandsOf(ownerId)).isEqualTo(1);
+
+        jdbcTemplate.update("DELETE FROM island_members WHERE island_id = ? AND user_id = ?", islandId, memberId);
+        assertThat(islandFacade.countIslandsOf(memberId)).isEqualTo(1);
+        assertThat(islandFacade.countIslandsOf(Long.MAX_VALUE)).isZero();
+    }
+
+    @Test
+    @DisplayName("전체 섬 수를 센다")
+    void countIslands() {
+        long before = islandFacade.countIslands();
+
+        createIsland(insertUser());
+        createIsland(insertUser());
+
+        assertThat(islandFacade.countIslands()).isEqualTo(before + 2);
+    }
+
     private Long createIsland(long userId) {
         return islandService.createMyIsland(userId, "하루");
     }
