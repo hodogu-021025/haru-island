@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  *
  * <p>{@code @Size}는 받은 그대로를 UTF-16 단위로 세서, 저장할 때 빠지는 앞뒤 공백까지 세고 이모지는 2자로 센다. 여기서는 저장할 모양으로 바꾼 뒤
  * 글자(코드 포인트) 수로 센다. DB의 {@code VARCHAR(50)}·{@code char_length}, AI 일정 초안이 제목을 자르는 기준과 같다. 비어 있는 값은
- * 통과시키므로 필수 여부는 {@code @NotBlank}로 따로 건다.
+ * 통과시키므로 필수 여부는 {@code @NotBlankText}로 따로 건다.
  */
 @Documented
 @Target({ElementType.FIELD, ElementType.PARAMETER, ElementType.RECORD_COMPONENT})

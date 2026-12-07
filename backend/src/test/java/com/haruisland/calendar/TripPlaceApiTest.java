@@ -112,6 +112,8 @@ class TripPlaceApiTest {
     @DisplayName("이름이 없거나 100자를 넘거나, 장소 번호·좌표가 이상하면 400이고 어느 값인지 알려 준다")
     void invalidPlace() throws Exception {
         expectField(place(1, " ", null, null), "name");
+        // 전각 공백(U+3000)만 든 이름: @NotBlank(trim 기준)는 통과시켜 엔티티의 null 검사에서 500이 났다.
+        expectField(place(1, "\u3000", null, null), "name");
         expectField(place(1, "가".repeat(101), null, null), "name");
         expectField(place(1, "협재", null, "🍊".repeat(101)), "memo");
         expectField("""

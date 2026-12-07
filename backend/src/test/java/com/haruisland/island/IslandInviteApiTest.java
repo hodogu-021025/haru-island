@@ -210,7 +210,7 @@ class IslandInviteApiTest {
     }
 
     @Test
-    @DisplayName("7일이 지난 초대는 목록에서 빠지고 수락할 수 없다")
+    @DisplayName("7일이 지난 초대는 목록에서 빠지고 수락·거절·취소할 수 없다 (410)")
     void expiredInvite() throws Exception {
         long inviteId = inviteId(invite(OWNER, ownersIsland, "혼자B"));
         clock.fixAt(Instant.parse("2026-12-15T03:00:00Z"));
@@ -219,6 +219,9 @@ class IslandInviteApiTest {
         as(OWNER, get("/api/islands/" + ownersIsland + "/invites"))
                 .andExpect(jsonPath("$.items.length()").value(0));
         expectError(as(ALONE, post("/api/invites/" + inviteId + "/accept")), 410, "INVITE_EXPIRED");
+        // 대기 중으로 남아 있어도 만료됐으면 끝난 초대다. 거절·취소가 204로 상태를 바꾸지 않는다.
+        expectError(as(ALONE, post("/api/invites/" + inviteId + "/decline")), 410, "INVITE_EXPIRED");
+        expectError(as(OWNER, delete("/api/islands/" + ownersIsland + "/invites/" + inviteId)), 410, "INVITE_EXPIRED");
     }
 
     @Test

@@ -117,13 +117,18 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
         return destination != null && destination.startsWith(APP_PREFIX);
     }
 
-    /** REST(JwtAuthenticationFilter)와 같이 {@code Bearer}의 대소문자는 가리지 않는다 (RFC 6750). */
+    /** REST(JwtAuthenticationFilter)와 같이 {@code Bearer}의 대소문자는 가리지 않고, 토큰 앞뒤 공백은 뺀다 (RFC 6750). */
     private static String bearerToken(String header) {
         if (header == null
                 || header.length() <= BEARER.length()
                 || !header.regionMatches(true, 0, BEARER, 0, BEARER.length())) {
             throw new StompConnectRejectedException(WsCloseReason.TOKEN_INVALID);
         }
-        return header.substring(BEARER.length());
+        // REST와 같이 앞뒤 공백을 뺀다. 빼지 않으면 같은 토큰이 REST에서는 통하고 STOMP에서는 TOKEN_INVALID가 된다.
+        String token = header.substring(BEARER.length()).strip();
+        if (token.isEmpty()) {
+            throw new StompConnectRejectedException(WsCloseReason.TOKEN_INVALID);
+        }
+        return token;
     }
 }

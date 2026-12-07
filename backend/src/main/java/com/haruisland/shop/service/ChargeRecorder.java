@@ -59,9 +59,14 @@ public class ChargeRecorder {
         // 가입 때 지갑이 함께 만들어지므로 없으면 데이터가 잘못된 것이다. 이때는 주문 상태도 함께 롤백되어 READY로 남는다.
         Wallet wallet = walletRepository
                 .findByUserIdForUpdate(payment.getUserId())
-                .orElseThrow(() -> new IllegalStateException("지갑이 없는 회원: " + payment.getUserId()));
+                .orElseThrow(() -> {
+                    // 토스에서는 돈이 나갔는데 재화를 넣을 곳이 없다 (승인 중 탈퇴 등). 토스에서 직접 취소할 수 있게 주문을 남긴다.
+                    log.error("토스 승인은 됐지만 지갑이 없어 재화를 넣지 못함: paymentId={}, orderId={}", paymentId, payment.getOrderId());
+                    return new IllegalStateException("지갑이 없는 회원: " + payment.getUserId());
+                });
         wallet.charge(payment.getCurrencyAmount());
         currencyLedgerRepository.save(CurrencyLedger.charge(payment));
+        log.info("재화 충전 승인: paymentId={}, amount={}", paymentId, payment.getCurrencyAmount());
         return new ChargeResponse(payment.getOrderId(), payment.getCurrencyAmount(), wallet.getBalance());
     }
 

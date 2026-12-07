@@ -96,7 +96,7 @@ public class TossPaymentsClient {
             }
             return new TossResult.Rejected(error.code(), error.message());
         } catch (RestClientException e) {
-            log.warn("토스 결제 승인 결과를 모름: {}", e.toString());
+            log.warn("토스 결제 승인 결과를 모름: {}", e.getClass().getSimpleName()); // 예외 메시지에는 요청 주소(결제 키)가 들어 있어 남기지 않는다
             return new TossResult.Unknown(e.getClass().getSimpleName());
         }
     }
@@ -114,7 +114,7 @@ public class TossPaymentsClient {
         try {
             return toResult(fetch(paymentKey));
         } catch (RestClientException e) {
-            log.warn("토스 결제 조회 실패: {}", e.toString());
+            log.warn("토스 결제 조회 실패: {}", e.getClass().getSimpleName()); // 예외 메시지에는 요청 주소(결제 키)가 들어 있어 남기지 않는다
             return new TossResult.Unknown(e.getClass().getSimpleName());
         }
     }
@@ -156,7 +156,7 @@ public class TossPaymentsClient {
             }
             return new TossCancelResult.Rejected(error.code(), error.message());
         } catch (RestClientException e) {
-            log.warn("토스 결제 취소 결과를 모름: {}", e.toString());
+            log.warn("토스 결제 취소 결과를 모름: {}", e.getClass().getSimpleName()); // 예외 메시지에는 요청 주소(결제 키)가 들어 있어 남기지 않는다
             return new TossCancelResult.Unknown(e.getClass().getSimpleName());
         }
     }
@@ -182,7 +182,7 @@ public class TossPaymentsClient {
             }
             return new TossCancelResult.Unknown(status == null ? "EMPTY_RESPONSE" : status);
         } catch (RestClientException e) {
-            log.warn("토스 결제 조회 실패: {}", e.toString());
+            log.warn("토스 결제 조회 실패: {}", e.getClass().getSimpleName()); // 예외 메시지에는 요청 주소(결제 키)가 들어 있어 남기지 않는다
             return new TossCancelResult.Unknown(e.getClass().getSimpleName());
         }
     }
@@ -225,7 +225,10 @@ public class TossPaymentsClient {
         try {
             TossError error = e.getResponseBodyAs(TossError.class);
             if (error != null && error.code() != null) {
-                return error;
+                // 토스가 code만 주고 message를 비우면 응답 문구가 null이 되므로 기본 문구로 채운다.
+                return error.message() == null || error.message().isBlank()
+                        ? new TossError(error.code(), defaultMessage)
+                        : error;
             }
         } catch (RuntimeException ignored) {
             // 본문이 JSON이 아니면 아래 기본값을 쓴다.

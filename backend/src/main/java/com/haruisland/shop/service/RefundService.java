@@ -76,7 +76,8 @@ public class RefundService {
                 throw new BusinessException(ShopErrorCode.PAYMENT_CONFIRM_FAILED, rejected.message());
             }
             case TossCancelResult.Unknown unknown -> {
-                log.warn("토스 결제 취소 결과를 모름, REFUNDING으로 둠: paymentId={}, reason={}", paymentId, unknown.reason());
+                // 재화는 이미 회수했고 토스 취소는 끝나지 않았다. 사람이 확인해 다시 눌러야 하므로 ERROR로 남긴다 (CONVENTIONS 로그 레벨).
+                log.error("토스 결제 취소 결과를 모름, REFUNDING으로 둠: paymentId={}, reason={}", paymentId, unknown.reason());
                 yield new RefundResponse(paymentId, PaymentStatus.REFUNDING);
             }
         };

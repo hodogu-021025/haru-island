@@ -2,6 +2,7 @@ package com.haruisland.island.repository;
 
 import com.haruisland.island.domain.IslandMember;
 import com.haruisland.island.domain.IslandRole;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -26,6 +27,11 @@ public interface IslandMemberRepository extends JpaRepository<IslandMember, Long
 
     /** 섬 인원 (섬장 포함). */
     long countByIslandId(Long islandId);
+
+    /** 여러 섬의 인원을 한 번에 센다 (섬장 포함). 섬원이 없는 섬은 결과에 없다. */
+    @Query("select new com.haruisland.island.repository.IslandMemberCount(m.island.id, count(m))"
+            + " from IslandMember m where m.island.id in :islandIds group by m.island.id")
+    List<IslandMemberCount> countByIslandIds(@Param("islandIds") Collection<Long> islandIds);
 
     /** 그 회원이 그 역할로 속한 섬이 있는지. MEMBER면 "다른 섬에 속해 있음". */
     boolean existsByUserIdAndRole(Long userId, IslandRole role);

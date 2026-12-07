@@ -17,7 +17,6 @@ public interface DailyRecordRepository extends JpaRepository<DailyRecord, Long> 
     List<DailyRecord> findByUserIdAndRecordDateGreaterThanEqualAndRecordDateLessThanOrderByRecordDate(
             Long userId, LocalDate from, LocalDate to);
 
-    /** 지울 기록이 없어도 오류가 아니다 (지우기는 몇 번 해도 결과가 같다). */
     /**
      * 그 날짜의 기록을 읽지 않고 바로 지운다. 없으면 0.
      *

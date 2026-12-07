@@ -26,6 +26,7 @@ export function DevPage() {
     // 다른 사람으로 바꿔 넣었을 때 이전 사람의 editable·deletable이 남지 않게 한다.
     queryClient.removeQueries({ queryKey: ['schedules'] })
     queryClient.removeQueries({ queryKey: dailyRecordKeys.all })
+    queryClient.removeQueries({ queryKey: ['trips'] })
     return () => {
       delete apiClient.defaults.headers.common.Authorization
     }

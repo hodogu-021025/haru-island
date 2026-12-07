@@ -242,9 +242,11 @@ export class StompConnectionManager {
       if (action.type === 'STOP') this.stopWith(action.stopReason)
       else if (action.type === 'REFRESH_AND_RECONNECT') void this.refreshAndReconnect()
       else {
+        // 섬에서 내보내짐(4006): 그 섬 채널 구독을 버리고 다시 연결한다. 남겨 두면 새 연결이 그 채널을 다시 구독하다가
+        // NOT_ISLAND_MEMBER로 닫혀 연결 전체가 멈춘다. 같은 사유가 되풀이돼도 몰아서 다시 붙지 않게 retryLater로 기다렸다가 연다.
+        this.dropIslandSubscriptions()
         setStompNotice(action.notice)
-        setStompStatus('reconnecting')
-        this.open(this.auth.getToken())
+        this.retryLater()
       }
       return
     }
@@ -260,7 +262,7 @@ export class StompConnectionManager {
       return
     }
     // 네트워크 문제(1006 등): 잠시 뒤 다시 연결한다.
-    this.retryLater(connection.token)
+    this.retryLater()
   }
 
   private async refreshAndReconnect(): Promise<void> {
@@ -274,7 +276,7 @@ export class StompConnectionManager {
       // 재발급을 기다리는 사이에 stop()됐으면(로그아웃) 다시 연결하지 않는다. 아래 성공 경로와 같은 확인이다.
       if (this.auth !== auth) return
       // 재발급 요청 자체가 실패함 (네트워크): 잠시 뒤 지금 토큰으로 다시 해 본다. 만료면 TOKEN_EXPIRED로 다시 온다.
-      this.retryLater(auth.getToken())
+      this.retryLater()
       return
     }
     if (this.auth !== auth) return
@@ -286,11 +288,22 @@ export class StompConnectionManager {
     this.open(token)
   }
 
-  private retryLater(token: AccessToken | null): void {
+  /**
+   * 잠시 뒤 지금 토큰으로 다시 연결한다. 토큰은 열 때 다시 읽는다. 그사이 토큰이 지워졌으면(로그아웃 등) 옛 토큰으로 붙지 않고
+   * open이 LOGIN_REQUIRED로 멈춘다.
+   */
+  private retryLater(): void {
     setStompStatus('reconnecting')
     const delay = Math.min(RETRY_BASE_MS * 2 ** this.retryCount, RETRY_MAX_MS)
     this.retryCount++
-    this.retryTimer = setTimeout(() => this.open(this.auth?.getToken() ?? token), delay)
+    this.retryTimer = setTimeout(() => this.open(this.auth?.getToken() ?? null), delay)
+  }
+
+  /** 섬 채널(/topic/island/...) 구독을 모두 버린다. 화면이 나중에 해제 함수를 불러도 이미 없으니 아무 일도 없다. */
+  private dropIslandSubscriptions(): void {
+    for (const [id, subscription] of this.subscriptions) {
+      if (subscription.destination.startsWith('/topic/island/')) this.subscriptions.delete(id)
+    }
   }
 
   private scheduleRotation(token: AccessToken): void {

@@ -76,7 +76,9 @@ public class RefundRecorder {
     /** 토스가 취소한 주문을 CANCELED로 남긴다 (REFUNDING일 때만). 다른 요청이 먼저 반영했으면 아무것도 하지 않는다. */
     @Transactional
     public void complete(Long paymentId) {
-        paymentRepository.markCanceledIfRefunding(paymentId, appTime.now());
+        if (paymentRepository.markCanceledIfRefunding(paymentId, appTime.now()) == 1) {
+            log.info("환불 완료 (토스 결제 취소): paymentId={}", paymentId);
+        }
     }
 
     /**
@@ -89,6 +91,7 @@ public class RefundRecorder {
         if (paymentRepository.markDoneIfRefunding(paymentId, appTime.now()) == 0) {
             return;
         }
+        log.info("토스가 취소를 거절해 환불을 되돌림: paymentId={}", paymentId);
         Payment payment = paymentRepository.findById(paymentId).orElseThrow();
         walletRepository
                 .findByUserIdForUpdate(payment.getUserId())

@@ -70,7 +70,8 @@ public class ScheduleDraftParser {
      */
     private static String titleOf(String llmTitle, String inputText) {
         String title = isBlank(llmTitle) ? inputText : llmTitle;
-        title = title == null ? "" : LINE_BREAK.matcher(title.strip()).replaceAll(" ");
+        // 줄바꿈을 먼저 바꾸고 다듬는다. strip()은 U+0085를 공백으로 보지 않아서, 순서가 반대면 앞뒤 끝의 U+0085가 공백으로 남는다.
+        title = title == null ? "" : LINE_BREAK.matcher(title).replaceAll(" ").strip();
         if (title.isEmpty()) {
             throw AiCallException.parseFailed("제목이 비어 있음");
         }

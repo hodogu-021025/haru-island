@@ -16,14 +16,18 @@ const DIRECTION_BY_CODE: Record<string, MoveInput> = {
   ArrowRight: { x: 1, y: 0 },
 }
 
-/** 입력칸에 글을 쓰는 중이면 이동하지 않는다 (나중의 채팅 입력과 부딪히지 않게). */
+/**
+ * 입력칸에 글을 쓰는 중이거나 창(캘린더·AI 등 role="dialog") 안에 있으면 이동하지 않는다.
+ * 창 안의 버튼·라디오에서 누른 방향키는 그 창의 키보드 조작이고, 창이 열려 있는 동안 3D는 입력을 받지 않는다 (specs/trip.md).
+ */
 function isTyping(target: EventTarget | null) {
   return (
     target instanceof HTMLElement &&
     (target.isContentEditable ||
       target.tagName === 'INPUT' ||
       target.tagName === 'TEXTAREA' ||
-      target.tagName === 'SELECT')
+      target.tagName === 'SELECT' ||
+      target.closest('[role="dialog"]') !== null)
   )
 }
 

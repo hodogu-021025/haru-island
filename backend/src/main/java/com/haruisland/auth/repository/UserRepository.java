@@ -1,8 +1,10 @@
 package com.haruisland.auth.repository;
 
 import com.haruisland.auth.domain.User;
+import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -41,4 +43,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     @Query("select count(u) > 0 from User u where lower(u.nickname) = lower(:nickname)")
     boolean existsByNormalizedNicknameIgnoreCase(@Param("nickname") String nickname);
+
+    /**
+     * 회원 행을 잠그고 읽는다. 읽고 바꾼 뒤 저장하는 동안 다른 요청(관리자 정지, 권한 변경)이 끼어들면, 엔티티가 모든 컬럼을 다시 쓰면서 그 변경을
+     * 덮어쓰기 때문이다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id")
+    Optional<User> findByIdForUpdate(@Param("id") Long id);
 }

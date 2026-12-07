@@ -3,6 +3,7 @@ package com.haruisland.island.service;
 import com.haruisland.auth.domain.User;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
+import com.haruisland.common.text.Nicknames;
 import com.haruisland.common.time.AppTime;
 import com.haruisland.island.domain.Island;
 import com.haruisland.island.domain.IslandErrorCode;
@@ -17,13 +18,16 @@ import com.haruisland.island.dto.SentInviteResponse;
 import com.haruisland.island.repository.InviteRef;
 import com.haruisland.island.repository.InviteWithUser;
 import com.haruisland.island.repository.IslandInviteRepository;
+import com.haruisland.island.repository.IslandMemberCount;
 import com.haruisland.island.repository.IslandMemberRepository;
 import com.haruisland.island.repository.IslandRepository;
 import com.haruisland.island.repository.IslandUserRepository;
-import java.text.Normalizer;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -58,7 +62,7 @@ public class IslandInviteService {
     public SentInviteResponse invite(Long islandId, Long userId, String nickname) {
         Island island = lockOwnedIsland(islandId, userId);
         User invitee = userRepository
-                .findByNicknameIgnoreCase(normalize(nickname))
+                .findByNicknameIgnoreCase(Nicknames.normalize(nickname))
                 .orElseThrow(() -> new BusinessException(IslandErrorCode.USER_NOT_FOUND));
         userRepository.lockAll(List.of(userId, invitee.getId()));
 
@@ -106,7 +110,7 @@ public class IslandInviteService {
         return new SentInviteListResponse(items);
     }
 
-    /** 대기 중 초대를 취소한다. 섬장만. 이미 처리된 초대면 410 INVITE_EXPIRED. */
+    /** 대기 중 초대를 취소한다. 섬장만. 이미 처리됐거나 만료된 초대면 410 INVITE_EXPIRED. */
     @Transactional
     public void cancel(Long islandId, Long inviteId, Long userId) {
         requireOwner(islandId, userId);
@@ -114,7 +118,8 @@ public class IslandInviteService {
                 .findByIdForUpdate(inviteId)
                 .filter(found -> found.getIsland().getId().equals(islandId))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
-        if (!invite.isPending()) {
+        // 대기 중이어도 만료 시각이 지났으면 이미 끝난 초대다 (specs/errors.md INVITE_EXPIRED: 만료·취소·폐기).
+        if (!invite.isValidAt(appTime.now())) {
             throw new BusinessException(IslandErrorCode.INVITE_EXPIRED);
         }
         invite.cancel();
@@ -125,10 +130,12 @@ public class IslandInviteService {
     /** 내가 받은 대기 중 초대 (만료된 것 제외). */
     @Transactional(readOnly = true)
     public ReceivedInviteListResponse receivedInvites(Long userId) {
+        List<InviteWithUser> rows = inviteRepository.findValidReceivedWithInviter(userId, appTime.now());
+        // 섬 인원은 섬마다 세지 않고 한 번에 센다 (초대 N개면 쿼리 N개가 더 나가지 않게).
+        Map<Long, Long> memberCounts = memberCountsOf(
+                rows.stream().map(row -> row.invite().getIsland().getId()).collect(Collectors.toSet()));
         List<ReceivedInviteResponse> items =
-                inviteRepository.findValidReceivedWithInviter(userId, appTime.now()).stream()
-                        .map(this::toReceived)
-                        .toList();
+                rows.stream().map(row -> toReceived(row, memberCounts)).toList();
         return new ReceivedInviteListResponse(items);
     }
 
@@ -175,14 +182,15 @@ public class IslandInviteService {
         return joined;
     }
 
-    /** 초대를 거절한다. 이미 처리된 초대면 410 INVITE_EXPIRED. */
+    /** 초대를 거절한다. 이미 처리됐거나 만료된 초대면 410 INVITE_EXPIRED. */
     @Transactional
     public void decline(Long inviteId, Long userId) {
         findMyInvite(inviteId, userId);
         IslandInvite invite = inviteRepository
                 .findByIdForUpdate(inviteId)
                 .orElseThrow(() -> new BusinessException(IslandErrorCode.INVITE_EXPIRED));
-        if (!invite.isPending()) {
+        // 대기 중이어도 만료 시각이 지났으면 이미 끝난 초대다 (specs/errors.md INVITE_EXPIRED: 만료·취소·폐기).
+        if (!invite.isValidAt(appTime.now())) {
             throw new BusinessException(IslandErrorCode.INVITE_EXPIRED);
         }
         invite.decline();
@@ -226,7 +234,15 @@ public class IslandInviteService {
         return !belongsToOtherIsland(userId) && !memberRepository.ownIslandHasMembers(userId);
     }
 
-    private ReceivedInviteResponse toReceived(InviteWithUser row) {
+    private Map<Long, Long> memberCountsOf(Set<Long> islandIds) {
+        if (islandIds.isEmpty()) {
+            return Map.of();
+        }
+        return memberRepository.countByIslandIds(islandIds).stream()
+                .collect(Collectors.toMap(IslandMemberCount::islandId, IslandMemberCount::count));
+    }
+
+    private ReceivedInviteResponse toReceived(InviteWithUser row, Map<Long, Long> memberCounts) {
         IslandInvite invite = row.invite();
         Island island = invite.getIsland();
         return new ReceivedInviteResponse(
@@ -234,12 +250,7 @@ public class IslandInviteService {
                 island.getId(),
                 island.getName(),
                 row.user().displayName(),
-                memberRepository.countByIslandId(island.getId()),
+                memberCounts.getOrDefault(island.getId(), 0L),
                 invite.getExpiresAt());
-    }
-
-    /** 가입 때와 같은 모양으로 비교한다: 앞뒤 공백 제거, 유니코드 NFC 정규화. */
-    private static String normalize(String nickname) {
-        return Normalizer.normalize(nickname.strip(), Normalizer.Form.NFC);
     }
 }

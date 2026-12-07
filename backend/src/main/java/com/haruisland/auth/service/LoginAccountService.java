@@ -33,8 +33,9 @@ class LoginAccountService {
     @Transactional
     public Role liftExpiredSuspensionOrReject(Long userId) {
         // 비밀번호를 확인한 직후에 탈퇴했으면 여기서 걸린다. 틀린 비밀번호와 같은 응답을 준다.
+        // 잠그고 읽는다. 정지를 푸는 사이 관리자가 다시 정지하거나 권한을 바꾸면, 그 변경을 옛 값으로 덮어쓰지 않게.
         User user = userRepository
-                .findById(userId)
+                .findByIdForUpdate(userId)
                 .filter(found -> !found.isWithdrawn())
                 .orElseThrow(() -> new BusinessException(AuthErrorCode.LOGIN_FAILED));
         user.liftSuspensionIfExpired(appTime.now());
