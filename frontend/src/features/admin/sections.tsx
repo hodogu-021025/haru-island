@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import { AdminActions } from './AdminActions'
 import { AdminDashboard } from './AdminDashboard'
 import { SectionPlaceholder } from './SectionPlaceholder'
 
@@ -46,11 +47,7 @@ export const adminSections: AdminSection[] = [
     group: '운영',
     owner: 'DOHYEON0330',
     priority: 1,
-    element: placeholder(
-      '조치 이력',
-      'DOHYEON0330',
-      '관리자·종류·기간으로 거르는 조치 이력 (수정·삭제 없음)',
-    ),
+    element: <AdminActions />,
   },
   {
     key: 'reports',
