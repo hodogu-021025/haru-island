@@ -42,11 +42,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class IslandInviteLinkApiTest {
 
-    static final long OWNER = 9801;
-    static final long ALONE = 9802;
-    static final long ALONE2 = 9803;
-    static final long OTHER_OWNER = 9804;
-    static final long OTHER_MEMBER = 9805;
+    static final long OWNER = 8301;
+    static final long ALONE = 8302;
+    static final long ALONE2 = 8303;
+    static final long OTHER_OWNER = 8304;
+    static final long OTHER_MEMBER = 8305;
 
     static final AtomicInteger IP_SEQ = new AtomicInteger();
 
@@ -206,7 +206,7 @@ class IslandInviteLinkApiTest {
         expectError(as(OTHER_OWNER, post("/api/invite-links/" + token + "/accept")), 409, "OWNER_HAS_MEMBERS");
 
         for (int i = 0; i < 5; i++) {
-            long userId = 9810 + i;
+            long userId = 8310 + i;
             insertUserWithIsland(userId, "링크채움" + i);
             insertMember(ownersIsland, userId, "MEMBER");
         }
