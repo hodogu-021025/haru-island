@@ -1,0 +1,26 @@
+.page {
+  position: fixed;
+  inset: 0;
+  /* 나중에 모바일 조이스틱을 붙일 때 끌기가 스크롤·확대로 새지 않게 한다. */
+  touch-action: none;
+}
+
+/* 아래쪽은 캐릭터·펫 고르기 자리라서 안내는 오른쪽 위에 둔다. */
+.hint {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 80%);
+  font-size: 14px;
+  pointer-events: none;
+}
+
+/* 키보드가 없는 터치 기기(휴대폰·태블릿)에서는 키 안내를 숨긴다. */
+@media (hover: none) and (pointer: coarse) {
+  .hint {
+    display: none;
+  }
+}
