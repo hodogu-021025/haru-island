@@ -35,4 +35,10 @@
 - CloudFront 원본 요청 정책에 **`CloudFront-Viewer-Address`** 헤더를 추가하고, 이 헤더의 IP를 호출 제한 키로 씁니다.
 - 헤더 값은 `IP:포트` 형식입니다 (예: `203.0.113.7:46532`, IPv6는 `2001:db8::1:46532`). **헤더 값을 그대로 키로 쓰면 안 됩니다.** 포트는 요청마다 바뀌므로 같은 사람이 매번 다른 키가 되어 호출 제한이 전혀 걸리지 않습니다. **마지막 `:` 앞부분만** 잘라 IP로 쓰고(IPv6에도 `:`가 들어 있어 첫 `:`에서 자르면 안 됨), 앞뒤에 `[]`가 있으면 벗겨 냅니다. 잘라 낸 값이 IP 형식이 아니면 `getRemoteAddr()`를 씁니다.
 - 이 헤더는 **원본 비밀 헤더 검사를 통과한 요청에서만** 믿습니다. 로컬(Vite proxy)처럼 헤더가 없으면 `getRemoteAddr()`를 씁니다.
+- <a id="origin-secret"></a>**원본 비밀 헤더 검사** (`common`의 `OriginSecretFilter`, 배포 인프라 담당):
+  - CloudFront 원본 설정에 사용자 지정 헤더 **`X-Origin-Secret: <비밀값>`**을 붙입니다. 비밀값은 EC2 `.env`의 `ORIGIN_SECRET`(32자 이상, `openssl rand -base64 48`)과 같게 두고 저장소에는 올리지 않습니다.
+  - 필터가 이 헤더를 비밀값과 상수 시간으로 비교해(두 값을 SHA-256으로 바꾼 뒤 `MessageDigest.isEqual`, 길이도 드러나지 않게), 맞으면 요청 속성 `ClientIpResolver.TRUSTED_PROXY_ATTRIBUTE`를 넣습니다. `ClientIpResolver`는 이 속성이 있을 때만 `CloudFront-Viewer-Address`를 씁니다.
+  - **헤더가 없거나 틀리면 `403 ACCESS_DENIED`로 막고 WARN 로그를 남깁니다** (헤더 값은 찍지 않음). EC2 보안 그룹을 CloudFront 전용으로 막아도 다른 사람이 만든 CloudFront로는 들어올 수 있어서, 그런 요청이 `CloudFront-Viewer-Address`를 꾸며 남의 IP로 세게 하지 못하게 하기 위해서입니다. 모든 경로(`/actuator/health` 포함)에 걸리므로 배포 후 상태 확인도 EC2 안에서 이 헤더를 붙여 부릅니다.
+  - Spring Security보다 먼저(요청 ID 필터 바로 다음) 돕니다.
+  - 비밀값이 비어 있으면 검사하지 않고 속성도 넣지 않습니다 (로컬, 테스트). **운영(`prod`)은 `ORIGIN_SECRET`이 빠지거나 형식이 틀리면 서버가 뜨지 않습니다.** 검사 없이 뜨면 모든 사용자가 CloudFront IP 하나로 세어져 함께 429를 받고, 로그인 실패 차단(이메일+IP)이 사실상 이메일만 보게 되어 남이 일부러 틀려 다른 사람의 계정을 잠글 수 있기 때문입니다.
 - IP를 꺼내는 코드는 한 곳(예: `ClientIpResolver`)에 두고 호출 제한과 로그인 실패 제한이 같이 씁니다.
