@@ -24,7 +24,9 @@ export function DevPage() {
     const value = token.trim()
     if (value) apiClient.defaults.headers.common.Authorization = `Bearer ${value}`
     // 다른 사람으로 바꿔 넣었을 때 이전 사람의 editable·deletable이 남지 않게 한다.
+    // 여행도 지운다: 만료된 토큰으로 받은 401이 남아 있으면 새 토큰을 넣어도 "로그인이 필요합니다"가 그대로 보인다.
     queryClient.removeQueries({ queryKey: ['schedules'] })
+    queryClient.removeQueries({ queryKey: ['trips'] })
     queryClient.removeQueries({ queryKey: dailyRecordKeys.all })
     return () => {
       delete apiClient.defaults.headers.common.Authorization
