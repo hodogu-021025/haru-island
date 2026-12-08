@@ -14,6 +14,7 @@ import {
 import { getApiError } from '@/shared/api'
 import { toDateString } from '@/shared/lib'
 import type { Schedule } from './api'
+import { useCalendarLiveUpdates } from './liveUpdates'
 import { useSchedules } from './queries'
 import type { Trip } from './tripApi'
 import { useTrips } from './tripQueries'
@@ -135,6 +136,7 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
   const schedules = useSchedules(islandId, range)
   const records = useDailyRecords(range, showRecords)
   const trips = useTrips(islandId, range)
+  useCalendarLiveUpdates(islandId)
 
   const events = useMemo(
     () => [...(trips.data ?? []).map(tripToEvent), ...(schedules.data ?? []).map(toEvent)],
