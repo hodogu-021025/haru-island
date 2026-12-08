@@ -585,6 +585,8 @@ function TripDetailView({
             onAdd={(input) => {
               setActionError(null)
               places.add.mutate(input, {
+                // 지도는 보던 시점을 지키므로, 방금 담은 장소를 골라 화면 밖이면 그쪽으로 옮겨 준다.
+                onSuccess: (place) => setActivePlaceId(place.id),
                 onError: onFail('장소를 담지 못했어요. 다시 해 주세요.'),
               })
             }}
