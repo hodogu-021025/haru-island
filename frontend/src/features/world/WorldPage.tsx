@@ -1,25 +1,52 @@
+import { useState } from 'react'
+import { signOutNow } from '@/features/auth'
 import { AvatarPicker } from './AvatarPicker'
+import { useServerLook } from './avatar/useServerLook'
 import { useLookStore } from './avatar/lookStore'
 import { IslandScene } from './IslandScene'
 import styles from './WorldPage.module.css'
 
 /**
- * 첫 화면(/): 3D 섬. 화면 전체를 섬이 채우고, 아래에 캐릭터·펫 고르기가 있다.
+ * 첫 화면(/): 3D 섬. 화면 전체를 섬이 채우고, 아래에 캐릭터·펫 고르기가 있다. 로그인해야 들어온다 (app/router.tsx).
  *
- * 로그인 화면이 생기기 전이라 캐릭터·펫은 이 브라우저(localStorage)에 기억한 값으로 그린다. 로그인과 실시간 동기화(다른 사람 아바타)가 붙으면
- * 이 화면에서 서버 값과 접속자를 받아 그린다. 토큰을 넣어 서버 저장까지 시험하려면 개발 화면(/dev/world)을 쓴다.
+ * 캐릭터·펫은 서버에 저장한 값(GET /api/me)으로 그리고, 고르면 서버에 저장한다. 내 정보를 받는 동안이나 받지 못했을 때는
+ * 이 브라우저(localStorage)에 기억한 값으로 그린다. 다른 사람 아바타(실시간 동기화)는 world/sync가 붙으면 그린다.
  */
 export function WorldPage() {
+  const server = useServerLook(true)
   const character = useLookStore((state) => state.character)
   const pet = useLookStore((state) => state.pet)
-  const change = useLookStore((state) => state.change)
-  const look = { character, pet }
+  const changeLocal = useLookStore((state) => state.change)
+  const [leaving, setLeaving] = useState(false)
+
+  const look = server.look ?? { character, pet }
+  // 서버 값이 있으면 서버에 저장하고, 다음에 받는 동안 보일 값도 같게 이 브라우저에 기억한다.
+  const change: typeof changeLocal = (next) => {
+    changeLocal(next)
+    if (server.look) server.change(next)
+  }
+
+  const logout = () => {
+    setLeaving(true)
+    // 끝나면 로그인 상태가 풀려 RequireAuth가 /login으로 보낸다.
+    void signOutNow()
+  }
 
   return (
     <main className={styles.page}>
       <IslandScene look={look} />
       <AvatarPicker look={look} onChange={change} />
-      <p className={styles.hint}>WASD 또는 방향키로 이동</p>
+      <div className={styles.topBar}>
+        <p className={styles.hint}>WASD 또는 방향키로 이동</p>
+        <button type="button" className={styles.logout} onClick={logout} disabled={leaving}>
+          {leaving ? '로그아웃 중…' : '로그아웃'}
+        </button>
+      </div>
+      {server.error && (
+        <p className={styles.error} role="alert">
+          {server.error}
+        </p>
+      )}
     </main>
   )
 }
