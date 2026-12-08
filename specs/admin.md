@@ -28,6 +28,7 @@
 - **경고**: 신고 처리에서 "경고"를 고르면 `warnings`에 쌓입니다. 알림 기능(3순위)이 생기기 전에는 **로그인 후 첫 화면 배너**로 보여 주고, 사용자가 확인을 눌러야 사라집니다. 접속 중이면 `/user/queue/notifications`로 바로 띄웁니다. **경고 3회가 되면 자동으로 7일 정지**합니다 (횟수·기간은 설정값, 팀에서 조정).
 - **환불**: 재화 패키지만 환불할 수 있고, 충전한 재화를 쓰지 않았을 때만 됩니다. 재화를 먼저 회수한 뒤 토스에 취소를 요청하고, 토스가 거절하면 되돌립니다 ([⑦ 결제와 상점](shop.md#payment)).
 - **조치 이력**: 정지, 해제, 경고, 신고 처리, 메시지 가리기, 금칙어 변경, 공지 작성·수정·삭제, 문의 답변, 환불, 재화 지급·회수, 권한 변경, 강제 접속 종료를 모두 `admin_actions`(관리자, 대상, 종류, 사유, 시각)에 남깁니다. 이 테이블은 **수정·삭제 API가 없습니다.**
+  - 환불(`REFUND`)은 **환불을 시도한 기록**입니다. 토스가 거절해 되돌렸는지는 주문 상태와 재화 내역(`REFUND_ROLLBACK`)으로 봅니다 ([⑦ 결제와 상점](shop.md#payment)).
 - **섬은 관리자가 지우지 않습니다.** 섬을 지우면 섬원 모두의 공유 일정이 함께 사라지기 때문입니다. 섬은 섬장이 회원 탈퇴할 때만 함께 삭제됩니다 (제안서의 "비활성 섬 정리"와 "강제 해체"는 넣지 않음).
 
 ## 기능과 우선순위
@@ -115,7 +116,7 @@
 | `admin_actions` | 조치 이력 (관리자, 대상 종류·id, 조치 종류, 사유, 시각) | 수정·삭제 없음 |
 
 <a id="record-action"></a>
-**조치 이력 남기기**: 관리자 조치를 만드는 기능(신고·채팅 관리, 문의·공지, 결제·재화)은 `AdminFacade.recordAction(adminId, actionType, targetType, targetId, reason)`을 부릅니다.
+**조치 이력 남기기**: 관리자 조치를 만드는 기능(신고·채팅 관리, 문의·공지, 결제·재화)은 `AdminFacade.recordAction(adminId, actionType, targetType, targetId, reason)`을 부릅니다. 남긴 조치의 id를 돌려주므로, 재화 지급·회수처럼 다른 기록에 조치를 이어 둘 때 씁니다 (필요 없으면 무시).
 - **조치를 저장하는 같은 트랜잭션 안에서** 부릅니다. 조치가 롤백되면 이력도 남지 않습니다. 트랜잭션 밖에서 부르면 예외(`IllegalTransactionStateException`)가 납니다.
 - 종류는 `AdminActionType`(정지·해제·경고·신고 기각·메시지 가리기·금칙어 등록·삭제·공지 작성·수정·삭제·문의 답변·상태 변경·환불·재화 지급·회수·권한 변경·강제 접속 종료), 대상은 `AdminTargetType`(`USER`, `REPORT`, `CHAT_MESSAGE`, `BANNED_WORD`, `NOTICE`, `INQUIRY`, `PAYMENT`)입니다. 새 종류가 필요하면 enum과 마이그레이션의 CHECK 제약을 함께 고칩니다.
 - `targetId`는 외래 키가 없어 대상이 지워져도 이력은 남습니다. 사유는 앞뒤 공백을 지우고 500자에서 자릅니다.
@@ -161,7 +162,7 @@
 | GET | `/api/admin/payments?userId=&status=` | 결제 내역 | 2 |
 | POST | `/api/admin/payments/{id}/refund` | 환불 `{reason}` (재화 회수 포함) → `{paymentId, status}` (`CANCELED`, 토스 결과를 모르면 `REFUNDING`) | 2 |
 | GET | `/api/admin/members/{id}/wallet` | 사용자 재화 잔액·내역 | 2 |
-| POST | `/api/admin/members/{id}/wallet/grant` · `/revoke` | 재화 지급 · 회수 (수량·사유) | 2 |
+| POST | `/api/admin/members/{id}/wallet/grant` · `/revoke` | 재화 지급 · 회수 `{amount, reason}` (수량은 정수 1~1,000,000, 사유 1~200자) → `{userId, balance}` (바뀐 뒤 잔액). 잔액보다 많이 회수하면 409 `INSUFFICIENT_BALANCE`, 지갑이 없으면 404 | 2 |
 | POST | `/api/admin/chat-messages/{id}/blind` | 메시지 가리기 | 2 |
 | GET · POST | `/api/admin/banned-words` | 금칙어 목록 · 등록 | 2 |
 | DELETE | `/api/admin/banned-words/{id}` | 금칙어 삭제 | 2 |

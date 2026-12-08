@@ -23,9 +23,10 @@ public class AdminFacade {
      * @param adminId 조치한 관리자. {@code @AuthenticationPrincipal AuthUser}의 userId
      * @param targetId 대상 행의 id. 대상이 여럿이거나 없으면 null
      * @param reason 사유. 신고된 채팅 원문이나 개인 기록 내용은 넣지 않는다. 비었으면 null, 500글자가 넘으면 자른다
+     * @return 남긴 조치의 id. 재화 지급·회수처럼 다른 기록에 조치를 이어 둘 때 쓴다 (필요 없으면 무시한다)
      */
-    public void recordAction(
+    public Long recordAction(
             Long adminId, AdminActionType actionType, AdminTargetType targetType, Long targetId, String reason) {
-        actionService.record(adminId, actionType, targetType, targetId, reason);
+        return actionService.record(adminId, actionType, targetType, targetId, reason);
     }
 }
