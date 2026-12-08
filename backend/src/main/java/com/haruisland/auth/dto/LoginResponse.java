@@ -1,5 +1,6 @@
 package com.haruisland.auth.dto;
 
+import com.haruisland.auth.service.IssuedToken;
 import java.time.Instant;
 
 /**
@@ -9,6 +10,11 @@ import java.time.Instant;
  * @param accessTokenExpiresAt 만료 시각 (UTC). 프론트가 만료 직전에 미리 재발급하는 데 쓴다
  */
 public record LoginResponse(String accessToken, Instant accessTokenExpiresAt) {
+
+    /** 로그인·재발급이 같은 모양으로 준다. */
+    public static LoginResponse of(IssuedToken accessToken) {
+        return new LoginResponse(accessToken.value(), accessToken.expiresAt());
+    }
 
     /** 실수로 로그에 찍혀도 토큰이 남지 않게 가린다. */
     @Override
