@@ -451,13 +451,16 @@
   pointer-events: none;
 }
 
-/* 지도 핀: 장소 목록의 순서 점과 같은 모양 */
+/* 지도 핀: 장소 목록의 순서 점과 같은 모양. 겹친 핀을 묶으면 "1·2"처럼 옆으로 늘어난다. */
 .pin {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
+  box-sizing: border-box;
+  min-width: 26px;
   height: 26px;
+  padding: 0 6px;
+  white-space: nowrap;
   border: 2px solid #fff;
   border-radius: 50%;
   background: var(--isle-amber, #c47a26);
@@ -466,6 +469,11 @@
   font-size: 0.75rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+.pinGroup {
+  border-radius: 13px;
+  cursor: zoom-in;
 }
 
 /* 카카오맵을 못 불러왔을 때의 자리: 옅은 모눈 위에 안내 문구 */

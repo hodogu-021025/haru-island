@@ -13,8 +13,12 @@ export type KakaoLatLng = { getLat(): number; getLng(): number }
 
 export type KakaoLatLngBounds = { extend(latLng: KakaoLatLng): void }
 
+/** 지도 안의 화면 좌표 (px, 지도 왼쪽 위 기준) */
+export type KakaoPoint = { x: number; y: number }
+
 export type KakaoMap = {
   relayout(): void
+  getProjection(): { containerPointFromCoords(latLng: KakaoLatLng): KakaoPoint }
   setCenter(latLng: KakaoLatLng): void
   setLevel(level: number): void
   setBounds(
@@ -53,6 +57,11 @@ export type KakaoMaps = {
     zIndex?: number
     map?: KakaoMap
   }) => KakaoOverlay
+  event: {
+    /** 'idle': 확대·이동이 끝났을 때 */
+    addListener(target: KakaoMap, type: 'idle', handler: () => void): void
+    removeListener(target: KakaoMap, type: 'idle', handler: () => void): void
+  }
   Polyline: new (options: {
     path: KakaoLatLng[]
     strokeWeight: number

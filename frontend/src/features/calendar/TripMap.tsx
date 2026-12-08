@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { KakaoMap, KakaoMapState, KakaoMaps } from './kakaoMap'
+import type { KakaoLatLng, KakaoMap, KakaoMapState, KakaoMaps, KakaoOverlay } from './kakaoMap'
 import type { TripPlace } from './tripApi'
 import styles from './TripTab.module.css'
 
@@ -84,20 +84,34 @@ export function TripMap({
 /** 핀·선을 그리고 범위를 맞춘다. 돌려준 함수로 지운다. */
 function drawRoute(maps: KakaoMaps, map: KakaoMap, places: TripPlace[]): () => void {
   const path = places.map((place) => new maps.LatLng(place.latitude, place.longitude))
-  const pins = places.map((place, index) => {
-    // 장소 이름은 사용자 입력처럼 다룬다: innerHTML이 아니라 글자로만 넣는다.
-    const pin = document.createElement('div')
-    pin.className = styles.pin ?? ''
-    pin.textContent = String(index + 1)
-    pin.title = place.name
-    return new maps.CustomOverlay({
-      position: new maps.LatLng(place.latitude, place.longitude),
-      content: pin,
-      yAnchor: 0.5,
-      zIndex: 1,
-      map,
+  let pins: KakaoOverlay[] = []
+  let drawnKey = ''
+
+  // 지금 확대 정도에서 겹치는 핀을 묶어 다시 그린다. 묶음이 그대로면(지도를 옮기기만 함) 그리지 않는다.
+  const drawPins = () => {
+    const groups = groupOverlapping(map, path)
+    const key = groups.map((group) => group.join(',')).join('|')
+    if (key === drawnKey) return
+    drawnKey = key
+    pins.forEach((pin) => pin.setMap(null))
+    pins = groups.map((group) => {
+      const members = group.map((index) => ({ order: index + 1, place: places[index]! }))
+      return new maps.CustomOverlay({
+        position: path[group[0]!]!,
+        content: pinElement(members, () =>
+          zoomTo(
+            maps,
+            map,
+            group.map((index) => path[index]!),
+          ),
+        ),
+        yAnchor: 0.5,
+        zIndex: 1,
+        map,
+      })
     })
-  })
+  }
+
   const line =
     path.length > 1
       ? new maps.Polyline({
@@ -120,9 +134,68 @@ function drawRoute(maps: KakaoMaps, map: KakaoMap, places: TripPlace[]): () => v
     path.forEach((point) => bounds.extend(point))
     map.setBounds(bounds, BOUNDS_PADDING, BOUNDS_PADDING, BOUNDS_PADDING, BOUNDS_PADDING)
   }
+  drawPins()
+  maps.event.addListener(map, 'idle', drawPins)
 
   return () => {
+    maps.event.removeListener(map, 'idle', drawPins)
     pins.forEach((pin) => pin.setMap(null))
     line?.setMap(null)
   }
+}
+
+/**
+ * 화면에서 핀끼리 이만큼(px) 가까우면 겹친 것으로 본다. 핀 지름(26px)보다 조금 작게 잡아,
+ * 살짝 닿는 정도는 따로 두고 번호가 가려질 만큼 겹칠 때만 묶는다.
+ */
+const OVERLAP_PX = 22
+
+/**
+ * 순서대로 보면서, 이미 만든 묶음의 첫 핀과 가까우면 그 묶음에 넣는다. 묶음은 장소 index 목록이고 첫 핀 자리에 그린다.
+ * 화면 좌표로 계산하므로 확대·축소할 때마다 다시 부른다.
+ */
+function groupOverlapping(map: KakaoMap, path: KakaoLatLng[]): number[][] {
+  const projection = map.getProjection()
+  const points = path.map((latLng) => projection.containerPointFromCoords(latLng))
+  const groups: number[][] = []
+  points.forEach((point, index) => {
+    const group = groups.find((members) => {
+      const anchor = points[members[0]!]!
+      return Math.hypot(anchor.x - point.x, anchor.y - point.y) < OVERLAP_PX
+    })
+    if (group) group.push(index)
+    else groups.push([index])
+  })
+  return groups
+}
+
+/** 묶음 핀 글자: "1", "1·2", "1·2·3", 넷 이상은 "1·2 +2" */
+function pinLabel(orders: number[]): string {
+  if (orders.length <= 3) return orders.join('·')
+  return `${orders[0]}·${orders[1]} +${orders.length - 2}`
+}
+
+function pinElement(
+  members: { order: number; place: TripPlace }[],
+  onZoom: () => void,
+): HTMLElement {
+  // 장소 이름은 사용자 입력처럼 다룬다: innerHTML이 아니라 글자로만 넣는다.
+  const pin = document.createElement('div')
+  pin.textContent = pinLabel(members.map((member) => member.order))
+  pin.title = members.map((member) => `${member.order}. ${member.place.name}`).join('\n')
+  if (members.length === 1) {
+    pin.className = styles.pin ?? ''
+    return pin
+  }
+  // 묶은 핀은 누르면 그 장소들이 나뉘어 보이도록 확대한다.
+  pin.className = `${styles.pin ?? ''} ${styles.pinGroup ?? ''}`
+  pin.addEventListener('click', onZoom)
+  return pin
+}
+
+/** 묶인 장소들만 화면에 담기도록 확대한다. 같은 자리면 더 확대할 수 없어 묶음이 그대로 남는다. */
+function zoomTo(maps: KakaoMaps, map: KakaoMap, points: KakaoLatLng[]) {
+  const bounds = new maps.LatLngBounds()
+  points.forEach((point) => bounds.extend(point))
+  map.setBounds(bounds, BOUNDS_PADDING, BOUNDS_PADDING, BOUNDS_PADDING, BOUNDS_PADDING)
 }
