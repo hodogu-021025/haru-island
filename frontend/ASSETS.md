@@ -2,12 +2,13 @@
 
 `public/` 아래에 넣은 외부 에셋의 출처와 라이선스입니다. 다른 게임의 캐릭터·모델·텍스처는 쓰지 않고, 라이선스를 확인한 것만 넣습니다. 새 에셋을 넣으면 이 표에 한 줄을 추가합니다.
 
-| 폴더                                    | 출처                                                               | 버전 | 라이선스                                               |
-| --------------------------------------- | ------------------------------------------------------------------ | ---- | ------------------------------------------------------ |
-| `public/models/kenney-platformer/`      | [Kenney Platformer Kit](https://kenney.nl/assets/platformer-kit)   | 4.1  | CC0 (출처 표기 의무 없음, 원문은 폴더의 `License.txt`) |
-| `public/models/kenney-mini-characters/` | [Kenney Mini Characters](https://kenney.nl/assets/mini-characters) | 2.0  | CC0 (출처 표기 의무 없음, 원문은 폴더의 `License.txt`) |
-| `public/models/kenney-cube-pets/`       | [Kenney Cube Pets](https://kenney.nl/assets/cube-pets)             | 2.0  | CC0 (출처 표기 의무 없음, 원문은 폴더의 `License.txt`) |
-| `public/images/kenney-cube-pets/`       | Kenney Cube Pets의 `Previews` (펫 고르기 화면의 미리보기 그림)     | 2.0  | CC0                                                    |
+| 폴더                                    | 출처                                                               | 버전  | 라이선스                                               |
+| --------------------------------------- | ------------------------------------------------------------------ | ----- | ------------------------------------------------------ |
+| `public/models/kenney-platformer/`      | [Kenney Platformer Kit](https://kenney.nl/assets/platformer-kit)   | 4.1   | CC0 (출처 표기 의무 없음, 원문은 폴더의 `License.txt`) |
+| `public/models/kenney-mini-characters/` | [Kenney Mini Characters](https://kenney.nl/assets/mini-characters) | 2.0   | CC0 (출처 표기 의무 없음, 원문은 폴더의 `License.txt`) |
+| `public/models/kenney-cube-pets/`       | [Kenney Cube Pets](https://kenney.nl/assets/cube-pets)             | 2.0   | CC0 (출처 표기 의무 없음, 원문은 폴더의 `License.txt`) |
+| `public/images/kenney-cube-pets/`       | Kenney Cube Pets의 `Previews` (펫 고르기 화면의 미리보기 그림)     | 2.0   | CC0                                                    |
+| `public/fonts/`                         | [Pretendard](https://github.com/orioncactus/pretendard) Medium     | 1.3.9 | SIL OFL 1.1 (원문은 폴더의 `Pretendard-LICENSE.txt`)   |
 
 세 키트 모두 텍스처 파일 이름이 `Textures/colormap.png`이지만 그림이 다릅니다. 그래서 키트마다 폴더를 따로 두고, 코드도 텍스처를 키트별로 합칩니다 (`src/features/world/assets.ts`의 `shareTextures`). 한 폴더에 섞으면 한쪽 모델이 다른 키트의 색으로 칠해집니다.
 
@@ -25,6 +26,13 @@
 - 휠체어·안경·무기 같은 소품은 넣지 않았습니다. 필요해지면 키트의 `Models/GLB format`에서 복사합니다.
 - 20종 모두 같은 뼈대와 애니메이션(`idle`, `walk`, `sprint`, `sit`, `emote-yes` 등)을 가져서 같은 코드로 움직입니다.
 - 원래 키가 0.66~0.84(가운데 약 0.72)라서 2.5배(`CHARACTER_SCALE`)로 키워 약 1.8m로 씁니다.
+
+## Pretendard (아바타 이름표 글꼴)
+
+- 3D 섬의 아바타 머리 위 이름표(`src/features/world/avatar/Nameplate.tsx`)에만 씁니다. 화면의 다른 글자는 시스템 글꼴입니다 (`src/index.css`).
+- drei `<Text>`(troika)의 기본 글꼴에는 한글이 없어서 넣었습니다. 닉네임에 완성형 한글 11,172자가 모두 올 수 있어서 글자를 잘라 내지 않은 파일(`Pretendard-Medium.woff`, 약 1.1MB)을 그대로 씁니다. troika 0.52는 woff2를 읽지 못해서 woff를 씁니다.
+- 공식 저장소 `v1.3.9` 태그의 `packages/pretendard/dist/web/static/woff/`에서 받았습니다. OFL은 글꼴 파일과 함께 라이선스 원문을 두어야 해서 같은 폴더에 넣었습니다.
+- 이름표가 나올 때 받기 시작하고, 받는 동안은 이름표만 늦게 뜹니다 (아바타는 기다리지 않음).
 
 ## Kenney Cube Pets (펫)
 

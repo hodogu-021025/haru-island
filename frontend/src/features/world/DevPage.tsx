@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { meKeys } from '@/features/auth'
+import { meKeys, useMe } from '@/features/auth'
 import { apiClient } from '@/shared/api'
 import { AvatarPicker } from './AvatarPicker'
 import { useLookStore, type LookChange } from './avatar/lookStore'
@@ -12,7 +12,8 @@ import { IslandScene } from './IslandScene'
  * 개발용 화면 (http://localhost:5173/dev/world). 3D에 붙기 전까지 이 기능의 화면을 여기서 띄워 보며 개발한다.
  * 개발 서버에서만 열리고 배포 빌드에는 주소가 없다.
  *
- * 왼쪽 위에 Access Token을 넣으면 캐릭터·펫을 서버(내 정보)에서 읽고 고를 때마다 저장한다. 비워 두면 이 브라우저에만 기억한다.
+ * 왼쪽 위에 Access Token을 넣으면 캐릭터·펫을 서버(내 정보)에서 읽고 고를 때마다 저장하며, 머리 위에 내 닉네임을 띄운다.
+ * 비워 두면 이 브라우저에만 기억하고 이름표는 없다.
  */
 export function DevPage() {
   // 로그인 기능이 apiClient에 토큰을 붙이기 전까지 쓰는 임시 칸. 저장하지 않는다.
@@ -34,6 +35,9 @@ export function DevPage() {
   }, [trimmed, loggedIn, queryClient])
 
   const serverLook = useServerLook(loggedIn)
+  // useServerLook과 같은 내 정보 캐시를 읽는다 (요청은 한 번).
+  const me = useMe(loggedIn)
+  const nickname = (loggedIn && me.data?.nickname) || null
   const localCharacter = useLookStore((state) => state.character)
   const localPet = useLookStore((state) => state.pet)
   const changeLocal = useLookStore((state) => state.change)
@@ -54,7 +58,7 @@ export function DevPage() {
 
   return (
     <main className={styles.page}>
-      <IslandScene look={look} />
+      <IslandScene look={look} nickname={nickname} />
       <label className={styles.token}>
         Access Token (넣으면 캐릭터·펫을 서버에 저장)
         <input

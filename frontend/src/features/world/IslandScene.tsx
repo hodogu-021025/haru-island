@@ -18,8 +18,15 @@ const SKY_COLOR = '#9fdcf7'
  * dpr은 1~1.5로 제한한다: 고해상도 화면(dpr 3)에서 그대로 그리면 픽셀 수가 4배가 되어 모바일에서 느려진다.
  *
  * @param look 내 아바타의 캐릭터와 펫. 로그인했으면 서버 값, 아니면 이 브라우저에 기억한 값이다 (부르는 쪽이 정함)
+ * @param nickname 내 아바타 머리 위에 띄울 닉네임. 없으면(로그인 전) 이름표를 그리지 않는다
  */
-export function IslandScene({ look }: { look: AvatarLook }) {
+export function IslandScene({
+  look,
+  nickname = null,
+}: {
+  look: AvatarLook
+  nickname?: string | null
+}) {
   preloadModels(look)
   const avatarRef = useRef<Group>(null)
   useKeyboardInput()
@@ -54,7 +61,7 @@ export function IslandScene({ look }: { look: AvatarLook }) {
       <Suspense fallback={null}>
         <Ground />
         <Props />
-        <MyAvatar avatarRef={avatarRef} character={look.character} />
+        <MyAvatar avatarRef={avatarRef} character={look.character} nickname={nickname} />
       </Suspense>
       {/* 펫은 따로 기다린다. 펫을 처음 데려올 때 모델을 받는 동안 섬과 아바타가 사라지지 않게 한다. */}
       <Suspense fallback={null}>
