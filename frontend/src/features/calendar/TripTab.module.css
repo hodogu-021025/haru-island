@@ -633,7 +633,8 @@
   top: 12px;
   left: 12px;
   z-index: 3;
-  max-width: calc(100% - 24px);
+  /* 오른쪽 위 "전체 보기" 버튼과 겹치지 않게 그 자리를 비운다 */
+  max-width: calc(100% - 120px);
 }
 
 .dayTabs {
@@ -726,6 +727,60 @@
 .pinActive {
   background: #3d7a52;
   transform: scale(1.15);
+}
+
+/* 동선 구간 가운데의 진행 방향 표시. 오른쪽(→)을 향한 꺾쇠를 구간 각도만큼 돌린다 (TripMap). */
+.routeArrow {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+}
+
+.routeArrow::before {
+  position: absolute;
+  top: 4px;
+  left: 2px;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border-top: 3.5px solid #a8631a;
+  border-right: 3.5px solid #a8631a;
+  content: '';
+  filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1px #fff);
+  transform: rotate(45deg);
+}
+
+.routeArrow[hidden] {
+  display: none;
+}
+
+/* 지도 오른쪽 위: 확대한 뒤 그날 장소 전체로 돌아가기 */
+.mapFit {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 3;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 94%);
+  box-shadow: 0 2px 8px rgb(43 41 37 / 14%);
+  color: var(--isle-ink-2);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mapFit:hover {
+  color: var(--isle-ink);
+}
+
+.mapFit:focus-visible {
+  outline: none;
+  box-shadow: var(--isle-focus);
 }
 
 /* 카카오맵을 못 불러왔을 때의 자리: 옅은 모눈 위에 안내 문구 */

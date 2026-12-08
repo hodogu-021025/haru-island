@@ -12,9 +12,12 @@ const SINGLE_PLACE_LEVEL = 5
 const PADDING = { top: 72, side: 48 }
 /** 이동 순서 선. 장소 목록의 동선 점선과 같은 호박색 (--isle-amber) */
 const ROUTE_COLOR = '#c47a26'
+/** 화면에서 이보다 짧은 구간은 방향 화살표를 숨긴다 (px). 핀(지름 26px)에 가려지거나 핀을 덮지 않게. */
+const ARROW_MIN_SEGMENT_PX = 56
 
 /**
  * 고른 날의 장소에 순서 번호 핀을 찍고 순서대로 직선으로 잇는다 (specs/trip.md "화면").
+ * 구간마다 가운데에 방향 화살표를 둬서, 동선이 오갈 때도 어느 쪽으로 가는지 보이게 한다.
  * 실제 길찾기 경로는 범위 밖이다.
  *
  * 목록과 이어진다: 목록에서 고른 장소(activePlaceId)는 핀이 초록으로 바뀌고 지도가 그쪽으로 옮겨 가며,
@@ -105,6 +108,11 @@ export function TripMap({
         aria-label={`${dayNumber}일째 지도`}
       />
       {toolbar && <div className={styles.mapToolbar}>{toolbar}</div>}
+      {route && places.length > 0 && (
+        <button type="button" className={styles.mapFit} onClick={() => route.showAll()}>
+          전체 보기
+        </button>
+      )}
       {kakao.status === 'loading' && <p className={styles.mapNote}>지도를 불러오는 중…</p>}
       {kakao.status === 'ready' && places.length === 0 && (
         <p className={styles.mapNote}>{dayNumber}일째에 담은 장소가 없어요</p>
@@ -116,10 +124,12 @@ export function TripMap({
 type Route = {
   /** 고른 장소의 핀을 강조하고, 화면 밖이면 그쪽으로 옮긴다. null이면 강조를 끈다. */
   setActive: (placeId: number | null) => void
+  /** 그날 장소가 모두 보이게 범위를 다시 맞춘다 (핀을 눌러 확대한 뒤 돌아갈 때). */
+  showAll: () => void
   dispose: () => void
 }
 
-/** 핀·선을 그리고 범위를 맞춘다. */
+/** 핀·선·방향 화살표를 그리고 범위를 맞춘다. */
 function drawRoute(
   maps: KakaoMaps,
   map: KakaoMap,
@@ -171,6 +181,41 @@ function drawRoute(
     paintActive()
   }
 
+  // 구간 i(장소 i → i+1)의 가운데에 화살표를 둔다. 각도와 숨김은 화면 좌표로 정하므로 idle마다 다시 맞춘다.
+  const arrows = path.slice(1).map((to, index) => {
+    const from = path[index]!
+    const element = document.createElement('div')
+    element.className = styles.routeArrow ?? ''
+    element.setAttribute('aria-hidden', 'true')
+    const overlay = new maps.CustomOverlay({
+      position: new maps.LatLng(
+        (from.getLat() + to.getLat()) / 2,
+        (from.getLng() + to.getLng()) / 2,
+      ),
+      content: element,
+      zIndex: 0,
+      map,
+    })
+    return { element, overlay, from, to }
+  })
+
+  const placeArrows = () => {
+    const projection = map.getProjection()
+    arrows.forEach(({ element, from, to }) => {
+      const a = projection.containerPointFromCoords(from)
+      const b = projection.containerPointFromCoords(to)
+      const dx = b.x - a.x
+      const dy = b.y - a.y
+      element.hidden = Math.hypot(dx, dy) < ARROW_MIN_SEGMENT_PX
+      element.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`
+    })
+  }
+
+  const onIdle = () => {
+    drawPins()
+    placeArrows()
+  }
+
   const line =
     path.length > 1
       ? new maps.Polyline({
@@ -183,16 +228,20 @@ function drawRoute(
         })
       : null
 
-  map.relayout()
-  const [first] = path
-  if (path.length === 1 && first) {
-    map.setLevel(SINGLE_PLACE_LEVEL)
-    map.setCenter(first)
-  } else if (path.length > 1) {
-    fitBounds(maps, map, path)
+  const showAll = () => {
+    const [first] = path
+    if (path.length === 1 && first) {
+      map.setLevel(SINGLE_PLACE_LEVEL)
+      map.setCenter(first)
+    } else if (path.length > 1) {
+      fitBounds(maps, map, path)
+    }
   }
-  drawPins()
-  maps.event.addListener(map, 'idle', drawPins)
+
+  map.relayout()
+  showAll()
+  onIdle()
+  maps.event.addListener(map, 'idle', onIdle)
 
   return {
     setActive: (placeId) => {
@@ -202,9 +251,11 @@ function drawRoute(
       const point = path[index]
       if (point) map.panTo(point)
     },
+    showAll,
     dispose: () => {
-      maps.event.removeListener(map, 'idle', drawPins)
+      maps.event.removeListener(map, 'idle', onIdle)
       pins.forEach((pin) => pin.setMap(null))
+      arrows.forEach(({ overlay }) => overlay.setMap(null))
       line?.setMap(null)
     },
   }
