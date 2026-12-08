@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { configureAuth, getApiError, getHttpStatus, queryClient } from '@/shared/api'
 import type { AccessToken, StompAuth } from '@/shared/ws'
-import { login as loginApi, logout as logoutApi, refreshToken, type TokenResponse } from './api'
+import { login as loginApi, logout as logoutApi, refreshToken, type TokenGrant } from './api'
 
 /*
  * 로그인 상태와 Access Token (specs/auth.md "토큰").
@@ -9,9 +9,11 @@ import { login as loginApi, logout as logoutApi, refreshToken, type TokenRespons
  * - Access Token은 메모리(이 저장소)에만 둔다. localStorage·sessionStorage·쿠키에 넣지 않는다 (XSS로 훔쳐 가지 못하게).
  * - Refresh Token은 HttpOnly 쿠키라 JS가 만지지 않는다. 재발급·로그아웃 요청에 브라우저가 알아서 싣는다.
  * - 새로고침하면 메모리가 비므로, 앱이 뜰 때 재발급을 한 번 불러 로그인 상태를 되살린다 (startAuth).
- * - 만료 90초 전에 미리 재발급한다 (명세: 1~2분 전).
+ * - 만료 90초 전에 미리 재발급한다 (명세: 1~2분 전). 만료는 서버 시계 값이라 이 브라우저 시계로 옮겨서 잰다 (api.ts TokenGrant).
  * - 재발급은 한 번에 하나만 보낸다. REST의 401 처리, 미리 재발급, STOMP 재연결이 모두 같은 refresh를 쓴다. Refresh Token은 쓸 때마다
  *   바뀌어서, 따로 거의 동시에 보내면 늦은 쪽이 서버의 10초 유예에 기대게 된다.
+ * - 재발급 응답을 받지 못하면(끊김·시간 초과) 서버가 이미 토큰을 바꿨을 수 있다. 10초 유예가 지나 옛 쿠키로 다시 보내면 재사용으로 몰려
+ *   강제 로그아웃되므로, 유예 안에 바로 다시 보낸다.
  *
  * 토큰은 서버 데이터가 아니라 이 브라우저의 로그인 상태라서 Zustand에 둔다 (CONVENTIONS 13은 서버 데이터를 복사하지 말라는 규칙).
  */
@@ -36,55 +38,121 @@ export const useSession = /* @__PURE__ */ create<SessionState>()(() => ({
 
 /** 만료 몇 ms 전에 미리 재발급할지. */
 const REFRESH_BEFORE_EXPIRY_MS = 90_000
+/** 미리 재발급을 이보다 빨리 하지 않는다. 시계나 응답 값이 이상해도 재발급을 쉬지 않고 반복하지 않게 한다. */
+const MIN_REFRESH_DELAY_MS = 10_000
+/** 미리 재발급이 네트워크 오류로 끝나면 이만큼 뒤에 다시 해 본다. 그 사이 만료되면 다음 요청의 401이 재발급을 다시 부른다. */
+const REFRESH_FALLBACK_MS = 30_000
+/** 재발급 응답을 받지 못했을 때 다시 보내기 전에 쉬는 시간. 서버의 10초 유예 안에 끝나게 짧게 둔다 (api.ts REFRESH_TIMEOUT_MS). */
+const REFRESH_RETRY_DELAYS_MS = [1_000, 1_000]
 
 let refreshTimer: ReturnType<typeof setTimeout> | undefined
 let refreshing: Promise<string | null> | null = null
+let loggingOut: Promise<void> | null = null
+/** 지금 토큰의 만료를 이 브라우저 시계로 옮긴 시각. 로그아웃이 실패하면 미리 재발급을 다시 걸 때 쓴다. */
+let localExpiresAt = 0
+/**
+ * 로그인 세대. 비밀번호로 로그인하거나 로그아웃할 때마다 늘린다. 재발급은 시작할 때의 세대를 기억했다가, 그 사이 세대가 바뀌었으면 결과를
+ * 버린다 (늦게 온 재발급 응답이 방금 한 로그인을 덮거나 로그아웃한 사람을 다시 로그인시키지 않게).
+ */
+let generation = 0
 
-function scheduleRefresh(expiresAt: string): void {
+function scheduleRefresh(expiresAt: number): void {
   clearTimeout(refreshTimer)
-  const delay = Math.max(new Date(expiresAt).getTime() - Date.now() - REFRESH_BEFORE_EXPIRY_MS, 0)
-  // 네트워크 오류로 실패하면 30초 뒤 다시 해 본다. 그 사이 만료되면 다음 요청의 401이 재발급을 다시 부른다.
+  localExpiresAt = expiresAt
+  const delay = Math.max(expiresAt - Date.now() - REFRESH_BEFORE_EXPIRY_MS, MIN_REFRESH_DELAY_MS)
   refreshTimer = setTimeout(() => {
     refresh().catch(() => {
-      refreshTimer = setTimeout(() => void refresh().catch(() => undefined), 30_000)
+      refreshTimer = setTimeout(() => void refresh().catch(() => undefined), REFRESH_FALLBACK_MS)
     })
   }, delay)
 }
 
-function signIn(response: TokenResponse): void {
-  const token = { token: response.accessToken, expiresAt: response.accessTokenExpiresAt }
-  useSession.setState({ status: 'authenticated', token, notice: null })
-  scheduleRefresh(token.expiresAt)
+/** Access Token(JWT)의 회원 번호(sub). 검증하지 않고 읽기만 한다: 계정이 바뀌었는지 비교하는 데만 쓴다. */
+function tokenSubject(token: string): string | null {
+  try {
+    const payload = (token.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/')
+    const sub: unknown = (JSON.parse(atob(payload)) as { sub?: unknown }).sub
+    return typeof sub === 'string' ? sub : null
+  } catch {
+    return null
+  }
 }
 
-/** 로그인이 끊겼다: 토큰과 서버 데이터 캐시를 버린다. 다른 사람이 같은 탭에서 로그인해도 앞 사람의 데이터가 보이지 않게 한다. */
+function signIn(grant: TokenGrant): void {
+  const previous = useSession.getState().token
+  const token = { token: grant.accessToken, expiresAt: grant.accessTokenExpiresAt }
+  useSession.setState({ status: 'authenticated', token, notice: null })
+  scheduleRefresh(grant.localExpiresAt)
+  // 다른 탭에서 다른 계정으로 로그인하면 쿠키가 바뀌어, 이 탭의 재발급이 그 계정의 토큰을 받는다. 앞 계정의 데이터를 버리고 새로 받는다.
+  if (previous && tokenSubject(previous.token) !== tokenSubject(token.token)) {
+    void queryClient.resetQueries()
+  }
+}
+
 /** 로그인 화면의 안내(로그인이 끝난 까닭)를 지운다. */
 export function clearNotice(): void {
   useSession.setState({ notice: null })
 }
 
+/** 로그인이 끊겼다: 토큰과 서버 데이터 캐시를 버린다. 다른 사람이 같은 탭에서 로그인해도 앞 사람의 데이터가 보이지 않게 한다. */
 function signOut(notice: AuthNotice | null): void {
+  generation++
   clearTimeout(refreshTimer)
   useSession.setState({ status: 'anonymous', token: null, notice })
   queryClient.clear()
+}
+
+/** 응답을 받지 못한 실패인지 (끊김·시간 초과·5xx). 서버가 토큰을 바꿨는지 알 수 없으니 유예 안에 다시 보내 확인한다. */
+function isLostResponse(error: unknown): boolean {
+  const status = getHttpStatus(error)
+  return status === undefined || status >= 500
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+/**
+ * 재발급 요청. 응답을 받지 못하면 서버의 10초 유예 안에 바로 다시 보낸다. 유예 안에 직전 토큰으로 온 요청은 지금 유효한 토큰으로 쿠키를
+ * 다시 받으므로, 앞 요청이 서버에서 토큰을 바꿨어도 브라우저가 새 쿠키를 갖게 된다.
+ */
+async function requestRefresh(stillWanted: () => boolean): Promise<TokenGrant> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await refreshToken()
+    } catch (error) {
+      const wait = REFRESH_RETRY_DELAYS_MS[attempt]
+      if (!isLostResponse(error) || wait === undefined) throw error
+      await sleep(wait)
+      if (!stillWanted()) throw error
+    }
+  }
 }
 
 /**
  * 재발급. 진행 중이면 그 결과를 같이 기다린다.
  *
  * @returns 새 Access Token. 재발급이 401(로그인 기록 없음·재사용 감지 등)이나 403(정지)이면 로그아웃시키고 null. 이때 다시 재발급하지
- *     않는다 (errors.md "무한 루프 방지").
- * @throws 네트워크 오류. 로그인 상태는 그대로 둔다
+ *     않는다 (errors.md "무한 루프 방지"). 재발급하는 사이 로그인·로그아웃이 따로 일어났으면 결과를 버리고 지금 토큰(없으면 null).
+ * @throws 네트워크 오류(다시 보내도 응답을 받지 못함), 또는 로그아웃 중. 로그인 상태는 그대로 둔다
  */
 export function refresh(): Promise<string | null> {
+  // 로그아웃 요청과 재발급이 엇갈리면 로그아웃이 옛 쿠키를 싣게 된다. 로그아웃이 끝날 때까지 새로 보내지 않는다.
+  if (loggingOut) return Promise.reject(new Error('로그아웃하는 중이에요.'))
   refreshing ??= (async () => {
+    const startedIn = generation
+    const stillWanted = () => generation === startedIn
+    // 결과를 버릴 때는 지금 토큰을 돌려준다. 그 사이 다시 로그인했으면 부른 쪽이 새 토큰으로 다시 보내고, 로그아웃했으면 null이다.
+    const currentToken = () => useSession.getState().token?.token ?? null
     try {
-      const response = await refreshToken()
-      signIn(response)
-      return response.accessToken
+      const grant = await requestRefresh(stillWanted)
+      if (!stillWanted()) return currentToken()
+      signIn(grant)
+      return grant.accessToken
     } catch (error) {
       const status = getHttpStatus(error)
       if (status !== 401 && status !== 403) throw error
+      if (!stillWanted()) return currentToken()
       const apiError = getApiError(error)
       // 앱이 처음 뜰 때 로그인 기록이 없는 것은 안내할 일이 아니다 (처음 온 사람).
       const wasSignedIn = useSession.getState().status === 'authenticated'
@@ -107,18 +175,38 @@ export function refresh(): Promise<string | null> {
 
 /** 이메일·비밀번호 로그인. 실패하면 예외를 그대로 던진다 (화면이 code로 안내). */
 export async function signInWithPassword(email: string, password: string): Promise<void> {
-  signIn(await loginApi(email, password))
+  // 앱이 뜰 때 보낸 재발급이 끝난 뒤 보낸다. 재발급의 401 응답은 쿠키를 지우므로, 로그인 응답보다 늦게 오면 새 쿠키가 지워진다.
+  await refreshing?.catch(() => undefined)
+  const grant = await loginApi(email, password)
+  // 그 사이 다시 시작된 재발급의 결과도 이 로그인을 덮지 않게 한다.
+  generation++
+  signIn(grant)
 }
 
-/** 로그아웃. 서버는 항상 200이지만, 네트워크 오류여도 이 브라우저에서는 로그아웃한다. */
-export async function signOutNow(): Promise<void> {
-  try {
-    await logoutApi()
-  } catch {
-    // 서버의 로그인 기록은 14일 뒤 만료된다. 쿠키는 남지만 다음에 로그인하면 바뀐다.
-  } finally {
-    signOut(null)
-  }
+/**
+ * 로그아웃. 서버가 쿠키를 지웠다고 답해야 이 브라우저에서도 로그아웃한다.
+ *
+ * 요청이 실패하면(네트워크 오류·5xx) Refresh 쿠키가 남아 있을 수 있다. 여기서 로그아웃한 것처럼 보이면, 공용 PC에서 다음 사람이
+ * 새로고침했을 때 앱 시작 재발급이 성공해 앞 사람으로 로그인된다. 그래서 로그인 상태를 그대로 두고 예외를 던진다 (화면이 다시 시도하게 안내).
+ */
+export function signOutNow(): Promise<void> {
+  loggingOut ??= (async () => {
+    clearTimeout(refreshTimer)
+    try {
+      // 진행 중인 재발급이 끝난 뒤 보낸다. 그 재발급이 쿠키를 바꾸므로, 먼저 보내면 로그아웃이 옛 쿠키를 실어 서버의 로그인 기록이 남는다.
+      await refreshing?.catch(() => undefined)
+      // 그 재발급이 401이었으면 이미 로그아웃됐다 (서버가 쿠키도 지움).
+      if (useSession.getState().status !== 'authenticated') return
+      await logoutApi()
+      signOut(null)
+    } catch (error) {
+      if (useSession.getState().status === 'authenticated') scheduleRefresh(localExpiresAt)
+      throw error
+    } finally {
+      loggingOut = null
+    }
+  })()
+  return loggingOut
 }
 
 let started = false

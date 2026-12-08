@@ -18,6 +18,7 @@ export function WorldPage() {
   const pet = useLookStore((state) => state.pet)
   const changeLocal = useLookStore((state) => state.change)
   const [leaving, setLeaving] = useState(false)
+  const [logoutError, setLogoutError] = useState<string | null>(null)
 
   const look = server.look ?? { character, pet }
   // 서버 값이 있으면 서버에 저장하고, 다음에 받는 동안 보일 값도 같게 이 브라우저에 기억한다.
@@ -26,11 +27,19 @@ export function WorldPage() {
     if (server.look) server.change(next)
   }
 
-  const logout = () => {
+  const logout = async () => {
     setLeaving(true)
-    // 끝나면 로그인 상태가 풀려 RequireAuth가 /login으로 보낸다.
-    void signOutNow()
+    setLogoutError(null)
+    try {
+      // 끝나면 로그인 상태가 풀려 RequireAuth가 /login으로 보낸다.
+      await signOutNow()
+    } catch {
+      // 서버가 쿠키를 지우지 못했을 수 있어 로그인 상태를 그대로 둔다 (signOutNow). 다시 누르게 한다.
+      setLeaving(false)
+      setLogoutError('로그아웃하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.')
+    }
   }
+  const error = logoutError ?? server.error
 
   return (
     <main className={styles.page}>
@@ -38,13 +47,18 @@ export function WorldPage() {
       <AvatarPicker look={look} onChange={change} />
       <div className={styles.topBar}>
         <p className={styles.hint}>WASD 또는 방향키로 이동</p>
-        <button type="button" className={styles.logout} onClick={logout} disabled={leaving}>
+        <button
+          type="button"
+          className={styles.logout}
+          onClick={() => void logout()}
+          disabled={leaving}
+        >
           {leaving ? '로그아웃 중…' : '로그아웃'}
         </button>
       </div>
-      {server.error && (
+      {error && (
         <p className={styles.error} role="alert">
-          {server.error}
+          {error}
         </p>
       )}
     </main>

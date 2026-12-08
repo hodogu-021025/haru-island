@@ -43,15 +43,36 @@ export type TokenResponse = {
   accessTokenExpiresAt: string
 }
 
+/**
+ * 받은 토큰과, 그 만료를 이 브라우저 시계로 옮긴 시각(ms).
+ *
+ * accessTokenExpiresAt은 서버 시계라서, PC 시계가 틀리면 Date.now()와 바로 비교할 수 없다 (30분 넘게 빠르면 이미 만료로 보여 재발급을
+ * 쉬지 않고 반복한다). 응답의 Date 헤더(서버가 응답을 만든 시각)로 남은 수명을 구해 받은 시각에 더한다. 헤더가 없으면 내 시계를 그대로 믿는다.
+ */
+export type TokenGrant = TokenResponse & { localExpiresAt: number }
+
+function toGrant(data: TokenResponse, dateHeader: unknown): TokenGrant {
+  const expiresAt = Date.parse(data.accessTokenExpiresAt)
+  const serverNow = typeof dateHeader === 'string' ? Date.parse(dateHeader) : NaN
+  const localExpiresAt = Number.isNaN(serverNow) ? expiresAt : Date.now() + (expiresAt - serverNow)
+  return { ...data, localExpiresAt }
+}
+
+/**
+ * 재발급 한 번의 시간 제한. 서버의 10초 유예(specs/auth.md "재발급")보다 훨씬 짧아야, 응답이 끊겼을 때 유예 안에 다시 보낼 수 있다
+ * (session.ts의 refresh: 3초 + 1초 쉼 + 3초 + 1초 쉼이면 세 번째 요청도 처음 보낸 뒤 8초 안에 나간다).
+ */
+const REFRESH_TIMEOUT_MS = 3_000
+
 export type SignupInput = {
   email: string
   password: string
   nickname: string
 }
 
-export async function login(email: string, password: string): Promise<TokenResponse> {
-  const { data } = await apiClient.post<TokenResponse>('/auth/login', { email, password })
-  return data
+export async function login(email: string, password: string): Promise<TokenGrant> {
+  const { data, headers } = await apiClient.post<TokenResponse>('/auth/login', { email, password })
+  return toGrant(data, headers.date)
 }
 
 /** 가입은 토큰을 주지 않는다. 성공하면 이어서 login을 부른다. */
@@ -67,9 +88,11 @@ export async function checkNickname(nickname: string): Promise<boolean> {
   return data.available
 }
 
-export async function refreshToken(): Promise<TokenResponse> {
-  const { data } = await apiClient.post<TokenResponse>('/auth/refresh')
-  return data
+export async function refreshToken(): Promise<TokenGrant> {
+  const { data, headers } = await apiClient.post<TokenResponse>('/auth/refresh', undefined, {
+    timeout: REFRESH_TIMEOUT_MS,
+  })
+  return toGrant(data, headers.date)
 }
 
 /** 항상 200이다 (토큰이 없거나 만료돼도). */
