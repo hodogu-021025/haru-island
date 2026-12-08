@@ -17,6 +17,9 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.messaging.simp.user.SimpSession;
+import org.springframework.messaging.simp.user.SimpUser;
+import org.springframework.messaging.simp.user.SimpUserRegistry;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.messaging.SessionConnectedEvent;
@@ -45,6 +48,7 @@ public class StompSessionRegistry {
     private final AppTime appTime;
     private final TaskScheduler scheduler;
     private final IslandPresence presence;
+    private final SimpUserRegistry userRegistry;
 
     private final Map<Long, CurrentSession> current = new ConcurrentHashMap<>();
 
@@ -53,11 +57,13 @@ public class StompSessionRegistry {
             WebSocketSessions sessions,
             AppTime appTime,
             @Qualifier("messageBrokerTaskScheduler") TaskScheduler scheduler,
-            IslandPresence presence) {
+            IslandPresence presence,
+            SimpUserRegistry userRegistry) {
         this.sessions = sessions;
         this.appTime = appTime;
         this.scheduler = scheduler;
         this.presence = presence;
+        this.userRegistry = userRegistry;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -116,13 +122,63 @@ public class StompSessionRegistry {
         CurrentSession[] removed = {null};
         current.compute(userId, (id, mapped) -> {
             removed[0] = mapped;
-            // 연결이 이미 끊겨 퇴장 대기 중이어도 바로 퇴장시킨다 (예: 끊긴 사이에 섬에서 내보내짐).
+            // 연결이 이미 끊겨 퇴장 대기 중이어도 바로 퇴장시킨다 (예: 끊긴 사이에 계정이 정지됨).
             presence.leaveNow(userId);
             return null;
         });
         if (removed[0] != null) {
             sessions.close(removed[0].sessionId(), reason);
         }
+    }
+
+    /**
+     * 그 섬에 대한 접근이 없어졌다 (섬에서 나감·내보내짐·섬 삭제). 그 섬에 들어가 있거나 그 섬 채널을 구독 중이면 연결을
+     * {@code ISLAND_ACCESS_REVOKED}(4006)로 닫고 바로 퇴장시킨다 (specs/island.md 나가기·내보내기).
+     *
+     * <ul>
+     *   <li>섬 채널 구독도 보는 이유: 다른 섬에 들어가 있으면서 이 섬 채널을 구독 중일 수 있다(입장 전 구독, 화면 전환 중). Spring 기본 브로커는
+     *       서버가 남의 구독을 취소할 수 없어서, 닫지 않으면 그 섬 메시지를 계속 받는다.
+     *   <li>연결이 끊겨 퇴장 대기 중인데 그 섬에 있었으면 닫을 연결은 없고 바로 퇴장시킨다.
+     *   <li>둘 다 아니면 아무것도 하지 않는다. 다른 섬에 있는 연결은 그대로 둔다.
+     * </ul>
+     *
+     * <p>확인과 끊기를 매핑 잠금 안에서 해서, 그 사이에 다시 연결하거나 섬에 들어오는 처리가 끼어들지 못하게 한다.
+     *
+     * @return 닫았거나 퇴장시켰으면 true. false면 부르는 쪽이 알림으로 알린다
+     */
+    public boolean revokeIslandAccess(Long userId, Long islandId) {
+        CurrentSession[] closing = {null};
+        boolean[] revoked = {false};
+        current.compute(userId, (id, mapped) -> {
+            boolean subscribed = mapped != null && subscribesIsland(userId, mapped.sessionId(), islandId);
+            if (!subscribed && !presence.isIn(userId, islandId)) {
+                return mapped;
+            }
+            revoked[0] = true;
+            // 연결을 닫으므로 다른 섬에 들어가 있었어도 그 섬에서 바로 퇴장시킨다 (서버가 일부러 끊은 경우와 같음).
+            presence.leaveNow(userId);
+            closing[0] = mapped;
+            return null;
+        });
+        if (closing[0] != null) {
+            sessions.close(closing[0].sessionId(), WsCloseReason.ISLAND_ACCESS_REVOKED);
+        }
+        return revoked[0];
+    }
+
+    /**
+     * 그 연결이 그 섬 채널({@code /topic/island/{islandId}/...})을 하나라도 구독 중인지. 구독은 인터셉터의 멤버 확인을 통과한 뒤에
+     * 여기에 올라온다.
+     */
+    private boolean subscribesIsland(Long userId, String sessionId, Long islandId) {
+        SimpUser user = userRegistry.getUser(String.valueOf(userId));
+        SimpSession session = user == null ? null : user.getSession(sessionId);
+        if (session == null) {
+            return false;
+        }
+        String prefix = "/topic/island/" + islandId + "/";
+        return session.getSubscriptions().stream()
+                .anyMatch(subscription -> subscription.getDestination().startsWith(prefix));
     }
 
     /**
