@@ -74,10 +74,36 @@ public class RefundRecorder {
         adminFacade.recordAction(adminId, AdminActionType.REFUND, AdminTargetType.PAYMENT, paymentId, reason);
     }
 
-    /** 토스가 취소한 주문을 CANCELED로 남긴다 (REFUNDING일 때만). 다른 요청이 먼저 반영했으면 아무것도 하지 않는다. */
+    /**
+     * 토스가 취소한 주문을 CANCELED로 남긴다 (REFUNDING일 때만). 다른 요청이 먼저 CANCELED로 반영했으면 아무것도 하지 않는다.
+     *
+     * <p><b>이미 DONE으로 되돌려져 있으면 바로잡는다.</b> 같은 시도의 두 요청 중 하나가 토스의 일시적 거절로 되돌린 뒤, 다른 하나가 같은 멱등키로 보낸
+     * 취소가 성공한 경우다 (토스가 실패 응답을 같은 키에 저장하지 않으면 생긴다). 그대로 두면 돈은 환불됐는데 주문은 DONE이고 재화도 회원에게 남는다.
+     * 그래서 주문을 잠그고 CANCELED로 바꾼 뒤 재화를 다시 회수한다(REFUND 내역). 회원이 그사이 재화를 써서 모자라거나 탈퇴해 지갑이 없으면 회수하지
+     * 못하므로 ERROR 로그로 남겨 관리자가 확인하게 한다 (토스는 이미 취소했으므로 주문은 CANCELED가 맞다).
+     */
     @Transactional
     public void complete(Long paymentId) {
-        paymentRepository.markCanceledIfRefunding(paymentId, appTime.now());
+        if (paymentRepository.markCanceledIfRefunding(paymentId, appTime.now()) == 1) {
+            return;
+        }
+        Payment payment = paymentRepository.findByIdForUpdate(paymentId).orElseThrow();
+        if (paymentRepository.markCanceledIfDone(paymentId, appTime.now()) == 0) {
+            return; // 이미 CANCELED (다른 요청이 마무리함)
+        }
+        Wallet wallet =
+                walletRepository.findByUserIdForUpdate(payment.getUserId()).orElse(null);
+        if (wallet == null || !wallet.canAfford(payment.getCurrencyAmount())) {
+            log.error(
+                    "토스 취소는 됐는데 되돌린 재화를 다시 회수하지 못함, 관리자 확인 필요: paymentId={}, userId={}, 잔액={}",
+                    paymentId,
+                    payment.getUserId(),
+                    wallet == null ? "지갑 없음" : wallet.getBalance());
+            return;
+        }
+        wallet.spend(payment.getCurrencyAmount());
+        currencyLedgerRepository.save(CurrencyLedger.refund(payment));
+        log.warn("토스 취소 뒤 되돌려진 주문을 바로잡음 (CANCELED, 재화 다시 회수): paymentId={}", paymentId);
     }
 
     /** 이 결제의 환불을 되돌린 횟수(REFUND_ROLLBACK 내역 수). 환불 시도 번호로 멱등키를 만들고, 되돌릴 때 같은 시도인지 확인한다. */

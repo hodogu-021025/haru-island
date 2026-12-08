@@ -89,6 +89,15 @@ public interface PaymentRepository extends JpaRepository<Payment, Long>, JpaSpec
             + " WHERE p.id = :id AND p.status = com.haruisland.shop.domain.PaymentStatus.REFUNDING")
     int markDoneIfRefunding(@Param("id") Long id, @Param("now") Instant now);
 
+    /**
+     * 주문이 DONE일 때만 CANCELED로 바꾸고 취소 시각을 저장한다. 토스 취소가 성공했는데 그사이 다른 요청이 거절로 되돌려 DONE이 된 주문을 바로잡을 때만
+     * 쓴다 ({@code RefundRecorder.complete}).
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE Payment p SET p.status = com.haruisland.shop.domain.PaymentStatus.CANCELED, p.canceledAt = :now,"
+            + " p.updatedAt = :now WHERE p.id = :id AND p.status = com.haruisland.shop.domain.PaymentStatus.DONE")
+    int markCanceledIfDone(@Param("id") Long id, @Param("now") Instant now);
+
     /** 주문이 READY일 때만 FAILED로 바꾼다 (토스가 승인을 거절함). */
     @Modifying(flushAutomatically = true)
     @Query("UPDATE Payment p SET p.status = com.haruisland.shop.domain.PaymentStatus.FAILED, p.updatedAt = :now"

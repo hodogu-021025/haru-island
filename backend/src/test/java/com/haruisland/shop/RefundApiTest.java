@@ -171,6 +171,58 @@ class RefundApiTest {
     }
 
     @Test
+    @DisplayName("토스 취소가 됐는데 그사이 다른 요청이 주문을 DONE으로 되돌렸으면, 마무리가 CANCELED로 바꾸고 되돌린 재화를 다시 회수한다")
+    void completeAfterRollbackReconciles() throws Exception {
+        long adminId = insertUser("ADMIN");
+        long userId = insertUserWithBalance(100);
+        Paid paid = insertDonePayment(userId);
+        given(tossPaymentsClient.cancel(anyString(), anyString(), anyString()))
+                .willReturn(new TossCancelResult.Rejected("NOT_CANCELABLE_PAYMENT", "취소할 수 없는 결제입니다"));
+        given(tossPaymentsClient.cancelStatus(paid.paymentKey()))
+                .willReturn(new TossCancelResult.Rejected("DONE", "결제가 취소되지 않았습니다"));
+        refund(adminId, paid.id(), "사유").andExpect(status().isBadGateway());
+        startNextRequest();
+        assertThat(paymentRow(paid.id())).containsEntry("status", "DONE");
+
+        // 되돌린 뒤 다른 시도의 토스 취소가 성공해 마무리가 불린 경우
+        refundRecorder.complete(paid.id());
+        startNextRequest();
+
+        assertThat(paymentRow(paid.id())).containsEntry("status", "CANCELED");
+        assertThat(paymentRow(paid.id()).get("canceled_at")).isNotNull();
+        assertThat(balanceOf(userId)).isZero();
+        assertThat(ledgerOf(paid.id())).containsExactly("REFUND:-100", "REFUND_ROLLBACK:100", "REFUND:-100");
+
+        // 다시 불러도 그대로다
+        refundRecorder.complete(paid.id());
+        startNextRequest();
+        assertThat(balanceOf(userId)).isZero();
+        assertThat(ledgerOf(paid.id())).hasSize(3);
+    }
+
+    @Test
+    @DisplayName("마무리가 DONE을 바로잡을 때 되돌린 재화를 이미 써 버렸으면 CANCELED로만 바꾸고 잔액은 건드리지 않는다 (로그로 관리자 확인)")
+    void completeAfterRollbackWithoutBalance() throws Exception {
+        long adminId = insertUser("ADMIN");
+        long userId = insertUserWithBalance(100);
+        Paid paid = insertDonePayment(userId);
+        given(tossPaymentsClient.cancel(anyString(), anyString(), anyString()))
+                .willReturn(new TossCancelResult.Rejected("NOT_CANCELABLE_PAYMENT", "취소할 수 없는 결제입니다"));
+        given(tossPaymentsClient.cancelStatus(paid.paymentKey()))
+                .willReturn(new TossCancelResult.Rejected("DONE", "결제가 취소되지 않았습니다"));
+        refund(adminId, paid.id(), "사유").andExpect(status().isBadGateway());
+        startNextRequest();
+        jdbcTemplate.update("UPDATE wallets SET balance = 30 WHERE user_id = ?", userId);
+
+        refundRecorder.complete(paid.id());
+        startNextRequest();
+
+        assertThat(paymentRow(paid.id())).containsEntry("status", "CANCELED");
+        assertThat(balanceOf(userId)).isEqualTo(30L);
+        assertThat(ledgerOf(paid.id())).containsExactly("REFUND:-100", "REFUND_ROLLBACK:100");
+    }
+
+    @Test
     @DisplayName("토스가 문구 없이 거절하면 환불에 맞는 기본 문구로 502다")
     void tossRejectsWithoutMessage() throws Exception {
         long adminId = insertUser("ADMIN");
