@@ -7,13 +7,27 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface PaymentRepository extends JpaRepository<Payment, Long> {
+public interface PaymentRepository extends JpaRepository<Payment, Long>, JpaSpecificationExecutor<Payment> {
+
+    /** 관리자 결제 목록의 조건. 비어 있는 값은 거르지 않는다. {@code beforeId}보다 작은 id만 (다음 쪽). */
+    static Specification<Payment> matching(Long userId, Collection<PaymentStatus> statuses, Long beforeId) {
+        Specification<Payment> spec = (root, query, cb) -> root.get("status").in(statuses);
+        if (userId != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("userId"), userId));
+        }
+        if (beforeId != null) {
+            spec = spec.and((root, query, cb) -> cb.lessThan(root.get("id"), beforeId));
+        }
+        return spec;
+    }
 
     Optional<Payment> findByOrderIdAndUserId(String orderId, Long userId);
 

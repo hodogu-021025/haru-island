@@ -107,6 +107,9 @@
   - 한 트랜잭션에서 지갑 행을 `FOR UPDATE`로 잠그고 → 잔액을 바꾸고 → 조치 이력(`CURRENCY_GRANT`·`CURRENCY_REVOKE`, 대상은 회원) → 재화 내역을 남깁니다. 재화 내역의 `admin_action_id`에 그 조치 id를 넣어 둘을 잇습니다.
   - **회수해도 잔액은 0 밑으로 내려가지 않습니다.** 잔액보다 많이 회수하면 잔액만큼만 거두지 않고 `409 INSUFFICIENT_BALANCE`("잔액(N)보다 많이 회수할 수 없습니다")로 거절합니다. 관리자가 적은 수량과 실제로 거둔 수량이 달라지지 않게 하기 위해서입니다.
   - 지갑이 없으면(없는 회원, 탈퇴한 회원) `404 NOT_FOUND`입니다.
+  - 관리자는 **자기 계정에는** 지급·회수할 수 없습니다 (`403 ADMIN_TARGET_FORBIDDEN`, [관리자 보호](admin.md#admin)).
+  - DB도 `ADMIN_GRANT`·`ADMIN_REVOKE` 내역에 조치 id가 있어야 하고(CHECK), 그 id는 `admin_actions`에 있어야 합니다(외래 키).
+- 관리자 결제 목록과 회원 재화 보기는 [관리자 API 표](admin.md#admin)에 있습니다. 결과를 몰라 `REFUNDING`으로 남은 결제는 `status=REFUNDING`으로 모아 보고, 환불을 다시 눌러 마무리합니다.
 
 ## 데이터
 | 테이블 | 내용 | 제약 |
