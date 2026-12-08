@@ -140,6 +140,18 @@ public class IslandPresence {
         return true;
     }
 
+    /**
+     * 그 사람이 지금 그 섬에 들어가 있는지. 이동 중계({@link #move})와 같은 기준이다.
+     *
+     * <p>연결이 끊겨 퇴장 대기 중(5초 안)이어도 들어가 있는 것으로 본다. 그동안은 끊긴 연결이라 그 사람이 메시지를 보낼 수 없다.
+     */
+    public boolean isIn(Long userId, Long islandId) {
+        synchronized (this) {
+            Present now = present.get(userId);
+            return now != null && now.islandId().equals(islandId);
+        }
+    }
+
     /** 연결이 끊겼다. 섬에 들어가 있었으면 5초 뒤 퇴장시킨다. 이미 기다리는 중이면 처음부터 다시 센다. */
     public void startLeaveTimer(Long userId) {
         synchronized (this) {

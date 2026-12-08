@@ -1,6 +1,7 @@
 package com.haruisland.world;
 
 import com.haruisland.common.websocket.WsCloseReason;
+import com.haruisland.world.service.IslandPresence;
 import com.haruisland.world.service.StompSessionRegistry;
 import java.util.EnumSet;
 import java.util.Set;
@@ -21,6 +22,19 @@ public class WorldFacade {
             WsCloseReason.FORCE_DISCONNECTED);
 
     private final StompSessionRegistry sessionRegistry;
+    private final IslandPresence presence;
+
+    /**
+     * 그 사람이 지금 그 섬에 들어가 있는지 (섬 입장 메시지로 들어간 섬). {@code /app/island/{islandId}/...}로 온 채팅·말풍선이 보낸 사람이
+     * 지금 있는 섬으로 온 것인지 확인할 때 쓰고, 아니면 그 메시지를 버린다 (specs/chat.md "공통 규칙").
+     *
+     * <p>메모리만 보고 DB는 보지 않아 메시지마다 불러도 된다. 멤버 확인은 입장할 때 했고, 섬에서 나가거나 내보내지면 연결이 끊기며 바로 false가 된다.
+     *
+     * <p>예: {@code if (!worldFacade.isIn(principal.user().userId(), islandId)) return;}
+     */
+    public boolean isIn(Long userId, Long islandId) {
+        return presence.isIn(userId, islandId);
+    }
 
     /**
      * 그 사용자의 실시간 연결을 사유 코드로 끊고, 섬에 들어가 있었으면 바로 퇴장(LEAVE)시킨다. 연결돼 있지 않으면 아무것도 하지 않는다
