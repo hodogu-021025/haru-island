@@ -2,7 +2,7 @@
 
 > **담당: 팀장** · 로그인 기능의 설계는 팀장이 관리하고, 이 문서에는 **다른 기능과 프론트가 알아야 할 것**만 적습니다. 회원 테이블과 가입 이벤트는 [users.md](users.md), 에러 코드 전체는 [errors.md](errors.md#errors)에 있습니다.
 >
-> 지금은 회원가입, 닉네임 중복 확인, 로그인, Access Token 확인, `GET /api/me`까지 들어와 있습니다. 재발급과 로그아웃은 다음 PR에서 만듭니다. "(다음 PR)"이라고 적힌 것은 아직 코드에 없습니다.
+> 지금은 회원가입, 닉네임 중복 확인, 로그인, Access Token 확인, `GET /api/me`, 아바타 캐릭터·펫 바꾸기까지 들어와 있습니다. 재발급과 로그아웃은 다음 PR에서 만듭니다. "(다음 PR)"이라고 적힌 것은 아직 코드에 없습니다.
 
 ## API
 
@@ -11,7 +11,8 @@
 | POST | `/api/auth/signup` | 불필요 | 회원가입 | 있음 |
 | GET | `/api/auth/check-nickname?nickname=` | 불필요 | 닉네임 중복 확인 | 있음 |
 | POST | `/api/auth/login` | 불필요 | 로그인, 토큰 발급 | 있음 |
-| GET | `/api/me` | Access Token | 내 정보 (회원 번호, 이메일, 닉네임, 권한, 비밀번호 유무) | 있음 |
+| GET | `/api/me` | Access Token | 내 정보 (회원 번호, 이메일, 닉네임, 권한, 비밀번호 유무, 아바타) | 있음 |
+| PUT | `/api/me/avatar` | Access Token | 3D 섬의 내 아바타 캐릭터·펫 바꾸기 ([아래](#avatar)) | 있음 |
 | POST | `/api/auth/refresh` | Refresh 쿠키 | Access Token 재발급 | 다음 PR |
 | POST | `/api/auth/logout` | Refresh 쿠키 | 로그아웃 | 다음 PR |
 
@@ -92,13 +93,36 @@ GET /api/me
 Authorization: Bearer <Access Token>
 
 200 OK
-{ "id": 42, "email": "minsu@example.com", "nickname": "하루섬", "role": "USER", "hasPassword": true }
+{ "id": 42, "email": "minsu@example.com", "nickname": "하루섬", "role": "USER", "hasPassword": true,
+  "avatar": { "character": "character-male-a", "pet": null } }
 ```
 
 - `email`은 구글로만 가입한 회원이면 `null`입니다. `hasPassword`가 `false`면 이메일·비밀번호 로그인을 쓸 수 없는 회원입니다.
 - `role`은 `USER` 또는 `ADMIN`이고, 토큰이 아니라 DB의 값입니다.
 - 구글 연결 여부는 구글 로그인 PR에서 필드를 추가합니다 (필드가 늘어나는 것이라 기존 코드는 깨지지 않습니다).
 - 프론트는 로그인 직후와 새로고침 뒤에 이 API로 내 정보를 채웁니다.
+- `avatar`는 아래 [아바타 캐릭터·펫](#avatar)입니다.
+
+<a id="avatar"></a>
+### 아바타 캐릭터·펫
+
+3D 섬에서 보이는 내 아바타의 캐릭터 모델과, 아바타를 따라다니는 펫입니다. 다른 섬원에게도 보입니다 (섬 입장 스냅샷·`JOIN`에 넣고 바꾸면 알리는 형식은 다음 단계에서 [world.md](world.md)에 적습니다).
+
+```http
+PUT /api/me/avatar
+Authorization: Bearer <Access Token>
+{ "character": "character-robot", "pet": "animal-dog" }
+
+200 OK
+{ "character": "character-robot", "pet": "animal-dog" }
+```
+
+- 두 값을 모두 덮어씁니다. `character`는 필수, `pet`은 펫을 두지 않으려면 `null`입니다 (빈 문자열 `""`은 목록에 없는 이름으로 보고 400).
+- 고를 수 있는 이름은 프론트의 3D 모델 목록과 같습니다: 캐릭터 20종(`character-male-a` ~ `character-zombie`, Kenney Mini Characters), 펫 24종(`animal-beaver` ~ `animal-tiger`, Kenney Cube Pets). 서버의 목록은 `auth.domain.AvatarCatalog`, 프론트는 `features/world/assets.ts`이고 모델을 늘리면 둘을 함께 고칩니다.
+- 목록에 없는 이름이나 빠진 캐릭터는 `400 INVALID_INPUT`이고 `fieldErrors[].field`가 `character` 또는 `pet`입니다.
+- 고른 적이 없는 회원은 `character-male-a`, 펫 없음입니다.
+- 실제로 바뀌면 `AvatarChangedEvent(userId, character, pet)`를 발행합니다 (같은 값이면 발행하지 않음). 받는 기능은 [커밋 뒤에](../CONVENTIONS.md#after-commit) 처리합니다. 다른 기능이 섬 입장 때 읽을 때는 `AuthFacade.findAvatar(userId)`를 씁니다.
+- 상점의 "아바타 꾸미기" 아이템(산 것을 착용)은 이것과 따로, 상점 설계 때 정합니다.
 
 ### 에러와 프론트 동작
 

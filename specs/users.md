@@ -66,6 +66,8 @@ class WalletOnSignup {
 | `status` | `ACTIVE` / `SUSPENDED` / `WITHDRAWN` (`auth.domain.UserStatus`) |
 | `suspended_until` | 정지 기한. 정지 상태일 때만 있음. 정지인데 비어 있으면 기한 없는 정지 |
 | `withdrawn_at` | 탈퇴 시각 |
+| `avatar_character` | 3D 섬의 아바타 캐릭터 모델 이름. 기본 `character-male-a` ([auth.md](auth.md#avatar)) |
+| `avatar_pet` | 아바타를 따라다니는 펫 모델 이름. 펫이 없으면 `NULL`. 캐릭터·펫은 개인정보가 아니라서 탈퇴해도 비우지 않습니다 |
 | `created_at`, `updated_at` | 만든·고친 시각 |
 
 - 잘못된 상태(탈퇴했는데 닉네임이 남음, 정지가 아닌데 정지 기한이 있음 등)는 DB 제약이 막습니다.
