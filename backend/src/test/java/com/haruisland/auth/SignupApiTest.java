@@ -117,17 +117,27 @@ class SignupApiTest {
         signUp(uniqueEmail(), "short1!", uniqueNickname())
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("password"))
-                .andExpect(jsonPath("$.fieldErrors[0].message").value("비밀번호는 8~64자여야 합니다"));
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("비밀번호는 8~20자여야 합니다"));
     }
 
     @Test
-    @DisplayName("64자 안이어도 UTF-8로 72바이트가 넘는 비밀번호는 400 (BCrypt는 72바이트까지만 씀)")
-    void rejectsPasswordOver72Bytes() throws Exception {
-        String hangul24 = "가".repeat(24); // 72바이트: 통과
-        String hangul25 = "가".repeat(25); // 75바이트: 거부
+    @DisplayName("비밀번호가 20자보다 길면 400")
+    void rejectsLongPassword() throws Exception {
+        signUp(uniqueEmail(), "a".repeat(20), uniqueNickname()).andExpect(status().isCreated());
+        signUp(uniqueEmail(), "a".repeat(21), uniqueNickname())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("password"))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("비밀번호는 8~20자여야 합니다"));
+    }
 
-        signUp(uniqueEmail(), hangul24, uniqueNickname()).andExpect(status().isCreated());
-        signUp(uniqueEmail(), hangul25, uniqueNickname())
+    @Test
+    @DisplayName("20자 안이어도 UTF-8로 72바이트가 넘는 비밀번호는 400 (BCrypt는 72바이트까지만 씀)")
+    void rejectsPasswordOver72Bytes() throws Exception {
+        String emoji18 = "😀".repeat(18); // 18자, 72바이트: 통과
+        String emoji19 = "😀".repeat(19); // 19자, 76바이트: 거부
+
+        signUp(uniqueEmail(), emoji18, uniqueNickname()).andExpect(status().isCreated());
+        signUp(uniqueEmail(), emoji19, uniqueNickname())
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("password"))
                 .andExpect(jsonPath("$.fieldErrors[0].message").value("비밀번호가 너무 깁니다. 한글·이모지를 줄여 주세요"));

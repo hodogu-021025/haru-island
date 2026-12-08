@@ -58,8 +58,9 @@
   - 미처리 문의 수(대시보드)는 `status = 'OPEN'`인 문의 수입니다.
   - **관리자 답변**: 답변하면 `ANSWERED`가 됩니다 (답변 없이 닫은 문의도 답하면 다시 열림). **이미 답변이 있으면 덮어쓰지 않고 `409 CONFLICT`**입니다. 덮어쓰면 처음 답변이 남지 않고, 두 관리자가 동시에 답할 때 나중 답변이 말없이 덮어쓰기 때문입니다. 답변은 내용과 같은 규칙으로 1~2000자입니다.
   - **처리 상태 바꾸기**: 닫기(`CLOSED`)는 언제나 됩니다. 닫은 문의를 다시 열 때는 답변이 없으면 `OPEN`, 있으면 `ANSWERED`로만 됩니다 (위 DB CHECK와 같은 규칙). 맞지 않으면 `409 CONFLICT`입니다 (대개 그사이 다른 관리자가 답변한 경우라 화면을 새로고침합니다). 지금과 같은 상태로 바꾸면 아무것도 하지 않습니다.
+  - **종료 사유**: 닫을 때 사유를 한 줄로 남길 수 있습니다 (비워도 됨, 1~200자, 제목과 같은 글자 규칙). 관리자 상세에만 보이고 회원에게는 보여 주지 않습니다 (스팸·광고처럼 회원에게 할 말이 아닌 메모라서). 닫힌 문의에만 있고(DB CHECK), 다시 열거나 답하면 지웁니다. 이미 닫힌 문의를 또 닫으면 아무것도 하지 않으므로 사유도 바뀌지 않습니다.
   - 답변과 상태 바꾸기는 문의 행을 잠그고(`FOR UPDATE`) 읽습니다. 잠그지 않으면 두 관리자가 함께 답할 때 둘 다 저장되거나, 옛 값을 읽은 쪽의 닫기가 먼저 단 답변을 지웁니다.
-  - 답변은 `INQUIRY_ANSWER`(사유는 문의 제목), 상태 바꾸기는 `INQUIRY_STATUS_CHANGE`(사유는 `OPEN → CLOSED`처럼 바뀐 상태)로 조치 이력에 남깁니다. 같은 상태로 바꾼 요청은 남기지 않습니다.
+  - 답변은 `INQUIRY_ANSWER`(사유는 문의 제목), 상태 바꾸기는 `INQUIRY_STATUS_CHANGE`(사유는 `OPEN → CLOSED`처럼 바뀐 상태, 종료 사유가 있으면 `OPEN → CLOSED: 광고`)로 조치 이력에 남깁니다. 같은 상태로 바꾼 요청은 남기지 않습니다.
 - **공지사항** (Leedong77): `notices` (제목, 내용, 상단 고정 여부, 작성 관리자, 지운 시각·관리자, 만든·고친 시각)
   - 내용은 **일반 텍스트로만 보여 주고 HTML로 그리지 않습니다** (관리자 계정이 털려도 공지로 스크립트를 심지 못하게). 새 공지 표시는 마지막으로 본 공지 시각을 프론트(localStorage)에 두고 목록의 `createdAt`과 비교하는 정도로 충분합니다.
   - 제목은 줄바꿈 없이 1~100자, 내용은 1~5000자입니다. 문의와 같은 규칙으로 셉니다 (앞뒤 공백 제거, 제어 문자 없음, 내용의 줄바꿈·탭은 됨).
@@ -110,7 +111,7 @@
 |---|---|---|
 | `reports` | 신고 (신고자, 대상 종류 `USER`/`CHAT_MESSAGE`, 대상 id, 사유, 설명, **복사한 원문**, 상태 `OPEN`/`DISMISSED`/`WARNED`/`SUSPENDED`, 처리 관리자·시각) | `(reporter_id, target_type, target_id)` unique |
 | `warnings` | 경고 (대상, 사유, 신고 id, 확인 시각) | |
-| `inquiries` | 문의 (작성자, 유형, 제목, 내용, 답변, 답변 관리자, 답변 시각, 상태) | 상태와 답변이 맞는지 CHECK, `(user_id, id)`·`(status, id)` 인덱스 |
+| `inquiries` | 문의 (작성자, 유형, 제목, 내용, 답변, 답변 관리자, 답변 시각, 상태, 종료 사유) | 상태와 답변이 맞는지·종료 사유는 닫힌 문의에만 CHECK, `(user_id, id)`·`(status, id)` 인덱스 |
 | `notices` | 공지 (제목, 내용, 상단 고정, 작성 관리자, 지운 시각·관리자) | 지운 공지는 고정 아님 CHECK, 보이는 공지만 담은 `(pinned, id)` 인덱스 |
 | `banned_words` | 금칙어 | 단어 unique |
 | `admin_actions` | 조치 이력 (관리자, 대상 종류·id, 조치 종류, 사유, 시각) | 수정·삭제 없음 |
@@ -151,9 +152,9 @@
 | GET | `/api/admin/reports?status=` | 신고 목록 | 1 |
 | POST | `/api/admin/reports/{id}/resolve` | 신고 처리 (`DISMISS` / `WARN` / `SUSPEND` + 정지 기간) | 1 |
 | GET | `/api/admin/inquiries?status=&before=&size=` | 문의 목록, 최근 것부터 (`status`를 비우면 전체, `size` 1~100·기본 20, 응답 `{items, hasMore}`) | 1 |
-| GET | `/api/admin/inquiries/{id}` | 문의 상세 (내용·답변, 쓴 회원, 답변한 관리자) | 1 |
+| GET | `/api/admin/inquiries/{id}` | 문의 상세 (내용·답변, 쓴 회원, 답변한 관리자, 종료 사유) | 1 |
 | POST | `/api/admin/inquiries/{id}/answer` | 문의 답변 `{answer}` → 상세 (상태 `ANSWERED`, 이미 답변이 있으면 `409`) | 1 |
-| PATCH | `/api/admin/inquiries/{id}` | 처리 상태 변경 `{status}` → 상세 (닫기, 또는 닫은 문의 다시 열기) | 1 |
+| PATCH | `/api/admin/inquiries/{id}` | 처리 상태 변경 `{status, closeReason?}` → 상세 (닫기, 또는 닫은 문의 다시 열기. `closeReason`은 닫을 때만 씀) | 1 |
 | POST | `/api/admin/notices` | 공지 작성 `{title, content, pinned}` → `201` 상세 | 1 |
 | PUT · DELETE | `/api/admin/notices/{id}` | 공지 수정(세 값 모두 덮어씀, 상세) · 삭제(지운 표시, `204`) | 1 |
 | GET | `/api/admin/actions?adminId=&type=&targetUserId=&from=&to=&before=&size=` | 조치 이력, 최신순 (`from`·`to`는 한국 날짜이고 `to`는 그날을 빼고 셈, 둘 다 주면 `to`가 `from`보다 늦어야 하고 아니면 400 `INVALID_INPUT`, `before`는 이전 페이지 마지막 id, `size` 1~100·기본 50, 응답 `{items, hasMore}`) | 1 |
