@@ -32,6 +32,7 @@ const OAUTH_ERRORS = new Map<string, string>([
   ['OAUTH_FAILED', '구글 로그인에 실패했어요. 다시 시도해 주세요.'],
   ['OAUTH_SIGNUP_EXPIRED', '가입 시간이 지났어요. 다시 구글로 로그인해 주세요.'],
   ['ACCOUNT_SUSPENDED', '이용이 정지된 계정입니다'],
+  ['TOO_MANY_REQUESTS', '구글 로그인을 너무 자주 시도했어요. 잠시 후 다시 시도해 주세요.'],
 ])
 
 /**

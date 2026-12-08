@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { configureAuth, getApiError, getHttpStatus, queryClient } from '@/shared/api'
-import type { AccessToken, StompAuth } from '@/shared/ws'
+import { stopStomp, type AccessToken, type StompAuth } from '@/shared/ws'
 import {
   login as loginApi,
   logout as logoutApi,
@@ -105,10 +105,14 @@ export function clearNotice(): void {
   useSession.setState({ notice: null })
 }
 
-/** 로그인이 끊겼다: 토큰과 서버 데이터 캐시를 버린다. 다른 사람이 같은 탭에서 로그인해도 앞 사람의 데이터가 보이지 않게 한다. */
+/**
+ * 로그인이 끊겼다: 토큰과 서버 데이터 캐시를 버리고 실시간 연결도 멈춘다. 다른 사람이 같은 탭에서 로그인해도 앞 사람의 데이터가 보이지 않고
+ * 앞 사람의 연결로 보내고 받지 않게 한다 (연결은 start가 이미 시작했으면 다시 시작하지 않으므로, 여기서 멈춰야 다음 로그인이 새로 연결한다).
+ */
 function signOut(notice: AuthNotice | null): void {
   generation++
   clearTimeout(refreshTimer)
+  stopStomp()
   useSession.setState({ status: 'anonymous', token: null, notice })
   queryClient.clear()
 }

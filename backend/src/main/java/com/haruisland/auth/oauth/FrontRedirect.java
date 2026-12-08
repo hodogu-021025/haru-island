@@ -25,6 +25,9 @@ class FrontRedirect {
 
     static final String ACCOUNT_SUSPENDED = "/login?error=ACCOUNT_SUSPENDED";
 
+    /** 구글 로그인 시작을 IP 호출 한도보다 많이 부름. */
+    static final String TOO_MANY_REQUESTS = "/login?error=TOO_MANY_REQUESTS";
+
     private final String frontBaseUrl;
 
     FrontRedirect(AppProperties appProperties) {
