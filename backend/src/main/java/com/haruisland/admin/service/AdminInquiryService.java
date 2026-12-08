@@ -85,16 +85,19 @@ public class AdminInquiryService {
 
     /**
      * 처리 상태를 바꾼다: 닫기({@code CLOSED}), 또는 닫은 문의를 다시 열기 (답변이 없으면 {@code OPEN}, 있으면 {@code ANSWERED}). 지금
-     * 상태와 같으면 아무것도 하지 않고 이력도 남기지 않는다. 지금 상태와 맞지 않으면 {@code 409 CONFLICT} (대개 그사이 다른 관리자가 답변한 경우).
+     * 상태와 같으면 아무것도 하지 않고 이력도 남기지 않는다 (이미 닫힌 문의의 사유도 바꾸지 않음). 지금 상태와 맞지 않으면 {@code 409 CONFLICT} (대개
+     * 그사이 다른 관리자가 답변한 경우).
+     *
+     * <p>닫을 때 {@code closeReason}이 있으면 문의에 남기고 조치 이력 사유에도 붙인다 ({@code OPEN → CLOSED: 광고}). 다시 열면 지운다.
      */
     @Transactional
-    public AdminInquiryResponse changeStatus(Long adminId, Long inquiryId, InquiryStatus next) {
+    public AdminInquiryResponse changeStatus(Long adminId, Long inquiryId, InquiryStatus next, String closeReason) {
         Inquiry inquiry = findForUpdate(inquiryId);
         InquiryStatus previous = inquiry.getStatus();
         if (previous == next) {
             return toResponse(inquiry);
         }
-        if (!inquiry.changeStatus(next)) {
+        if (!inquiry.changeStatus(next, closeReason)) {
             throw new BusinessException(
                     CommonErrorCode.CONFLICT,
                     next == InquiryStatus.OPEN ? "답변한 문의는 OPEN으로 되돌릴 수 없습니다" : "답변이 없는 문의는 답변을 달아야 ANSWERED가 됩니다");
@@ -104,7 +107,9 @@ public class AdminInquiryService {
                 AdminActionType.INQUIRY_STATUS_CHANGE,
                 AdminTargetType.INQUIRY,
                 inquiry.getId(),
-                previous + " → " + next);
+                inquiry.getCloseReason() == null
+                        ? previous + " → " + next
+                        : previous + " → " + next + ": " + inquiry.getCloseReason());
         return toResponse(inquiry);
     }
 
