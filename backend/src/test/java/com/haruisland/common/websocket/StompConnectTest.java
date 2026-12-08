@@ -316,6 +316,13 @@ class StompConnectTest {
                 session.sendMessage(new TextMessage(frame));
                 String reply = replies.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
                 collected.add(reply == null ? "(응답 없음)" : reply);
+                if (reply != null && reply.startsWith("CONNECTED")) {
+                    // Spring은 거부할 때 ERROR 프레임을 보내고 바로 연결을 닫는다. 그 순간 다른 스레드가 아직 CONNECTED를 보내는 중이면
+                    // ERROR는 보내지지 않고 대기열에 들어가는데, 닫기는 대기열을 비우지 않아 ERROR가 사라진다 (Spring의
+                    // ConcurrentWebSocketSessionDecorator). 이 테스트는 우리 거부 규칙을 보려는 것이라, CONNECTED 전송이 끝날 틈을 둔다.
+                    // 실제로도 드물게 생길 수 있어 프론트는 사유 없이 닫히는 경우를 따로 처리한다 (specs/world.md).
+                    Thread.sleep(200);
+                }
             }
             return collected;
         } finally {
