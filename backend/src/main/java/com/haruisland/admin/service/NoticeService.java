@@ -85,11 +85,14 @@ public class NoticeService {
         if (request.pinned() && !notice.isPinned() && noticeRepository.countByPinnedTrue() >= Notice.MAX_PINNED) {
             throw new BusinessException(AdminErrorCode.TOO_MANY_PINNED_NOTICES);
         }
+        String previousTitle = notice.getTitle();
         notice.rewrite(request.title(), request.content(), request.pinned());
         // 응답의 고친 시각이 저장된 값과 같도록 바로 반영한다.
         noticeRepository.flush();
-        actionService.record(
-                adminId, AdminActionType.NOTICE_UPDATE, AdminTargetType.NOTICE, notice.getId(), notice.getTitle());
+        // 고친 뒤 지우면 처음 내용이 남지 않으므로, 제목이 바뀌었으면 이전 제목도 이력에 남긴다.
+        String reason =
+                previousTitle.equals(notice.getTitle()) ? notice.getTitle() : previousTitle + " → " + notice.getTitle();
+        actionService.record(adminId, AdminActionType.NOTICE_UPDATE, AdminTargetType.NOTICE, notice.getId(), reason);
         return NoticeResponse.from(notice);
     }
 

@@ -4,10 +4,14 @@ import com.haruisland.common.time.AppTime;
 import com.haruisland.common.websocket.StompPrincipal;
 import com.haruisland.common.websocket.WebSocketSessions;
 import com.haruisland.common.websocket.WsCloseReason;
+import com.haruisland.world.dto.UserPose;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -23,7 +27,8 @@ import org.springframework.web.socket.messaging.SessionDisconnectEvent;
  * <ul>
  *   <li>새 연결이 들어오면 같은 사용자의 기존 연결을 {@code REPLACED}(4003)로 닫는다. 프론트가 DISCONNECT를 못 보내고 사라져도
  *       서버에 연결이 남지 않는다.
- *   <li>연결이 끊기면, 지금 매핑된 연결이 끊긴 그 연결일 때만 매핑을 지운다. 이미 새 연결로 바뀌었으면(밀려난 연결) 그대로 둔다.
+ *   <li>연결이 끊기면, 지금 매핑된 연결이 끊긴 그 연결일 때만 매핑을 지우고 섬 퇴장 대기(5초)를 시작한다. 이미 새 연결로 바뀌었으면(밀려난
+ *       연결) 그대로 둔다. 5초 안에 다시 붙으면 퇴장 대기를 취소한다 ({@link IslandPresence}).
  *   <li>1분마다 Access Token이 만료된 연결을 {@code TOKEN_EXPIRED}(4001)로 닫는다. 메시지를 받을 때의 확인은
  *       {@code StompAuthChannelInterceptor}가 하고, 여기서는 메시지를 보내지 않고 가만히 있는 연결을 잡는다.
  * </ul>
@@ -38,6 +43,7 @@ public class StompSessionRegistry {
     private final WebSocketSessions sessions;
     private final AppTime appTime;
     private final TaskScheduler scheduler;
+    private final IslandPresence presence;
 
     private final Map<Long, CurrentSession> current = new ConcurrentHashMap<>();
 
@@ -45,10 +51,12 @@ public class StompSessionRegistry {
     public StompSessionRegistry(
             WebSocketSessions sessions,
             AppTime appTime,
-            @Qualifier("messageBrokerTaskScheduler") TaskScheduler scheduler) {
+            @Qualifier("messageBrokerTaskScheduler") TaskScheduler scheduler,
+            IslandPresence presence) {
         this.sessions = sessions;
         this.appTime = appTime;
         this.scheduler = scheduler;
+        this.presence = presence;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -64,10 +72,17 @@ public class StompSessionRegistry {
         }
         String sessionId =
                 SimpMessageHeaderAccessor.getSessionId(event.getMessage().getHeaders());
-        CurrentSession previous =
-                current.put(principal.user().userId(), new CurrentSession(sessionId, principal.expiresAt()));
-        if (previous != null && !previous.sessionId().equals(sessionId)) {
-            sessions.close(previous.sessionId(), WsCloseReason.REPLACED);
+        Long userId = principal.user().userId();
+        CurrentSession[] previous = {null};
+        // 퇴장 대기 취소를 매핑 교체와 한 번에 한다. 따로 하면 그 사이에 옛 연결의 끊김 처리가 끼어들어 다시 붙은 사람의 퇴장 대기를 걸 수 있다.
+        current.compute(userId, (id, mapped) -> {
+            previous[0] = mapped;
+            // 5초 안에 다시 붙었으면 퇴장시키지 않는다. 입장 알림은 섬 입장 메시지를 받을 때 정한다.
+            presence.cancelLeaveTimer(userId);
+            return new CurrentSession(sessionId, principal.expiresAt());
+        });
+        if (previous[0] != null && !previous[0].sessionId().equals(sessionId)) {
+            sessions.close(previous[0].sessionId(), WsCloseReason.REPLACED);
         }
     }
 
@@ -78,22 +93,55 @@ public class StompSessionRegistry {
             return; // CONNECT 검사에서 거부된 연결
         }
         String sessionId = event.getSessionId();
-        current.computeIfPresent(
-                principal.user().userId(),
-                (userId, mapped) -> mapped.sessionId().equals(sessionId) ? null : mapped);
+        Long userId = principal.user().userId();
+        // 지금 매핑된 연결이 끊겼을 때만 지우고 퇴장 대기를 시작한다. 밀려난 연결이나 서버가 일부러 끊은 연결(매핑을 먼저 지움)은 아무것도 하지
+        // 않는다. 매핑 제거와 퇴장 대기를 한 번에 해서 그 사이에 새 연결이 끼어들지 못하게 한다.
+        current.computeIfPresent(userId, (id, mapped) -> {
+            if (!mapped.sessionId().equals(sessionId)) {
+                return mapped;
+            }
+            presence.startLeaveTimer(userId);
+            return null;
+        });
     }
 
     /**
-     * 그 사용자의 연결을 사유 코드로 닫는다. 연결이 없으면 아무것도 하지 않는다.
+     * 그 사용자의 연결을 사유 코드로 닫고, 섬에 들어가 있었으면 바로 퇴장시킨다 (5초 퇴장 대기 없음).
      *
      * <p>매핑을 먼저 지우고 닫는다. 그래서 뒤따르는 끊김 처리는 "이미 정리된 연결"로 보고 아무것도 하지 않는다 (서버가 일부러 끊은 경우는 퇴장
      * 대기 없이 바로 퇴장).
      */
     public void disconnect(Long userId, WsCloseReason reason) {
-        CurrentSession removed = current.remove(userId);
-        if (removed != null) {
-            sessions.close(removed.sessionId(), reason);
+        CurrentSession[] removed = {null};
+        current.compute(userId, (id, mapped) -> {
+            removed[0] = mapped;
+            // 연결이 이미 끊겨 퇴장 대기 중이어도 바로 퇴장시킨다 (예: 끊긴 사이에 섬에서 내보내짐).
+            presence.leaveNow(userId);
+            return null;
+        });
+        if (removed[0] != null) {
+            sessions.close(removed[0].sessionId(), reason);
         }
+    }
+
+    /**
+     * 그 연결이 지금 매핑된 연결일 때만 섬에 넣는다. 아니면 아무것도 하지 않는다.
+     *
+     * <p>입장은 멤버 확인(DB)과 섬에 넣기 사이에 틈이 있다. 그 틈에 섬에서 내보내져 {@link #disconnect}가 먼저 실행되면, 확인을 통과한
+     * 입장이 뒤늦게 다시 넣고, 매핑이 없어 끊김 처리도 퇴장 대기를 걸지 않아 유령으로 남는다. 매핑 확인과 넣기를 {@link #disconnect}와 같은
+     * 잠금 안에서 해서, 끊기 전이면 넣은 뒤 끊기가 지우고 끊은 뒤면 넣지 않는다.
+     *
+     * @return 들어간 섬의 접속자. 매핑된 연결이 아니면(이미 끊겼거나 밀려남) 빈 값
+     */
+    public Optional<List<UserPose>> enterIfCurrent(Long userId, String sessionId, Long islandId) {
+        AtomicReference<List<UserPose>> entered = new AtomicReference<>();
+        current.computeIfPresent(userId, (id, mapped) -> {
+            if (mapped.sessionId().equals(sessionId)) {
+                entered.set(presence.enter(userId, islandId));
+            }
+            return mapped;
+        });
+        return Optional.ofNullable(entered.get());
     }
 
     /**

@@ -15,6 +15,8 @@
 
 좌표 단위는 미터입니다. 3D 장면은 1단위 = 1m로 그리고(지형 모델은 2배, 캐릭터는 2.5배로 키워 아바타 키 약 1.8m), `x`·`z`는 땅 위 위치, `rotY`는 라디안입니다. 아래의 "5m 이상"이나 다른 명세의 거리도 같은 단위입니다.
 
+아바타의 캐릭터 모델과 따라다니는 펫은 회원마다 고르고 서버에 저장합니다 ([auth.md의 아바타 캐릭터·펫](auth.md#avatar)). 펫의 위치는 보내지 않고, 화면마다 그 아바타를 따라다니게 각자 계산합니다. 섬 입장 스냅샷·`JOIN`에 넣는 형식과 바꿨을 때 알리는 메시지는 다음 단계에서 정합니다.
+
 `userId`는 보내지 않습니다. 서버가 WebSocket 연결의 인증 정보에서 꺼내 붙입니다. 클라이언트가 보낸 값을 그대로 믿으면 다른 사람인 척할 수 있습니다.
 
 > **`seq`가 필요한 이유**: 하나의 WebSocket 연결 안에서는 TCP라서 메시지 순서가 바뀌지 않습니다. 하지만 재연결(토큰 만료 전 선제 재연결 등) 직후에는 이전 연결의 늦은 메시지와 새 연결의 메시지가 섞일 수 있습니다. 받는 쪽은 **`seq`가 마지막으로 처리한 값보다 클 때만** 목표 좌표를 갱신합니다. 재연결하면 `seq`를 0으로 되돌리지 않고 이어서 씁니다.
@@ -24,12 +26,53 @@
 - `userId`를 붙여 `/topic/island/{islandId}/move`로 전달합니다.
 - 이동 메시지의 `{islandId}`가 보낸 사람이 **지금 들어가 있는 섬**이 아니면 버립니다 ([섬 입장](island.md#island-enter)).
 - 섬에 들어온 직후에는 그 섬 접속자 전원의 마지막 좌표를 한 번에 내려줘서, 새로 들어온 사람도 다른 사람 위치를 바로 볼 수 있게 합니다.
+- 서버는 `seq`로 거르지 않고 마지막에 받은 좌표를 저장합니다. 새로고침하면 프론트의 `seq`가 처음부터 다시 시작할 수 있어서, 서버가 거르면 그 사람의 이동이 한동안 막힙니다. 늦게 온 옛 좌표는 받는 쪽이 `seq`로 거릅니다.
+- 본문이 잘못되면(값 빠짐, 무한대 같은 숫자 아닌 좌표, `animState`가 대문자·밑줄 1~20자가 아님) 연결은 유지하고 `/user/queue/errors`로 `INVALID_INPUT`을 보냅니다.
+
+```json
+// /topic/island/{islandId}/move (서버 → 그 섬 구독자)
+{ "userId": 7, "seq": 1042, "x": 12.3, "z": -4.1, "rotY": 1.57, "animState": "WALK" }
+```
+
+**섬 입장 스냅샷** ([섬 입장](island.md#island-enter)): 들어온 사람에게만 한 번 보냅니다. 프론트는 `/user/queue/island/snapshot`을 먼저 구독한 뒤 입장 메시지(`/app/island/{islandId}/enter`, 본문 `{}`)를 보냅니다.
+
+```json
+// /user/queue/island/snapshot
+{
+  "islandId": 3,
+  "users": [
+    { "userId": 7, "seq": 1042, "x": 12.3, "z": -4.1, "rotY": 1.57, "animState": "WALK" },
+    { "userId": 9, "seq": null, "x": null, "z": null, "rotY": null, "animState": null }
+  ],
+  "theme": null,
+  "serverTime": "2026-12-07T03:00:00Z"
+}
+```
+
+- `users`에는 들어온 사람 자신도 있습니다. 프론트는 자기 `userId`를 빼고 그립니다.
+- 들어온 뒤 아직 움직이지 않은 사람은 `userId` 말고 모두 `null`입니다. 기본 위치에 그립니다.
+- `theme`은 상점 아이템이 생기기 전이라 지금은 항상 `null`(기본 테마)입니다. 착용 아이템(캐릭터)은 [섬 꾸미기 설계](shop.md) 때 형식을 정해 넣습니다. 그 전까지 다른 사람 아바타는 기본 캐릭터로 그립니다.
+- 멤버가 아닌 섬에 입장하려 하면 연결은 유지하고 `/user/queue/errors`로 `NOT_ISLAND_MEMBER`를 보냅니다. 섬에서 막 내보내져 화면이 아직 바뀌지 않았을 때처럼 정상 사용 중에도 생길 수 있기 때문입니다. 섬 채널(`/topic/island/{islandId}/...`) **구독**은 정상 프론트에서 생기지 않는 위반이라 ERROR로 연결을 닫습니다 ([에러 응답](errors.md#errors)).
+- **스냅샷보다 먼저 온 `JOIN`·`LEAVE`는 버리지 않고 모아 두었다가, 스냅샷으로 목록을 만든 뒤 받은 순서대로 적용합니다.** 들어오는 사람은 presence 채널을 먼저 구독하고 있어서, 서버가 스냅샷을 만든 직후 다른 사람이 들어오면 그 사람의 `JOIN`이 스냅샷보다 먼저 도착할 수 있습니다. 스냅샷으로 목록을 덮어쓰기만 하면 그 사람이 빠집니다. `JOIN`·`LEAVE`는 같은 것을 두 번 적용해도 결과가 같아서(이미 있으면 그대로, 없으면 그대로) 스냅샷에 이미 반영된 것을 다시 적용해도 됩니다.
+- **다시 연결하면 항상 입장 메시지를 다시 보냅니다.** 5초 안에 다시 붙으면 서버는 그 섬에 있는 것으로 두는데, 입장을 보내지 않으면 스냅샷을 받지 못해 끊긴 사이의 변화를 놓칩니다.
 
 ## 받는 쪽 (다른 아바타)
 - 받은 좌표로 바로 순간이동시키지 않고, 매 프레임 목표 좌표로 **보간(lerp)**해서 부드럽게 움직입니다.
 - **1초 넘게 메시지가 없었거나 목표 좌표와 거리 차이가 크면**(예: 5m 이상) 보간하지 않고 바로 맞춥니다. 탭을 전환했다 돌아왔을 때 아바타가 섬을 가로질러 미끄러지는 걸 막기 위해서입니다.
 - 아바타는 Zustand의 접속자 목록(`userId → 목표 좌표, animState, seq`)을 기준으로 렌더링합니다. 목록에서 빠지면 아바타도 바로 사라집니다 (아래 입장·퇴장 참고).
 - 컴포넌트는 **누가 있는지(`userId` 목록)만 구독**하고, 목표 좌표는 `useFrame` 안에서 `getState()`로 읽습니다. 좌표까지 구독하면 이동 메시지가 올 때마다(1명당 초당 10회) 아바타가 다시 렌더링됩니다 ([공통 코드 규칙](../CONVENTIONS.md#code-rules)).
+
+<a id="pet"></a>
+## 펫
+
+아바타 옆에는 펫(Kenney Cube Pets)이 따라다닙니다. 내 아바타와 다른 섬원의 아바타 모두 같은 규칙입니다.
+
+- **펫의 위치는 보내지 않습니다.** 화면마다 그 아바타를 보고 아래 규칙으로 따로 계산합니다. 그래서 화면마다 펫이 조금씩 다른 자리에 있을 수 있지만, 이동 메시지가 늘지 않습니다.
+- **따라다니기**: 쉬고 있다가 아바타가 2m보다 멀어지면 따라갑니다. 아바타 둘레 1.3m의 자리(뒤쪽 양옆 → 옆 → 바로 뒤 → 앞쪽 양옆 → 앞 순서, 양옆 중에서는 펫에 가까운 쪽) 중 설 수 있는 곳으로 가고, 아바타가 4.5m보다 멀면 뜁니다. 뛰다가 4m 안으로 들어오면 다시 걷습니다 (그 근처에서 뛰기·걷기가 깜빡이지 않게). 자리에 닿고 아바타도 멈추면 아바타 쪽을 보고 섭니다.
+- **비켜서기**: 쉬고 있는 펫 위로 아바타가 걸어와 0.7m보다 가까워지면, 펫이 비켜서 자리로 갑니다 (아바타 몸속에 서 있지 않게).
+- **낭떠러지 피하기**: 자리는 아바타와 같은 "설 수 있는 곳" 판정(`canStandAt`)으로 고르고, 걸음도 땅 끝에서 막혀 가장자리를 따라 미끄러집니다. 그래서 펫은 섬 밖이나 땅 끝에 서지 않습니다. 1.3m 둘레에 설 곳이 하나도 없으면 0.6배(약 0.8m) 가까이에서 다시 찾고, 그래도 없으면 지금 자리(설 수 있으면)나 아바타 자리에 섭니다.
+- 아바타가 9m보다 멀어지거나(재입장 등) 1.2초 넘게 막히면 걸어가지 않고 아바타 옆 설 수 있는 자리로 옮깁니다.
+- 숫자는 `frontend/src/features/world/avatar/petFollow.ts`의 `PET_FOLLOW`에 있습니다.
 
 <a id="presence"></a>
 ## 입장·퇴장과 좌표 정리
@@ -44,6 +87,7 @@
 
 ```json
 // /topic/island/{islandId}/presence
+{ "type": "JOIN", "userId": 7 }
 { "type": "LEAVE", "userId": 7 }
 ```
 
@@ -71,6 +115,7 @@
 - `CONNECT` 대신 `STOMP` 프레임으로 연결해도 같은 검사를 합니다 (STOMP 1.1부터 둘 다 연결 명령입니다).
 - 구독·보내기는 연결 검사를 통과한 연결에서만 받습니다.
 - 클라이언트는 **`/app/...`으로만 보낼 수 있습니다.** `/topic`·`/queue`·`/user`로 직접 보내면 ERROR `ACCESS_DENIED`로 연결을 끊습니다. 직접 보내기를 받으면 브로커가 구독자에게 그대로 전달해서, 보낸 사람(`userId`)을 속인 메시지를 만들 수 있기 때문입니다. 구독자에게 가는 메시지는 서버 코드만 발행합니다 ([security.md](security.md)).
+- 클라이언트는 **`/topic/...`과 `/user/queue/...`만 구독할 수 있고, 주소에 `*`·`?`·`{`·`}`를 쓸 수 없습니다.** 어기면 ERROR `ACCESS_DENIED`로 끊습니다. Spring 기본 브로커는 구독 주소를 Ant 패턴으로 해석해서, 두면 `/topic/**`로 모든 섬의 메시지를, `/queue/**`로 다른 사람의 개인 큐(스냅샷·에러·알림)를 받을 수 있습니다. 개인 큐는 `/user/queue/...`로 구독하면 Spring이 그 연결의 큐로 바꿔 줍니다. 그다음 섬 채널은 그 섬 멤버인지 확인합니다.
 
 **정지·강제 로그아웃을 familyId보다 먼저 확인하는 이유**: 정지와 강제 로그아웃은 Redis의 로그인 기록(`refresh:{userId}`)을 지웁니다 ([관리자](admin.md#admin)). familyId를 먼저 보면 이때도 `TOKEN_EXPIRED`가 되어, 프론트는 재발급부터 시도하고 정지 안내 없이 로그인 화면으로 갑니다.
 
@@ -175,7 +220,9 @@ DISCONNECT 발생 (프론트 종료, 네트워크 끊김, 서버가 닫음)
 
 **구현 위치와 다른 기능이 연결을 끊는 방법**
 
-- 다른 기능은 **`WorldFacade.disconnect(userId, 사유)`만** 부릅니다. 쓸 수 있는 사유는 `OTHER_DEVICE_LOGIN`·`LOGGED_OUT`(로그인), `ISLAND_ACCESS_REVOKED`(섬), `ACCOUNT_SUSPENDED`·`FORCE_DISCONNECTED`(관리자)입니다. 만료·교체·토큰 오류는 world가 스스로 판단하므로 넘기면 거부합니다. 연결돼 있지 않으면 아무 일도 하지 않습니다.
+- 다른 기능은 **`WorldFacade.disconnect(userId, 사유)`만** 부릅니다. 쓸 수 있는 사유는 `OTHER_DEVICE_LOGIN`·`LOGGED_OUT`(로그인), `ISLAND_ACCESS_REVOKED`(섬), `ACCOUNT_SUSPENDED`·`FORCE_DISCONNECTED`(관리자)입니다. 만료·교체·토큰 오류는 world가 스스로 판단하므로 넘기면 거부합니다. 섬에 들어가 있었으면 퇴장 대기 없이 바로 `LEAVE`가 갑니다 (연결이 이미 끊겨 퇴장 대기 중이어도). 연결도 섬도 없으면 아무 일도 하지 않습니다.
 - DB를 바꾸는 일과 함께라면 [커밋 뒤에](../CONVENTIONS.md#after-commit) `@TransactionalEventListener(phase = AFTER_COMMIT)`에서 부릅니다.
 - 서버가 일부러 끊을 때(`disconnect`)는 매핑을 먼저 지우고 닫으므로, 뒤따르는 끊김은 "이미 정리된 연결"로 보고 퇴장 대기 없이 처리합니다. 토큰 만료(4001)는 매핑을 남긴 채 닫아서 일반 끊김처럼 5초 퇴장 대기를 거칩니다 (재발급 뒤 곧 다시 붙으므로).
 - 코드: 매핑·`REPLACED`·1분 만료 확인은 `world/service/StompSessionRegistry`, 메시지마다 만료 확인은 `common/websocket/StompAuthChannelInterceptor`, 사유 코드로 닫기는 `common/websocket/WebSocketSessions`.
+- 코드: 접속자·마지막 좌표·5초 퇴장 대기는 `world/service/IslandPresence`(지우는 곳은 여기 한 곳), 섬 입장과 스냅샷은 `world/service/IslandEnterService`, 메시지 받는 곳은 `world/controller/IslandStompController`, 섬 채널 구독 확인은 `world/service/IslandSubscriptionGuard`(common의 `StompSubscriptionGuard` 구현).
+- `@MessageMapping`에서 난 예외는 `common/websocket/StompMessageExceptionHandler`가 REST와 같은 에러 응답 형식으로 보낸 연결의 `/user/queue/errors`에 보냅니다. 채팅 등 다른 STOMP 핸들러도 `BusinessException`만 던지면 됩니다.

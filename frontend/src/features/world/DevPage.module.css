@@ -5,14 +5,45 @@
   touch-action: none;
 }
 
+/* 아래쪽은 캐릭터·펫 고르기 자리라서 안내는 오른쪽 위에 둔다 (좁은 화면에서 고르기 버튼과 겹치지 않게). */
 .hint {
   position: absolute;
-  left: 16px;
-  bottom: 16px;
+  top: 16px;
+  right: 16px;
   margin: 0;
   padding: 8px 12px;
   border-radius: 8px;
   background: rgb(255 255 255 / 80%);
   font-size: 14px;
   pointer-events: none;
+}
+
+.token {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(320px, calc(100vw - 32px));
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgb(255 248 225 / 92%);
+  font-size: 12px;
+  color: #52606d;
+}
+
+.token input {
+  padding: 4px 6px;
+  border: 1px solid #cbd2d9;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+}
+
+/* 좁은 화면에서는 위쪽을 토큰 칸이 다 쓰므로 이동 안내는 숨긴다 (휴대폰에는 키보드도 없다). */
+@media (max-width: 560px) {
+  .hint {
+    display: none;
+  }
 }

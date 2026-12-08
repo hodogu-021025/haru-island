@@ -2,7 +2,9 @@ import { Canvas } from '@react-three/fiber'
 import { Suspense, useRef } from 'react'
 import type { Group } from 'three'
 import { preloadModels } from './assets'
+import type { AvatarLook } from './avatar/lookStore'
 import { MyAvatar } from './avatar/MyAvatar'
+import { Pet } from './avatar/Pet'
 import { CAMERA_OFFSET } from './camera/cameraOffset'
 import { FollowCamera } from './camera/FollowCamera'
 import { useKeyboardInput } from './input/useKeyboardInput'
@@ -14,9 +16,11 @@ const SKY_COLOR = '#9fdcf7'
  * 3D 섬 장면. 부모 요소의 크기를 가득 채운다.
  *
  * dpr은 1~1.5로 제한한다: 고해상도 화면(dpr 3)에서 그대로 그리면 픽셀 수가 4배가 되어 모바일에서 느려진다.
+ *
+ * @param look 내 아바타의 캐릭터와 펫. 로그인했으면 서버 값, 아니면 이 브라우저에 기억한 값이다 (부르는 쪽이 정함)
  */
-export function IslandScene() {
-  preloadModels()
+export function IslandScene({ look }: { look: AvatarLook }) {
+  preloadModels(look)
   const avatarRef = useRef<Group>(null)
   useKeyboardInput()
 
@@ -50,7 +54,11 @@ export function IslandScene() {
       <Suspense fallback={null}>
         <Ground />
         <Props />
-        <MyAvatar avatarRef={avatarRef} />
+        <MyAvatar avatarRef={avatarRef} character={look.character} />
+      </Suspense>
+      {/* 펫은 따로 기다린다. 펫을 처음 데려올 때 모델을 받는 동안 섬과 아바타가 사라지지 않게 한다. */}
+      <Suspense fallback={null}>
+        {look.pet && <Pet name={look.pet} ownerRef={avatarRef} />}
       </Suspense>
       <Sea />
       <FollowCamera targetRef={avatarRef} />

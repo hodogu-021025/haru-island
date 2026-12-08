@@ -50,7 +50,8 @@ class MeApiTest {
                 .andExpect(jsonPath("$.nickname").value("내정보" + n))
                 .andExpect(jsonPath("$.role").value("USER"))
                 .andExpect(jsonPath("$.hasPassword").value(true))
-                .andExpect(jsonPath("$.length()").value(5));
+                .andExpect(jsonPath("$.avatar.character").value("character-male-a"))
+                .andExpect(jsonPath("$.length()").value(6));
     }
 
     @Test
@@ -62,7 +63,7 @@ class MeApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.hasPassword").value(false))
-                .andExpect(jsonPath("$.length()").value(5));
+                .andExpect(jsonPath("$.length()").value(6));
     }
 
     @Test

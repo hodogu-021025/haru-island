@@ -53,14 +53,19 @@
   - 사용자는 문의를 **고치거나 지울 수 없습니다.** 관리자가 읽는 중에 내용이 바뀌거나 답변한 문의가 사라지지 않게 하기 위해서입니다. 덧붙일 내용은 새 문의로 씁니다.
   - 쓰기 제한은 두 가지입니다: 1시간에 10건(`429`), 그리고 **답변을 기다리는(`OPEN`) 문의는 한 사람당 5개까지**(`409 TOO_MANY_OPEN_INQUIRIES`). 시간 제한만으로는 하루 240건까지 쌓일 수 있어서 둘 다 둡니다. 동시에 온 요청이 함께 한도를 넘지 않게, 문의를 쓸 때 그 회원의 쓰기를 트랜잭션 동안 한 줄로 세웁니다 (PostgreSQL advisory lock).
   - 상태 규칙(DB CHECK): `OPEN`은 답변이 없고, `ANSWERED`는 답변이 있습니다. `CLOSED`는 답변 없이도 닫을 수 있습니다 (스팸 등). 답변·답변 관리자·답변 시각은 함께 있거나 함께 없습니다.
-  - 사용자에게 답변한 관리자는 보여 주지 않습니다. 제목·내용·답변은 공지처럼 **일반 텍스트로만** 보여 주고 HTML로 그리지 않습니다.
+  - 사용자에게 답변한 관리자는 보여 주지 않습니다 (관리자 화면에서만 보임). 제목·내용·답변은 공지처럼 **일반 텍스트로만** 보여 주고 HTML로 그리지 않습니다.
   - 미처리 문의 수(대시보드)는 `status = 'OPEN'`인 문의 수입니다.
+  - **관리자 답변**: 답변하면 `ANSWERED`가 됩니다 (답변 없이 닫은 문의도 답하면 다시 열림). **이미 답변이 있으면 덮어쓰지 않고 `409 CONFLICT`**입니다. 덮어쓰면 처음 답변이 남지 않고, 두 관리자가 동시에 답할 때 나중 답변이 말없이 덮어쓰기 때문입니다. 답변은 내용과 같은 규칙으로 1~2000자입니다.
+  - **처리 상태 바꾸기**: 닫기(`CLOSED`)는 언제나 됩니다. 닫은 문의를 다시 열 때는 답변이 없으면 `OPEN`, 있으면 `ANSWERED`로만 됩니다 (위 DB CHECK와 같은 규칙). 맞지 않으면 `409 CONFLICT`입니다 (대개 그사이 다른 관리자가 답변한 경우라 화면을 새로고침합니다). 지금과 같은 상태로 바꾸면 아무것도 하지 않습니다.
+  - 답변과 상태 바꾸기는 문의 행을 잠그고(`FOR UPDATE`) 읽습니다. 잠그지 않으면 두 관리자가 함께 답할 때 둘 다 저장되거나, 옛 값을 읽은 쪽의 닫기가 먼저 단 답변을 지웁니다.
+  - 답변은 `INQUIRY_ANSWER`(사유는 문의 제목), 상태 바꾸기는 `INQUIRY_STATUS_CHANGE`(사유는 `OPEN → CLOSED`처럼 바뀐 상태)로 조치 이력에 남깁니다. 같은 상태로 바꾼 요청은 남기지 않습니다.
 - **공지사항** (Leedong77): `notices` (제목, 내용, 상단 고정 여부, 작성 관리자, 지운 시각·관리자, 만든·고친 시각)
   - 내용은 **일반 텍스트로만 보여 주고 HTML로 그리지 않습니다** (관리자 계정이 털려도 공지로 스크립트를 심지 못하게). 새 공지 표시는 마지막으로 본 공지 시각을 프론트(localStorage)에 두고 목록의 `createdAt`과 비교하는 정도로 충분합니다.
   - 제목은 줄바꿈 없이 1~100자, 내용은 1~5000자입니다. 문의와 같은 규칙으로 셉니다 (앞뒤 공백 제거, 제어 문자 없음, 내용의 줄바꿈·탭은 됨).
   - **지우면 행을 남기고 지운 표시만 합니다** (`deleted_at`, `deleted_by`). 털린 관리자 계정으로 올렸다 지운 공지도 무엇이었는지 남게 하기 위해서입니다. 지운 공지는 목록·상세에서 빠지고(404) 고칠 수도 없습니다. 지우면 고정도 풀립니다 (DB CHECK).
   - **고정은 3개까지**입니다. 넘으면 `409 TOO_MANY_PINNED_NOTICES`입니다. 고정은 쓰기·고치기 요청의 `pinned`로 정하고 따로 고정 API는 없습니다. 두 관리자가 동시에 고정해도 한도를 넘지 않게 고정을 바꾸는 요청은 한 줄로 세웁니다 (PostgreSQL advisory lock).
   - 고치기와 지우기는 공지 행을 잠그고 읽습니다. 고치는 중에 다른 관리자가 지우면 고치기는 지운 공지로 보고 404입니다 (읽어 둔 옛 값으로 저장해 지운 공지를 되살리지 않게).
+  - 고치기에서 제목이 바뀌었으면 조치 이력 사유를 `이전 제목 → 새 제목`으로 남깁니다 (고친 뒤 지워도 무엇이었는지 남게).
   - 두 관리자가 같은 공지를 동시에 고치면 나중에 저장한 쪽이 남습니다.
   - 작성한 관리자는 사용자에게 보여 주지 않습니다. 관리자 화면도 목록·상세는 사용자 API를 씁니다.
   - 쓰기·고치기·지우기는 모두 같은 트랜잭션에서 조치 이력에 남깁니다 (`NOTICE_CREATE`·`NOTICE_UPDATE`·`NOTICE_DELETE`, 대상 `NOTICE`, 사유는 공지 제목).
@@ -130,6 +135,8 @@
 - **공지 목록**: `{pinned: [...], items: [...], hasMore}`. 한 줄은 `{id, title, pinned, createdAt}`입니다. `pinned`는 고정 공지 전부(최근 것부터)이고 첫 쪽에만 담깁니다. `items`는 고정 안 된 공지를 최근 것부터 주고, 다음 쪽은 마지막 항목의 id를 `before`로 넘깁니다 (`size` 1~100, 기본 20).
 - **공지 상세**: `{id, title, content, pinned, createdAt, updatedAt}`.
 - **문의 상세**: `{id, category, title, content, status, answer, createdAt, answeredAt}`. 답변 전이면 `answer`·`answeredAt`은 `null`입니다.
+- **관리자 문의 목록**: `{items: [{id, category, title, status, authorId, authorName, createdAt, answeredAt}], hasMore}`. `authorName`은 탈퇴했으면 "탈퇴한 사용자"입니다.
+- **관리자 문의 상세**: `{id, category, title, content, status, authorId, authorName, answer, answeredById, answeredByName, createdAt, answeredAt}`. 답변 전이면 답변 값은 모두 `null`입니다.
 - **내 문의 목록**: 최근 것부터 `{items: [{id, category, title, status, createdAt, answeredAt}], hasMore}`. 내용과 답변은 상세에서만 줍니다. 다음 쪽은 마지막 항목의 id를 `before`로 넘기고, `size`는 1~100(기본 20)입니다.
 
 관리자 (`/api/admin/**`, `ADMIN`만)
@@ -142,16 +149,17 @@
 | DELETE | `/api/admin/members/{id}/suspension` | 정지 해제 | 1 |
 | GET | `/api/admin/reports?status=` | 신고 목록 | 1 |
 | POST | `/api/admin/reports/{id}/resolve` | 신고 처리 (`DISMISS` / `WARN` / `SUSPEND` + 정지 기간) | 1 |
-| GET | `/api/admin/inquiries?status=` | 문의 목록 | 1 |
-| POST | `/api/admin/inquiries/{id}/answer` | 문의 답변 (상태 `ANSWERED`) | 1 |
-| PATCH | `/api/admin/inquiries/{id}` | 처리 상태 변경 | 1 |
+| GET | `/api/admin/inquiries?status=&before=&size=` | 문의 목록, 최근 것부터 (`status`를 비우면 전체, `size` 1~100·기본 20, 응답 `{items, hasMore}`) | 1 |
+| GET | `/api/admin/inquiries/{id}` | 문의 상세 (내용·답변, 쓴 회원, 답변한 관리자) | 1 |
+| POST | `/api/admin/inquiries/{id}/answer` | 문의 답변 `{answer}` → 상세 (상태 `ANSWERED`, 이미 답변이 있으면 `409`) | 1 |
+| PATCH | `/api/admin/inquiries/{id}` | 처리 상태 변경 `{status}` → 상세 (닫기, 또는 닫은 문의 다시 열기) | 1 |
 | POST | `/api/admin/notices` | 공지 작성 `{title, content, pinned}` → `201` 상세 | 1 |
 | PUT · DELETE | `/api/admin/notices/{id}` | 공지 수정(세 값 모두 덮어씀, 상세) · 삭제(지운 표시, `204`) | 1 |
 | GET | `/api/admin/actions?adminId=&type=&targetUserId=&from=&to=&before=&size=` | 조치 이력, 최신순 (`from`·`to`는 한국 날짜이고 `to`는 그날을 빼고 셈, 둘 다 주면 `to`가 `from`보다 늦어야 하고 아니면 400 `INVALID_INPUT`, `before`는 이전 페이지 마지막 id, `size` 1~100·기본 50, 응답 `{items, hasMore}`) | 1 |
 | GET | `/api/admin/ai-usage?days=7` | AI 호출 수·결과별 건수·한도 대비 사용률 | 2 |
 | GET | `/api/admin/ai-usage/failures` | AI 실패 로그 | 2 |
 | GET | `/api/admin/payments?userId=&status=` | 결제 내역 | 2 |
-| POST | `/api/admin/payments/{id}/refund` | 환불 (재화 회수 포함) | 2 |
+| POST | `/api/admin/payments/{id}/refund` | 환불 `{reason}` (재화 회수 포함) → `{paymentId, status}` (`CANCELED`, 토스 결과를 모르면 `REFUNDING`) | 2 |
 | GET | `/api/admin/members/{id}/wallet` | 사용자 재화 잔액·내역 | 2 |
 | POST | `/api/admin/members/{id}/wallet/grant` · `/revoke` | 재화 지급 · 회수 (수량·사유) | 2 |
 | POST | `/api/admin/chat-messages/{id}/blind` | 메시지 가리기 | 2 |

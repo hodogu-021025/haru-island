@@ -34,7 +34,8 @@ class LoginServiceTest {
     void failsWhenRefreshTokenCannotBeStored() {
         JwtProperties jwtProperties = new JwtProperties("a".repeat(32), Duration.ofMinutes(30), Duration.ofDays(14));
         RateLimit limit = new RateLimit(5, Duration.ofMinutes(15));
-        RateLimitProperties limits = new RateLimitProperties(limit, limit, limit, limit, 50, limit, limit, limit);
+        RateLimitProperties limits =
+                new RateLimitProperties(limit, limit, limit, limit, 50, limit, limit, limit, limit);
 
         User user = mock(User.class);
         when(user.getId()).thenReturn(7L);

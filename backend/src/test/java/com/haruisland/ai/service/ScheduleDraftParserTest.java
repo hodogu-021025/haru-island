@@ -79,6 +79,19 @@ class ScheduleDraftParserTest {
         assertThat(titleOf(spaceAtCut)).isEqualTo("가".repeat(49));
     }
 
+    @Test
+    @DisplayName("제목 가운데의 줄바꿈은 앞뒤 공백까지 합쳐 공백 하나로 바꾼다. 일정 API가 줄바꿈 든 제목을 막기 때문")
+    void titleLineBreaksBecomeSpaces() {
+        assertThat(titleOf("점심\n회의")).isEqualTo("점심 회의");
+        assertThat(titleOf("점심 \r\n  회의")).isEqualTo("점심 회의");
+        assertThat(titleOf("가\u0085나 다 라")).isEqualTo("가 나 다 라");
+        assertThat(titleOf("\n 회의 \n")).isEqualTo("회의");
+
+        ScheduleDraftResponse fromInput =
+                parser.parse(timed(null, "2026-12-05T15:00:00+09:00", null), "내일 3시\n치과", TODAY);
+        assertThat(fromInput.title()).isEqualTo("내일 3시 치과");
+    }
+
     private String titleOf(String llmTitle) {
         return parser.parse(timed(llmTitle, "2026-12-05T15:00:00+09:00", null), "입력", TODAY)
                 .title();

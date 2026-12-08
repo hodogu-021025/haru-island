@@ -103,7 +103,13 @@ class InquiryApiTest {
         write(userId, "BUG", "제목\u0007", "내용").andExpect(status().isBadRequest());
         write(userId, "BUG", "제목\t탭", "내용").andExpect(status().isBadRequest());
         write(userId, "BUG", "탭과 줄바꿈", "첫 줄\n\t둘째 줄\r\n셋째 줄").andExpect(status().isCreated());
-        write(userId, null, "제목", "내용").andExpect(status().isBadRequest());
+        // 줄·문단 구분 문자(U+2028, U+2029)도 제목에서는 줄바꿈으로 본다
+        write(userId, "BUG", "첫 줄\u2028둘째 줄", "내용").andExpect(status().isBadRequest());
+        write(userId, "BUG", "첫 줄\u2029둘째 줄", "내용").andExpect(status().isBadRequest());
+        write(userId, null, "제목", "내용")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("category"))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("문의 유형을 골라 주세요"));
         mockMvc.perform(post("/api/inquiries")
                         .with(loggedInAs(userId))
                         .contentType(MediaType.APPLICATION_JSON)
