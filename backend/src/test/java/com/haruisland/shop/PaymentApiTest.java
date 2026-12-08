@@ -269,20 +269,45 @@ class PaymentApiTest {
     }
 
     @Test
-    @DisplayName("토스 승인 뒤 반영이 실패하면(지갑 없음 등) 500 대신 다시 시도하라는 PAYMENT_CONFIRM_FAILED이고 주문 번호를 ERROR로 남긴다")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("토스 승인 뒤 반영이 실패하면(지갑 없음 등) 다시 시도하라는 502이고 주문은 READY로 남는다. 다시 승인하면 이어서 재화가 들어온다")
     void approveFailsAfterToss(CapturedOutput output) throws Exception {
-        long userId = insertUserWithBalance(0);
-        String orderId = createOrder(userId);
-        // 반영 중 업무 규칙이 아닌 예외가 나게 지갑을 없앤다 (DB 연결 끊김 같은 경우를 대신함).
-        jdbcTemplate.update("DELETE FROM wallets WHERE user_id = ?", userId);
-        tossApproves(orderId, 1000);
+        // 반영 트랜잭션이 실제로 롤백되는지 봐야 하므로 테스트 트랜잭션으로 감싸지 않는다.
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        long userId = tx.execute(status -> insertUserWithBalance(0));
+        try {
+            String orderId = paymentService.createOrder(userId, packageId()).orderId();
+            // 반영 중 업무 규칙이 아닌 예외가 나게 지갑을 없앤다 (DB 연결 끊김 같은 경우를 대신함).
+            jdbcTemplate.update("DELETE FROM wallets WHERE user_id = ?", userId);
+            tossApproves(orderId, 1000);
 
-        confirmRequest(userId, orderId, 1000)
-                .andExpect(status().isBadGateway())
-                .andExpect(jsonPath("$.code").value("PAYMENT_CONFIRM_FAILED"))
-                .andExpect(jsonPath("$.message").value("결제 결과를 반영하지 못했습니다. 잠시 후 다시 시도해 주세요"));
+            confirmRequest(userId, orderId, 1000)
+                    .andExpect(status().isBadGateway())
+                    .andExpect(jsonPath("$.code").value("PAYMENT_CONFIRM_FAILED"))
+                    .andExpect(jsonPath("$.message").value("결제 결과를 반영하지 못했습니다. 잠시 후 다시 시도해 주세요"));
 
-        assertThat(output).contains("토스 승인 뒤 반영하지 못함").contains(orderId);
+            assertThat(output).contains("토스 승인 뒤 반영하지 못함").contains(orderId);
+            assertThat(paymentRow(orderId)).containsEntry("status", "READY");
+            assertThat(chargeCount(userId)).isZero();
+
+            // 원인이 풀린 뒤 같은 값으로 다시 승인하면 (토스는 같은 승인 결과를 줌) 이어서 처리된다.
+            jdbcTemplate.update(
+                    "INSERT INTO wallets (user_id, balance, created_at, updated_at) VALUES (?, 0, now(), now())",
+                    userId);
+            confirmRequest(userId, orderId, 1000)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.balance").value(100));
+
+            assertThat(paymentRow(orderId)).containsEntry("status", "DONE");
+            assertThat(balanceOf(userId)).isEqualTo(100L);
+            assertThat(chargeCount(userId)).isOne();
+        } finally {
+            // 이 테스트는 실제로 커밋하므로 직접 지운다.
+            jdbcTemplate.update("DELETE FROM currency_ledger WHERE user_id = ?", userId);
+            jdbcTemplate.update("DELETE FROM payments WHERE user_id = ?", userId);
+            jdbcTemplate.update("DELETE FROM wallets WHERE user_id = ?", userId);
+            jdbcTemplate.update("DELETE FROM users WHERE id = ?", userId);
+        }
     }
 
     @Test

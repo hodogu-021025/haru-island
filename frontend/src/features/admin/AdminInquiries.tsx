@@ -70,6 +70,17 @@ export function AdminInquiries() {
   const dirty = dirtyAt !== null && dirtyAt === selected
   const leaveTo = leaveRequest && leaveRequest.from === selected ? leaveRequest : undefined
 
+  // 좁은 화면에서는 목록이 상세 위에 있어, 긴 목록의 위쪽 문의를 누르면 확인 바가 화면 밖(목록 아래)에 뜬다. 보이게 내려 준다.
+  const leaveConfirmRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!leaveTo) return
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    leaveConfirmRef.current?.scrollIntoView({
+      block: 'nearest',
+      behavior: reduceMotion ? 'auto' : 'smooth',
+    })
+  }, [leaveTo])
+
   const go = (id: number) => {
     setDirtyAt(null)
     setLeaveRequest(undefined)
@@ -119,7 +130,7 @@ export function AdminInquiries() {
         <InquiryList status={status} selectedId={selectedId} onSelect={select} />
         <div className={styles.side}>
           {leaveTo && (
-            <div className={styles.leaveConfirm} role="alert">
+            <div ref={leaveConfirmRef} className={styles.leaveConfirm} role="alert">
               <p className={styles.confirmText}>저장하지 않은 답변이 있어요.</p>
               <div className={styles.confirmButtons}>
                 <button
