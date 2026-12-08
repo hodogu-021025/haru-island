@@ -2,6 +2,7 @@ package com.haruisland.chat.service;
 
 import com.haruisland.auth.domain.User;
 import com.haruisland.chat.domain.ChatMessage;
+import com.haruisland.chat.dto.ChatMessageEvent;
 import com.haruisland.chat.dto.ChatMessageListResponse;
 import com.haruisland.chat.dto.ChatMessageResponse;
 import com.haruisland.chat.dto.ChatSendRequest;
@@ -60,7 +61,7 @@ public class ChatMessageService {
     /** 전체 채팅 보내기. 저장한 뒤 커밋되면 {@link ChatMessageSentEvent}로 섬에 뿌린다 (specs/chat.md). */
     @Transactional
     public void send(Long islandId, Long userId, ChatSendRequest request) {
-        // 임시: 멤버인지만 본다. 강필준님의 worldFacade.isIn 이 오면 "지금 들어가 있는 섬인지"로 바꾼다 (specs/chat.md 41줄)
+        // 임시: 멤버인지만 본다. kpj9218 님의 worldFacade.isIn 이 오면 "지금 들어가 있는 섬인지"로 바꾼다 (specs/chat.md 41줄)
         islandFacade.requireMember(islandId, userId);
 
         rateLimiter.checkUser(RATE_LIMIT_NAME, userId, rateLimits.chat());
@@ -72,6 +73,6 @@ public class ChatMessageService {
         ChatMessage saved =
                 chatMessageRepository.save(new ChatMessage(islandId, sender, request.content(), appTime.now()));
 
-        events.publishEvent(new ChatMessageSentEvent(islandId, ChatMessageResponse.from(saved)));
+        events.publishEvent(new ChatMessageSentEvent(islandId, ChatMessageEvent.from(saved)));
     }
 }
