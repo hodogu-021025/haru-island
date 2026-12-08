@@ -114,6 +114,8 @@ export function SignupPage() {
           if (isField(item.field)) errors[item.field] ??= item.message
         }
         setFieldErrors(errors)
+        // 어느 입력칸에도 붙일 수 없는 오류만 왔으면 아무 안내 없이 끝나지 않게 서버 문구를 폼 아래에 보여 준다.
+        if (Object.keys(errors).length === 0) setFormError(apiError.message)
       } else setFormError('잠시 후 다시 시도해 주세요.')
       setSubmitting(false)
       return
@@ -122,8 +124,10 @@ export function SignupPage() {
       await signInWithPassword(email, password)
       navigate(next, { replace: true })
     } catch {
-      // 가입은 됐는데 로그인만 실패함 (드묾): 로그인 화면으로 보내 다시 시도하게 한다.
-      navigate('/login', { replace: true })
+      // 가입은 됐는데 로그인만 실패함 (드묾): 로그인 화면으로 보내 다시 시도하게 한다. 돌아갈 주소(next)는 그대로 넘긴다.
+      navigate(next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`, {
+        replace: true,
+      })
     }
   }
 
