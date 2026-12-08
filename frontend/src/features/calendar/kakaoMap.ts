@@ -34,6 +34,7 @@ export type KakaoMap = {
 }
 
 export type KakaoOverlay = { setMap(map: KakaoMap | null): void }
+export type KakaoPolyline = KakaoOverlay & { setPath(path: KakaoLatLng[]): void }
 
 /** 키워드 검색 결과 한 건 (카카오 로컬 API 응답 그대로). x는 경도, y는 위도이고 문자열이다. */
 export type KakaoPlaceResult = {
@@ -73,7 +74,7 @@ export type KakaoMaps = {
     strokeOpacity: number
     strokeStyle: string
     map?: KakaoMap
-  }) => KakaoOverlay
+  }) => KakaoPolyline
   services: {
     Places: new () => {
       keywordSearch(

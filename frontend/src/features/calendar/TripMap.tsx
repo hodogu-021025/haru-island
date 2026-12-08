@@ -151,6 +151,58 @@ function drawRoute(
     })
   }
 
+  // 선은 핀과 같은 자리를 잇는다. 묶인 핀은 첫 장소 자리에 그리므로, 선도 묶음끼리 이어야
+  // 묶음 안의 다른 장소 쪽으로 선 끝이 핀 밖으로 삐져나오지 않는다. 묶음이 바뀔 때마다 다시 정한다.
+  const line =
+    path.length > 1
+      ? new maps.Polyline({
+          path,
+          strokeWeight: 3,
+          strokeColor: ROUTE_COLOR,
+          strokeOpacity: 0.85,
+          strokeStyle: 'shortdash',
+          map,
+        })
+      : null
+  let arrows: {
+    element: HTMLElement
+    overlay: KakaoOverlay
+    from: KakaoLatLng
+    to: KakaoLatLng
+  }[] = []
+
+  // 구간마다 가운데에 화살표를 둔다. 각도와 숨김은 화면 좌표로 정하므로 idle마다 다시 맞춘다.
+  const drawRouteLine = (groups: number[][]) => {
+    const anchorOf = new Map<number, number>()
+    groups.forEach((group) => group.forEach((index) => anchorOf.set(index, group[0]!)))
+    // 순서대로 지나는 핀 자리. 같은 묶음 안에서 이어지는 장소는 한 자리로 본다.
+    const stops: KakaoLatLng[] = []
+    let previous = -1
+    path.forEach((_, index) => {
+      const anchor = anchorOf.get(index)!
+      if (anchor !== previous) stops.push(path[anchor]!)
+      previous = anchor
+    })
+    line?.setPath(stops)
+    arrows.forEach(({ overlay }) => overlay.setMap(null))
+    arrows = stops.slice(1).map((to, index) => {
+      const from = stops[index]!
+      const element = arrowElement()
+      const overlay = new maps.CustomOverlay({
+        position: new maps.LatLng(
+          (from.getLat() + to.getLat()) / 2,
+          (from.getLng() + to.getLng()) / 2,
+        ),
+        content: element,
+        xAnchor: 0.5,
+        yAnchor: 0.5,
+        zIndex: 0,
+        map,
+      })
+      return { element, overlay, from, to }
+    })
+  }
+
   // 지금 확대 정도에서 겹치는 핀을 묶어 다시 그린다. 묶음이 그대로면(지도를 옮기기만 함) 그리지 않는다.
   const drawPins = () => {
     const groups = groupOverlapping(map, path)
@@ -178,26 +230,9 @@ function drawRoute(
         map,
       })
     })
+    drawRouteLine(groups)
     paintActive()
   }
-
-  // 구간 i(장소 i → i+1)의 가운데에 화살표를 둔다. 각도와 숨김은 화면 좌표로 정하므로 idle마다 다시 맞춘다.
-  const arrows = path.slice(1).map((to, index) => {
-    const from = path[index]!
-    const element = arrowElement()
-    const overlay = new maps.CustomOverlay({
-      position: new maps.LatLng(
-        (from.getLat() + to.getLat()) / 2,
-        (from.getLng() + to.getLng()) / 2,
-      ),
-      content: element,
-      xAnchor: 0.5,
-      yAnchor: 0.5,
-      zIndex: 0,
-      map,
-    })
-    return { element, overlay, from, to }
-  })
 
   const placeArrows = () => {
     const projection = map.getProjection()
@@ -215,18 +250,6 @@ function drawRoute(
     drawPins()
     placeArrows()
   }
-
-  const line =
-    path.length > 1
-      ? new maps.Polyline({
-          path,
-          strokeWeight: 3,
-          strokeColor: ROUTE_COLOR,
-          strokeOpacity: 0.85,
-          strokeStyle: 'shortdash',
-          map,
-        })
-      : null
 
   const showAll = () => {
     const [first] = path
