@@ -7,7 +7,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-import com.haruisland.chat.dto.ChatMessageResponse;
+import com.haruisland.chat.domain.ChatEventType;
+import com.haruisland.chat.dto.ChatMessageEvent;
 import com.haruisland.chat.dto.ChatSendRequest;
 import com.haruisland.chat.service.ChatMessageService;
 import com.haruisland.common.error.BusinessException;
@@ -92,19 +93,19 @@ class ChatSendTest {
     }
 
     @Test
-    @DisplayName("보내면 저장하고, 커밋된 뒤 그 섬 채널로 뿌린다")
+    @DisplayName("보내면 저장하고, 커밋된 뒤 그 섬 채널로 명세 모양대로 뿌린다")
     void sendsAndBroadcastsAfterCommit() {
         chatMessageService.send(islandId, SENDER, new ChatSendRequest("안녕하세요"));
 
         assertThat(contents()).containsExactly("안녕하세요");
 
-        ArgumentCaptor<ChatMessageResponse> captor = ArgumentCaptor.forClass(ChatMessageResponse.class);
+        ArgumentCaptor<ChatMessageEvent> captor = ArgumentCaptor.forClass(ChatMessageEvent.class);
         verify(messagingTemplate).convertAndSend(eq(topic), captor.capture());
-        ChatMessageResponse sent = captor.getValue();
-        assertThat(sent.senderId()).isEqualTo(SENDER);
-        assertThat(sent.senderName()).isEqualTo("섬원" + SENDER);
+        ChatMessageEvent sent = captor.getValue();
+        assertThat(sent.type()).isEqualTo(ChatEventType.MESSAGE);
+        assertThat(sent.userId()).isEqualTo(SENDER);
+        assertThat(sent.nickname()).isEqualTo("섬원" + SENDER);
         assertThat(sent.content()).isEqualTo("안녕하세요");
-        assertThat(sent.blinded()).isFalse();
         assertThat(sent.id()).isNotNull();
     }
 

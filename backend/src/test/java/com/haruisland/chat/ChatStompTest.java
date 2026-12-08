@@ -38,7 +38,8 @@ import org.springframework.web.socket.messaging.WebSocketStompClient;
  * 실제 서버에 STOMP로 붙어서 전체 채팅을 끝까지 확인한다 (specs/chat.md).
  *
  * <p>서비스를 직접 부르는 {@link ChatSendTest}와 달리 주소({@code /app/island/{islandId}/chat},
- * {@code /topic/island/{islandId}/chat})가 맞는지, 받는 쪽 검사(@Valid)가 실제로 걸리는지를 본다. 주소가 틀리면 여기서만 걸린다.
+ * {@code /topic/island/{islandId}/chat})가 맞는지, 보내는 모양이 명세와 같은지, 받는 쪽 검사(@Valid)가 실제로 걸리는지를 본다.
+ * 주소나 칸 이름이 틀리면 여기서만 걸린다.
  *
  * <p>토큰 확인은 가짜 검증기로 바꿔 쓴다. 회원 번호는 이 클래스 전용 대역(83xx)이다.
  */
@@ -62,6 +63,7 @@ class ChatStompTest {
     static final long TALKER = 8303;
     static final long LONG_TALKER = 8304;
     static final long OUTSIDER = 8305;
+    static final long CONTROL_TALKER = 8306;
 
     @LocalServerPort
     int port;
@@ -95,7 +97,7 @@ class ChatStompTest {
                 Long.class,
                 OWNER);
         insertMember(OWNER, "OWNER");
-        for (long id : List.of(WATCHER, TALKER, LONG_TALKER)) {
+        for (long id : List.of(WATCHER, TALKER, LONG_TALKER, CONTROL_TALKER)) {
             insertUser(id, "스톰프섬원" + id);
             insertMember(id, "MEMBER");
         }
@@ -120,7 +122,7 @@ class ChatStompTest {
     }
 
     @Test
-    @DisplayName("섬원이 보내면 그 섬을 구독한 사람에게 그대로 도착한다")
+    @DisplayName("섬원이 보내면 그 섬을 구독한 사람에게 명세 모양대로 도착한다")
     void deliversToIslandSubscribers() throws Exception {
         BlockingQueue<String> broadcast = subscribe(connect(WATCHER), topic);
         StompSession talking = connect(TALKER);
@@ -131,10 +133,10 @@ class ChatStompTest {
         String message = broadcast.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
         assertThat(message)
                 .isNotNull()
-                .contains("\"senderId\":" + TALKER)
-                .contains("\"senderName\":\"스톰프섬원" + TALKER + "\"")
-                .contains("\"content\":\"안녕하세요\"")
-                .contains("\"blinded\":false");
+                .contains("\"type\":\"MESSAGE\"")
+                .contains("\"userId\":" + TALKER)
+                .contains("\"nickname\":\"스톰프섬원" + TALKER + "\"")
+                .contains("\"content\":\"안녕하세요\"");
     }
 
     @Test
@@ -151,6 +153,21 @@ class ChatStompTest {
                 .isNotNull()
                 .contains("\"code\":\"INVALID_INPUT\"")
                 .contains("content");
+        assertThat(broadcast.poll(1, TimeUnit.SECONDS)).isNull();
+    }
+
+    @Test
+    @DisplayName("NUL 같은 제어 문자는 INVALID_INPUT 으로 막는다 (PostgreSQL이 저장하지 못해 500이 되는 것을 400으로)")
+    void rejectsControlCharacters() throws Exception {
+        BlockingQueue<String> broadcast = subscribe(connect(WATCHER), topic);
+        StompSession talking = connect(CONTROL_TALKER);
+        BlockingQueue<String> errors = subscribe(talking, "/user/queue/errors");
+        Thread.sleep(SUBSCRIBE_WAIT_MS);
+
+        // STOMP 프레임에는 NUL을 직접 쓸 수 없다 (프레임 끝 표시라서). JSON의 \u0000 으로 보내면 받는 쪽에서 진짜 NUL 한 글자가 된다.
+        sendChat(talking, "null\\u0000byte");
+
+        assertThat(errors.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isNotNull().contains("\"code\":\"INVALID_INPUT\"");
         assertThat(broadcast.poll(1, TimeUnit.SECONDS)).isNull();
     }
 
