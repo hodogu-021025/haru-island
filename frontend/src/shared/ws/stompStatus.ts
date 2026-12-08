@@ -18,6 +18,12 @@ export type StompState = {
   stopReason: StopReason | null
   /** 연결은 유지되지만 화면에 알릴 일. 앱이 처리한 뒤 clearStompNotice()로 지운다. */
   notice: StompNotice | null
+  /**
+   * 연결이 새로 맺어질 때마다 1씩 는다 (만료 전 교체 포함). 구독을 다시 건 뒤에 는다.
+   * 끊긴 사이의 메시지는 받지 못하므로, 쓰는 쪽은 이 값이 바뀌면 섬 입장을 다시 보내거나 기록 API로 빈 곳을 채운다.
+   * 교체 때는 status가 connected 그대로라 status로는 알 수 없다.
+   */
+  connectionId: number
 }
 
 /** 화면에서 읽기만 한다 (예: useStompStatus((s) => s.status)). 값은 연결 관리만 바꾼다. */
@@ -25,10 +31,20 @@ export const useStompStatus = create<StompState>(() => ({
   status: 'idle',
   stopReason: null,
   notice: null,
+  connectionId: 0,
 }))
 
-export function setStompStatus(status: Exclude<StompStatus, 'stopped'>): void {
+export function setStompStatus(status: Exclude<StompStatus, 'stopped' | 'connected'>): void {
   useStompStatus.setState({ status, stopReason: null })
+}
+
+/** 연결이 새로 맺어졌다. */
+export function setStompConnected(): void {
+  useStompStatus.setState((state) => ({
+    status: 'connected',
+    stopReason: null,
+    connectionId: state.connectionId + 1,
+  }))
 }
 
 export function setStompStopped(stopReason: StopReason): void {

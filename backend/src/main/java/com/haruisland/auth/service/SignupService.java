@@ -8,6 +8,7 @@ import com.haruisland.auth.dto.SignupRequest;
 import com.haruisland.auth.dto.SignupResponse;
 import com.haruisland.auth.repository.UserRepository;
 import com.haruisland.common.error.BusinessException;
+import com.haruisland.common.error.ConstraintNames;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -21,7 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class SignupService {
 
     private static final String EMAIL_CONSTRAINT = "uk_users_email";
-    private static final String NICKNAME_CONSTRAINT = "uk_users_nickname";
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -58,20 +58,14 @@ public class SignupService {
         try {
             return userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {
-            String constraint = constraintName(e);
+            String constraint = ConstraintNames.of(e);
             if (EMAIL_CONSTRAINT.equals(constraint)) {
                 throw new BusinessException(AuthErrorCode.DUPLICATE_EMAIL);
             }
-            if (NICKNAME_CONSTRAINT.equals(constraint)) {
+            if (DbConstraints.USERS_NICKNAME.equals(constraint)) {
                 throw new BusinessException(AuthErrorCode.DUPLICATE_NICKNAME);
             }
             throw e;
         }
-    }
-
-    private static String constraintName(DataIntegrityViolationException e) {
-        return e.getCause() instanceof org.hibernate.exception.ConstraintViolationException cause
-                ? cause.getConstraintName()
-                : null;
     }
 }

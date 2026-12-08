@@ -77,7 +77,9 @@ class AiUsageApiTest {
     @AfterEach
     void tearDown() {
         clock.reset();
+        // 이 테스트는 실제로 커밋하므로 넣은 행을 직접 지운다.
         jdbcTemplate.update("DELETE FROM ai_calls");
+        jdbcTemplate.update("DELETE FROM users WHERE id = ?", userId);
     }
 
     @Test

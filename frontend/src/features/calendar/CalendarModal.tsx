@@ -14,6 +14,7 @@ import {
 import { getApiError } from '@/shared/api'
 import { toDateString } from '@/shared/lib'
 import type { Schedule } from './api'
+import { useCalendarLiveUpdates } from './liveUpdates'
 import { useSchedules } from './queries'
 import type { Trip } from './tripApi'
 import { useTrips } from './tripQueries'
@@ -135,6 +136,7 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
   const schedules = useSchedules(islandId, range)
   const records = useDailyRecords(range, showRecords)
   const trips = useTrips(islandId, range)
+  useCalendarLiveUpdates(islandId)
 
   const events = useMemo(
     () => [...(trips.data ?? []).map(tripToEvent), ...(schedules.data ?? []).map(toEvent)],
@@ -172,7 +174,8 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
   // Esc는 입력 화면(여행 탭에서는 목록이 아닌 화면)이 열려 있으면 그것부터 닫고, 아니면 모달을 닫는다.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      // 여행 화면의 메뉴·검색 결과가 먼저 Esc를 받아 닫았으면(preventDefault) 모달은 그대로 둔다.
+      if (event.key !== 'Escape' || event.defaultPrevented) return
       if (!canDiscard()) return
       if (tab === 'trip' && tripView.mode !== 'list') {
         setTripViewState({ mode: 'list' })

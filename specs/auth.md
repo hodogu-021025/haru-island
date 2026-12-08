@@ -2,7 +2,7 @@
 
 > **담당: 팀장** · 로그인 기능의 설계는 팀장이 관리하고, 이 문서에는 **다른 기능과 프론트가 알아야 할 것**만 적습니다. 회원 테이블과 가입 이벤트는 [users.md](users.md), 에러 코드 전체는 [errors.md](errors.md#errors)에 있습니다.
 >
-> 지금은 회원가입, 닉네임 중복 확인, 로그인, Access Token 확인, `GET /api/me`까지 들어와 있습니다. 재발급과 로그아웃은 다음 PR에서 만듭니다. "(다음 PR)"이라고 적힌 것은 아직 코드에 없습니다.
+> 지금은 회원가입, 닉네임 중복 확인, 로그인, 구글 로그인·구글 가입, Access Token 확인, `GET /api/me`, 아바타 캐릭터·펫 바꾸기, 재발급, 로그아웃까지 들어와 있습니다. 구글 계정 연결·해제(설정)와 탈퇴는 아직 없습니다.
 
 ## API
 
@@ -11,11 +11,15 @@
 | POST | `/api/auth/signup` | 불필요 | 회원가입 | 있음 |
 | GET | `/api/auth/check-nickname?nickname=` | 불필요 | 닉네임 중복 확인 | 있음 |
 | POST | `/api/auth/login` | 불필요 | 로그인, 토큰 발급 | 있음 |
-| GET | `/api/me` | Access Token | 내 정보 (회원 번호, 이메일, 닉네임, 권한, 비밀번호 유무) | 있음 |
-| POST | `/api/auth/refresh` | Refresh 쿠키 | Access Token 재발급 | 다음 PR |
-| POST | `/api/auth/logout` | Refresh 쿠키 | 로그아웃 | 다음 PR |
+| GET | `/oauth2/authorization/google` | 불필요 | 구글 로그인 시작 (페이지 이동, [아래](#google-login)) | 있음 |
+| GET | `/login/oauth2/code/google` | 불필요 | 구글에서 돌아오는 주소 (페이지 이동) | 있음 |
+| POST | `/api/auth/oauth/signup` | 가입 티켓 쿠키 | 구글 첫 로그인 뒤 닉네임으로 가입, 토큰 발급 ([아래](#google-signup)) | 있음 |
+| GET | `/api/me` | Access Token | 내 정보 (회원 번호, 이메일, 닉네임, 권한, 비밀번호 유무, 구글 연결 여부, 아바타) | 있음 |
+| PUT | `/api/me/avatar` | Access Token | 3D 섬의 내 아바타 캐릭터·펫 바꾸기 ([아래](#avatar)) | 있음 |
+| POST | `/api/auth/refresh` | Refresh 쿠키 | Access Token 재발급 ([아래](#refresh)) | 있음 |
+| POST | `/api/auth/logout` | Refresh 쿠키 | 로그아웃 ([아래](#logout)) | 있음 |
 
-로그인 없이 부를 수 있는 API(가입, 닉네임 확인, 로그인)는 **IP당 1분에 20회**까지입니다. 넘으면 `429 TOO_MANY_REQUESTS`이고, 입력값이 틀린 요청도 횟수에 들어갑니다 ([rate-limit.md](rate-limit.md)).
+로그인 없이 부를 수 있는 API(가입, 닉네임 확인, 로그인, 구글 가입)와 구글 로그인 시작은 **각각 IP당 1분에 20회**까지입니다 (다섯 곳을 따로 셉니다). 넘으면 `429 TOO_MANY_REQUESTS`이고(구글 로그인 시작은 페이지 이동이라 `/login?error=TOO_MANY_REQUESTS`), 입력값이 틀린 요청도 횟수에 들어갑니다 ([rate-limit.md](rate-limit.md)).
 
 <a id="signup"></a>
 ### 회원가입
@@ -36,7 +40,7 @@ Content-Type: application/json
 | 입력 | 규칙 | 틀리면 |
 |---|---|---|
 | `email` | 이메일 형식, 254자 이하, **영문·숫자·기호만**(ASCII). 앞뒤 공백은 지우고 소문자로 저장 | `400 INVALID_INPUT` |
-| `password` | 8~64자, **UTF-8로 72바이트 이하** (한글은 한 글자에 3바이트라 24자까지) | `400 INVALID_INPUT` |
+| `password` | 8~20자, **UTF-8로 72바이트 이하** (이모지는 한 글자에 4바이트라 18자까지) | `400 INVALID_INPUT` |
 | `nickname` | 2~12자, **완성형 한글·영문·숫자만** (공백, 특수문자, 이모지, 자모만 있는 글자 불가). 앞뒤 공백은 지움 | `400 INVALID_INPUT` |
 
 - 가입은 토큰을 주지 않습니다. 프론트는 가입에 성공하면 이어서 로그인 API를 부릅니다.
@@ -80,9 +84,122 @@ Set-Cookie: refresh_token=<Refresh Token>; Path=/api/auth; Max-Age=1209600; Secu
 - 없는 이메일과 틀린 비밀번호는 **같은 응답**(`401 LOGIN_FAILED`, 문구 "이메일 또는 비밀번호가 올바르지 않습니다")입니다. 프론트도 둘을 구분해서 안내하지 않습니다.
 - **같은 이메일과 IP로 5번 틀리면 15분 동안** `429 TOO_MANY_REQUESTS`입니다. 동시에 여러 번 보내도 비밀번호는 5번 넘게 비교하지 않습니다 (5번이 끝나기 전에 온 나머지는 429). 이 동안에는 맞는 비밀번호도 429입니다. 로그인에 성공하면 횟수가 0으로 돌아갑니다.
 - 정지된 계정은 비밀번호가 맞을 때만 `403 ACCOUNT_SUSPENDED`를 받습니다. 문구에 정지 기한이 들어 있습니다 (예: "이용이 정지된 계정입니다 (2026년 12월 11일 09:00까지)", 기한 없는 정지는 괄호 없음). 정지 기한이 지난 뒤 로그인하면 정지가 풀립니다.
-- 로그인하면 **다른 기기의 로그인은 무효**가 됩니다 (동시 로그인 불가). 먼저 로그인한 기기는 다음 재발급 때 로그인 화면으로 갑니다.
+- 로그인하면 **다른 기기의 로그인은 무효**가 됩니다 (동시 로그인 불가). 먼저 로그인한 기기는 다음 재발급 때 로그인 화면으로 갑니다. 먼저 로그인한 기기의 실시간 연결을 바로 끊는 것(close 4004 `OTHER_DEVICE_LOGIN`)은 이메일·구글 로그인 모두 아직 하지 않습니다 (끊는 방식을 정한 뒤 함께 붙임).
 - `Authorization` 헤더에 만료된 토큰이 붙어 있어도 로그인·가입·닉네임 확인은 막히지 않습니다.
 - Redis에 문제가 있는 동안 **로그인은 `500 INTERNAL_ERROR`**입니다. Refresh Token을 저장하지 못하면 로그인을 성공시키지 않습니다.
+
+<a id="google-login"></a>
+### 구글 로그인
+
+브라우저가 페이지를 이동하는 방식이라 API 호출이 아닙니다. 경로는 Spring 기본값이고, 로컬은 Vite proxy, 배포는 CloudFront가 `/oauth2/*`·`/login/oauth2/*`를 백엔드로 넘깁니다.
+
+```
+프론트 "Google 계정으로 로그인" ── 페이지 이동 ──▶ GET /oauth2/authorization/google
+   ├─ 서버: 인가 요청(state 등)을 Redis에 두고 쿠키에는 ID만 → 구글 로그인 화면으로
+   └─ 같은 IP가 1분에 20번 넘게 시작 ──▶ /login?error=TOO_MANY_REQUESTS (인가 요청을 두지 않음)
+
+구글 로그인·동의 ──▶ GET /login/oauth2/code/google?code=...&state=...
+   ├─ 인가 요청 없음·만료(3분)·state 다름·동의 취소·Redis 문제 ──▶ /login?error=OAUTH_FAILED
+   ├─ 연결된 회원, 정지 중 ──────────────────────────▶ /login?error=ACCOUNT_SUSPENDED
+   ├─ 연결된 회원 ──▶ 로그인 처리 + Refresh 쿠키 ─────▶ /oauth/callback (프론트가 재발급으로 Access Token을 받음)
+   └─ 처음 온 구글 계정 ──▶ 가입 티켓 + 티켓 쿠키 ────▶ /oauth/nickname (아래 구글 가입)
+                            (이 브라우저에 남은 Refresh 쿠키는 지움)
+```
+
+- 구글 사용자는 **구글의 고유 ID(`sub`)로만** 찾습니다. 같은 이메일의 자체 가입 회원이 있어도 **자동으로 합치지 않고** 새 가입으로 갑니다. 이메일 인증이 없어서, 남의 이메일로 먼저 가입한 사람이 그 사람의 구글 계정을 가로챌 수 있기 때문입니다.
+- 구글에 요청하는 범위는 `openid`, `profile`, `email`뿐입니다. 구글 계정 이메일은 화면 표시용으로만 저장합니다.
+- **토큰을 주소에 붙이지 않습니다.** Refresh Token은 쿠키로만 주고, Access Token은 프론트가 `/oauth/callback`에서 [재발급](#refresh)으로 받습니다.
+- 리다이렉트는 프론트 주소(`app.front-base-url`)를 앞에 붙인 절대 주소입니다. 리디렉션 URI도 `app.front-base-url` + `/login/oauth2/code/google`로 고정합니다 (로컬 `http://localhost:5173/login/oauth2/code/google`). 구글 콘솔에 등록한 값과 글자까지 같아야 합니다.
+- 에러는 JSON이 아니라 프론트 주소의 쿼리(`?error=코드`)로 갑니다. 쿼리에는 코드만 있어서, 구글 로그인의 정지 안내에는 기한이 없습니다.
+- 처음 온 구글 계정이면 이 브라우저에 남아 있던 Refresh 쿠키를 지웁니다. 다른 계정으로 로그인하려는 것이고, 남겨 두면 닉네임 화면이 이전 회원으로 로그인된 것으로 보고 섬으로 넘어가 버립니다.
+- 콜백이 인가 요청을 꺼내기 전에 실패해도(`state` 없음 등) 실패 처리에서 쿠키와 Redis의 인가 요청을 지웁니다.
+- 시작은 IP마다 1분에 20번까지입니다. 인가 요청은 3분 동안 Redis에 남아서, 막지 않으면 로그인 없이 시작만 계속 불러 Redis를 채울 수 있습니다 (운영 Redis는 꽉 차도 키를 지우지 않아 로그인·재발급이 모두 실패함).
+- 프론트는 구글로 떠나기 전에 `?next=` 주소를 sessionStorage(`haru.oauthNext`, 이 탭에만)에 적어 두고, `/oauth/callback`이나 가입을 마친 뒤 그 주소로 갑니다. 실패해 로그인 화면으로 돌아와도 그 주소로 이어 갑니다. 꺼낼 때 이 앱 안의 경로인지 다시 확인합니다.
+- 서버 세션을 만들지 않습니다(`JSESSIONID` 없음). 구글 키(`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`)가 없는 서버도 뜨고, 그때 구글 로그인은 `/login?error=OAUTH_FAILED`로 돌아갑니다.
+
+구글 로그인 동안만 쓰는 쿠키입니다. 모두 `HttpOnly`, `Secure`, `SameSite=Lax`이고(구글에서 돌아오는 이동에도 실려야 해서 `Strict`가 아님), 쿠키에는 추측할 수 없는 ID만 넣고 내용은 Redis에 둡니다.
+
+| 쿠키 | 담는 것 | `Path` | 수명 (Redis 키) |
+|---|---|---|---|
+| `oauth2_auth_request` | 인가 요청 ID. 돌아오면 Redis에서 꺼내면서 지워 한 번만 쓰임 | `/` | 3분 (`oauth2-auth-request:{ID}`) |
+| `oauth_signup` | 가입 티켓 ID (구글 `sub`·이메일) | `/api/auth/oauth` | 10분 (`oauth-signup:{ID}`) |
+
+<a id="google-signup"></a>
+### 구글 가입
+
+구글 첫 로그인이면 회원을 만들지 않고 `/oauth/nickname`에서 닉네임을 받습니다. 닉네임 없는 회원이 생기지 않게 하려는 것입니다.
+
+```http
+POST /api/auth/oauth/signup
+Origin: https://<배포 주소>
+Cookie: oauth_signup=<가입 티켓 ID>
+Content-Type: application/json
+
+{ "nickname": "하루섬" }
+```
+
+```http
+201 Created
+Set-Cookie: refresh_token=<Refresh Token>; Path=/api/auth; Max-Age=1209600; Secure; HttpOnly; SameSite=Lax
+Set-Cookie: oauth_signup=; Path=/api/auth/oauth; Max-Age=0; Secure; HttpOnly; SameSite=Lax
+
+{ "accessToken": "<Access Token>", "accessTokenExpiresAt": "2026-12-08T03:30:00Z" }
+```
+
+- 가입하면 바로 로그인됩니다. 응답은 로그인과 같은 모양이고, 가입 티켓은 지웁니다.
+- 닉네임 규칙은 [회원가입](#signup)과 같습니다 (`400 INVALID_INPUT`, `409 DUPLICATE_NICKNAME`). 이때 **티켓은 그대로**라 다른 닉네임으로 다시 보내면 됩니다. 입력값 오류는 Origin·티켓 확인보다 먼저 답합니다.
+- 티켓 쿠키가 없거나 만료(10분)됐으면 `401 OAUTH_SIGNUP_EXPIRED`이고, 쓸 수 없는 티켓 쿠키도 지웁니다. 프론트는 로그인 화면에서 구글 로그인부터 다시 하게 합니다.
+- 회원(이메일·비밀번호 없음), 구글 계정 연결, 내 섬·지갑([가입 이벤트](users.md#signup-event))을 한 트랜잭션에서 만듭니다.
+- 같은 구글 계정으로 **이미 가입돼 있으면 새로 만들지 않고 그 회원으로 로그인**시킵니다. 보낸 닉네임은 쓰지 않습니다. 동시에 들어온 가입(두 탭에서 거의 같이 보냄)은 DB의 unique 제약이 마지막에 막고, 나중 요청은 먼저 가입된 회원으로 로그인합니다. 회원은 만들었는데 로그인 처리(Redis)가 실패한 경우에도 티켓이 남아 있어서, 같은 티켓으로 다시 보내면 그 회원으로 로그인합니다.
+- 가입과 로그인이 끝나면 티켓을 지웁니다. 그래서 **성공 응답을 받지 못하고 다시 보내거나, 다른 탭에서 나중에 보내면 `401 OAUTH_SIGNUP_EXPIRED`**입니다. 이때는 구글 로그인을 다시 하면 이미 가입된 회원으로 바로 로그인됩니다.
+- 이미 연결된 회원이 정지 중이면 `403 ACCOUNT_SUSPENDED`(정지 기한 문구 포함)이고 티켓은 남습니다. 프론트는 그 문구를 로그인 화면에 안내합니다. Redis 문제로 로그인 처리를 못 하면 `500 INTERNAL_ERROR`이고 티켓은 남습니다.
+- `Origin` 확인은 [재발급](#refresh)과 같습니다 (`403 INVALID_ORIGIN`).
+- 닉네임 화면은 **항상** "이미 이메일로 가입했다면, 이메일로 로그인한 뒤 설정에서 구글 계정을 연결하세요"를 보여 줍니다. 같은 이메일의 계정이 있을 때만 보여 주면 가입 여부가 드러납니다.
+
+<a id="refresh"></a>
+### 재발급
+
+```http
+POST /api/auth/refresh
+Origin: https://<배포 주소>
+Cookie: refresh_token=<Refresh Token>
+```
+
+```http
+200 OK
+Set-Cookie: refresh_token=<새 Refresh Token>; Path=/api/auth; Max-Age=1209600; Secure; HttpOnly; SameSite=Lax
+
+{ "accessToken": "<새 Access Token>", "accessTokenExpiresAt": "2026-12-08T03:58:00Z" }
+```
+
+- 본문 없이 보냅니다. 브라우저가 쿠키를 자동으로 싣습니다 (`Path=/api/auth`). 응답 모양은 로그인과 같습니다.
+- **재발급할 때마다 Refresh Token도 바뀝니다** (Rotation). 새 쿠키의 수명은 다시 14일이라, 마지막으로 쓴 날부터 14일 동안 로그인이 유지됩니다.
+- 새 Access Token의 권한은 DB에서 다시 읽습니다. 그사이 관리자 권한이 생기거나 회수됐으면 새 토큰에 반영됩니다.
+- **여러 탭이 거의 동시에 재발급해도 됩니다.** 먼저 온 요청이 토큰을 바꾸고, 10초 안에 직전 토큰으로 온 요청은 토큰을 다시 바꾸지 않고 **지금 유효한 토큰으로 쿠키를 다시** 받습니다. 바꾼 응답을 받지 못하고(새로고침, 시간 초과) 다시 보낸 경우도 같아서, 브라우저가 예전 토큰을 계속 들고 있다가 다음 재발급에서 재사용으로 몰리지 않습니다.
+- **이미 바뀐 예전 토큰이 10초 뒤에 다시 쓰이면 탈취로 봅니다**: `401 REFRESH_TOKEN_REUSED`이고, 로그인 기록을 지우고 실시간 연결을 끊습니다(close 4005 `LOGGED_OUT`). 진짜 사용자의 새 토큰도 함께 무효가 되므로 다시 로그인해야 합니다.
+- 그 밖의 401은 `REFRESH_TOKEN_INVALID`입니다: 쿠키 없음, 서명·형식이 틀림, 만료, 로그아웃함, **다른 기기에서 새로 로그인함**(밀려난 기기), 탈퇴함. 401이면 응답이 쿠키도 지웁니다.
+- 정지된 계정은 `403 ACCOUNT_SUSPENDED`이고 토큰을 바꾸지 않습니다 (쿠키도 그대로). 정지 기한이 지난 뒤 재발급하면 정지가 풀립니다.
+- `Origin` 헤더가 없으면 `403 INVALID_ORIGIN`, 허용 목록(`app.allowed-origins`) 밖이면 CORS가 403으로 막습니다. 쿠키로 인증하는 API를 다른 사이트가 부르지 못하게 하는 것입니다 (브라우저는 POST에 항상 `Origin`을 실음).
+- **`/api/auth/refresh`가 401이면 절대 다시 재발급하지 않고** 로그인 화면으로 갑니다 ([에러 코드](errors.md)).
+
+<a id="logout"></a>
+### 로그아웃
+
+```http
+POST /api/auth/logout
+Origin: https://<배포 주소>
+Cookie: refresh_token=<Refresh Token>
+```
+
+```http
+200 OK
+Set-Cookie: refresh_token=; Path=/api/auth; Max-Age=0; Secure; HttpOnly; SameSite=Lax
+```
+
+- **항상 200**이고 쿠키를 지웁니다. 쿠키가 없거나 만료돼도 로그아웃할 수 있어야 하기 때문입니다. 프론트는 메모리의 Access Token도 버립니다.
+- 쿠키의 토큰이 **지금 로그인의 것일 때만** 로그인 기록을 지우고 실시간 연결을 끊습니다(close 4005). 다른 기기에서 새로 로그인해 밀려난 기기에서 로그아웃하면 새 기기의 로그인은 그대로입니다.
+- Access Token은 서버에 저장하지 않으므로 로그아웃한 뒤에도 만료(최대 30분)까지는 유효합니다. 정지·탈퇴처럼 바로 막아야 할 때는 [Redis 키](#redis-keys)로 막습니다.
+- `Origin` 확인은 재발급과 같습니다.
 
 <a id="me"></a>
 ### 내 정보
@@ -92,13 +209,36 @@ GET /api/me
 Authorization: Bearer <Access Token>
 
 200 OK
-{ "id": 42, "email": "minsu@example.com", "nickname": "하루섬", "role": "USER", "hasPassword": true }
+{ "id": 42, "email": "minsu@example.com", "nickname": "하루섬", "role": "USER", "hasPassword": true,
+  "googleConnected": false, "avatar": { "character": "character-male-a", "pet": null } }
 ```
 
 - `email`은 구글로만 가입한 회원이면 `null`입니다. `hasPassword`가 `false`면 이메일·비밀번호 로그인을 쓸 수 없는 회원입니다.
 - `role`은 `USER` 또는 `ADMIN`이고, 토큰이 아니라 DB의 값입니다.
-- 구글 연결 여부는 구글 로그인 PR에서 필드를 추가합니다 (필드가 늘어나는 것이라 기존 코드는 깨지지 않습니다).
+- `googleConnected`는 구글 계정이 연결돼 있는지입니다 (구글로 가입했거나, 나중에 설정에서 연결함).
 - 프론트는 로그인 직후와 새로고침 뒤에 이 API로 내 정보를 채웁니다.
+- `avatar`는 아래 [아바타 캐릭터·펫](#avatar)입니다.
+
+<a id="avatar"></a>
+### 아바타 캐릭터·펫
+
+3D 섬에서 보이는 내 아바타의 캐릭터 모델과, 아바타를 따라다니는 펫입니다. 다른 섬원에게도 보입니다 (섬 입장 스냅샷·`JOIN`에 넣고, 섬에 있는 동안 바꾸면 `LOOK`으로 알립니다. 형식은 [world.md](world.md#presence)).
+
+```http
+PUT /api/me/avatar
+Authorization: Bearer <Access Token>
+{ "character": "character-robot", "pet": "animal-dog" }
+
+200 OK
+{ "character": "character-robot", "pet": "animal-dog" }
+```
+
+- 두 값을 모두 덮어씁니다. `character`는 필수, `pet`은 펫을 두지 않으려면 `null`입니다 (빈 문자열 `""`은 목록에 없는 이름으로 보고 400).
+- 고를 수 있는 이름은 프론트의 3D 모델 목록과 같습니다: 캐릭터 20종(`character-male-a` ~ `character-zombie`, Kenney Mini Characters), 펫 24종(`animal-beaver` ~ `animal-tiger`, Kenney Cube Pets). 서버의 목록은 `auth.domain.AvatarCatalog`, 프론트는 `features/world/assets.ts`이고 모델을 늘리면 둘을 함께 고칩니다.
+- 목록에 없는 이름이나 빠진 캐릭터는 `400 INVALID_INPUT`이고 `fieldErrors[].field`가 `character` 또는 `pet`입니다.
+- 고른 적이 없는 회원은 `character-male-a`, 펫 없음입니다.
+- 실제로 바뀌면 `AvatarChangedEvent(userId, character, pet)`를 발행합니다 (같은 값이면 발행하지 않음). 받는 기능은 [커밋 뒤에](../CONVENTIONS.md#after-commit) 처리합니다. 다른 기능이 섬 입장 때 읽을 때는 `AuthFacade.findAvatar(userId)`를 씁니다.
+- 상점의 "아바타 꾸미기" 아이템(산 것을 착용)은 이것과 따로, 상점 설계 때 정합니다.
 
 ### 에러와 프론트 동작
 
@@ -110,11 +250,13 @@ Authorization: Bearer <Access Token>
 | 409 | `DUPLICATE_EMAIL` | 이미 가입된 이메일 | 이메일 입력칸에 표시 |
 | 409 | `DUPLICATE_NICKNAME` | 이미 쓰는 닉네임 (대소문자 무시) | 닉네임 입력칸에 표시 |
 | 401 | `LOGIN_FAILED` | 이메일 또는 비밀번호가 틀림 | 로그인 폼에 `message` 표시 |
+| 401 | `OAUTH_SIGNUP_EXPIRED` | 구글 가입 티켓 없음·만료 | "다시 구글로 로그인해 주세요" + 로그인 화면 |
+| (쿼리) | `OAUTH_FAILED` | 구글 동의 취소, 구글 쪽 오류, 인가 요청 없음·만료, 구글 키 없음, Redis 문제 | 로그인 화면에 "구글 로그인에 실패했어요" (`/login?error=OAUTH_FAILED`) |
 | 401 | `ACCESS_TOKEN_EXPIRED` | Access Token 만료 | **재발급 후 원래 요청을 한 번 다시 시도** |
 | 401 | `ACCESS_TOKEN_INVALID` | Access Token 없음, 서명·형식 오류, 강제 로그아웃 전에 발급된 토큰 | 로그인 화면 |
 | 403 | `ACCOUNT_SUSPENDED` | 정지된 계정의 로그인·API 호출 | `message`(정지 기한 포함) 안내 + 로그인 화면. 재발급하지 않음 |
 | 403 | `ACCESS_DENIED` | 관리자가 아닌 회원이 `/api/admin/**` 호출 | (정상 화면에서는 생기지 않음) |
-| 429 | `TOO_MANY_REQUESTS` | IP 호출 한도 초과, 로그인 5번 실패 | "잠시 후 다시 시도해 주세요" |
+| 429 | `TOO_MANY_REQUESTS` | IP 호출 한도 초과, 로그인 5번 실패 (구글 로그인 시작은 `/login?error=TOO_MANY_REQUESTS`) | "잠시 후 다시 시도해 주세요" |
 | 500 | `INTERNAL_ERROR` | 서버 오류 (가입 이벤트 리스너 실패 포함) | "잠시 후 다시 시도해 주세요" |
 
 재발급 쪽 코드(`REFRESH_TOKEN_INVALID` 등)와 무한 재발급을 막는 규칙은 [errors.md의 인증 쪽 에러 코드](errors.md)에 있습니다. **401 중에 재발급을 시도하는 것은 `ACCESS_TOKEN_EXPIRED` 하나뿐**이고, 나머지 401은 바로 로그인 화면으로 보냅니다.
@@ -156,8 +298,10 @@ List<ScheduleResponse> list(@AuthenticationPrincipal AuthUser user, @PathVariabl
 | 기간 | 30분. 만료 1~2분 전에 미리 재발급 | 마지막으로 쓴 날부터 14일 (재발급할 때마다 연장) |
 
 - 로그인 응답의 `accessTokenExpiresAt`은 UTC(`Z`)이고 토큰 안의 만료 시각과 같습니다. 프론트는 이 값으로 미리 재발급할 때를 정합니다.
-- **재발급 API는 다음 PR에서 들어옵니다.** 그때까지는 Access Token이 만료되면(30분) 다시 로그인해야 합니다.
-- 새로고침하면 메모리의 Access Token이 사라지므로, 앱이 처음 뜰 때 재발급을 한 번 불러 로그인 상태를 되살립니다 (다음 PR).
+- Access Token이 만료되면(30분) [재발급](#refresh)으로 새 토큰을 받습니다. 만료 1~2분 전에 미리 재발급하고, 그래도 `401 ACCESS_TOKEN_EXPIRED`를 받으면 재발급한 뒤 원래 요청을 한 번 다시 보냅니다.
+- 새로고침하면 메모리의 Access Token이 사라지므로, 앱이 처음 뜰 때 재발급을 한 번 불러 로그인 상태를 되살립니다 (`startAuth`). 구글 로그인의 `/oauth/callback`도 이것으로 Access Token을 받습니다.
+- 로그인이 끝나면(로그아웃, 재발급 401·403, 그 밖의 401) 프론트는 토큰과 서버 데이터 캐시를 버리고 실시간 연결도 멈춥니다. 같은 탭에서 다음 사람이 로그인하면 새로 연결합니다.
+- 한 탭 안에서 여러 요청이 동시에 401을 받으면 **재발급은 한 번만** 보내고, 나머지는 그 결과를 기다렸다가 다시 보냅니다. REST와 STOMP도 같은 재발급 함수를 씁니다 (Refresh Token은 쓸 때마다 바뀌어서, 따로 거의 동시에 재발급하면 늦은 쪽이 10초 유예 안이어야 통과합니다).
 - Access Token에는 회원 번호, 권한, 로그인을 구분하는 ID만 들어 있고 닉네임·이메일은 없습니다. 프론트는 토큰을 풀어서 쓰지 않고, 내 정보는 `GET /api/me`로 받습니다.
 - 서버는 토큰을 `HS256`으로 서명합니다. 키는 환경변수 `JWT_SECRET`(32바이트 이상)이고, 없거나 짧으면 서버가 뜨지 않습니다.
 
@@ -174,6 +318,6 @@ List<ScheduleResponse> list(@AuthenticationPrincipal AuthUser user, @PathVariabl
 - **기한 없는 정지**는 `suspended:{userId}`의 값을 `permanent`로 씁니다 (TTL은 [admin.md](admin.md)를 따름). 값이 시각이 아니면 필터는 기한 없는 정지로 보고 문구에서 기한을 뺍니다.
 - 값이 시각이고 **이미 지났으면 필터는 그 키를 무시합니다.** 로그인이 정지를 푸는 기준(기한이 지금과 같거나 이전)과 같아서, TTL이 기한보다 조금 늦게 끝나도 막 풀린 회원이 막히지 않습니다.
 - `token-revoked-before:{userId}`는 **초 단위**라서, 강제 로그아웃과 같은 초에 다시 로그인한 토큰도 한 번 막힙니다 (다시 로그인하면 됩니다). 값이 숫자가 아니면 필터는 그 회원의 토큰을 모두 막습니다.
-- 두 키로 막는 것은 **로그인이 필요한 API뿐**입니다. 로그인 없이 부르는 API(가입, 로그인, 재발급, 로그아웃)는 각 API가 DB를 보고 판단합니다.
+- 두 키로 막는 것은 **로그인이 필요한 API뿐**입니다. 로그인 없이 부르는 API(가입, 로그인, 구글 로그인·구글 가입, 재발급, 로그아웃)는 각 API가 DB를 보고 판단합니다.
 - Redis에 문제가 생겨 두 키를 읽지 못하면 필터는 토큰 서명만 확인하고 통과시킵니다 (WARN 로그). 호출 횟수 제한과 같은 방향입니다. 연결이 끊긴 동안에는 기다리지 않고 바로 통과시키고, 응답이 없을 때는 2초까지만 기다립니다.
 - 정지는 DB(`users.status`, `suspended_until`)에도 기록합니다. 키는 이미 발급된 토큰을 바로 막기 위한 것이고, 로그인할 때는 DB를 봅니다.

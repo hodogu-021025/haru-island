@@ -14,4 +14,4 @@ public record NoticeRequest(
         @PlainText(max = Notice.CONTENT_MAX_LENGTH, message = "내용은 1~" + Notice.CONTENT_MAX_LENGTH + "자로 입력해 주세요")
         String content,
 
-        @NotNull Boolean pinned) {}
+        @NotNull(message = "고정 여부를 골라 주세요") Boolean pinned) {}
