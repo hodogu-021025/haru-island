@@ -938,7 +938,8 @@ function PlaceList({
     const listTop = list.getBoundingClientRect().top
     const tops = items.map((item) => item.getBoundingClientRect().top - listTop)
     items.forEach((item, i) => {
-      item.style.transition = i === from ? 'none' : 'transform 0.2s ease'
+      // "동작 줄이기"면 비켜 주는 줄도 미끄러지지 않고 바로 자리를 옮긴다.
+      item.style.transition = i === from || prefersReducedMotion() ? 'none' : 'transform 0.2s ease'
     })
     row!.classList.add(styles.placeDragging ?? '')
     list.dataset.dragging = ''
@@ -1003,6 +1004,9 @@ function PlaceList({
       onPointerMove={onPointerMove}
       onPointerUp={(event) => finish(event, true)}
       onPointerCancel={(event) => finish(event, false)}
+      // 손잡이가 포인터를 놓치면(다른 창으로 바뀜 등) pointerup이 오지 않으므로 취소로 본다.
+      // 정상적으로 놓은 뒤에도 불리지만, 그때는 이미 끝난 뒤라 아무 일도 하지 않는다.
+      onLostPointerCapture={(event) => finish(event, false)}
     >
       {children}
     </ol>
@@ -1023,7 +1027,8 @@ function finishMotion(items: HTMLElement[]) {
 
 function resetRows(items: HTMLElement[], animate: boolean) {
   items.forEach((item) => {
-    item.style.transition = animate ? `transform ${LIST_MOVE_MS}ms ease` : ''
+    item.style.transition =
+      animate && !prefersReducedMotion() ? `transform ${LIST_MOVE_MS}ms ease` : ''
     item.style.transform = ''
     item.classList.remove(styles.placeDragging ?? '')
     showLiveOrder(item, null)

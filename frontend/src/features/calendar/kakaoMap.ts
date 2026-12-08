@@ -119,7 +119,8 @@ export function useKakaoMap(): KakaoMapState {
         if (active) setState({ status: 'ready', maps })
       },
       (error: unknown) => {
-        console.warn('카카오맵을 불러오지 못했습니다', error)
+        // 키가 없거나 등록하지 않은 주소에서 열면 여기로 온다. 화면은 안내 문구로 바뀌고, 원인은 개발 중에만 콘솔에 남긴다.
+        if (import.meta.env.DEV) console.warn('카카오맵을 불러오지 못했습니다', error)
         if (active) setState({ status: 'error' })
       },
     )
