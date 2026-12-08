@@ -220,7 +220,27 @@ class IslandPresenceTest {
     }
 
     @Test
-    @DisplayName("연결이 끊기면 5초 기다린 뒤 LEAVE가 간다")
+    @DisplayName("isIn은 지금 들어가 있는 섬에서만 true다 (입장 전, 다른 섬으로 옮긴 뒤, 서버가 끊은 뒤에는 false)")
+    void isInFollowsCurrentIsland() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        assertThat(worldFacade.isIn(alice, home)).isFalse();
+
+        enterAndWait(aliceClient, alice, home);
+        assertThat(worldFacade.isIn(alice, home)).isTrue();
+        assertThat(worldFacade.isIn(alice, other)).isFalse();
+
+        // 스냅샷 큐는 이미 구독했으니 입장만 다시 보낸다.
+        aliceClient.sendJson(enter(other), "{}");
+        aliceClient.nextMessage(SNAPSHOT);
+        assertThat(worldFacade.isIn(alice, home)).isFalse();
+        assertThat(worldFacade.isIn(alice, other)).isTrue();
+
+        worldFacade.disconnect(alice, WsCloseReason.LOGGED_OUT);
+        assertThat(worldFacade.isIn(alice, other)).isFalse();
+    }
+
+    @Test
+    @DisplayName("연결이 끊기면 5초 기다린 뒤 LEAVE가 간다. 기다리는 동안은 isIn이 true다")
     void leavesFiveSecondsAfterDisconnect() throws Exception {
         RawStompClient aliceClient = connect(alice);
         enterAndWait(aliceClient, alice, home);
@@ -230,9 +250,11 @@ class IslandPresenceTest {
         aliceClient.closeQuietly();
 
         assertThat(bobClient.nextMessage(presence(home), Duration.ofSeconds(3))).isNull();
+        assertThat(worldFacade.isIn(alice, home)).isTrue();
         String leave = bobClient.nextMessage(presence(home), Duration.ofSeconds(5));
         assertThat(JsonPath.<String>read(leave, "$.type")).isEqualTo("LEAVE");
         assertThat(JsonPath.<Number>read(leave, "$.userId").longValue()).isEqualTo(alice);
+        assertThat(worldFacade.isIn(alice, home)).isFalse();
     }
 
     @Test
