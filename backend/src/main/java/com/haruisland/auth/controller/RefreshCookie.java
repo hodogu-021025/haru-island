@@ -26,14 +26,23 @@ class RefreshCookie {
 
     private final JwtProperties jwtProperties;
 
+    /** 로그아웃·재발급 실패 때 브라우저의 쿠키를 지운다. 속성(경로 등)이 같아야 같은 쿠키로 보고 지운다. */
+    ResponseCookie expired() {
+        return base("").maxAge(0).build();
+    }
+
     /** 수명은 Refresh Token·Redis TTL과 같다. */
     ResponseCookie of(IssuedToken refreshToken) {
-        return ResponseCookie.from(NAME, refreshToken.value())
+        return base(refreshToken.value())
+                .maxAge(jwtProperties.refreshTokenTtl())
+                .build();
+    }
+
+    private static ResponseCookie.ResponseCookieBuilder base(String value) {
+        return ResponseCookie.from(NAME, value)
                 .httpOnly(true)
                 .secure(true)
                 .sameSite("Lax")
-                .path(PATH)
-                .maxAge(jwtProperties.refreshTokenTtl())
-                .build();
+                .path(PATH);
     }
 }

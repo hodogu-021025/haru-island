@@ -7,13 +7,27 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface PaymentRepository extends JpaRepository<Payment, Long> {
+public interface PaymentRepository extends JpaRepository<Payment, Long>, JpaSpecificationExecutor<Payment> {
+
+    /** 관리자 결제 목록의 조건. 비어 있는 값은 거르지 않는다. {@code beforeId}보다 작은 id만 (다음 쪽). */
+    static Specification<Payment> matching(Long userId, Collection<PaymentStatus> statuses, Long beforeId) {
+        Specification<Payment> spec = (root, query, cb) -> root.get("status").in(statuses);
+        if (userId != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("userId"), userId));
+        }
+        if (beforeId != null) {
+            spec = spec.and((root, query, cb) -> cb.lessThan(root.get("id"), beforeId));
+        }
+        return spec;
+    }
 
     Optional<Payment> findByOrderIdAndUserId(String orderId, Long userId);
 
@@ -74,6 +88,15 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     @Query("UPDATE Payment p SET p.status = com.haruisland.shop.domain.PaymentStatus.DONE, p.updatedAt = :now"
             + " WHERE p.id = :id AND p.status = com.haruisland.shop.domain.PaymentStatus.REFUNDING")
     int markDoneIfRefunding(@Param("id") Long id, @Param("now") Instant now);
+
+    /**
+     * 주문이 DONE일 때만 CANCELED로 바꾸고 취소 시각을 저장한다. 토스 취소가 성공했는데 그사이 다른 요청이 거절로 되돌려 DONE이 된 주문을 바로잡을 때만
+     * 쓴다 ({@code RefundRecorder.complete}).
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE Payment p SET p.status = com.haruisland.shop.domain.PaymentStatus.CANCELED, p.canceledAt = :now,"
+            + " p.updatedAt = :now WHERE p.id = :id AND p.status = com.haruisland.shop.domain.PaymentStatus.DONE")
+    int markCanceledIfDone(@Param("id") Long id, @Param("now") Instant now);
 
     /** 주문이 READY일 때만 FAILED로 바꾼다 (토스가 승인을 거절함). */
     @Modifying(flushAutomatically = true)

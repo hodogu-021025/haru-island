@@ -18,7 +18,7 @@ REST 에러는 [CONVENTIONS.md의 에러 응답 형식](../CONVENTIONS.md#error-
 | 409 | `TRIP_DAY_NOT_EMPTY` | 여행 기간을 줄였는데 줄어든 날에 장소가 남아 있음 | "그 날의 장소를 먼저 옮기거나 지워 주세요" |
 | 403 | `SCHEDULE_FORBIDDEN` | 작성자가 아닌 사람의 일정 수정, 작성자·섬장이 아닌 사람의 일정 삭제 ([일정 권한](calendar.md#schedule-permission)) | (정상 화면에서는 버튼이 없음) |
 | 403 | `ACCESS_DENIED` | `ADMIN`이 아닌 사람이 `/api/admin/**` 호출 | (정상 화면에서는 메뉴가 없음) |
-| 403 | `ADMIN_TARGET_FORBIDDEN` | 관리자가 자기 자신이나 다른 관리자를 정지·경고 | "관리자 계정에는 할 수 없습니다" |
+| 403 | `ADMIN_TARGET_FORBIDDEN` | 관리자가 자기 자신이나 다른 관리자를 정지·경고, 자기 계정에 재화 지급·회수 | "관리자 계정에는 할 수 없습니다" |
 | 409 | `ALREADY_REPORTED` | 같은 대상을 다시 신고 | "이미 신고했습니다" |
 | 409 | `TOO_MANY_OPEN_INQUIRIES` | 답변을 기다리는(`OPEN`) 문의가 이미 5개 있는데 새 문의를 씀 | "답변을 기다리는 문의가 5개 있어 더 보낼 수 없습니다" |
 | 409 | `TOO_MANY_PINNED_NOTICES` | 고정 공지가 이미 3개인데 공지를 고정하려 함 | (관리자 화면) "공지는 3개까지 고정할 수 있습니다" |
@@ -31,7 +31,7 @@ REST 에러는 [CONVENTIONS.md의 에러 응답 형식](../CONVENTIONS.md#error-
 | 410 | `INVITE_EXPIRED` | 초대·링크가 만료·취소·폐기됐거나 이미 처리됨, 없는 링크 토큰 | 초대 목록 새로고침 / "유효하지 않은 초대 링크입니다" |
 | 400 | `PAYMENT_AMOUNT_MISMATCH` | 결제 승인 요청 금액이 주문 금액과 다름 | 결제 실패 화면 |
 | 409 | `PAYMENT_ALREADY_PROCESSED` | 이미 승인된 주문을 다시 승인 요청 | 결제 완료 화면 그대로 |
-| 409 | `INSUFFICIENT_BALANCE` | 재화가 아이템 가격보다 적음 | "재화가 부족합니다" + 충전 버튼 |
+| 409 | `INSUFFICIENT_BALANCE` | 재화가 아이템 가격보다 적음, 관리자가 잔액보다 많이 회수하려 함 | "재화가 부족합니다" + 충전 버튼 (관리자 화면은 사유 표시) |
 | 409 | `ITEM_ALREADY_OWNED` | 이미 가진 아이템을 다시 구매 | 보유 표시로 바꿈 |
 | 409 | `REFUND_NOT_ALLOWED` | 충전한 재화를 이미 써서 환불할 수 없음, 이미 취소된 결제 | (관리자 화면) 사유 표시 |
 | 422 | `AI_PARSE_FAILED` | 음성 내용을 일정으로 바꾸지 못함 (날짜·시간·조회 기간을 알 수 없음) | 일반 일정 추가 화면을 열고 인식한 글자를 제목에 넣어 둠 (조회는 캘린더를 이번 주로 열어 줌) |
@@ -69,7 +69,7 @@ HTTP 상태 코드만으로는 프론트가 다음 행동을 정할 수 없습�
 | 409 | `SOCIAL_ALREADY_LINKED` | 그 구글 계정이 이미 다른 회원에 연결돼 있음 | "이미 다른 계정에 연결된 구글 계정입니다" 안내 |
 | 409 | `SOCIAL_ALREADY_CONNECTED` | 이 회원은 이미 구글 계정이 연결돼 있음 | 연결 버튼 대신 연결 상태 표시 |
 | (쿼리) | `OAUTH_FAILED` | 구글 동의 취소, 구글 쪽 오류, 인가 요청·연결 티켓 없음·만료 | "구글 로그인에 실패했습니다" 안내 (구글 콜백 리다이렉트로만 전달) |
-| 403 | `INVALID_ORIGIN` | 허용되지 않은 Origin | (정상 프론트에서는 발생하지 않음) |
+| 403 | `INVALID_ORIGIN` | 쿠키로 인증하는 API(재발급·로그아웃)에 `Origin` 헤더가 없음. 허용 목록 밖의 Origin은 그 앞의 CORS가 본문 없이 403으로 막음 | (정상 프론트에서는 발생하지 않음) |
 | 403 | `ACCOUNT_SUSPENDED` | 정지된 계정의 로그인·재발급·API 호출 (구글 로그인은 `/login?error=ACCOUNT_SUSPENDED`) | "이용이 정지된 계정입니다 (~까지)" 안내 + 로그인 화면. **재발급하지 않음** |
 | 429 | `TOO_MANY_REQUESTS` | 호출 횟수 초과 | 잠시 후 다시 시도 안내 |
 | 500 | `INTERNAL_ERROR` | 서버 내부 오류 | "잠시 후 다시 시도해 주세요" 안내 |

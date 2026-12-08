@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { devPages } from './devRoutes'
-import styles from './HomePage.module.css'
+import styles from './CenteredPage.module.css'
 
 /** 개발용 화면 목록 (/dev). */
 export function DevIndexPage() {

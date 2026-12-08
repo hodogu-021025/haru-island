@@ -246,7 +246,7 @@ class NoticeApiTest {
     }
 
     @Test
-    @DisplayName("제목은 한 줄 1~100자, 내용은 1~5000자, 제어 문자는 안 되고 고정 여부는 꼭 보낸다")
+    @DisplayName("제목은 한 줄 1~100자, 내용은 1~5000자, 제어 문자와 보이지 않는 글자만 있는 글은 안 되고 고정 여부는 꼭 보낸다")
     void validatesInput() throws Exception {
         long adminId = insertUser("ADMIN");
 
@@ -266,6 +266,13 @@ class NoticeApiTest {
                 .andExpect(status().isBadRequest());
         send(post("/api/admin/notices"), adminId, Role.ADMIN, "첫 줄\u2029둘째 줄", "내용", false)
                 .andExpect(status().isBadRequest());
+        // 보이지 않는 글자(줄바꿈 없는 공백, 폭 없는 공백, BOM, 한글 채움 문자)로만 된 글은 빈 글로 본다. 글자 사이에 섞인 것은 받는다
+        send(post("/api/admin/notices"), adminId, Role.ADMIN, "\u00A0\u200B", "내용", false)
+                .andExpect(status().isBadRequest());
+        send(post("/api/admin/notices"), adminId, Role.ADMIN, "제목", "\u3164\n\uFEFF", false)
+                .andExpect(status().isBadRequest());
+        send(post("/api/admin/notices"), adminId, Role.ADMIN, "공지\u00A0안내", "내용", false)
+                .andExpect(status().isCreated());
         send(post("/api/admin/notices"), adminId, Role.ADMIN, "제목", "내용", null)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
@@ -273,7 +280,7 @@ class NoticeApiTest {
                 .andExpect(jsonPath("$.fieldErrors[0].message").value("고정 여부를 골라 주세요"));
 
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM notices", Integer.class))
-                .isEqualTo(1);
+                .isEqualTo(2);
     }
 
     @Test
