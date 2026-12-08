@@ -3,6 +3,7 @@ package com.haruisland.world.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 
+import com.haruisland.auth.AvatarChangedEvent;
 import com.haruisland.common.security.AuthUser;
 import com.haruisland.common.security.Role;
 import com.haruisland.common.websocket.StompTokenVerifier;
@@ -22,9 +23,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 실제 서버에 WebSocket으로 붙어서 섬 입장, 입장·퇴장 알림, 5초 퇴장 대기, 이동 중계를 확인한다 (specs/world.md, specs/island.md의 섬 입장).
@@ -55,6 +58,12 @@ class IslandPresenceTest {
 
     @Autowired
     SimpMessageSendingOperations messaging;
+
+    @Autowired
+    TransactionTemplate transactionTemplate;
+
+    @Autowired
+    ApplicationEventPublisher events;
 
     private final List<RawStompClient> clients = new ArrayList<>();
     private final List<Long> userIds = new ArrayList<>();
@@ -279,7 +288,115 @@ class IslandPresenceTest {
                 .containsExactly(bob);
     }
 
+    @Test
+    @DisplayName("스냅샷의 접속자와 JOIN에 아바타 캐릭터·펫이 담기고, LEAVE에는 담기지 않는다")
+    void snapshotAndJoinCarryAvatar() throws Exception {
+        setAvatar(alice, "character-robot", "animal-dog");
+        RawStompClient bobClient = connect(bob);
+        enterAndWait(bobClient, bob, home);
+        watch(bobClient, presence(home));
+        RawStompClient aliceClient = connect(alice);
+
+        String snapshot = enterAndWait(aliceClient, alice, home);
+
+        String join = bobClient.nextMessage(presence(home));
+        assertThat(JsonPath.<String>read(join, "$.type")).isEqualTo("JOIN");
+        assertThat(JsonPath.<String>read(join, "$.avatar.character")).isEqualTo("character-robot");
+        assertThat(JsonPath.<String>read(join, "$.avatar.pet")).isEqualTo("animal-dog");
+        Map<String, Object> aliceInSnapshot = JsonPath.<List<Map<String, Object>>>read(
+                        snapshot, "$.users[?(@.userId == " + alice + ")]")
+                .getFirst();
+        assertThat(aliceInSnapshot.get("avatar"))
+                .isEqualTo(Map.of("character", "character-robot", "pet", "animal-dog"));
+        // 고른 적이 없는 bob은 기본 캐릭터, 펫 없음이다.
+        Map<String, Object> bobInSnapshot = JsonPath.<List<Map<String, Object>>>read(
+                        snapshot, "$.users[?(@.userId == " + bob + ")]")
+                .getFirst();
+        assertThat(JsonPath.<String>read(bobInSnapshot, "$.avatar.character")).isEqualTo("character-male-a");
+        assertThat(JsonPath.<Object>read(bobInSnapshot, "$.avatar.pet")).isNull();
+
+        worldFacade.disconnect(alice, WsCloseReason.LOGGED_OUT);
+        String leave = bobClient.nextMessage(presence(home), Duration.ofSeconds(2));
+        assertThat(JsonPath.<String>read(leave, "$.type")).isEqualTo("LEAVE");
+        assertThat(JsonPath.<Map<String, Object>>read(leave, "$")).doesNotContainKey("avatar");
+    }
+
+    @Test
+    @DisplayName("섬에 있는 사람이 캐릭터·펫을 바꾸면 커밋 뒤 그 섬에 LOOK이 가고, 나중에 들어온 사람은 바뀐 모습을 받는다")
+    void changingAvatarPublishesLook() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        enterAndWait(aliceClient, alice, home);
+        RawStompClient bobClient = connect(bob);
+        watch(bobClient, presence(home));
+
+        changeAvatar(alice, "character-knight", "animal-fox");
+
+        String look = bobClient.nextMessage(presence(home));
+        assertThat(JsonPath.<String>read(look, "$.type")).isEqualTo("LOOK");
+        assertThat(JsonPath.<Number>read(look, "$.userId").longValue()).isEqualTo(alice);
+        assertThat(JsonPath.<String>read(look, "$.avatar.character")).isEqualTo("character-knight");
+        assertThat(JsonPath.<String>read(look, "$.avatar.pet")).isEqualTo("animal-fox");
+
+        String snapshot = enterAndWait(bobClient, bob, home);
+        assertThat(JsonPath.<List<String>>read(snapshot, "$.users[?(@.userId == " + alice + ")].avatar.pet"))
+                .containsExactly("animal-fox");
+    }
+
+    @Test
+    @DisplayName("5초 안에 다시 붙어 같은 섬에 들어왔는데 그사이 생김새가 바뀌었으면 JOIN 없이 LOOK만 간다")
+    void reconnectWithChangedAvatarSendsOnlyLook() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        enterAndWait(aliceClient, alice, home);
+        RawStompClient bobClient = connect(bob);
+        watch(bobClient, presence(home));
+
+        aliceClient.closeQuietly();
+        aliceClient.closeStatus();
+        // 끊긴 사이 다른 곳에서 바뀌었다 (알림은 놓쳤다고 둔다).
+        setAvatar(alice, "character-alien", "animal-penguin");
+        RawStompClient again = connect(alice);
+        enterAndWait(again, alice, home);
+
+        String look = bobClient.nextMessage(presence(home));
+        assertThat(JsonPath.<String>read(look, "$.type")).isEqualTo("LOOK");
+        assertThat(JsonPath.<String>read(look, "$.avatar.pet")).isEqualTo("animal-penguin");
+        assertThat(bobClient.nextMessage(presence(home), IslandPresence.LEAVE_DELAY.plusSeconds(1)))
+                .isNull();
+    }
+
+    @Test
+    @DisplayName("섬에 없는 사람이 바꾸거나, 바꾸는 트랜잭션이 롤백되면 LOOK을 보내지 않는다")
+    void noLookWhenAbsentOrRolledBack() throws Exception {
+        RawStompClient bobClient = connect(bob);
+        enterAndWait(bobClient, bob, home);
+        watch(bobClient, presence(home));
+
+        // alice는 섬에 들어오지 않았다.
+        changeAvatar(alice, "character-knight", null);
+        // bob 자신의 변경이지만 롤백된다.
+        transactionTemplate.executeWithoutResult(status -> {
+            events.publishEvent(new AvatarChangedEvent(bob, "character-zombie", "animal-crab"));
+            status.setRollbackOnly();
+        });
+
+        assertThat(bobClient.nextMessage(presence(home), QUIET)).isNull();
+    }
+
     // ---- 도우미 ----
+
+    /** 회원의 캐릭터·펫을 DB에 바로 넣는다 (입장할 때 읽는 값). */
+    private void setAvatar(long userId, String character, String pet) {
+        jdbcTemplate.update(
+                "UPDATE users SET avatar_character = ?, avatar_pet = ? WHERE id = ?", character, pet, userId);
+    }
+
+    /** 내 정보에서 캐릭터·펫을 바꾼 것과 같다: 값을 바꾸고 같은 트랜잭션에서 이벤트를 낸 뒤 커밋한다. */
+    private void changeAvatar(long userId, String character, String pet) {
+        transactionTemplate.executeWithoutResult(status -> {
+            setAvatar(userId, character, pet);
+            events.publishEvent(new AvatarChangedEvent(userId, character, pet));
+        });
+    }
 
     private static final String SNAPSHOT = "/user/queue/island/snapshot";
     private static final String ERRORS = "/user/queue/errors";

@@ -106,7 +106,7 @@ Authorization: Bearer <Access Token>
 <a id="avatar"></a>
 ### 아바타 캐릭터·펫
 
-3D 섬에서 보이는 내 아바타의 캐릭터 모델과, 아바타를 따라다니는 펫입니다. 다른 섬원에게도 보입니다 (섬 입장 스냅샷·`JOIN`에 넣고 바꾸면 알리는 형식은 다음 단계에서 [world.md](world.md)에 적습니다).
+3D 섬에서 보이는 내 아바타의 캐릭터 모델과, 아바타를 따라다니는 펫입니다. 다른 섬원에게도 보입니다 (섬 입장 스냅샷·`JOIN`에 넣고, 섬에 있는 동안 바꾸면 `LOOK`으로 알립니다. 형식은 [world.md](world.md#presence)).
 
 ```http
 PUT /api/me/avatar

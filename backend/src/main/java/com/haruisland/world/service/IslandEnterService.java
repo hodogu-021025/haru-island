@@ -1,9 +1,11 @@
 package com.haruisland.world.service;
 
+import com.haruisland.auth.AuthFacade;
+import com.haruisland.auth.AvatarLook;
 import com.haruisland.common.time.AppTime;
 import com.haruisland.island.IslandFacade;
 import com.haruisland.world.dto.IslandSnapshot;
-import com.haruisland.world.dto.UserPose;
+import com.haruisland.world.dto.PresentUser;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +20,7 @@ public class IslandEnterService {
     static final String SNAPSHOT_QUEUE = "/queue/island/snapshot";
 
     private final IslandFacade islandFacade;
+    private final AuthFacade authFacade;
     private final StompSessionRegistry registry;
     private final SimpMessageSendingOperations messaging;
     private final AppTime appTime;
@@ -31,13 +34,16 @@ public class IslandEnterService {
      */
     public void enter(Long userId, String sessionId, Long islandId) {
         islandFacade.requireMember(islandId, userId);
+        // 생김새(캐릭터·펫)는 들어올 때 한 번 읽어 접속자 정보에 둔다. 바뀌면 AvatarChangedEvent로 받아 고친다 (AvatarChangeListener).
+        // 잠금 안에서 DB를 읽지 않으려고 넣기 전에 읽는다.
+        AvatarLook avatar = authFacade.findAvatar(userId);
         // 확인 뒤 그 사이에 섬에서 내보내져 연결이 끊겼으면 넣지 않는다. 연결이 닫히는 중이라 스냅샷도 보내지 않는다.
-        Optional<List<UserPose>> entered = registry.enterIfCurrent(userId, sessionId, islandId);
+        Optional<List<PresentUser>> entered = registry.enterIfCurrent(userId, sessionId, islandId, avatar);
         if (entered.isEmpty()) {
             return;
         }
-        List<UserPose> users = entered.get();
-        // 테마는 상점의 아이템이 생기면 채운다. 착용 아이템은 섬 꾸미기 설계 때 형식을 정한다 (specs/shop.md).
+        List<PresentUser> users = entered.get();
+        // 테마는 상점의 아이템이 생기면 채운다.
         IslandSnapshot snapshot = new IslandSnapshot(islandId, users, null, appTime.now());
         messaging.convertAndSendToUser(String.valueOf(userId), SNAPSHOT_QUEUE, snapshot);
     }
