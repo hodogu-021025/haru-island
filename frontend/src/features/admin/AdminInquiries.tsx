@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { getApiError, getHttpStatus } from '@/shared/api'
 import {
@@ -32,8 +32,19 @@ const FILTERS: { status: InquiryStatus | undefined; label: string }[] = [
   { status: 'CLOSED', label: STATUS_LABELS.CLOSED },
 ]
 
-/** 고른 문의는 주소의 ?inquiry= 에 둔다. 새로고침해도 같은 문의가 열린다. */
+/** 고른 문의는 주소의 ?inquiry= 에, 고른 상태 칩은 ?status= 에 둔다. 새로고침이나 뒤로 가기에도 같은 화면이 열린다. */
 const SELECTED_PARAM = 'inquiry'
+const STATUS_PARAM = 'status'
+/** [전체] 칩을 주소에 남길 때 쓰는 값. 칩 값이 없으면(처음 들어옴) 답변 대기다. */
+const ALL = 'ALL'
+
+function statusFromParam(value: string | null): InquiryStatus | undefined {
+  if (value === ALL) return undefined
+  return (
+    FILTERS.find((filter) => filter.status !== undefined && filter.status === value)?.status ??
+    'OPEN'
+  )
+}
 
 /** 서버처럼 앞뒤 공백을 뺀 뒤 센다 (이모지도 한 글자). */
 function countChars(text: string): number {
@@ -42,15 +53,47 @@ function countChars(text: string): number {
 
 /** 문의 메뉴 (specs/admin.md 1순위): 목록에서 고르고, 옆에서 읽고 답하거나 종료한다. */
 export function AdminInquiries() {
-  const [status, setStatus] = useState<InquiryStatus | undefined>('OPEN')
   const [searchParams, setSearchParams] = useSearchParams()
-  const selectedId = Number(searchParams.get(SELECTED_PARAM)) || undefined
+  const status = statusFromParam(searchParams.get(STATUS_PARAM))
+  const selected = searchParams.get(SELECTED_PARAM)
+  // 주소를 손으로 고쳐 0, 음수, 소수, 글자가 들어오면 고르지 않은 것으로 본다.
+  const selectedNumber = Number(selected)
+  const selectedId =
+    Number.isSafeInteger(selectedNumber) && selectedNumber > 0 ? selectedNumber : undefined
   const stats = useAdminStats()
   const openCount = stats.data?.openInquiries
 
-  const select = (id: number) => {
+  // 쓰던 답변이 있는데 다른 문의를 고르면 바로 옮기지 않고, 오른쪽 칸 위에서 버려도 되는지 묻는다 (공지 화면과 같음).
+  // 어느 문의에서 생긴 것인지 함께 두어, 뒤로 가기처럼 주소만 바뀌면 저절로 없는 것으로 본다.
+  const [dirtyAt, setDirtyAt] = useState<string | null>(null)
+  const [leaveRequest, setLeaveRequest] = useState<{ from: string | null; id: number }>()
+  const dirty = dirtyAt !== null && dirtyAt === selected
+  const leaveTo = leaveRequest && leaveRequest.from === selected ? leaveRequest : undefined
+
+  const go = (id: number) => {
+    setDirtyAt(null)
+    setLeaveRequest(undefined)
     setSearchParams((params) => {
       params.set(SELECTED_PARAM, String(id))
+      return params
+    })
+  }
+
+  const select = (id: number) => {
+    // 지금 보고 있는 문의를 다시 누르면 아무것도 하지 않는다.
+    if (id === selectedId) return
+    if (dirty) setLeaveRequest({ from: selected, id })
+    else go(id)
+  }
+
+  const changeDirty = (next: boolean) => {
+    setDirtyAt(next ? selected : null)
+    if (!next) setLeaveRequest(undefined)
+  }
+
+  const setFilter = (next: InquiryStatus | undefined) => {
+    setSearchParams((params) => {
+      params.set(STATUS_PARAM, next ?? ALL)
       return params
     })
   }
@@ -65,7 +108,7 @@ export function AdminInquiries() {
             type="button"
             className={filter.status === status ? styles.chipActive : styles.chip}
             aria-pressed={filter.status === status}
-            onClick={() => setStatus(filter.status)}
+            onClick={() => setFilter(filter.status)}
           >
             {filter.label}
             {filter.status === 'OPEN' && openCount != null && ` ${openCount}`}
@@ -74,12 +117,35 @@ export function AdminInquiries() {
       </div>
       <div className={styles.layout}>
         <InquiryList status={status} selectedId={selectedId} onSelect={select} />
-        {selectedId === undefined ? (
-          <p className={`${styles.panel} ${common.hint}`}>목록에서 문의를 골라 주세요.</p>
-        ) : (
-          // 다른 문의를 고르면 쓰던 답변과 안내 문구를 비운다.
-          <InquiryDetail key={selectedId} id={selectedId} />
-        )}
+        <div className={styles.side}>
+          {leaveTo && (
+            <div className={styles.leaveConfirm} role="alert">
+              <p className={styles.confirmText}>저장하지 않은 답변이 있어요.</p>
+              <div className={styles.confirmButtons}>
+                <button
+                  type="button"
+                  className={common.button}
+                  onClick={() => setLeaveRequest(undefined)}
+                >
+                  계속 쓰기
+                </button>
+                <button
+                  type="button"
+                  className={styles.dangerButton}
+                  onClick={() => go(leaveTo.id)}
+                >
+                  나가기
+                </button>
+              </div>
+            </div>
+          )}
+          {selectedId === undefined ? (
+            <p className={`${styles.panel} ${common.hint}`}>목록에서 문의를 골라 주세요.</p>
+          ) : (
+            // 다른 문의를 고르면 쓰던 답변과 안내 문구를 비운다.
+            <InquiryDetail key={selectedId} id={selectedId} onDirtyChange={changeDirty} />
+          )}
+        </div>
       </div>
     </section>
   )
@@ -169,7 +235,13 @@ function failureMessage(error: unknown, conflict: string): string {
   )
 }
 
-function InquiryDetail({ id }: { id: number }) {
+type InquiryDetailProps = {
+  id: number
+  /** 쓰던 답변이 있는지 알린다. 상세가 닫히면(다른 문의, 뒤로 가기) false로 알린다. */
+  onDirtyChange: (dirty: boolean) => void
+}
+
+function InquiryDetail({ id, onDirtyChange }: InquiryDetailProps) {
   const inquiry = useAdminInquiry(id)
 
   if (inquiry.isPending) {
@@ -190,13 +262,31 @@ function InquiryDetail({ id }: { id: number }) {
       </div>
     )
   }
-  return <InquiryView inquiry={inquiry.data} />
+  return <InquiryView inquiry={inquiry.data} onDirtyChange={onDirtyChange} />
 }
 
-function InquiryView({ inquiry }: { inquiry: AdminInquiry }) {
+function InquiryView({
+  inquiry,
+  onDirtyChange,
+}: {
+  inquiry: AdminInquiry
+  onDirtyChange: (dirty: boolean) => void
+}) {
   const changeStatus = useChangeInquiryStatus(inquiry.id)
   // 답변 요청은 여기서 들고 있는다. 409(다른 관리자가 먼저 답함)면 새로 받은 답변이 보이며 답변 칸이 사라지는데, 안내 문구는 남아야 한다.
   const answer = useAnswerInquiry(inquiry.id)
+  // 쓰던 답변도 여기서 들고 있는다. 409로 답변 칸이 사라져도 내가 쓴 글을 보여 줘 옮겨 적을 수 있게 한다.
+  const [draft, setDraft] = useState('')
+  const hasDraft = inquiry.answer === null && countChars(draft) > 0
+
+  const onDirtyChangeRef = useRef(onDirtyChange)
+  useEffect(() => {
+    onDirtyChangeRef.current = onDirtyChange
+  })
+  useEffect(() => {
+    onDirtyChangeRef.current(hasDraft)
+  }, [hasDraft])
+  useEffect(() => () => onDirtyChangeRef.current(false), [])
   // [종료]를 누르면 사유 칸을 펼친다. 끝나면(닫히면) 접는다.
   const [closing, setClosing] = useState(false)
   // 닫았는데 다른 관리자가 먼저 닫아서 내 사유 대신 그쪽 사유가 남았을 때의 안내.
@@ -232,7 +322,12 @@ function InquiryView({ inquiry }: { inquiry: AdminInquiry }) {
           <p className={styles.body}>{inquiry.answer}</p>
         </section>
       ) : (
-        <AnswerForm answer={answer} />
+        <AnswerForm
+          answer={answer}
+          draft={draft}
+          onDraftChange={setDraft}
+          onAnswered={() => setDraft('')}
+        />
       )}
       {answer.isError && (
         <p className={common.errorText} role="alert">
@@ -241,6 +336,13 @@ function InquiryView({ inquiry }: { inquiry: AdminInquiry }) {
             '다른 관리자가 먼저 답변했어요. 새로 불러온 답변을 확인해 주세요.',
           )}
         </p>
+      )}
+      {inquiry.answer !== null && getHttpStatus(answer.error) === 409 && countChars(draft) > 0 && (
+        // 등록되지 않은 내 답변. 회원에게는 가지 않았고, 필요하면 옮겨 적을 수 있게 그대로 보여 준다.
+        <section className={styles.answer} aria-label="등록되지 않은 내 답변">
+          <p className={styles.meta}>등록되지 않은 내 답변</p>
+          <p className={styles.body}>{draft}</p>
+        </section>
       )}
 
       <div className={styles.statusRow}>
@@ -311,9 +413,15 @@ function InquiryView({ inquiry }: { inquiry: AdminInquiry }) {
   )
 }
 
-function AnswerForm({ answer }: { answer: ReturnType<typeof useAnswerInquiry> }) {
+type AnswerFormProps = {
+  answer: ReturnType<typeof useAnswerInquiry>
+  draft: string
+  onDraftChange: (draft: string) => void
+  onAnswered: () => void
+}
+
+function AnswerForm({ answer, draft, onDraftChange, onAnswered }: AnswerFormProps) {
   const fieldId = useId()
-  const [draft, setDraft] = useState('')
   const [inputError, setInputError] = useState<string>()
   const length = countChars(draft)
 
@@ -327,7 +435,7 @@ function AnswerForm({ answer }: { answer: ReturnType<typeof useAnswerInquiry> })
       setInputError(`답변은 ${ANSWER_MAX_LENGTH}자까지 쓸 수 있어요.`)
       return
     }
-    answer.mutate(draft.trim())
+    answer.mutate(draft.trim(), { onSuccess: onAnswered })
   }
 
   return (
@@ -343,7 +451,7 @@ function AnswerForm({ answer }: { answer: ReturnType<typeof useAnswerInquiry> })
         placeholder="회원에게 보낼 답변을 써 주세요"
         aria-invalid={inputError ? true : undefined}
         onChange={(event) => {
-          setDraft(event.target.value)
+          onDraftChange(event.target.value)
           setInputError(undefined)
           answer.reset()
         }}

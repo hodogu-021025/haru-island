@@ -269,6 +269,23 @@ class PaymentApiTest {
     }
 
     @Test
+    @DisplayName("토스 승인 뒤 반영이 실패하면(지갑 없음 등) 500 대신 다시 시도하라는 PAYMENT_CONFIRM_FAILED이고 주문 번호를 ERROR로 남긴다")
+    void approveFailsAfterToss(CapturedOutput output) throws Exception {
+        long userId = insertUserWithBalance(0);
+        String orderId = createOrder(userId);
+        // 반영 중 업무 규칙이 아닌 예외가 나게 지갑을 없앤다 (DB 연결 끊김 같은 경우를 대신함).
+        jdbcTemplate.update("DELETE FROM wallets WHERE user_id = ?", userId);
+        tossApproves(orderId, 1000);
+
+        confirmRequest(userId, orderId, 1000)
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value("PAYMENT_CONFIRM_FAILED"))
+                .andExpect(jsonPath("$.message").value("결제 결과를 반영하지 못했습니다. 잠시 후 다시 시도해 주세요"));
+
+        assertThat(output).contains("토스 승인 뒤 반영하지 못함").contains(orderId);
+    }
+
+    @Test
     @DisplayName("토스가 승인한 결제가 이 주문과 다르면(다른 주문·금액) 재화를 넣지 않는다")
     void approvedForAnotherOrder() throws Exception {
         long userId = insertUserWithBalance(0);

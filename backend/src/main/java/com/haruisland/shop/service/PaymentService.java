@@ -96,7 +96,7 @@ public class PaymentService {
                             approved.totalAmount());
                     throw new BusinessException(ShopErrorCode.PAYMENT_CONFIRM_FAILED);
                 }
-                yield chargeRecorder.approve(payment.getId(), approved.paymentKey(), approved.approvedAt());
+                yield approveOrRetry(payment, approved);
             }
             case TossResult.Rejected rejected -> {
                 chargeRecorder.fail(payment.getId());
@@ -106,6 +106,26 @@ public class PaymentService {
             case TossResult.Unknown unknown ->
                 throw new BusinessException(ShopErrorCode.PAYMENT_CONFIRM_FAILED, "결제 결과를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요");
         };
+    }
+
+    /**
+     * 토스가 승인한 결제를 반영한다. 반영이 업무 규칙이 아닌 이유(DB 연결 끊김, 시간 초과 등)로 실패하면 트랜잭션이 롤백되어 주문은 READY로 남고, 돈은 나갔는데
+     * 재화가 없는 상태가 된다. 이때 500 대신 "다시 시도" 502로 답한다: 같은 값으로 다시 승인을 요청하면 토스가 같은 승인 결과를 돌려주어 이어서 처리된다
+     * (Idempotency-Key). 관리자가 찾을 수 있게 주문 번호와 함께 ERROR로 남긴다.
+     */
+    private ChargeResponse approveOrRetry(Payment payment, TossResult.Approved approved) {
+        try {
+            return chargeRecorder.approve(payment.getId(), approved.paymentKey(), approved.approvedAt());
+        } catch (BusinessException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            log.error(
+                    "토스 승인 뒤 반영하지 못함 (주문 READY, 다시 승인하면 이어서 처리됨): paymentId={}, orderId={}",
+                    payment.getId(),
+                    payment.getOrderId(),
+                    e);
+            throw new BusinessException(ShopErrorCode.PAYMENT_CONFIRM_FAILED, "결제 결과를 반영하지 못했습니다. 잠시 후 다시 시도해 주세요");
+        }
     }
 
     /** 내 결제 내역 (최근 50개, 최신순). 결제창만 열고 끝낸 주문(READY)은 뺀다. */

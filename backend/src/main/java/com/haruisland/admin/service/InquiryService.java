@@ -36,11 +36,13 @@ public class InquiryService {
      */
     @Transactional
     public InquiryResponse create(Long userId, CreateInquiryRequest request) {
-        rateLimiter.checkUser("inquiry", userId, rateLimits.inquiry());
         inquiryRepository.lockWritesOf(WRITE_LOCK_NAMESPACE, userId);
         if (inquiryRepository.countByUserIdAndStatus(userId, InquiryStatus.OPEN) >= Inquiry.MAX_OPEN_PER_USER) {
             throw new BusinessException(AdminErrorCode.TOO_MANY_OPEN_INQUIRIES);
         }
+        // 시간당 횟수는 실제로 쓸 수 있을 때만 센다. 먼저 세면 열린 문의가 꽉 찬 회원이 409를 받는 동안에도 횟수가 깎여,
+        // 관리자가 답한 뒤에도 한동안 429를 받는다.
+        rateLimiter.checkUser("inquiry", userId, rateLimits.inquiry());
         Inquiry inquiry =
                 inquiryRepository.save(Inquiry.write(userId, request.category(), request.title(), request.content()));
         return InquiryResponse.from(inquiry);

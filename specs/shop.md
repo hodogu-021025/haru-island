@@ -50,6 +50,7 @@
 - **승인 요청과 응답**: 본문 `{ paymentKey, orderId, amount }`(성공 주소에 붙어 온 값 그대로) → `200 { "orderId": "haru_…", "currencyAmount": 100, "balance": 120 }`. `balance`는 충전 뒤 잔액입니다.
   - 남의 주문이거나 없는 주문은 `404 NOT_FOUND`, READY가 아닌 주문(이미 승인·실패)은 `409 PAYMENT_ALREADY_PROCESSED`입니다.
   - 조회로도 결과를 모르면 `502 PAYMENT_CONFIRM_FAILED`이고 주문은 READY로 남습니다. 같은 값으로 다시 승인을 요청하면 이어서 처리됩니다.
+  - 토스는 승인했는데 우리 쪽 반영이 실패하면(DB 연결 끊김 등) 반영 트랜잭션이 롤백되어 주문은 READY로 남고, 마찬가지로 `502 PAYMENT_CONFIRM_FAILED`("잠시 후 다시 시도")로 답합니다. 같은 값으로 다시 승인을 요청하면 토스가 같은 승인 결과를 돌려주어 이어서 처리됩니다. 관리자가 찾을 수 있게 주문 번호를 ERROR 로그로 남깁니다.
   - 조회한 결제의 주문 번호가 이 주문과 다르면(다른 주문의 결제 키를 보낸 경우) 결과를 모르는 것으로 봅니다. 그 결제가 거절된 것이지 이 주문이 거절된 것은 아니라서, 주문을 FAILED로 바꾸지 않고 READY로 둡니다.
   - **결제 수단은 카드(간편결제 포함)만** 엽니다. 가상계좌는 입금 전까지 토스 상태가 `WAITING_FOR_DEPOSIT`이라 승인 시점에 재화를 넣을 수 없고, 입금 알림(웹훅)도 받지 않기 때문입니다.
 - **내 결제 내역** (`GET /api/payments/me`): `{ items: [{ orderId, packageName, amount, currencyAmount, status, approvedAt, canceledAt, createdAt }] }`, 최근 50개, 최신순. 결제창만 열고 끝낸 READY 주문은 빼고 보여 줍니다.
