@@ -106,7 +106,10 @@
   letter-spacing: -0.02em;
 }
 
-/* 넓은 화면은 왼쪽에 날짜별 장소, 오른쪽에 지도. 좁으면 장소 목록 아래에 지도가 온다 (specs/trip.md). */
+/*
+ * 여행 상세: 왼쪽은 날짜별 일정표, 오른쪽은 지도. 좁으면 일정표 아래에 지도 (specs/trip.md).
+ * 일정표는 상자를 겹겹이 두지 않고 글자 크기·굵기와 가는 선으로만 나눈다. 고치는 버튼은 ⋯ 메뉴에 모아 둔다.
+ */
 .detailBody {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -115,58 +118,108 @@
 
 @media (width >= 840px) {
   .detailBody {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 28px;
   }
 }
 
-.days {
+.itinerary {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 4px;
   min-width: 0;
 }
 
+/* ── 장소 찾기 ── */
 .search {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  color: var(--isle-ink-3);
-  font-size: 0.8125rem;
+  position: relative;
+  margin-bottom: 12px;
 }
 
-/* 검색창과 [검색] 버튼 한 줄 */
-.searchRow {
-  display: flex;
-  gap: 8px;
-}
-
-.searchRow input {
-  flex: 1;
-  min-width: 0;
-}
-
-/* 검색 결과: 고르면 지도에 보이는 날의 맨 뒤에 담긴다 */
-.results {
-  border: 1px solid var(--isle-line);
-  border-radius: var(--isle-radius);
-  background: #fff;
-}
-
-.resultsHeader {
+.searchBar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 10px 8px 14px;
-  border-bottom: 1px solid var(--isle-line);
+  height: 44px;
+  padding: 0 4px 0 14px;
+  border: 1px solid var(--isle-line);
+  border-radius: 12px;
+  background: #fff;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.searchBar:focus-within {
+  border-color: var(--isle-accent);
+  box-shadow: var(--isle-focus);
+}
+
+.searchInput {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--isle-ink);
+  font: inherit;
+  font-size: 0.9375rem;
+}
+
+.searchInput::placeholder {
+  color: var(--isle-ink-3);
+}
+
+.searchButton {
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--isle-ink);
+  color: #fff;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.searchButton:disabled {
+  background: var(--isle-line);
+  color: var(--isle-ink-3);
+  cursor: default;
+}
+
+.searchButton:focus-visible {
+  outline: none;
+  box-shadow: var(--isle-focus);
+}
+
+/* 결과는 아래 일정표를 밀지 않고 위에 펼친다 */
+.results {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  z-index: 5;
+  overflow: hidden;
+  border: 1px solid var(--isle-line);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgb(43 41 37 / 14%);
+}
+
+.resultsNote {
+  margin: 0;
+  padding: 14px 16px;
   color: var(--isle-ink-2);
   font-size: 0.8125rem;
 }
 
 .resultList {
-  max-height: 280px;
+  max-height: 320px;
   margin: 0;
-  padding: 0;
+  padding: 4px 0;
   overflow-y: auto;
   list-style: none;
 }
@@ -174,12 +227,12 @@
 .result {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 10px 8px 14px;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
 }
 
-.result:not(:last-child) {
-  border-bottom: 1px solid var(--isle-line);
+.result + .result {
+  border-top: 1px solid var(--isle-line-soft);
 }
 
 .resultBody {
@@ -190,22 +243,86 @@
   min-width: 0;
 }
 
-.day {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.resultName {
+  margin: 0;
+  color: var(--isle-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
-/* 날 제목을 누르면 그 날을 지도에 보여 준다 */
+.resultCategory {
+  margin-left: 6px;
+  color: var(--isle-ink-3);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.resultAddress {
+  margin: 0;
+  overflow: hidden;
+  color: var(--isle-ink-3);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resultAdd {
+  flex: none;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--isle-accent);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--isle-accent);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.resultAdd:hover:not(:disabled) {
+  background: var(--isle-accent);
+  color: #fff;
+}
+
+.resultAdd:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.resultAdd:focus-visible {
+  outline: none;
+  box-shadow: var(--isle-focus);
+}
+
+.resultAdded {
+  flex: none;
+  color: var(--isle-ink-3);
+  font-size: 0.75rem;
+}
+
+/* ── 날짜별 일정표 ── */
+.day {
+  padding: 14px 0 6px;
+  border-top: 1px solid var(--isle-line-soft);
+}
+
+.dayHead {
+  margin: 0 0 6px;
+}
+
+/* "1일째  12월 19일 (토)  ·  3곳". 누르면 그 날을 지도에 보여 준다. */
 .dayButton {
-  display: inline-flex;
+  display: flex;
   align-items: baseline;
   gap: 8px;
-  padding: 0;
+  width: 100%;
+  padding: 2px 0;
   border: 0;
   background: none;
-  color: inherit;
+  color: var(--isle-ink-3);
   font: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
@@ -215,25 +332,41 @@
   box-shadow: var(--isle-focus);
 }
 
-.daySelected .dayButton {
-  color: var(--isle-accent);
+.dayNumber {
+  color: var(--isle-ink-2);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
-/* "1일째  12월 19일 (토)" */
-.dayTitle {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 0 0 6px;
+.daySelected .dayNumber {
   color: var(--isle-ink);
-  font-size: 0.9375rem;
-  font-weight: 700;
+}
+
+.daySelected .dayButton::before {
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  margin-right: -2px;
+  border-radius: 50%;
+  background: var(--isle-accent);
+  content: '';
 }
 
 .dayDate {
+  font-size: 0.8125rem;
+}
+
+.dayCount {
+  margin-left: auto;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.dayEmpty {
+  margin: 0 0 8px;
   color: var(--isle-ink-3);
   font-size: 0.8125rem;
-  font-weight: 500;
 }
 
 /* 동선: 번호 점 사이를 점선으로 잇는다 */
@@ -248,17 +381,29 @@
 .place {
   position: relative;
   display: flex;
-  gap: 14px;
-  padding: 10px 8px 14px 0;
+  gap: 12px;
+  margin: 0 -8px;
+  padding: 8px;
+  border-radius: 10px;
+  transition: background-color 0.15s;
 }
 
 .place:not(:last-child)::before {
   position: absolute;
-  top: 38px;
-  bottom: -10px;
-  left: 13px;
+  top: 36px;
+  bottom: -8px;
+  left: 20px;
   border-left: 2px dashed #e6c9a0;
   content: '';
+}
+
+.place:hover {
+  background: var(--isle-surface-2);
+}
+
+.placeActive,
+.placeActive:hover {
+  background: var(--isle-accent-soft);
 }
 
 .order {
@@ -268,103 +413,190 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border: 2px solid var(--isle-surface);
   border-radius: 50%;
   background: var(--isle-amber);
-  box-shadow: 0 0 0 1px #e6c9a0;
   color: #fff;
   font-size: 0.75rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
+.placeActive .order {
+  background: var(--isle-accent);
+}
+
 .placeBody {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
-  padding-top: 3px;
-  color: var(--isle-ink-3);
-  font-size: 0.8125rem;
+}
+
+.placeRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+/* 장소 이름·주소 전체가 "지도에서 보기" 버튼 */
+.placeMain {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 2px 0 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.placeMain:focus-visible {
+  border-radius: 4px;
+  outline: none;
+  box-shadow: var(--isle-focus);
 }
 
 .placeName {
-  margin: 0;
   color: var(--isle-ink);
   font-size: 0.9375rem;
   font-weight: 600;
 }
 
+.placeAddress {
+  overflow: hidden;
+  color: var(--isle-ink-3);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .memo {
-  margin: 6px 0 2px;
+  margin: 2px 0 0;
   padding: 6px 10px;
-  border-left: 3px solid #e6c9a0;
-  border-radius: 0 8px 8px 0;
+  border-left: 2px solid #e6c9a0;
   background: var(--isle-amber-soft);
   color: var(--isle-ink);
   font-size: 0.8125rem;
 }
 
-.placeActions {
+.removeConfirm {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  margin-top: 8px;
-}
-
-/* 장소 조작 버튼: 작고 조용하게. 마우스를 올리면 또렷해진다. */
-.iconButton,
-.textButton,
-.daySelect {
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--isle-line);
-  border-radius: 8px;
-  background: #fff;
+  gap: 6px;
+  margin-top: 4px;
   color: var(--isle-ink-2);
-  font: inherit;
-  font-size: 0.75rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background-color 0.15s,
-    color 0.15s;
+  font-size: 0.8125rem;
 }
 
-.iconButton:hover:not(:disabled),
-.textButton:hover:not(:disabled),
-.daySelect:hover:not(:disabled) {
-  background: var(--isle-surface-2);
+/* ── ⋯ 메뉴 ── */
+.menuRoot {
+  position: relative;
+  flex: none;
+}
+
+/* 평소엔 옅게 두고, 그 장소에 마우스를 올리거나 고를 때 또렷해진다 */
+.menuButton {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--isle-ink-3);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.5;
+  transition:
+    opacity 0.15s,
+    background-color 0.15s;
+}
+
+.place:hover .menuButton,
+.placeActive .menuButton,
+.menuButton[aria-expanded='true'],
+.menuButton:focus-visible {
+  opacity: 1;
+}
+
+.menuButton:hover,
+.menuButton[aria-expanded='true'] {
+  background: rgb(43 41 37 / 6%);
   color: var(--isle-ink);
 }
 
-.iconButton:focus-visible,
-.textButton:focus-visible,
-.daySelect:focus-visible {
+.menuButton:focus-visible {
   outline: none;
   box-shadow: var(--isle-focus);
 }
 
-.iconButton {
-  min-width: 28px;
-  padding: 0;
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  min-width: 168px;
+  padding: 4px;
+  border: 1px solid var(--isle-line);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 10px 28px rgb(43 41 37 / 14%);
 }
 
-.iconButton:disabled,
-.daySelect:disabled {
-  opacity: 0.35;
+.menuMeta {
+  margin: 0;
+  padding: 6px 10px 8px;
+  border-bottom: 1px solid var(--isle-line-soft);
+  margin-bottom: 4px;
+  color: var(--isle-ink-3);
+  font-size: 0.75rem;
+}
+
+.menuItem {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--isle-ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menuItem:hover:not(:disabled),
+.menuItem:focus-visible {
+  outline: none;
+  background: var(--isle-surface-2);
+}
+
+.menuItem:disabled {
+  color: var(--isle-ink-3);
+  opacity: 0.5;
   cursor: default;
+}
+
+.menuDanger {
+  color: var(--isle-danger);
 }
 
 .memoForm {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin: 6px 0 2px;
+  margin-top: 2px;
 }
 
 .memoRow {
@@ -373,52 +605,13 @@
   gap: 8px;
 }
 
-/* 오른쪽 지도 칸: 목록을 내려도 지도는 보이게 붙여 둔다 */
+/* ── 지도 ── */
+/* 목록을 내려도 지도는 보이게 붙여 두고, 창 높이에 맞춰 크게 쓴다 */
 .mapColumn {
   position: sticky;
   top: 0;
   align-self: start;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
   min-width: 0;
-}
-
-/* 지도에 볼 날 고르기 */
-.dayTabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.dayTab {
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--isle-line);
-  border-radius: 999px;
-  background: #fff;
-  color: var(--isle-ink-2);
-  font: inherit;
-  font-size: 0.75rem;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.dayTab:hover {
-  background: var(--isle-surface-2);
-}
-
-.dayTab:focus-visible {
-  outline: none;
-  box-shadow: var(--isle-focus);
-}
-
-.dayTabSelected,
-.dayTabSelected:hover {
-  border-color: var(--isle-accent);
-  background: var(--isle-accent-soft);
-  color: var(--isle-accent);
-  font-weight: 700;
 }
 
 .mapFrame {
@@ -431,20 +624,68 @@
 
 .mapCanvas {
   width: 100%;
-  height: 380px;
+  height: clamp(360px, calc(100vh - 300px), 600px);
 }
 
-/* 지도 위 가운데 안내 (불러오는 중, 장소 없음). 지도 조작은 막지 않는다. */
-.mapNote {
+/* 지도 위 왼쪽 위: 날 고르기 */
+.mapToolbar {
   position: absolute;
   top: 12px;
+  left: 12px;
+  z-index: 3;
+  max-width: calc(100% - 24px);
+}
+
+.dayTabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 94%);
+  box-shadow: 0 2px 8px rgb(43 41 37 / 14%);
+}
+
+.dayTab {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--isle-ink-2);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.dayTab:hover {
+  color: var(--isle-ink);
+}
+
+.dayTab:focus-visible {
+  outline: none;
+  box-shadow: var(--isle-focus);
+}
+
+.dayTabSelected,
+.dayTabSelected:hover {
+  background: var(--isle-ink);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* 지도 아래 가운데 안내 (불러오는 중, 장소 없음). 지도 조작은 막지 않는다. */
+.mapNote {
+  position: absolute;
+  bottom: 16px;
   left: 50%;
   z-index: 2;
   margin: 0;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 92%);
-  color: var(--isle-ink-2);
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgb(43 41 37 / 78%);
+  color: #fff;
   font-size: 0.75rem;
   white-space: nowrap;
   transform: translateX(-50%);
@@ -460,31 +701,40 @@
   min-width: 26px;
   height: 26px;
   padding: 0 6px;
-  white-space: nowrap;
   border: 2px solid #fff;
-  border-radius: 50%;
-  background: var(--isle-amber, #c47a26);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 30%);
+  border-radius: 13px;
+  background: #c47a26;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 30%);
   color: #fff;
   font-size: 0.75rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   cursor: zoom-in;
+  transition: transform 0.15s;
+}
+
+.pin:hover {
+  transform: scale(1.08);
 }
 
 .pinGroup {
-  border-radius: 13px;
+  padding: 0 8px;
+}
+
+/* 목록에서 고른 장소: 목록의 번호 점과 같이 초록으로 */
+.pinActive {
+  background: #3d7a52;
+  transform: scale(1.15);
 }
 
 /* 카카오맵을 못 불러왔을 때의 자리: 옅은 모눈 위에 안내 문구 */
-.map {
+.mapUnavailable {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 320px;
+  height: clamp(240px, calc(100vh - 300px), 600px);
   padding: 24px;
-  border: 1px solid var(--isle-line);
-  border-radius: var(--isle-radius);
   background-color: var(--isle-sky-soft);
   background-image:
     linear-gradient(rgb(74 127 160 / 8%) 1px, transparent 1px),
@@ -492,6 +742,7 @@
   background-size: 24px 24px;
   color: #45708b;
   font-size: 0.8125rem;
+  line-height: 1.6;
   text-align: center;
 }
 
@@ -500,11 +751,16 @@
     position: static;
   }
 
-  .map {
-    min-height: 220px;
+  .mapCanvas {
+    height: 300px;
   }
 
-  .mapCanvas {
-    height: 260px;
+  .mapUnavailable {
+    height: 220px;
+  }
+
+  /* 손가락으로는 마우스를 올릴 수 없으니 ⋯를 늘 또렷하게 */
+  .menuButton {
+    opacity: 1;
   }
 }

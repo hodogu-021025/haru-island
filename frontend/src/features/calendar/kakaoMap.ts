@@ -20,6 +20,8 @@ export type KakaoMap = {
   relayout(): void
   getProjection(): { containerPointFromCoords(latLng: KakaoLatLng): KakaoPoint }
   setCenter(latLng: KakaoLatLng): void
+  /** 그 자리가 가운데 오도록 부드럽게 옮긴다 (확대 정도는 그대로). */
+  panTo(latLng: KakaoLatLng): void
   getLevel(): number
   setLevel(level: number): void
   setBounds(

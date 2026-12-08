@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { getApiError, getHttpStatus } from '@/shared/api'
 import { toDateString } from '@/shared/lib'
 import { useKakaoMap } from './kakaoMap'
@@ -366,6 +366,25 @@ function TripDetailView({
   const [memoPlaceId, setMemoPlaceId] = useState<number | null>(null)
   // 지도에 보이고 검색한 장소를 담을 날
   const [selectedDay, setSelectedDay] = useState(1)
+  // 목록과 지도에서 함께 강조하는 장소
+  const [activePlaceId, setActivePlaceId] = useState<number | null>(null)
+
+  // 지도 핀으로 고르면 목록에서도 그 장소가 보이게 한다 (목록에서 고른 경우는 이미 보이므로 움직이지 않음).
+  useEffect(() => {
+    if (activePlaceId === null) return
+    document
+      .getElementById(placeElementId(activePlaceId))
+      ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [activePlaceId])
+
+  const selectDay = (dayNumber: number) => {
+    setSelectedDay(dayNumber)
+    setActivePlaceId(null)
+  }
+  const selectPlace = (place: TripPlace) => {
+    setSelectedDay(place.dayNumber)
+    setActivePlaceId(place.id)
+  }
 
   if (detail.isPending) return <p className={calendarStyles.hint}>불러오는 중…</p>
   if (detail.isError) {
@@ -478,10 +497,11 @@ function TripDetailView({
       )}
 
       <div className={styles.detailBody}>
-        <div className={styles.days}>
+        <div className={styles.itinerary}>
           <PlaceSearch
             kakao={kakao}
             dayNumber={currentDay.dayNumber}
+            addedKakaoIds={new Set(currentDay.places.map((place) => place.kakaoPlaceId))}
             adding={places.add.isPending}
             onAdd={(input) => {
               setActionError(null)
@@ -490,108 +510,126 @@ function TripDetailView({
               })
             }}
           />
-          {days.map((day) => (
-            <section
-              key={day.dayNumber}
-              className={
-                day.dayNumber === currentDay.dayNumber
-                  ? `${styles.day} ${styles.daySelected}`
-                  : styles.day
-              }
-              aria-label={`${day.dayNumber}일째`}
-            >
-              <h4 className={styles.dayTitle}>
-                <button
-                  type="button"
-                  className={styles.dayButton}
-                  onClick={() => setSelectedDay(day.dayNumber)}
-                  aria-pressed={day.dayNumber === currentDay.dayNumber}
-                >
-                  {day.dayNumber}일째 <span className={styles.dayDate}>{formatDate(day.date)}</span>
-                </button>
-              </h4>
-              {day.places.length === 0 ? (
-                <p className={calendarStyles.hint}>아직 담은 장소가 없어요.</p>
-              ) : (
-                <ol className={styles.places}>
-                  {day.places.map((place, index) => (
-                    <PlaceItem
-                      key={place.id}
-                      place={place}
-                      order={index + 1}
-                      days={days}
-                      isFirst={index === 0}
-                      isLast={index === day.places.length - 1}
-                      busy={busy}
-                      editingMemo={memoPlaceId === place.id}
-                      onMoveUp={() => move(day, index, -1)}
-                      onMoveDown={() => move(day, index, 1)}
-                      onMoveToDay={(dayNumber) => {
-                        setActionError(null)
-                        places.update.mutate(
-                          { placeId: place.id, update: { dayNumber } },
-                          { onError: onFail('다른 날로 옮기지 못했어요. 다시 해 주세요.') },
-                        )
-                      }}
-                      onEditMemo={() => setMemoPlaceId(place.id)}
-                      onSaveMemo={(memo) => {
-                        setActionError(null)
-                        places.update.mutate(
-                          { placeId: place.id, update: { memo } },
-                          {
-                            onSuccess: () => {
-                              setMemoPlaceId(null)
-                              onDirtyChange(false)
+          {days.map((day) => {
+            const selected = day.dayNumber === currentDay.dayNumber
+            return (
+              <section
+                key={day.dayNumber}
+                className={selected ? `${styles.day} ${styles.daySelected}` : styles.day}
+                aria-label={`${day.dayNumber}일째`}
+              >
+                <h4 className={styles.dayHead}>
+                  <button
+                    type="button"
+                    className={styles.dayButton}
+                    onClick={() => selectDay(day.dayNumber)}
+                    aria-pressed={selected}
+                  >
+                    <span className={styles.dayNumber}>{day.dayNumber}일째</span>
+                    <span className={styles.dayDate}>{formatDate(day.date)}</span>
+                    {day.places.length > 0 && (
+                      <span className={styles.dayCount}>{day.places.length}곳</span>
+                    )}
+                  </button>
+                </h4>
+                {day.places.length === 0 ? (
+                  <p className={styles.dayEmpty}>
+                    {selected
+                      ? '위 검색창에서 장소를 찾아 담아 보세요.'
+                      : '아직 담은 장소가 없어요.'}
+                  </p>
+                ) : (
+                  <ol className={styles.places}>
+                    {day.places.map((place, index) => (
+                      <PlaceItem
+                        key={place.id}
+                        place={place}
+                        order={index + 1}
+                        days={days}
+                        isFirst={index === 0}
+                        isLast={index === day.places.length - 1}
+                        busy={busy}
+                        active={activePlaceId === place.id}
+                        editingMemo={memoPlaceId === place.id}
+                        onSelect={() => selectPlace(place)}
+                        onMoveUp={() => move(day, index, -1)}
+                        onMoveDown={() => move(day, index, 1)}
+                        onMoveToDay={(dayNumber) => {
+                          setActionError(null)
+                          places.update.mutate(
+                            { placeId: place.id, update: { dayNumber } },
+                            { onError: onFail('다른 날로 옮기지 못했어요. 다시 해 주세요.') },
+                          )
+                        }}
+                        onEditMemo={() => setMemoPlaceId(place.id)}
+                        onSaveMemo={(memo) => {
+                          setActionError(null)
+                          places.update.mutate(
+                            { placeId: place.id, update: { memo } },
+                            {
+                              onSuccess: () => {
+                                setMemoPlaceId(null)
+                                onDirtyChange(false)
+                              },
+                              onError: onFail('메모를 저장하지 못했어요. 다시 해 주세요.'),
                             },
-                            onError: onFail('메모를 저장하지 못했어요. 다시 해 주세요.'),
-                          },
-                        )
-                      }}
-                      onCancelMemo={() => {
-                        setMemoPlaceId(null)
-                        onDirtyChange(false)
-                      }}
-                      onMemoDirtyChange={onDirtyChange}
-                      onRemove={() => {
-                        setActionError(null)
-                        places.remove.mutate(place.id, {
-                          onError: onFail('장소를 지우지 못했어요. 다시 해 주세요.'),
-                        })
-                      }}
-                    />
-                  ))}
-                </ol>
-              )}
-            </section>
-          ))}
+                          )
+                        }}
+                        onCancelMemo={() => {
+                          setMemoPlaceId(null)
+                          onDirtyChange(false)
+                        }}
+                        onMemoDirtyChange={onDirtyChange}
+                        onRemove={() => {
+                          setActionError(null)
+                          places.remove.mutate(place.id, {
+                            onError: onFail('장소를 지우지 못했어요. 다시 해 주세요.'),
+                          })
+                        }}
+                      />
+                    ))}
+                  </ol>
+                )}
+              </section>
+            )
+          })}
         </div>
         <div className={styles.mapColumn}>
-          {days.length > 1 && (
-            <div className={styles.dayTabs} role="group" aria-label="지도에 볼 날">
-              {days.map((day) => (
-                <button
-                  key={day.dayNumber}
-                  type="button"
-                  className={
-                    day.dayNumber === currentDay.dayNumber
-                      ? `${styles.dayTab} ${styles.dayTabSelected}`
-                      : styles.dayTab
-                  }
-                  onClick={() => setSelectedDay(day.dayNumber)}
-                  aria-pressed={day.dayNumber === currentDay.dayNumber}
-                >
-                  {day.dayNumber}일째
-                </button>
-              ))}
-            </div>
-          )}
-          <TripMap kakao={kakao} places={currentDay.places} dayNumber={currentDay.dayNumber} />
+          <TripMap
+            kakao={kakao}
+            places={currentDay.places}
+            dayNumber={currentDay.dayNumber}
+            activePlaceId={activePlaceId}
+            onSelectPlace={setActivePlaceId}
+            toolbar={
+              days.length > 1 && (
+                <div className={styles.dayTabs} role="group" aria-label="지도에 볼 날">
+                  {days.map((day) => (
+                    <button
+                      key={day.dayNumber}
+                      type="button"
+                      className={
+                        day.dayNumber === currentDay.dayNumber
+                          ? `${styles.dayTab} ${styles.dayTabSelected}`
+                          : styles.dayTab
+                      }
+                      onClick={() => selectDay(day.dayNumber)}
+                      aria-pressed={day.dayNumber === currentDay.dayNumber}
+                    >
+                      {day.dayNumber}일째
+                    </button>
+                  ))}
+                </div>
+              )
+            }
+          />
         </div>
       </div>
     </section>
   )
 }
 
+/** 장소 한 줄. 누르면 지도에서 그 장소를 보여 주고, 고치는 일은 ⋯ 메뉴에 모은다. */
 function PlaceItem({
   place,
   order,
@@ -599,7 +637,9 @@ function PlaceItem({
   isFirst,
   isLast,
   busy,
+  active,
   editingMemo,
+  onSelect,
   onMoveUp,
   onMoveDown,
   onMoveToDay,
@@ -615,7 +655,9 @@ function PlaceItem({
   isFirst: boolean
   isLast: boolean
   busy: boolean
+  active: boolean
   editingMemo: boolean
+  onSelect: () => void
   onMoveUp: () => void
   onMoveDown: () => void
   onMoveToDay: (dayNumber: number) => void
@@ -628,13 +670,40 @@ function PlaceItem({
   const [confirmingRemove, setConfirmingRemove] = useState(false)
 
   return (
-    <li className={styles.place}>
+    <li
+      id={placeElementId(place.id)}
+      className={active ? `${styles.place} ${styles.placeActive}` : styles.place}
+    >
       <span className={styles.order} aria-hidden="true">
         {order}
       </span>
       <div className={styles.placeBody}>
-        <p className={styles.placeName}>{place.name}</p>
-        {place.address && <p className={calendarStyles.detailMeta}>{place.address}</p>}
+        <div className={styles.placeRow}>
+          <button
+            type="button"
+            className={styles.placeMain}
+            onClick={onSelect}
+            aria-pressed={active}
+            aria-label={`${order}. ${place.name} 지도에서 보기`}
+          >
+            <span className={styles.placeName}>{place.name}</span>
+            {place.address && <span className={styles.placeAddress}>{place.address}</span>}
+          </button>
+          {!editingMemo && !confirmingRemove && (
+            <PlaceMenu
+              place={place}
+              days={days}
+              isFirst={isFirst}
+              isLast={isLast}
+              busy={busy}
+              onMoveUp={onMoveUp}
+              onMoveDown={onMoveDown}
+              onMoveToDay={onMoveToDay}
+              onEditMemo={onEditMemo}
+              onRemove={() => setConfirmingRemove(true)}
+            />
+          )}
+        </div>
         {editingMemo ? (
           <MemoEditor
             initial={place.memo ?? ''}
@@ -646,11 +715,9 @@ function PlaceItem({
         ) : (
           place.memo && <p className={styles.memo}>{place.memo}</p>
         )}
-        <p className={calendarStyles.detailMeta}>{place.addedByName}님이 담음</p>
-
-        {confirmingRemove ? (
-          <div className={styles.placeActions}>
-            <span className={calendarStyles.detailText}>이 장소를 지울까요?</span>
+        {confirmingRemove && (
+          <div className={styles.removeConfirm}>
+            <span>이 장소를 지울까요?</span>
             <button
               type="button"
               className={calendarStyles.dangerButton}
@@ -667,63 +734,137 @@ function PlaceItem({
               그만두기
             </button>
           </div>
-        ) : (
-          !editingMemo && (
-            <div className={styles.placeActions}>
-              <button
-                type="button"
-                className={styles.iconButton}
-                disabled={busy || isFirst}
-                onClick={onMoveUp}
-                aria-label={`${place.name} 앞으로`}
-              >
-                ↑
-              </button>
-              <button
-                type="button"
-                className={styles.iconButton}
-                disabled={busy || isLast}
-                onClick={onMoveDown}
-                aria-label={`${place.name} 뒤로`}
-              >
-                ↓
-              </button>
-              {days.length > 1 && (
-                <select
-                  className={styles.daySelect}
-                  value=""
-                  disabled={busy}
-                  aria-label={`${place.name} 다른 날로 옮기기`}
-                  onChange={(event) => {
-                    if (event.target.value) onMoveToDay(Number(event.target.value))
-                  }}
-                >
-                  <option value="">다른 날로</option>
-                  {days
-                    .filter((day) => day.dayNumber !== place.dayNumber)
-                    .map((day) => (
-                      <option key={day.dayNumber} value={day.dayNumber}>
-                        {day.dayNumber}일째
-                      </option>
-                    ))}
-                </select>
-              )}
-              <button type="button" className={styles.textButton} onClick={onEditMemo}>
-                {place.memo ? '메모 고치기' : '메모'}
-              </button>
-              <button
-                type="button"
-                className={styles.textButton}
-                onClick={() => setConfirmingRemove(true)}
-              >
-                지우기
-              </button>
-            </div>
-          )
         )}
       </div>
     </li>
   )
+}
+
+/** 장소 고치기 메뉴: 순서, 다른 날로, 메모, 지우기. 바깥을 누르거나 Esc로 닫는다. */
+function PlaceMenu({
+  place,
+  days,
+  isFirst,
+  isLast,
+  busy,
+  onMoveUp,
+  onMoveDown,
+  onMoveToDay,
+  onEditMemo,
+  onRemove,
+}: {
+  place: TripPlace
+  days: TripDay[]
+  isFirst: boolean
+  isLast: boolean
+  busy: boolean
+  onMoveUp: () => void
+  onMoveDown: () => void
+  onMoveToDay: (dayNumber: number) => void
+  onEditMemo: () => void
+  onRemove: () => void
+}) {
+  const menuId = useId()
+  const rootRef = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      // 모달의 Esc(여행 목록으로 돌아가기)까지 가지 않게 여기서 끝낸다.
+      event.preventDefault()
+      setOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
+  const run = (action: () => void) => () => {
+    setOpen(false)
+    action()
+  }
+
+  return (
+    <div className={styles.menuRoot} ref={rootRef}>
+      <button
+        type="button"
+        className={styles.menuButton}
+        onClick={() => setOpen(!open)}
+        aria-label={`${place.name} 고치기`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+      >
+        ⋯
+      </button>
+      {open && (
+        <div id={menuId} className={styles.menu} role="menu">
+          <p className={styles.menuMeta}>{place.addedByName}님이 담음</p>
+          <button
+            type="button"
+            role="menuitem"
+            className={styles.menuItem}
+            disabled={busy || isFirst}
+            onClick={run(onMoveUp)}
+          >
+            앞으로 옮기기
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className={styles.menuItem}
+            disabled={busy || isLast}
+            onClick={run(onMoveDown)}
+          >
+            뒤로 옮기기
+          </button>
+          {days
+            .filter((day) => day.dayNumber !== place.dayNumber)
+            .map((day) => (
+              <button
+                key={day.dayNumber}
+                type="button"
+                role="menuitem"
+                className={styles.menuItem}
+                disabled={busy}
+                onClick={run(() => onMoveToDay(day.dayNumber))}
+              >
+                {day.dayNumber}일째로 옮기기
+              </button>
+            ))}
+          <button
+            type="button"
+            role="menuitem"
+            className={styles.menuItem}
+            onClick={run(onEditMemo)}
+          >
+            {place.memo ? '메모 고치기' : '메모 남기기'}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className={`${styles.menuItem} ${styles.menuDanger}`}
+            onClick={run(onRemove)}
+          >
+            지우기
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** 지도 핀을 눌렀을 때 목록에서 그 장소를 찾아 보이게 하려고 쓰는 id */
+function placeElementId(placeId: number): string {
+  return `trip-place-${placeId}`
 }
 
 function MemoEditor({

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { KakaoLatLng, KakaoMap, KakaoMapState, KakaoMaps, KakaoOverlay } from './kakaoMap'
 import type { TripPlace } from './tripApi'
 import styles from './TripTab.module.css'
@@ -6,30 +6,46 @@ import styles from './TripTab.module.css'
 /** 장소가 없을 때 보여 줄 범위: 대한민국 전체 */
 const KOREA_CENTER = { latitude: 36.4, longitude: 127.8 }
 const KOREA_LEVEL = 13
-/** 장소가 하나면 범위를 맞출 수 없어 이 정도로 가까이 본다 */
+/** 장소 하나를 볼 때의 확대 정도 (축척 약 250m) */
 const SINGLE_PLACE_LEVEL = 5
-/** 핀이 지도 가장자리에 붙지 않게 둘 여백 (px) */
-const BOUNDS_PADDING = 48
+/** 핀이 지도 가장자리에 붙지 않게 둘 여백 (px). 위쪽은 날 고르기 막대가 덮으므로 더 둔다. */
+const PADDING = { top: 72, side: 48 }
 /** 이동 순서 선. 장소 목록의 동선 점선과 같은 호박색 (--isle-amber) */
 const ROUTE_COLOR = '#c47a26'
 
 /**
  * 고른 날의 장소에 순서 번호 핀을 찍고 순서대로 직선으로 잇는다 (specs/trip.md "화면").
  * 실제 길찾기 경로는 범위 밖이다.
+ *
+ * 목록과 이어진다: 목록에서 고른 장소(activePlaceId)는 핀이 초록으로 바뀌고 지도가 그쪽으로 옮겨 가며,
+ * 핀을 누르면 onSelectPlace로 목록에 알린다.
  */
 export function TripMap({
   kakao,
   places,
   dayNumber,
+  activePlaceId,
+  onSelectPlace,
+  toolbar,
 }: {
   kakao: KakaoMapState
   /** 고른 날의 장소, 순서대로 */
   places: TripPlace[]
   dayNumber: number
+  activePlaceId: number | null
+  onSelectPlace: (placeId: number) => void
+  /** 지도 위 왼쪽 위에 얹을 것 (날 고르기) */
+  toolbar?: ReactNode
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   // 지도를 만든 뒤 핀을 그리도록 state로 둔다 (ref는 바뀌어도 다시 그리지 않음).
   const [map, setMap] = useState<KakaoMap | null>(null)
+  const [route, setRoute] = useState<Route | null>(null)
+  // 핀을 누를 때 부를 함수. 핀은 장소가 바뀔 때만 다시 만들므로 최신 함수를 ref로 넘긴다.
+  const onSelectRef = useRef(onSelectPlace)
+  useEffect(() => {
+    onSelectRef.current = onSelectPlace
+  }, [onSelectPlace])
   const maps = kakao.status === 'ready' ? kakao.maps : null
 
   // 지도는 한 번 만든다. 크기가 바뀌면(모바일 회전, 모달 크기) relayout으로 회색 빈 지도를 막는다.
@@ -51,16 +67,31 @@ export function TripMap({
     }
   }, [maps])
 
-  // 핀과 선은 장소가 바뀔 때마다 새로 그린다.
+  // 핀과 선은 장소가 바뀔 때마다 새로 그리고, 범위를 다시 맞춘다.
   useEffect(() => {
     if (!maps || !map) return
-    return drawRoute(maps, map, places)
+    const drawn = drawRoute(maps, map, places, (placeId) => onSelectRef.current(placeId))
+    setRoute(drawn)
+    return () => {
+      drawn.dispose()
+      setRoute(null)
+    }
   }, [maps, map, places])
+
+  // 고른 장소는 범위를 다시 맞추지 않고 핀 색과 지도 위치만 바꾼다.
+  useEffect(() => {
+    route?.setActive(activePlaceId)
+  }, [route, activePlaceId])
 
   if (kakao.status === 'error') {
     return (
-      <div className={styles.map} role="note">
-        지금은 지도를 불러올 수 없어요. 장소 목록과 편집은 그대로 쓸 수 있어요.
+      <div className={styles.mapFrame}>
+        {toolbar && <div className={styles.mapToolbar}>{toolbar}</div>}
+        <div className={styles.mapUnavailable} role="note">
+          지금은 지도를 불러올 수 없어요.
+          <br />
+          장소 목록과 편집은 그대로 쓸 수 있어요.
+        </div>
       </div>
     )
   }
@@ -73,19 +104,42 @@ export function TripMap({
         role="region"
         aria-label={`${dayNumber}일째 지도`}
       />
+      {toolbar && <div className={styles.mapToolbar}>{toolbar}</div>}
       {kakao.status === 'loading' && <p className={styles.mapNote}>지도를 불러오는 중…</p>}
       {kakao.status === 'ready' && places.length === 0 && (
-        <p className={styles.mapNote}>{dayNumber}일째에 담은 장소가 없어요.</p>
+        <p className={styles.mapNote}>{dayNumber}일째에 담은 장소가 없어요</p>
       )}
     </div>
   )
 }
 
-/** 핀·선을 그리고 범위를 맞춘다. 돌려준 함수로 지운다. */
-function drawRoute(maps: KakaoMaps, map: KakaoMap, places: TripPlace[]): () => void {
+type Route = {
+  /** 고른 장소의 핀을 강조하고, 화면 밖이면 그쪽으로 옮긴다. null이면 강조를 끈다. */
+  setActive: (placeId: number | null) => void
+  dispose: () => void
+}
+
+/** 핀·선을 그리고 범위를 맞춘다. */
+function drawRoute(
+  maps: KakaoMaps,
+  map: KakaoMap,
+  places: TripPlace[],
+  onSelect: (placeId: number) => void,
+): Route {
   const path = places.map((place) => new maps.LatLng(place.latitude, place.longitude))
   let pins: KakaoOverlay[] = []
+  let pinElements: { element: HTMLElement; placeIds: number[] }[] = []
   let drawnKey = ''
+  let activeId: number | null = null
+
+  const paintActive = () => {
+    pinElements.forEach(({ element, placeIds }) => {
+      element.classList.toggle(
+        styles.pinActive ?? '',
+        activeId !== null && placeIds.includes(activeId),
+      )
+    })
+  }
 
   // 지금 확대 정도에서 겹치는 핀을 묶어 다시 그린다. 묶음이 그대로면(지도를 옮기기만 함) 그리지 않는다.
   const drawPins = () => {
@@ -94,22 +148,27 @@ function drawRoute(maps: KakaoMaps, map: KakaoMap, places: TripPlace[]): () => v
     if (key === drawnKey) return
     drawnKey = key
     pins.forEach((pin) => pin.setMap(null))
+    pinElements = []
     pins = groups.map((group) => {
       const members = group.map((index) => ({ order: index + 1, place: places[index]! }))
+      const element = pinElement(members, () => {
+        zoomTo(
+          maps,
+          map,
+          group.map((index) => path[index]!),
+        )
+        if (members.length === 1) onSelect(members[0]!.place.id)
+      })
+      pinElements.push({ element, placeIds: members.map((member) => member.place.id) })
       return new maps.CustomOverlay({
         position: path[group[0]!]!,
-        content: pinElement(members, () =>
-          zoomTo(
-            maps,
-            map,
-            group.map((index) => path[index]!),
-          ),
-        ),
+        content: element,
         yAnchor: 0.5,
         zIndex: 1,
         map,
       })
     })
+    paintActive()
   }
 
   const line =
@@ -130,18 +189,31 @@ function drawRoute(maps: KakaoMaps, map: KakaoMap, places: TripPlace[]): () => v
     map.setLevel(SINGLE_PLACE_LEVEL)
     map.setCenter(first)
   } else if (path.length > 1) {
-    const bounds = new maps.LatLngBounds()
-    path.forEach((point) => bounds.extend(point))
-    map.setBounds(bounds, BOUNDS_PADDING, BOUNDS_PADDING, BOUNDS_PADDING, BOUNDS_PADDING)
+    fitBounds(maps, map, path)
   }
   drawPins()
   maps.event.addListener(map, 'idle', drawPins)
 
-  return () => {
-    maps.event.removeListener(map, 'idle', drawPins)
-    pins.forEach((pin) => pin.setMap(null))
-    line?.setMap(null)
+  return {
+    setActive: (placeId) => {
+      activeId = placeId
+      paintActive()
+      const index = places.findIndex((place) => place.id === placeId)
+      const point = path[index]
+      if (point) map.panTo(point)
+    },
+    dispose: () => {
+      maps.event.removeListener(map, 'idle', drawPins)
+      pins.forEach((pin) => pin.setMap(null))
+      line?.setMap(null)
+    },
   }
+}
+
+function fitBounds(maps: KakaoMaps, map: KakaoMap, points: KakaoLatLng[]) {
+  const bounds = new maps.LatLngBounds()
+  points.forEach((point) => bounds.extend(point))
+  map.setBounds(bounds, PADDING.top, PADDING.side, PADDING.side, PADDING.side)
 }
 
 /**
@@ -177,7 +249,7 @@ function pinLabel(orders: number[]): string {
 
 function pinElement(
   members: { order: number; place: TripPlace }[],
-  onZoom: () => void,
+  onClick: () => void,
 ): HTMLElement {
   // 장소 이름은 사용자 입력처럼 다룬다: innerHTML이 아니라 글자로만 넣는다.
   const pin = document.createElement('div')
@@ -185,8 +257,7 @@ function pinElement(
   pin.title = members.map((member) => `${member.order}. ${member.place.name}`).join('\n')
   pin.className =
     members.length === 1 ? (styles.pin ?? '') : `${styles.pin ?? ''} ${styles.pinGroup ?? ''}`
-  // 누르면 그 장소로 확대한다. 묶은 핀은 장소들이 나뉘어 보일 만큼 확대된다.
-  pin.addEventListener('click', onZoom)
+  pin.addEventListener('click', onClick)
   return pin
 }
 
@@ -201,7 +272,5 @@ function zoomTo(maps: KakaoMaps, map: KakaoMap, points: KakaoLatLng[]) {
     map.setCenter(only)
     return
   }
-  const bounds = new maps.LatLngBounds()
-  points.forEach((point) => bounds.extend(point))
-  map.setBounds(bounds, BOUNDS_PADDING, BOUNDS_PADDING, BOUNDS_PADDING, BOUNDS_PADDING)
+  fitBounds(maps, map, points)
 }
