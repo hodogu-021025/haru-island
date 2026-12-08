@@ -16,6 +16,7 @@ import com.haruisland.common.security.AuthUser;
 import com.haruisland.common.security.Role;
 import com.haruisland.support.IntegrationTest;
 import com.jayway.jsonpath.JsonPath;
+import jakarta.persistence.EntityManager;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +63,9 @@ class AdminInquiryApiTest {
 
     @Autowired
     TransactionTemplate transactionTemplate;
+
+    @Autowired
+    EntityManager entityManager;
 
     @Test
     @DisplayName("목록은 최근 것부터 주고, 상태로 거르며, 쓴 회원 이름을 붙이고, before·size로 쪽을 넘긴다")
@@ -220,6 +224,73 @@ class AdminInquiryApiTest {
     }
 
     @Test
+    @DisplayName("닫을 때 남긴 사유는 관리자 상세와 이력에 남고, 다시 열거나 답하면 지워지며, 회원에게는 보이지 않는다")
+    void closeReason() throws Exception {
+        long adminId = insertUser("ADMIN");
+        long userId = insertUser("USER");
+        long id = insertInquiry(userId, "광고 글", "OPEN");
+
+        changeStatus(id, adminId, "CLOSED", "  광고 글이라 닫음  ")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CLOSED"))
+                .andExpect(jsonPath("$.closeReason").value("광고 글이라 닫음"));
+        admin(get("/api/admin/inquiries/{id}", id), adminId)
+                .andExpect(jsonPath("$.closeReason").value("광고 글이라 닫음"));
+        mockMvc.perform(get("/api/inquiries/{id}", id).with(loggedInAs(userId, Role.USER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.closeReason").doesNotExist());
+
+        // 롤백하는 테스트라 직접 내보내서 DB CHECK(종료 사유는 닫힌 문의에만)를 거치게 한다.
+        entityManager.flush();
+        assertThat(jdbcTemplate.queryForObject("SELECT close_reason FROM inquiries WHERE id = ?", String.class, id))
+                .isEqualTo("광고 글이라 닫음");
+
+        // 이미 닫힌 문의를 또 닫으면 아무것도 하지 않으므로 사유도 그대로다.
+        changeStatus(id, adminId, "CLOSED", "다른 사유")
+                .andExpect(jsonPath("$.closeReason").value("광고 글이라 닫음"));
+
+        changeStatus(id, adminId, "OPEN", "다시 여는 사유")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.closeReason").doesNotExist());
+        assertThat(actionsOf(id))
+                .containsExactly(
+                        "INQUIRY_STATUS_CHANGE:" + adminId + ":OPEN → CLOSED: 광고 글이라 닫음",
+                        "INQUIRY_STATUS_CHANGE:" + adminId + ":CLOSED → OPEN");
+
+        changeStatus(id, adminId, "CLOSED", "답변 없이 닫음").andExpect(status().isOk());
+        answer(id, adminId, "늦었지만 답변드립니다")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ANSWERED"))
+                .andExpect(jsonPath("$.closeReason").doesNotExist());
+        entityManager.flush();
+        assertThat(jdbcTemplate.queryForObject("SELECT close_reason FROM inquiries WHERE id = ?", String.class, id))
+                .isNull();
+    }
+
+    @Test
+    @DisplayName("종료 사유는 비워도 되지만, 쓰면 한 줄 1~200자이고 공백만 있으면 400이다")
+    void closeReasonValidation() throws Exception {
+        long adminId = insertUser("ADMIN");
+        long id = insertInquiry(insertUser("USER"), "문의", "OPEN");
+
+        changeStatus(id, adminId, "CLOSED", "   ")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("closeReason"))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("종료 사유는 한 줄로 1~200자까지 입력해 주세요"));
+        changeStatus(id, adminId, "CLOSED", "가".repeat(201)).andExpect(status().isBadRequest());
+        changeStatus(id, adminId, "CLOSED", "첫 줄\n둘째 줄").andExpect(status().isBadRequest());
+        assertThat(actionsOf(id)).isEmpty();
+
+        changeStatus(id, adminId, "CLOSED", "가".repeat(200))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.closeReason").value("가".repeat(200)));
+        changeStatus(id, adminId, "OPEN").andExpect(status().isOk());
+        changeStatus(id, adminId, "CLOSED")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.closeReason").doesNotExist());
+    }
+
+    @Test
     @DisplayName("같은 상태로 바꾸면 아무것도 하지 않고 이력도 남기지 않으며, 상태를 빼거나 없는 문의면 400·404다")
     void changeStatusEdges() throws Exception {
         long adminId = insertUser("ADMIN");
@@ -286,7 +357,7 @@ class AdminInquiryApiTest {
         long id = insertInquiry(userId, "문의", "OPEN");
         try {
             String outcome = whileOtherAdminAnswers(id, adminId, () -> {
-                adminInquiryService.changeStatus(adminId, id, InquiryStatus.CLOSED);
+                adminInquiryService.changeStatus(adminId, id, InquiryStatus.CLOSED, null);
                 return "OK";
             });
 
@@ -379,8 +450,16 @@ class AdminInquiryApiTest {
     }
 
     private ResultActions changeStatus(long inquiryId, long adminId, String status) throws Exception {
+        return changeStatus(inquiryId, adminId, status, null);
+    }
+
+    private ResultActions changeStatus(long inquiryId, long adminId, String status, String closeReason)
+            throws Exception {
         Map<String, Object> body = new HashMap<>();
         body.put("status", status);
+        if (closeReason != null) {
+            body.put("closeReason", closeReason);
+        }
         return mockMvc.perform(patch("/api/admin/inquiries/{id}", inquiryId)
                 .with(loggedInAs(adminId, Role.ADMIN))
                 .contentType(MediaType.APPLICATION_JSON)
