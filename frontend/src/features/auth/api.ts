@@ -18,6 +18,8 @@ export type Me = {
   nickname: string
   role: 'USER' | 'ADMIN'
   hasPassword: boolean
+  /** 구글 계정이 연결돼 있는지 (구글로 가입했거나 설정에서 연결함) */
+  googleConnected: boolean
   avatar: MyAvatar
 }
 
@@ -65,6 +67,15 @@ export async function checkNickname(nickname: string): Promise<boolean> {
     params: { nickname },
   })
   return data.available
+}
+
+/**
+ * 구글 첫 로그인 뒤 닉네임을 받아 가입한다. 구글 계정은 서버가 oauth_signup 쿠키(가입 티켓)로 알아낸다.
+ * 가입하면 바로 로그인돼서 로그인과 같은 응답을 준다. 티켓이 없거나 만료되면 401 OAUTH_SIGNUP_EXPIRED.
+ */
+export async function oauthSignup(nickname: string): Promise<TokenResponse> {
+  const { data } = await apiClient.post<TokenResponse>('/auth/oauth/signup', { nickname })
+  return data
 }
 
 export async function refreshToken(): Promise<TokenResponse> {

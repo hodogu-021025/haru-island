@@ -7,7 +7,7 @@ import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
 
 /**
- * Refresh Token을 담는 쿠키. 로그인·재발급·로그아웃이 같은 속성으로 쓰고 지우도록 한 곳에서 만든다.
+ * Refresh Token을 담는 쿠키. 로그인·재발급·로그아웃·구글 로그인이 같은 속성으로 쓰고 지우도록 한 곳에서 만든다.
  *
  * <ul>
  *   <li>{@code HttpOnly}: JS에서 읽을 수 없어 XSS로 훔칠 수 없다.
@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-class RefreshCookie {
+public class RefreshCookie {
 
     static final String NAME = "refresh_token";
     static final String PATH = "/api/auth";
@@ -27,12 +27,12 @@ class RefreshCookie {
     private final JwtProperties jwtProperties;
 
     /** 로그아웃·재발급 실패 때 브라우저의 쿠키를 지운다. 속성(경로 등)이 같아야 같은 쿠키로 보고 지운다. */
-    ResponseCookie expired() {
+    public ResponseCookie expired() {
         return base("").maxAge(0).build();
     }
 
     /** 수명은 Refresh Token·Redis TTL과 같다. */
-    ResponseCookie of(IssuedToken refreshToken) {
+    public ResponseCookie of(IssuedToken refreshToken) {
         return base(refreshToken.value())
                 .maxAge(jwtProperties.refreshTokenTtl())
                 .build();

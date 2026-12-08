@@ -3,6 +3,7 @@ package com.haruisland.common.security;
 import com.haruisland.common.config.AppProperties;
 import jakarta.servlet.DispatcherType;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -59,6 +60,7 @@ public class SecurityConfig {
             JsonAccessDeniedHandler accessDeniedHandler,
             AccessTokenVerifier accessTokenVerifier,
             AccessBlockChecker accessBlockChecker,
+            ObjectProvider<OAuth2LoginCustomizer> oauth2LoginCustomizers,
             @Value("${springdoc.api-docs.enabled:false}") boolean apiDocsEnabled)
             throws Exception {
         http
@@ -87,6 +89,10 @@ public class SecurityConfig {
                     authorize.requestMatchers("/api/admin/**").hasRole(Role.ADMIN.name());
                     authorize.anyRequest().authenticated();
                 });
+        // 구글 로그인 (로그인 기능이 붙임)
+        for (OAuth2LoginCustomizer customizer : oauth2LoginCustomizers) {
+            customizer.customize(http);
+        }
         return http.build();
     }
 

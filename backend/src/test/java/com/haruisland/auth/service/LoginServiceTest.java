@@ -60,9 +60,10 @@ class LoginServiceTest {
                 passwordEncoder,
                 rateLimiter,
                 limits,
-                loginAccountService,
-                new TokenIssuer(jwtProperties, new AppTime(Clock.systemUTC())),
-                refreshTokenStore);
+                new LoginProcessor(
+                        loginAccountService,
+                        new TokenIssuer(jwtProperties, new AppTime(Clock.systemUTC())),
+                        refreshTokenStore));
 
         assertThatThrownBy(() -> loginService.login(new LoginRequest("a@b.com", "password1!"), "203.0.113.7"))
                 .isInstanceOf(RedisConnectionFailureException.class);

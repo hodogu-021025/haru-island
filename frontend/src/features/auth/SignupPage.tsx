@@ -1,11 +1,12 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { getApiError, getHttpStatus } from '@/shared/api'
-import { checkNickname, signup } from './api'
+import { signup } from './api'
 import { AuthHeader } from './AuthHeader'
 import { GoogleButton } from './GoogleButton'
 import { IconInput } from './IconInput'
-import { MailIcon, UserIcon } from './icons'
+import { MailIcon } from './icons'
+import { NicknameField } from './NicknameField'
 import { safeNextPath } from './nextPath'
 import { PasswordInput } from './PasswordInput'
 import { usePreloadWorld } from './usePreloadWorld'
@@ -14,21 +15,6 @@ import styles from './AuthPage.module.css'
 
 type Field = 'email' | 'password' | 'nickname'
 type FieldErrors = Partial<Record<Field, string>>
-
-/** 닉네임 확인 결과. 확인하지 않았거나 확인 중이면 idle이라 아무것도 보여 주지 않는다. */
-type NicknameState =
-  | { kind: 'idle' }
-  | { kind: 'available' }
-  | { kind: 'taken' }
-  | { kind: 'invalid'; message: string }
-
-/** 어느 닉네임을 확인한 결과인지 함께 둔다. 입력이 바뀌면 지난 결과는 저절로 안 보인다. */
-type NicknameCheck = { value: string; result: NicknameState }
-
-const IDLE: NicknameState = { kind: 'idle' }
-
-/** 입력이 멈추고 이만큼 지나야 닉네임을 확인한다. 로그인 없는 API는 IP당 1분 20회라 글자마다 부르면 금방 막힌다. */
-const NICKNAME_CHECK_DELAY_MS = 500
 
 const FIELDS: readonly Field[] = ['email', 'password', 'nickname']
 
@@ -54,36 +40,9 @@ export function SignupPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [nickname, setNickname] = useState('')
-  const [nicknameCheck, setNicknameCheck] = useState<NicknameCheck | null>(null)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-
-  const trimmedNickname = nickname.trim()
-  const nicknameState = nicknameCheck?.value === trimmedNickname ? nicknameCheck.result : IDLE
-
-  useEffect(() => {
-    const value = trimmedNickname
-    if (value.length < 2) return
-    let cancelled = false
-    const timer = setTimeout(() => {
-      checkNickname(value)
-        .then((available) => {
-          if (!cancelled)
-            setNicknameCheck({ value, result: { kind: available ? 'available' : 'taken' } })
-        })
-        .catch((error: unknown) => {
-          if (cancelled) return
-          const message = getApiError(error)?.fieldErrors?.[0]?.message
-          // 형식이 틀리면 서버 문구로 알려 준다. 429·네트워크 오류는 안내만 못 하는 것이라 조용히 넘기고 가입 때 다시 확인한다.
-          setNicknameCheck({ value, result: message ? { kind: 'invalid', message } : IDLE })
-        })
-    }, NICKNAME_CHECK_DELAY_MS)
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [trimmedNickname])
 
   if (status === 'authenticated' && !submitting) return <Navigate to={next} replace />
 
@@ -131,14 +90,6 @@ export function SignupPage() {
     }
   }
 
-  const nicknameMessage =
-    fieldErrors.nickname ??
-    (nicknameState.kind === 'taken'
-      ? '이미 사용 중인 닉네임입니다'
-      : nicknameState.kind === 'invalid'
-        ? nicknameState.message
-        : undefined)
-
   return (
     <main className={styles.page}>
       <section className={styles.card} aria-labelledby="signup-title">
@@ -177,52 +128,26 @@ export function SignupPage() {
               </label>
               <PasswordInput
                 id={passwordId}
-                placeholder="비밀번호"
+                placeholder="비밀번호 (8~20자)"
                 autoComplete="new-password"
                 value={password}
                 onChange={(event) => change('password', event.target.value)}
                 aria-invalid={fieldErrors.password ? true : undefined}
-                aria-describedby={`${passwordId}-hint`}
+                aria-describedby={fieldErrors.password ? `${passwordId}-hint` : undefined}
               />
-              {fieldErrors.password ? (
+              {fieldErrors.password && (
                 <p id={`${passwordId}-hint`} className={styles.fieldError}>
                   {fieldErrors.password}
-                </p>
-              ) : (
-                <p id={`${passwordId}-hint`} className={styles.hint}>
-                  8~64자
                 </p>
               )}
             </div>
 
-            <div className={styles.field}>
-              <label htmlFor={nicknameId} className={styles.srOnly}>
-                닉네임
-              </label>
-              <IconInput
-                id={nicknameId}
-                icon={<UserIcon />}
-                placeholder="닉네임"
-                autoComplete="nickname"
-                value={nickname}
-                onChange={(event) => change('nickname', event.target.value)}
-                aria-invalid={nicknameMessage ? true : undefined}
-                aria-describedby={`${nicknameId}-hint`}
-              />
-              {nicknameMessage ? (
-                <p id={`${nicknameId}-hint`} className={styles.fieldError}>
-                  {nicknameMessage}
-                </p>
-              ) : nicknameState.kind === 'available' ? (
-                <p id={`${nicknameId}-hint`} className={styles.ok}>
-                  사용할 수 있는 닉네임이에요
-                </p>
-              ) : (
-                <p id={`${nicknameId}-hint`} className={styles.hint}>
-                  2~12자, 한글·영문·숫자
-                </p>
-              )}
-            </div>
+            <NicknameField
+              id={nicknameId}
+              value={nickname}
+              onChange={(value) => change('nickname', value)}
+              serverError={fieldErrors.nickname}
+            />
 
             {formError && (
               <p className={styles.formError} role="alert">
@@ -241,7 +166,7 @@ export function SignupPage() {
             </Link>
           </p>
           <hr className={styles.divider} />
-          <GoogleButton label="Google 계정으로 가입" />
+          <GoogleButton label="Google 계정으로 가입" next={next} />
         </div>
       </section>
     </main>

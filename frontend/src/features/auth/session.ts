@@ -1,7 +1,13 @@
 import { create } from 'zustand'
 import { configureAuth, getApiError, getHttpStatus, queryClient } from '@/shared/api'
 import type { AccessToken, StompAuth } from '@/shared/ws'
-import { login as loginApi, logout as logoutApi, refreshToken, type TokenResponse } from './api'
+import {
+  login as loginApi,
+  logout as logoutApi,
+  oauthSignup,
+  refreshToken,
+  type TokenResponse,
+} from './api'
 
 /*
  * 로그인 상태와 Access Token (specs/auth.md "토큰").
@@ -57,12 +63,17 @@ function signIn(response: TokenResponse): void {
   scheduleRefresh(token.expiresAt)
 }
 
-/** 로그인이 끊겼다: 토큰과 서버 데이터 캐시를 버린다. 다른 사람이 같은 탭에서 로그인해도 앞 사람의 데이터가 보이지 않게 한다. */
+/** 로그인 화면에 정지 안내를 띄운다. 서버 문구에는 정지 기한이 들어 있다 (구글 가입 화면이 403을 받았을 때). */
+export function showSuspendedNotice(message: string): void {
+  useSession.setState({ notice: { kind: 'suspended', message } })
+}
+
 /** 로그인 화면의 안내(로그인이 끝난 까닭)를 지운다. */
 export function clearNotice(): void {
   useSession.setState({ notice: null })
 }
 
+/** 로그인이 끊겼다: 토큰과 서버 데이터 캐시를 버린다. 다른 사람이 같은 탭에서 로그인해도 앞 사람의 데이터가 보이지 않게 한다. */
 function signOut(notice: AuthNotice | null): void {
   clearTimeout(refreshTimer)
   useSession.setState({ status: 'anonymous', token: null, notice })
@@ -108,6 +119,11 @@ export function refresh(): Promise<string | null> {
 /** 이메일·비밀번호 로그인. 실패하면 예외를 그대로 던진다 (화면이 code로 안내). */
 export async function signInWithPassword(email: string, password: string): Promise<void> {
   signIn(await loginApi(email, password))
+}
+
+/** 구글 가입(닉네임 입력). 가입하면 바로 로그인된다. 실패하면 예외를 그대로 던진다 (화면이 code로 안내). */
+export async function signUpWithGoogle(nickname: string): Promise<void> {
+  signIn(await oauthSignup(nickname))
 }
 
 /** 로그아웃. 서버는 항상 200이지만, 네트워크 오류여도 이 브라우저에서는 로그아웃한다. */
