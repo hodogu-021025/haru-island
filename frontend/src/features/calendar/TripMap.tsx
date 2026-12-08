@@ -84,6 +84,15 @@ export function TripMap({
     day: null,
     at: new Map(),
   })
+  // 범위를 마지막으로 맞춘 지도·날, 그리고 그때 장소가 있었는지. 같은 날의 장소가 바뀌었을 때(다른 섬원이 담거나 순서를 바꿈,
+  // 메모 저장)는 보고 있던 시점을 그대로 둔다. 날을 바꾸거나 빈 날에 처음 장소가 생기면 다시 맞춘다.
+  const viewRef = useRef<{ map: KakaoMap | null; day: number | null; empty: boolean }>({
+    map: null,
+    day: null,
+    empty: true,
+  })
+  // 지도를 마지막으로 옮겨 준 고른 장소. 다시 그릴 때마다 그 장소로 끌려가지 않게, 고른 장소가 바뀔 때만 옮긴다.
+  const pannedRef = useRef<number | null>(null)
   const maps = kakao.status === 'ready' ? kakao.maps : null
 
   // 지도는 한 번 만든다. 크기가 바뀌면(모바일 회전, 모달 크기) relayout으로 회색 빈 지도를 막는다.
@@ -105,7 +114,7 @@ export function TripMap({
     }
   }, [maps])
 
-  // 핀과 선은 장소가 바뀔 때마다 새로 그리고, 범위를 다시 맞춘다.
+  // 핀과 선은 장소가 바뀔 때마다 새로 그린다. 범위는 viewRef의 경우에만 다시 맞춘다.
   useEffect(() => {
     if (!maps || !map) return
     const intro = introDayRef.current !== dayNumber && !prefersReducedMotion()
@@ -121,6 +130,9 @@ export function TripMap({
     const fresh = new Set(
       places.filter((place) => now - at.get(place.id)! < FRESH_MS).map((place) => place.id),
     )
+    const view = viewRef.current
+    const fit = view.map !== map || view.day !== dayNumber || view.empty
+    viewRef.current = { map, day: dayNumber, empty: places.length === 0 }
     const drawn = drawRoute(
       maps,
       map,
@@ -130,6 +142,7 @@ export function TripMap({
       (placeId) => onHoverRef.current?.(placeId),
       intro,
       fresh,
+      fit,
     )
     setRoute(drawn)
     return () => {
@@ -142,7 +155,11 @@ export function TripMap({
 
   // 고른 장소는 범위를 다시 맞추지 않고 핀 색과 지도 위치만 바꾼다.
   useEffect(() => {
-    route?.setActive(activePlaceId)
+    if (!route) return
+    const pan = activePlaceId !== null && pannedRef.current !== activePlaceId
+    const shown = route.setActive(activePlaceId, pan)
+    // 방금 담은 장소처럼 아직 지도에 없으면, 다시 그려 그 장소가 생겼을 때 옮긴다.
+    pannedRef.current = activePlaceId === null || shown ? activePlaceId : pannedRef.current
   }, [route, activePlaceId])
 
   useEffect(() => {
@@ -189,8 +206,8 @@ function prefersReducedMotion(): boolean {
 }
 
 type Route = {
-  /** 고른 장소의 핀을 강조하고, 화면 밖이면 그쪽으로 옮긴다. null이면 강조를 끈다. */
-  setActive: (placeId: number | null) => void
+  /** 고른 장소의 핀을 강조하고, pan이면 그쪽으로 옮긴다. null이면 강조를 끈다. 그 장소가 지도에 있으면 true. */
+  setActive: (placeId: number | null, pan: boolean) => boolean
   /** 그 장소의 앞뒤 구간만 진하게 보여 준다. null이면 원래대로. */
   setFocus: (placeId: number | null) => void
   /** 그날 장소가 모두 보이게 범위를 다시 맞춘다 (핀을 눌러 확대한 뒤 돌아갈 때). */
@@ -199,7 +216,7 @@ type Route = {
   dispose: () => void
 }
 
-/** 핀·선을 그리고 범위를 맞춘다. intro면 선을 첫 장소부터 그려 나가며 핀을 차례로 꽂는다. */
+/** 핀·선을 그리고, fit이면 범위를 맞춘다. intro면 선을 첫 장소부터 그려 나가며 핀을 차례로 꽂는다. */
 function drawRoute(
   maps: KakaoMaps,
   map: KakaoMap,
@@ -209,6 +226,7 @@ function drawRoute(
   onHover: (placeId: number | null) => void,
   intro: boolean,
   freshIds: Set<number>,
+  fit: boolean,
 ): Route {
   // 처음 그릴 때만 쓰고 비운다
   let fresh = freshIds
@@ -446,7 +464,7 @@ function drawRoute(
   }
 
   map.relayout()
-  showAll()
+  if (fit) showAll()
   drawPins()
   // 날을 바꾸면 지도 범위가 바뀌어 그림을 새로 받는다. 빈 지도 위에서 그려지지 않게, 그림을 다 받거나
   // 잠시 기다린 뒤 시작한다. 그동안 핀은 숨겨 둔다.
@@ -469,12 +487,13 @@ function drawRoute(
   maps.event.addListener(map, 'idle', drawPins)
 
   return {
-    setActive: (placeId) => {
+    setActive: (placeId, pan) => {
       activeId = placeId
       paint()
       const index = places.findIndex((place) => place.id === placeId)
       const point = path[index]
-      if (point) map.panTo(point)
+      if (point && pan) map.panTo(point)
+      return point !== undefined
     },
     setFocus: (placeId) => {
       focusId = placeId
