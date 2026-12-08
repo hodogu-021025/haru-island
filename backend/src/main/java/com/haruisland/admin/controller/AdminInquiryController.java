@@ -56,6 +56,6 @@ public class AdminInquiryController {
             @AuthenticationPrincipal AuthUser admin,
             @PathVariable Long id,
             @Valid @RequestBody ChangeInquiryStatusRequest request) {
-        return adminInquiryService.changeStatus(admin.userId(), id, request.status());
+        return adminInquiryService.changeStatus(admin.userId(), id, request.status(), request.closeReason());
     }
 }

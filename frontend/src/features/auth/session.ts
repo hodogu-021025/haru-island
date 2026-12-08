@@ -1,7 +1,13 @@
 import { create } from 'zustand'
 import { configureAuth, getApiError, getHttpStatus, queryClient } from '@/shared/api'
 import type { AccessToken, StompAuth } from '@/shared/ws'
-import { login as loginApi, logout as logoutApi, refreshToken, type TokenGrant } from './api'
+import {
+  login as loginApi,
+  logout as logoutApi,
+  oauthSignup,
+  refreshToken,
+  type TokenGrant,
+} from './api'
 
 /*
  * 로그인 상태와 Access Token (specs/auth.md "토큰").
@@ -51,7 +57,7 @@ let loggingOut: Promise<void> | null = null
 /** 지금 토큰의 만료를 이 브라우저 시계로 옮긴 시각. 로그아웃이 실패하면 미리 재발급을 다시 걸 때 쓴다. */
 let localExpiresAt = 0
 /**
- * 로그인 세대. 비밀번호로 로그인하거나 로그아웃할 때마다 늘린다. 재발급은 시작할 때의 세대를 기억했다가, 그 사이 세대가 바뀌었으면 결과를
+ * 로그인 세대. 로그인(비밀번호·구글 가입)하거나 로그아웃할 때마다 늘린다. 재발급은 시작할 때의 세대를 기억했다가, 그 사이 세대가 바뀌었으면 결과를
  * 버린다 (늦게 온 재발급 응답이 방금 한 로그인을 덮거나 로그아웃한 사람을 다시 로그인시키지 않게).
  */
 let generation = 0
@@ -87,6 +93,11 @@ function signIn(grant: TokenGrant): void {
   if (previous && tokenSubject(previous.token) !== tokenSubject(token.token)) {
     void queryClient.resetQueries()
   }
+}
+
+/** 로그인 화면에 정지 안내를 띄운다. 서버 문구에는 정지 기한이 들어 있다 (구글 가입 화면이 403을 받았을 때). */
+export function showSuspendedNotice(message: string): void {
+  useSession.setState({ notice: { kind: 'suspended', message } })
 }
 
 /** 로그인 화면의 안내(로그인이 끝난 까닭)를 지운다. */
@@ -179,6 +190,15 @@ export async function signInWithPassword(email: string, password: string): Promi
   await refreshing?.catch(() => undefined)
   const grant = await loginApi(email, password)
   // 그 사이 다시 시작된 재발급의 결과도 이 로그인을 덮지 않게 한다.
+  generation++
+  signIn(grant)
+}
+
+/** 구글 가입(닉네임 입력). 가입하면 바로 로그인된다. 실패하면 예외를 그대로 던진다 (화면이 code로 안내). */
+export async function signUpWithGoogle(nickname: string): Promise<void> {
+  // 비밀번호 로그인과 같다: 앱 시작 재발급의 401이 새 쿠키를 지우지 않게 끝난 뒤 보내고, 늦게 온 재발급 결과가 덮지 않게 세대를 바꾼다.
+  await refreshing?.catch(() => undefined)
+  const grant = await oauthSignup(nickname)
   generation++
   signIn(grant)
 }

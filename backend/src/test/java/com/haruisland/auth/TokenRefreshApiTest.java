@@ -263,7 +263,7 @@ class TokenRefreshApiTest {
         refresh("not-a-jwt")
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("REFRESH_TOKEN_INVALID"));
-        refresh(cookie.substring(0, cookie.length() - 2) + "xx")
+        refresh(withTamperedSignature(cookie))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("REFRESH_TOKEN_INVALID"));
         // 같은 키로 서명한 Access Token을 쿠키에 넣어도 Refresh Token으로 받지 않는다.
@@ -495,6 +495,16 @@ class TokenRefreshApiTest {
     private String accessTokenOf(MvcResult result) throws Exception {
         JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
         return body.get("accessToken").asString();
+    }
+
+    /**
+     * 서명 첫 글자를 다른 글자로 바꾼 토큰. 서명 끝 글자는 base64url의 쓰이지 않는 아래 비트가 있어
+     * 바꿔도 같은 서명으로 풀릴 수 있지만, 첫 글자의 6비트는 모두 서명 첫 바이트에 쓰여 반드시 달라진다.
+     */
+    private static String withTamperedSignature(String token) {
+        int signatureStart = token.lastIndexOf('.') + 1;
+        char replacement = token.charAt(signatureStart) == 'A' ? 'B' : 'A';
+        return token.substring(0, signatureStart) + replacement + token.substring(signatureStart + 1);
     }
 
     private static String refreshTokenOf(MvcResult result) {

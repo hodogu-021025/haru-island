@@ -2,6 +2,7 @@ import type { ReactElement } from 'react'
 import { AdminActions } from './AdminActions'
 import { AdminAiUsage } from './AdminAiUsage'
 import { AdminDashboard } from './AdminDashboard'
+import { AdminInquiries } from './AdminInquiries'
 import { SectionPlaceholder } from './SectionPlaceholder'
 
 /**
@@ -76,7 +77,7 @@ export const adminSections: AdminSection[] = [
     group: '문의·공지',
     owner: 'Leedong77',
     priority: 1,
-    element: placeholder('문의', 'Leedong77', '문의 목록, 답변, 처리 상태'),
+    element: <AdminInquiries />,
   },
   {
     key: 'notices',
