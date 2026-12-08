@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { apiClient } from '@/shared/api'
+import { apiClient, getHttpStatus } from '@/shared/api'
 
 /*
  * 관리자 공지 화면의 API (specs/admin.md "공지사항").
@@ -105,12 +105,17 @@ export function useSaveNotice(id: number | null) {
 
 /**
  * 지우면 목록을 새로 받는다. 404(그사이 다른 관리자가 지움)여도 마찬가지다.
- * 상세는 화면이 선택을 풀어 닫으므로 따로 지우지 않는다 (다시 열면 새로 받아 404를 보여 준다).
+ * 받아 둔 상세도 캐시에서 뺀다. 남겨 두면 뒤로 가기로 돌아왔을 때 지운 공지가 수정·삭제 버튼과 함께 잠깐 보인다.
  */
 export function useDeleteNotice(id: number) {
   const queryClient = useQueryClient()
+  const forget = () => queryClient.removeQueries({ queryKey: noticeKeys.detail(id), exact: true })
   return useMutation({
     mutationFn: () => deleteNotice(id),
+    onSuccess: forget,
+    onError: (error) => {
+      if (getHttpStatus(error) === 404) forget()
+    },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: noticeKeys.list })
     },

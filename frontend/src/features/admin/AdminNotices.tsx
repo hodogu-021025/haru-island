@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { getApiError, getHttpStatus } from '@/shared/api'
 import {
@@ -187,7 +187,13 @@ function NoticeList({
 }) {
   const notices = useNotices()
   const pinned = notices.data?.pages[0]?.pinned ?? []
-  const items = notices.data?.pages.flatMap((page) => page.items) ?? []
+  // 쪽을 넘기는 사이 다른 관리자가 고정을 풀면 그 공지가 다음 쪽 items에도 온다. 한 번만 보여 준다.
+  const shown = new Set(pinned.map((notice) => notice.id))
+  const items = (notices.data?.pages.flatMap((page) => page.items) ?? []).filter((notice) => {
+    if (shown.has(notice.id)) return false
+    shown.add(notice.id)
+    return true
+  })
 
   if (notices.isPending) {
     return <p className={common.hint}>불러오는 중…</p>
@@ -433,6 +439,13 @@ function NoticeEditor({
 
   // 새 공지든 수정이든, 쓰던 내용이 있으면 버튼 자리에서 버려도 되는지 묻고 닫는다.
   const [confirmingCancel, setConfirmingCancel] = useState(false)
+
+  // 편집 칸이 닫히면(뒤로 가기 등 주소만 바뀐 경우 포함) 쓰던 글도 사라지므로 "저장하지 않은 내용" 표시를 지운다.
+  const onDirtyChangeRef = useRef(onDirtyChange)
+  useEffect(() => {
+    onDirtyChangeRef.current = onDirtyChange
+  })
+  useEffect(() => () => onDirtyChangeRef.current(false), [])
   const cancel = () => {
     if (isDirty) setConfirmingCancel(true)
     else onCancel()
@@ -489,6 +502,10 @@ function NoticeEditor({
           className={styles.input}
           value={draft.title}
           placeholder="예: 12월 20일 새벽 서버 점검 안내"
+          // 제목 칸의 Enter로 바로 저장·게시되지 않게 한다 (한글 입력을 마치는 Enter 포함). 저장은 버튼으로만.
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.preventDefault()
+          }}
           // 제목은 한 줄이다. 붙여 넣은 줄바꿈·탭·줄 구분 문자는 서버가 받지 않으므로 띄어쓰기로 바꾼다.
           onChange={(event) =>
             change({ title: event.target.value.replace(/[\r\n\t\u2028\u2029]+/g, ' ') })
