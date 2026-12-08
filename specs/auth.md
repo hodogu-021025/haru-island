@@ -19,7 +19,7 @@
 | POST | `/api/auth/refresh` | Refresh 쿠키 | Access Token 재발급 ([아래](#refresh)) | 있음 |
 | POST | `/api/auth/logout` | Refresh 쿠키 | 로그아웃 ([아래](#logout)) | 있음 |
 
-로그인 없이 부를 수 있는 API(가입, 닉네임 확인, 로그인, 구글 가입)는 **API마다 IP당 1분에 20회**까지입니다 (네 API를 따로 셉니다). 넘으면 `429 TOO_MANY_REQUESTS`이고, 입력값이 틀린 요청도 횟수에 들어갑니다 ([rate-limit.md](rate-limit.md)).
+로그인 없이 부를 수 있는 API(가입, 닉네임 확인, 로그인, 구글 가입)와 구글 로그인 시작은 **각각 IP당 1분에 20회**까지입니다 (다섯 곳을 따로 셉니다). 넘으면 `429 TOO_MANY_REQUESTS`이고(구글 로그인 시작은 페이지 이동이라 `/login?error=TOO_MANY_REQUESTS`), 입력값이 틀린 요청도 횟수에 들어갑니다 ([rate-limit.md](rate-limit.md)).
 
 <a id="signup"></a>
 ### 회원가입
@@ -95,7 +95,8 @@ Set-Cookie: refresh_token=<Refresh Token>; Path=/api/auth; Max-Age=1209600; Secu
 
 ```
 프론트 "Google 계정으로 로그인" ── 페이지 이동 ──▶ GET /oauth2/authorization/google
-   └─ 서버: 인가 요청(state 등)을 Redis에 두고 쿠키에는 ID만 → 구글 로그인 화면으로
+   ├─ 서버: 인가 요청(state 등)을 Redis에 두고 쿠키에는 ID만 → 구글 로그인 화면으로
+   └─ 같은 IP가 1분에 20번 넘게 시작 ──▶ /login?error=TOO_MANY_REQUESTS (인가 요청을 두지 않음)
 
 구글 로그인·동의 ──▶ GET /login/oauth2/code/google?code=...&state=...
    ├─ 인가 요청 없음·만료(3분)·state 다름·동의 취소·Redis 문제 ──▶ /login?error=OAUTH_FAILED
@@ -112,6 +113,7 @@ Set-Cookie: refresh_token=<Refresh Token>; Path=/api/auth; Max-Age=1209600; Secu
 - 에러는 JSON이 아니라 프론트 주소의 쿼리(`?error=코드`)로 갑니다. 쿼리에는 코드만 있어서, 구글 로그인의 정지 안내에는 기한이 없습니다.
 - 처음 온 구글 계정이면 이 브라우저에 남아 있던 Refresh 쿠키를 지웁니다. 다른 계정으로 로그인하려는 것이고, 남겨 두면 닉네임 화면이 이전 회원으로 로그인된 것으로 보고 섬으로 넘어가 버립니다.
 - 콜백이 인가 요청을 꺼내기 전에 실패해도(`state` 없음 등) 실패 처리에서 쿠키와 Redis의 인가 요청을 지웁니다.
+- 시작은 IP마다 1분에 20번까지입니다. 인가 요청은 3분 동안 Redis에 남아서, 막지 않으면 로그인 없이 시작만 계속 불러 Redis를 채울 수 있습니다 (운영 Redis는 꽉 차도 키를 지우지 않아 로그인·재발급이 모두 실패함).
 - 프론트는 구글로 떠나기 전에 `?next=` 주소를 sessionStorage(`haru.oauthNext`, 이 탭에만)에 적어 두고, `/oauth/callback`이나 가입을 마친 뒤 그 주소로 갑니다. 실패해 로그인 화면으로 돌아와도 그 주소로 이어 갑니다. 꺼낼 때 이 앱 안의 경로인지 다시 확인합니다.
 - 서버 세션을 만들지 않습니다(`JSESSIONID` 없음). 구글 키(`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`)가 없는 서버도 뜨고, 그때 구글 로그인은 `/login?error=OAUTH_FAILED`로 돌아갑니다.
 
@@ -254,7 +256,7 @@ Authorization: Bearer <Access Token>
 | 401 | `ACCESS_TOKEN_INVALID` | Access Token 없음, 서명·형식 오류, 강제 로그아웃 전에 발급된 토큰 | 로그인 화면 |
 | 403 | `ACCOUNT_SUSPENDED` | 정지된 계정의 로그인·API 호출 | `message`(정지 기한 포함) 안내 + 로그인 화면. 재발급하지 않음 |
 | 403 | `ACCESS_DENIED` | 관리자가 아닌 회원이 `/api/admin/**` 호출 | (정상 화면에서는 생기지 않음) |
-| 429 | `TOO_MANY_REQUESTS` | IP 호출 한도 초과, 로그인 5번 실패 | "잠시 후 다시 시도해 주세요" |
+| 429 | `TOO_MANY_REQUESTS` | IP 호출 한도 초과, 로그인 5번 실패 (구글 로그인 시작은 `/login?error=TOO_MANY_REQUESTS`) | "잠시 후 다시 시도해 주세요" |
 | 500 | `INTERNAL_ERROR` | 서버 오류 (가입 이벤트 리스너 실패 포함) | "잠시 후 다시 시도해 주세요" |
 
 재발급 쪽 코드(`REFRESH_TOKEN_INVALID` 등)와 무한 재발급을 막는 규칙은 [errors.md의 인증 쪽 에러 코드](errors.md)에 있습니다. **401 중에 재발급을 시도하는 것은 `ACCESS_TOKEN_EXPIRED` 하나뿐**이고, 나머지 401은 바로 로그인 화면으로 보냅니다.
@@ -298,6 +300,7 @@ List<ScheduleResponse> list(@AuthenticationPrincipal AuthUser user, @PathVariabl
 - 로그인 응답의 `accessTokenExpiresAt`은 UTC(`Z`)이고 토큰 안의 만료 시각과 같습니다. 프론트는 이 값으로 미리 재발급할 때를 정합니다.
 - Access Token이 만료되면(30분) [재발급](#refresh)으로 새 토큰을 받습니다. 만료 1~2분 전에 미리 재발급하고, 그래도 `401 ACCESS_TOKEN_EXPIRED`를 받으면 재발급한 뒤 원래 요청을 한 번 다시 보냅니다.
 - 새로고침하면 메모리의 Access Token이 사라지므로, 앱이 처음 뜰 때 재발급을 한 번 불러 로그인 상태를 되살립니다 (`startAuth`). 구글 로그인의 `/oauth/callback`도 이것으로 Access Token을 받습니다.
+- 로그인이 끝나면(로그아웃, 재발급 401·403, 그 밖의 401) 프론트는 토큰과 서버 데이터 캐시를 버리고 실시간 연결도 멈춥니다. 같은 탭에서 다음 사람이 로그인하면 새로 연결합니다.
 - 한 탭 안에서 여러 요청이 동시에 401을 받으면 **재발급은 한 번만** 보내고, 나머지는 그 결과를 기다렸다가 다시 보냅니다. REST와 STOMP도 같은 재발급 함수를 씁니다 (Refresh Token은 쓸 때마다 바뀌어서, 따로 거의 동시에 재발급하면 늦은 쪽이 10초 유예 안이어야 통과합니다).
 - Access Token에는 회원 번호, 권한, 로그인을 구분하는 ID만 들어 있고 닉네임·이메일은 없습니다. 프론트는 토큰을 풀어서 쓰지 않고, 내 정보는 `GET /api/me`로 받습니다.
 - 서버는 토큰을 `HS256`으로 서명합니다. 키는 환경변수 `JWT_SECRET`(32바이트 이상)이고, 없거나 짧으면 서버가 뜨지 않습니다.

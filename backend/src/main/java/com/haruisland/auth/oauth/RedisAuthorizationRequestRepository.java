@@ -4,6 +4,8 @@ import com.haruisland.auth.controller.OAuthCookies;
 import com.haruisland.auth.domain.OAuthMode;
 import com.haruisland.auth.repository.OAuthAuthorizationRequestStore;
 import com.haruisland.auth.repository.OAuthAuthorizationRequestStore.StoredAuthorizationRequest;
+import com.haruisland.common.ratelimit.RateLimitProperties;
+import com.haruisland.common.ratelimit.RateLimiter;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -23,6 +25,9 @@ import org.springframework.web.util.WebUtils;
  * <p>구글에서 돌아오면 Spring이 {@link #removeAuthorizationRequest}로 꺼내 {@code state}를 비교한다. 꺼낼 때 Redis에서 지워서 한 번만
  * 쓰이고, 용도({@link OAuthMode})는 요청 속성에 남겨 성공 처리기가 읽는다.
  *
+ * <p>저장(시작)은 IP마다 호출 한도를 센다 ({@code publicApi}, specs/rate-limit.md). 인가 요청은 3분 동안 Redis에 남으므로, 막지 않으면 로그인
+ * 없이 시작만 계속 불러 Redis를 채울 수 있다. 넘으면 {@code TOO_MANY_REQUESTS}를 던져 실패 처리기로 간다.
+ *
  * <p>Redis에 문제가 생기면: 저장(시작)은 예외를 그대로 던져 실패 처리기로 가고, 꺼내기(콜백)는 "인가 요청 없음"으로 답해 같은 실패 처리기로 간다.
  * 콜백에서 예외를 던지면 Spring이 인증 실패로 보지 않아 백엔드 500 화면이 되기 때문이다.
  */
@@ -35,8 +40,12 @@ class RedisAuthorizationRequestRepository implements AuthorizationRequestReposit
 
     private static final String REMOVED_ATTRIBUTE = RedisAuthorizationRequestRepository.class.getName() + ".removed";
 
+    private static final String RATE_LIMIT_NAME = "oauth-start";
+
     private final OAuthAuthorizationRequestStore store;
     private final OAuthCookies oauthCookies;
+    private final RateLimiter rateLimiter;
+    private final RateLimitProperties rateLimits;
 
     /** 이 요청에서 꺼낸 인가 요청의 용도. 꺼낸 적이 없으면 비어 있다. */
     static Optional<OAuthMode> modeOf(HttpServletRequest request) {
@@ -60,7 +69,7 @@ class RedisAuthorizationRequestRepository implements AuthorizationRequestReposit
         }
     }
 
-    /** 구글로 보내기 직전에 불린다. 지금은 로그인으로만 시작한다. */
+    /** 구글로 보내기 직전에 불린다. 지금은 로그인으로만 시작한다. 호출 한도를 넘으면 저장하지 않고 {@code TOO_MANY_REQUESTS}를 던진다. */
     @Override
     public void saveAuthorizationRequest(
             OAuth2AuthorizationRequest authorizationRequest, HttpServletRequest request, HttpServletResponse response) {
@@ -68,6 +77,7 @@ class RedisAuthorizationRequestRepository implements AuthorizationRequestReposit
             removeAuthorizationRequest(request, response);
             return;
         }
+        rateLimiter.checkIp(RATE_LIMIT_NAME, request, rateLimits.publicApi());
         String id = store.save(authorizationRequest, OAuthMode.LOGIN);
         response.addHeader(HttpHeaders.SET_COOKIE, oauthCookies.authRequest(id).toString());
     }

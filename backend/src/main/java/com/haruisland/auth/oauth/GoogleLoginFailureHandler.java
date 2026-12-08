@@ -1,5 +1,7 @@
 package com.haruisland.auth.oauth;
 
+import com.haruisland.common.error.BusinessException;
+import com.haruisland.common.error.CommonErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -11,7 +13,8 @@ import org.springframework.security.web.authentication.AuthenticationFailureHand
 import org.springframework.stereotype.Component;
 
 /**
- * 구글 로그인 실패. 모두 프론트 {@code /login?error=OAUTH_FAILED}로 보낸다.
+ * 구글 로그인 실패. 시작 호출 한도를 넘었으면 프론트 {@code /login?error=TOO_MANY_REQUESTS}, 그 밖에는 모두 {@code /login?error=OAUTH_FAILED}로
+ * 보낸다.
  *
  * <ul>
  *   <li>시작: 등록되지 않은 제공자(키가 없으면 구글도), 인가 요청을 저장하지 못함(Redis 장애)
@@ -35,15 +38,29 @@ class GoogleLoginFailureHandler implements AuthenticationFailureHandler {
         if (!RedisAuthorizationRequestRepository.removedIn(request)) {
             authorizationRequestRepository.removeAuthorizationRequest(request, response);
         }
-        frontRedirect.to(response, FrontRedirect.OAUTH_FAILED);
+        frontRedirect.to(
+                response, tooManyRequests(exception) ? FrontRedirect.TOO_MANY_REQUESTS : FrontRedirect.OAUTH_FAILED);
+    }
+
+    /** 시작 단계에서 인가 요청을 저장하다 호출 한도에 걸렸는지. Spring이 원래 예외를 감싸서 넘긴다. */
+    private static boolean tooManyRequests(Throwable exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof BusinessException business
+                    && business.getErrorCode() == CommonErrorCode.TOO_MANY_REQUESTS) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
-     * 사용자가 일으키는 실패(동의 취소, 만료)와 키 없음은 INFO로 오류 코드만 남긴다. 설명에는 개인 정보가 들어갈 수 있다. 그 밖의 시작 실패
+     * 사용자가 일으키는 실패(동의 취소, 만료, 호출 한도)와 키 없음은 INFO로 오류 코드만 남긴다. 설명에는 개인 정보가 들어갈 수 있다. 그 밖의 시작 실패
      * (Redis 장애 등)는 사람이 봐야 해서 ERROR로 남긴다.
      */
     private static void logFailure(AuthenticationException exception) {
-        if (exception instanceof OAuth2AuthenticationException oauth) {
+        if (tooManyRequests(exception)) {
+            log.info("구글 로그인 시작: IP 호출 한도 초과");
+        } else if (exception instanceof OAuth2AuthenticationException oauth) {
             log.info("구글 로그인 실패: {}", oauth.getError().getErrorCode());
         } else if (exception.getCause() instanceof IllegalArgumentException) {
             log.info("구글 로그인 실패: 등록되지 않은 제공자 (키가 없거나 주소가 틀림)");

@@ -35,6 +35,7 @@ import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /**
@@ -115,6 +116,33 @@ class GoogleLoginTest {
         mockMvc.perform(get("/oauth2/authorization/unknown"))
                 .andExpect(status().isFound())
                 .andExpect(redirectedUrl(FRONT + "/login?error=OAUTH_FAILED"));
+    }
+
+    @Test
+    @DisplayName("같은 IP가 1분에 20번 넘게 시작하면 인가 요청을 저장하지 않고 프론트 로그인 화면으로 TOO_MANY_REQUESTS")
+    void limitsStartsPerIp() throws Exception {
+        String ip = "203.0.113." + (SEQ.incrementAndGet() % 250 + 1);
+        for (int i = 0; i < 20; i++) {
+            MvcResult ok = mockMvc.perform(get("/oauth2/authorization/google").with(remoteAddr(ip)))
+                    .andExpect(status().isFound())
+                    .andReturn();
+            assertThat(ok.getResponse().getRedirectedUrl()).startsWith("https://accounts.google.com/");
+        }
+
+        MvcResult limited = mockMvc.perform(get("/oauth2/authorization/google").with(remoteAddr(ip)))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl(FRONT + "/login?error=TOO_MANY_REQUESTS"))
+                .andReturn();
+        assertThat(limited.getResponse().getHeaders(HttpHeaders.SET_COOKIE))
+                .as("새 인가 요청 쿠키를 주지 않는다 (지우는 쿠키만)")
+                .filteredOn(c -> c.startsWith("oauth2_auth_request="))
+                .allMatch(c -> c.contains("Max-Age=0"));
+
+        mockMvc.perform(get("/oauth2/authorization/google").with(remoteAddr("203.0.113.251")))
+                .andExpect(status().isFound())
+                .andExpect(result -> assertThat(result.getResponse().getRedirectedUrl())
+                        .as("다른 IP는 따로 센다")
+                        .startsWith("https://accounts.google.com/"));
     }
 
     @Test
@@ -328,5 +356,12 @@ class GoogleLoginTest {
 
     private static String cookieValue(String setCookie) {
         return setCookie.substring(setCookie.indexOf('=') + 1, setCookie.indexOf(';'));
+    }
+
+    private static RequestPostProcessor remoteAddr(String ip) {
+        return request -> {
+            request.setRemoteAddr(ip);
+            return request;
+        };
     }
 }
