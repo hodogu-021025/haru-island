@@ -382,7 +382,13 @@ function TripDetailView({
   // 목록에서 마우스를 올린(키보드로 가리킨) 장소: 지도에서 앞뒤 구간만 진하게
   const [focusPlaceId, setFocusPlaceId] = useState<number | null>(null)
   // 동선 정리로 순서를 바꾼 직후, 되돌릴 원래 순서
-  const [tidyUndo, setTidyUndo] = useState<{ dayNumber: number; placeIds: number[] } | null>(null)
+  const [tidyUndo, setTidyUndo] = useState<{
+    dayNumber: number
+    /** 제안 전 순서 (되돌릴 순서) */
+    placeIds: number[]
+    /** 제안으로 바꾼 순서 */
+    tidiedIds: number[]
+  } | null>(null)
 
   const selectDay = (dayNumber: number) => {
     setSelectedDay(dayNumber)
@@ -440,12 +446,16 @@ function TripDetailView({
   // 고른 날의 동선이 꼬였으면 더 짧은 순서를 권한다. 바꾼 직후에는 되돌리기를 보여 준다.
   const tidy = (() => {
     const dayPlaces = currentDay.places
-    if (tidyUndo?.dayNumber === currentDay.dayNumber) {
-      // 그사이 장소가 늘거나 줄었으면 되돌릴 순서가 맞지 않으므로 보여 주지 않는다.
-      const same =
-        tidyUndo.placeIds.length === dayPlaces.length &&
-        dayPlaces.every((place) => tidyUndo.placeIds.includes(place.id))
-      return same ? ({ kind: 'undo', placeIds: tidyUndo.placeIds } as const) : null
+    // 되돌리기는 지금 순서가 제안으로 바꾼 순서 그대로일 때만 보여 준다. 그 뒤 손으로(끌기·메뉴) 바꾸거나
+    // 다른 섬원이 바꿨거나 장소가 늘고 줄었으면, 되돌리면 그 변경까지 없어지므로 보여 주지 않는다.
+    if (
+      tidyUndo?.dayNumber === currentDay.dayNumber &&
+      sameOrder(
+        dayPlaces.map((place) => place.id),
+        tidyUndo.tidiedIds,
+      )
+    ) {
+      return { kind: 'undo', placeIds: tidyUndo.placeIds } as const
     }
     const order = shorterOrder(dayPlaces)
     if (!order) return null
@@ -467,7 +477,7 @@ function TripDetailView({
     places.reorder.mutate(
       { dayNumber: currentDay.dayNumber, placeIds },
       {
-        onSuccess: () => setTidyUndo(undo),
+        onSuccess: () => setTidyUndo(undo && { ...undo, tidiedIds: placeIds }),
         onError: onFail('순서를 바꾸지 못했어요. 다시 해 주세요.'),
       },
     )
@@ -754,6 +764,10 @@ function TripDetailView({
   )
 }
 
+function sameOrder(a: number[], b: number[]): boolean {
+  return a.length === b.length && a.every((id, index) => id === b[index])
+}
+
 /** 목록 아래에 지도가 오는 화면 너비 (TripTab.module.css의 .detailBody와 맞춘다) */
 const NARROW_LAYOUT = '(width < 840px)'
 
@@ -818,6 +832,7 @@ function PlaceList({
     if (heldRef.current) clearTimeout(heldRef.current)
     heldRef.current = null
     resetRows(items, false)
+    finishMotion(items)
     const previous = topsRef.current
     // 목록 안에서의 자리로 잰다. 목록 위의 안내(순서 정리 제안 등)가 생겨 목록째 밀려도 줄은 움직이지 않게.
     const topOf = (item: HTMLElement) =>
@@ -868,10 +883,12 @@ function PlaceList({
       tops[last]! + heights[last]! - heights[from]!,
     )
     items[from]!.style.transform = `translateY(${top - tops[from]!}px)`
-    const center = top + heights[from]! / 2
+    // 끄는 줄의 앞 끝(위로 끌 때는 윗변, 아래로 끌 때는 아랫변)이 다른 줄의 가운데를 넘으면 그 자리로 간다.
+    // 가운데끼리 비교하면 처음·끝 줄에 묶인 채로 가운데가 "같아질" 뿐 넘지 못해 맨 앞·맨 뒤로 갈 수 없다.
+    const bottom = top + heights[from]!
     let to = from
-    for (let i = from + 1; i <= last; i++) if (center > tops[i]! + heights[i]! / 2) to = i
-    for (let i = from - 1; i >= 0; i--) if (center < tops[i]! + heights[i]! / 2) to = i
+    for (let i = from + 1; i <= last; i++) if (bottom > tops[i]! + heights[i]! / 2) to = i
+    for (let i = from - 1; i >= 0; i--) if (top < tops[i]! + heights[i]! / 2) to = i
     drag.to = to
     items.forEach((item, i) => {
       // 놓으면 갈 자리의 번호를 미리 보여 준다.
@@ -916,6 +933,8 @@ function PlaceList({
     event.preventDefault()
     handle.setPointerCapture(event.pointerId)
     release(items, false)
+    // 방금 놓은 줄이 아직 미끄러지는 중이면 그 움직임이 자리 재기에 섞인다. 끝난 모습으로 놓고 잰다.
+    finishMotion(items)
     const listTop = list.getBoundingClientRect().top
     const tops = items.map((item) => item.getBoundingClientRect().top - listTop)
     items.forEach((item, i) => {
@@ -997,6 +1016,11 @@ function rowsOf(list: HTMLOListElement): HTMLElement[] {
 }
 
 /** 끌기로 옮겨 둔 줄을 제자리로. animate면 미끄러져 돌아간다. */
+/** 줄에 걸린 움직임(미끄러짐·나타남)을 끝난 모습으로 바로 넘긴다. 자리를 재기 전에 부른다. */
+function finishMotion(items: HTMLElement[]) {
+  items.forEach((item) => item.getAnimations().forEach((animation) => animation.finish()))
+}
+
 function resetRows(items: HTMLElement[], animate: boolean) {
   items.forEach((item) => {
     item.style.transition = animate ? `transform ${LIST_MOVE_MS}ms ease` : ''

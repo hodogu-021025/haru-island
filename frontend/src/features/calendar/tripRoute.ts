@@ -67,8 +67,12 @@ export function worthTidying(currentKm: number, tidiedKm: number): boolean {
 
 /** "약 38km", 1km 아래는 "약 400m" */
 export function formatKm(km: number): string {
-  if (km < 1) return `약 ${Math.max(100, Math.round(km * 10) * 100)}m`
-  return `약 ${km < 10 ? km.toFixed(1) : Math.round(km)}km`
+  // 한 번 반올림한 값으로 단위를 고른다. 950m는 "약 1000m"가 아니라 "약 1.0km", 9.96km는 "약 10.0km"가 아니라 "약 10km".
+  // (toFixed는 0.95를 "0.9"로 내리기도 해서 쓰지 않고 10배 해 반올림한다)
+  const tenths = Math.round(km * 10)
+  if (tenths < 10) return `약 ${Math.max(1, tenths) * 100}m`
+  if (tenths < 100) return `약 ${(tenths / 10).toFixed(1)}km`
+  return `약 ${Math.round(km)}km`
 }
 
 /**

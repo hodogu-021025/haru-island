@@ -332,16 +332,22 @@ function drawRoute(
         )
         if (single !== null) onSelect(single)
       })
-      element.addEventListener('mouseenter', () => {
+      // 마우스를 올리거나 키보드로 옮겨 왔을 때 같은 일을 한다: 이름표, 목록 줄 강조, 앞뒤 구간.
+      const enter = () => {
         hoveredPin = element
         if (single !== null) onHover(single)
         else paint()
-      })
-      element.addEventListener('mouseleave', () => {
+      }
+      const leave = () => {
+        if (hoveredPin !== element) return
         hoveredPin = null
         if (single !== null) onHover(null)
         else paint()
-      })
+      }
+      element.addEventListener('mouseenter', enter)
+      element.addEventListener('mouseleave', leave)
+      element.addEventListener('focus', enter)
+      element.addEventListener('blur', leave)
       const overlay = new maps.CustomOverlay({
         position: path[group[0]!]!,
         content: element,
@@ -542,10 +548,11 @@ function pinElement(
   pin.className =
     members.length === 1 ? (styles.pin ?? '') : `${styles.pin ?? ''} ${styles.pinGroup ?? ''}`
   pin.style.setProperty('--day-color', color)
-  pin.setAttribute(
-    'aria-label',
-    members.map((member) => `${member.order}. ${member.place.name}`).join(', '),
-  )
+  // 키보드로도 고를 수 있는 버튼으로 둔다 (Tab으로 옮겨 Enter·Space). 목록의 "지도에서 보기"와 같은 일을 한다.
+  pin.setAttribute('role', 'button')
+  pin.tabIndex = 0
+  const names = members.map((member) => `${member.order}. ${member.place.name}`).join(', ')
+  pin.setAttribute('aria-label', members.length === 1 ? names : `${names} (누르면 확대)`)
   const shown = members.length <= MAX_COINS ? members : members.slice(0, MAX_COINS - 1)
   const coins = shown.map((member, position) => {
     const coin = document.createElement('span')
@@ -566,6 +573,13 @@ function pinElement(
   pin.style.setProperty('--spread', String(pin.childElementCount - 1))
   pin.append(pinLabel(members))
   pin.addEventListener('click', onClick)
+  pin.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    // 지도가 화살표·Space를 따로 받지 않게 여기서 끝낸다.
+    event.preventDefault()
+    event.stopPropagation()
+    onClick()
+  })
   return { element: pin, coins }
 }
 

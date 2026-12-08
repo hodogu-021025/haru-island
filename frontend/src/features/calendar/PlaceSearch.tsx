@@ -70,13 +70,19 @@ export function PlaceSearch({
   const rootRef = useRef<HTMLDivElement>(null)
   const [keyword, setKeyword] = useState('')
   const [search, setSearch] = useState<SearchState>({ status: 'idle' })
+  // 검색마다 번호를 올린다. 빨리 두 번 찾거나 찾는 중에 닫으면, 늦게 온 앞 결과가 지금 화면을 덮지 않게
+  // 마지막 요청의 결과만 받는다.
+  const requestRef = useRef(0)
   const ready = kakao.status === 'ready'
   const open = search.status !== 'idle'
 
   // 펼친 결과는 바깥을 누르거나 Esc로 닫는다.
   useEffect(() => {
     if (!open) return
-    const close = () => setSearch({ status: 'idle' })
+    const close = () => {
+      requestRef.current += 1
+      setSearch({ status: 'idle' })
+    }
     const onPointerDown = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) close()
     }
@@ -99,10 +105,12 @@ export function PlaceSearch({
     const query = keyword.trim()
     if (kakao.status !== 'ready' || !query) return
     const { maps } = kakao
+    const request = ++requestRef.current
     setSearch({ status: 'searching' })
     new maps.services.Places().keywordSearch(
       query,
       (results, status) => {
+        if (request !== requestRef.current) return
         if (status === maps.services.Status.ERROR) {
           setSearch({ status: 'failed' })
         } else {

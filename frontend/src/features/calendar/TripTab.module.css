@@ -969,6 +969,17 @@
   transform: scale(1.1);
 }
 
+/* 키보드로 옮겨 온 핀: 앞 동전에 그날 색 테두리 */
+.pin:focus-visible {
+  outline: none;
+}
+
+.pin:focus-visible .pinCoin:first-child {
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 4px var(--day-color);
+}
+
 /*
  * 묶음: 앞 동전(첫 장소)만 자리를 차지해 그 장소 위에 정확히 놓이고,
  * 뒤 동전은 오른쪽 아래로 반쯤 숨어 쌓인다. 마우스를 올리면 오른쪽으로 펼친다.
@@ -984,7 +995,8 @@
     color 0.2s;
 }
 
-.pinGroup:hover .pinCoin + .pinCoin {
+.pinGroup:hover .pinCoin + .pinCoin,
+.pinGroup:focus-visible .pinCoin + .pinCoin {
   left: calc(var(--i) * 29px);
 }
 
@@ -1051,13 +1063,15 @@
   transform: translate(0, -50%);
 }
 
-.pinGroup:hover .pinLabel {
+.pinGroup:hover .pinLabel,
+.pinGroup:focus-visible .pinLabel {
   left: calc(26px + 6px + var(--spread) * 29px);
 }
 
 /* 지도 오른쪽 끝의 핀: 이름표를 왼쪽에 붙인다 */
 .pinLabelFlip .pinLabel,
-.pinLabelFlip.pinGroup:hover .pinLabel {
+.pinLabelFlip.pinGroup:hover .pinLabel,
+.pinLabelFlip.pinGroup:focus-visible .pinLabel {
   right: calc(100% + 6px);
   left: auto;
   transform: translate(6px, -50%);
