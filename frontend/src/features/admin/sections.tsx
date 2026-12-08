@@ -3,6 +3,7 @@ import { AdminActions } from './AdminActions'
 import { AdminAiUsage } from './AdminAiUsage'
 import { AdminDashboard } from './AdminDashboard'
 import { AdminInquiries } from './AdminInquiries'
+import { AdminNotices } from './AdminNotices'
 import { SectionPlaceholder } from './SectionPlaceholder'
 
 /**
@@ -85,7 +86,7 @@ export const adminSections: AdminSection[] = [
     group: '문의·공지',
     owner: 'Leedong77',
     priority: 1,
-    element: placeholder('공지사항', 'Leedong77', '공지 작성·수정·삭제, 상단 고정'),
+    element: <AdminNotices />,
   },
   {
     key: 'payments',
