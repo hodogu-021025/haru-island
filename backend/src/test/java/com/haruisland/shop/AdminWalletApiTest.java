@@ -1,7 +1,9 @@
 package com.haruisland.shop;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -24,6 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -36,7 +39,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 관리자 재화 지급·회수 ({@code POST /api/admin/members/{id}/wallet/grant · /revoke}). 테스트마다 롤백한다. */
+/** 관리자 회원 재화 보기·지급·회수 ({@code GET /api/admin/members/{id}/wallet}, {@code POST .../grant · /revoke}). 테스트마다 롤백한다. */
 @IntegrationTest
 @Transactional
 class AdminWalletApiTest {
@@ -107,6 +110,120 @@ class AdminWalletApiTest {
         assertThat(balanceOf(userId)).isEqualTo(50L);
         assertThat(ledgerOf(userId)).isEmpty();
         assertThat(actionsOf(userId)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("자기 계정에는 지급·회수할 수 없어 403이다. 다른 관리자 계정에는 지급할 수 있다")
+    void self() throws Exception {
+        long adminId = insertUser("ADMIN");
+        jdbcTemplate.update(
+                "INSERT INTO wallets (user_id, balance, created_at, updated_at) VALUES (?, 100, now(), now())",
+                adminId);
+
+        adjust("grant", adminId, adminId, 10, "사유")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ADMIN_TARGET_FORBIDDEN"))
+                .andExpect(jsonPath("$.message").value("자기 계정에는 재화를 지급하거나 회수할 수 없습니다"));
+        adjust("revoke", adminId, adminId, 10, "사유").andExpect(status().isForbidden());
+        assertThat(balanceOf(adminId)).isEqualTo(100L);
+        assertThat(actionsOf(adminId)).isEmpty();
+
+        long otherAdmin = insertUser("ADMIN");
+        adjust("grant", otherAdmin, adminId, 10, "테스트 계정")
+                .andExpect(jsonPath("$.balance").value(110));
+    }
+
+    @Test
+    @DisplayName("회원 재화 보기: 잔액과 내역을 최근 것부터 주고, 관련 결제·아이템·조치 id가 있으며 before로 다음 쪽을 넘긴다")
+    void detail() throws Exception {
+        long adminId = insertUser("ADMIN");
+        long userId = insertUserWithBalance(0);
+        adjust("grant", adminId, userId, 100, "보상").andExpect(status().isOk());
+        adjust("revoke", adminId, userId, 30, "회수").andExpect(status().isOk());
+        adjust("grant", adminId, userId, 5, "보상").andExpect(status().isOk());
+        long itemId = jdbcTemplate.queryForObject("SELECT id FROM items ORDER BY id LIMIT 1", Long.class);
+        long purchaseId = jdbcTemplate.queryForObject(
+                "INSERT INTO currency_ledger (user_id, amount, reason, item_id, created_at, updated_at)"
+                        + " VALUES (?, -5, 'PURCHASE', ?, now(), now()) RETURNING id",
+                Long.class,
+                userId,
+                itemId);
+        List<Long> actionIds = jdbcTemplate.queryForList(
+                "SELECT id FROM admin_actions WHERE target_type = 'USER' AND target_id = ? ORDER BY id",
+                Long.class,
+                userId);
+
+        mockMvc.perform(get("/api/admin/members/{id}/wallet", userId)
+                        .param("size", "2")
+                        .with(loggedInAs(adminId, Role.ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(userId))
+                .andExpect(jsonPath("$.balance").value(75))
+                .andExpect(jsonPath("$.hasMore").value(true))
+                .andExpect(jsonPath("$.entries.length()").value(2))
+                .andExpect(jsonPath("$.entries[0].id").value(purchaseId))
+                .andExpect(jsonPath("$.entries[0].reason").value("PURCHASE"))
+                .andExpect(jsonPath("$.entries[0].itemId").value(itemId))
+                .andExpect(jsonPath("$.entries[0].adminActionId").doesNotExist())
+                .andExpect(jsonPath("$.entries[1].reason").value("ADMIN_GRANT"))
+                .andExpect(jsonPath("$.entries[1].amount").value(5))
+                .andExpect(jsonPath("$.entries[1].adminActionId").value(actionIds.get(2)));
+
+        long secondId = jdbcTemplate.queryForObject(
+                "SELECT id FROM currency_ledger WHERE user_id = ? ORDER BY id DESC OFFSET 1 LIMIT 1",
+                Long.class,
+                userId);
+        mockMvc.perform(get("/api/admin/members/{id}/wallet", userId)
+                        .param("before", String.valueOf(secondId))
+                        .param("size", "2")
+                        .with(loggedInAs(adminId, Role.ADMIN)))
+                .andExpect(jsonPath("$.hasMore").value(false))
+                .andExpect(jsonPath("$.entries[0].reason").value("ADMIN_REVOKE"))
+                .andExpect(jsonPath("$.entries[0].amount").value(-30))
+                .andExpect(jsonPath("$.entries[0].adminActionId").value(actionIds.get(1)))
+                .andExpect(jsonPath("$.entries[1].reason").value("ADMIN_GRANT"))
+                .andExpect(jsonPath("$.entries[1].adminActionId").value(actionIds.get(0)));
+    }
+
+    @Test
+    @DisplayName("회원 재화 보기: 지갑이 없으면 404, size가 1~100 밖이면 400, 관리자가 아니면 403이다")
+    void detailErrors() throws Exception {
+        long adminId = insertUser("ADMIN");
+        long userId = insertUserWithBalance(10);
+        long withdrawn = insertUser("USER");
+
+        mockMvc.perform(get("/api/admin/members/{id}/wallet", withdrawn).with(loggedInAs(adminId, Role.ADMIN)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+        mockMvc.perform(get("/api/admin/members/{id}/wallet", userId)
+                        .param("size", "101")
+                        .with(loggedInAs(adminId, Role.ADMIN)))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/admin/members/{id}/wallet", userId).with(loggedInAs(userId, Role.USER)))
+                .andExpect(status().isForbidden());
+    }
+
+    // DB 제약 테스트는 실패한 문장 뒤로 트랜잭션을 더 쓸 수 없어서(PostgreSQL) 경우마다 나눈다.
+    @Test
+    @DisplayName("DB도 관리자 지급·회수 내역에 조치 id가 없으면 막는다")
+    void ledgerRequiresAdminAction() {
+        long userId = insertUserWithBalance(0);
+
+        assertThatThrownBy(() -> insertAdminGrantLedger(userId, null))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_currency_ledger_admin_action");
+    }
+
+    @Test
+    @DisplayName("DB도 관리자 지급·회수 내역이 없는 조치를 가리키면 막는다")
+    void ledgerAdminActionMustExist() {
+        long userId = insertUserWithBalance(0);
+        long missingAction =
+                jdbcTemplate.queryForObject("SELECT COALESCE(MAX(id), 0) + 1000 FROM admin_actions", Long.class);
+
+        assertThatThrownBy(() -> insertAdminGrantLedger(userId, missingAction))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("fk_currency_ledger_admin_action_id");
     }
 
     @Test
@@ -223,6 +340,14 @@ class AdminWalletApiTest {
     private static RequestPostProcessor loggedInAs(long userId, Role role) {
         return authentication(UsernamePasswordAuthenticationToken.authenticated(
                 new AuthUser(userId, role), null, List.of(new SimpleGrantedAuthority(role.authority()))));
+    }
+
+    private void insertAdminGrantLedger(long userId, Long adminActionId) {
+        jdbcTemplate.update(
+                "INSERT INTO currency_ledger (user_id, amount, reason, admin_action_id, created_at, updated_at)"
+                        + " VALUES (?, 10, 'ADMIN_GRANT', ?, now(), now())",
+                userId,
+                adminActionId);
     }
 
     // 회원은 제약이 가장 적은 "구글로만 가입한 회원" 모양 (이메일·비밀번호 없음).

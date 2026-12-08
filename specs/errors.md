@@ -18,7 +18,7 @@ REST 에러는 [CONVENTIONS.md의 에러 응답 형식](../CONVENTIONS.md#error-
 | 409 | `TRIP_DAY_NOT_EMPTY` | 여행 기간을 줄였는데 줄어든 날에 장소가 남아 있음 | "그 날의 장소를 먼저 옮기거나 지워 주세요" |
 | 403 | `SCHEDULE_FORBIDDEN` | 작성자가 아닌 사람의 일정 수정, 작성자·섬장이 아닌 사람의 일정 삭제 ([일정 권한](calendar.md#schedule-permission)) | (정상 화면에서는 버튼이 없음) |
 | 403 | `ACCESS_DENIED` | `ADMIN`이 아닌 사람이 `/api/admin/**` 호출 | (정상 화면에서는 메뉴가 없음) |
-| 403 | `ADMIN_TARGET_FORBIDDEN` | 관리자가 자기 자신이나 다른 관리자를 정지·경고 | "관리자 계정에는 할 수 없습니다" |
+| 403 | `ADMIN_TARGET_FORBIDDEN` | 관리자가 자기 자신이나 다른 관리자를 정지·경고, 자기 계정에 재화 지급·회수 | "관리자 계정에는 할 수 없습니다" |
 | 409 | `ALREADY_REPORTED` | 같은 대상을 다시 신고 | "이미 신고했습니다" |
 | 409 | `TOO_MANY_OPEN_INQUIRIES` | 답변을 기다리는(`OPEN`) 문의가 이미 5개 있는데 새 문의를 씀 | "답변을 기다리는 문의가 5개 있어 더 보낼 수 없습니다" |
 | 409 | `TOO_MANY_PINNED_NOTICES` | 고정 공지가 이미 3개인데 공지를 고정하려 함 | (관리자 화면) "공지는 3개까지 고정할 수 있습니다" |

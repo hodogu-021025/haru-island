@@ -22,7 +22,7 @@
 - 신고할 때 메시지 내용을 신고 기록에 함께 복사해 두어, 원본이 지워져도 처리할 수 있게 합니다.
 
 **운영 규칙**
-- **관리자 보호**: 관리자는 자기 자신이나 다른 관리자를 정지·경고할 수 없습니다 (`403 ADMIN_TARGET_FORBIDDEN`).
+- **관리자 보호**: 관리자는 자기 자신이나 다른 관리자를 정지·경고할 수 없습니다 (`403 ADMIN_TARGET_FORBIDDEN`). 재화 지급·회수는 **자기 계정에만** 할 수 없습니다 (같은 코드). 다른 관리자 계정은 테스트용 지급처럼 필요할 수 있어 막지 않고, 조치 이력에 남습니다.
 - **정지 해제**: `status`를 `ACTIVE`로, `suspended_until`을 비우고 **Redis `suspended:{userId}`도 함께 지웁니다.** 지우지 않으면 TTL이 끝날 때까지 계속 403이 납니다.
 - **중복 신고 방지**: 같은 사람이 같은 대상을 다시 신고할 수 없습니다 (`(reporter_id, target_type, target_id)` unique, `409 ALREADY_REPORTED`). 신고와 문의 작성은 **사용자별 호출 횟수도 제한**합니다 (예: 1시간 10건, `429`). 관리자 화면을 도배하는 것을 막기 위해서입니다.
 - **경고**: 신고 처리에서 "경고"를 고르면 `warnings`에 쌓입니다. 알림 기능(3순위)이 생기기 전에는 **로그인 후 첫 화면 배너**로 보여 주고, 사용자가 확인을 눌러야 사라집니다. 접속 중이면 `/user/queue/notifications`로 바로 띄웁니다. **경고 3회가 되면 자동으로 7일 정지**합니다 (횟수·기간은 설정값, 팀에서 조정).
@@ -159,9 +159,9 @@
 | GET | `/api/admin/actions?adminId=&type=&targetUserId=&from=&to=&before=&size=` | 조치 이력, 최신순 (`from`·`to`는 한국 날짜이고 `to`는 그날을 빼고 셈, 둘 다 주면 `to`가 `from`보다 늦어야 하고 아니면 400 `INVALID_INPUT`, `before`는 이전 페이지 마지막 id, `size` 1~100·기본 50, 응답 `{items, hasMore}`) | 1 |
 | GET | `/api/admin/ai-usage?days=7` | AI 호출 수·결과별 건수·한도 대비 사용률 | 2 |
 | GET | `/api/admin/ai-usage/failures` | AI 실패 로그 | 2 |
-| GET | `/api/admin/payments?userId=&status=` | 결제 내역 | 2 |
+| GET | `/api/admin/payments?userId=&status=&before=&size=` | 결제 목록, 최신순 → `{items, hasMore}`. 한 줄은 `{id, orderId, userId, nickname, packageName, amount, currencyAmount, status, approvedAt, canceledAt, createdAt}` (결제 키는 주지 않음). `status`를 주지 않으면 `READY`(결제창만 열고 끝낸 주문)는 빼고, `REFUNDING`은 화면에 "환불 확인 필요"로 보여 줌. `before`는 이전 페이지 마지막 id, `size` 1~100·기본 50 | 2 |
 | POST | `/api/admin/payments/{id}/refund` | 환불 `{reason}` (재화 회수 포함) → `{paymentId, status}` (`CANCELED`, 토스 결과를 모르면 `REFUNDING`) | 2 |
-| GET | `/api/admin/members/{id}/wallet` | 사용자 재화 잔액·내역 | 2 |
+| GET | `/api/admin/members/{id}/wallet?before=&size=` | 회원 재화 잔액·내역 → `{userId, balance, entries, hasMore}`. 내역은 최신순 `{id, amount, reason, paymentId, itemId, adminActionId, createdAt}` (관련 결제·아이템·조치 id). 지갑이 없으면(없는 회원, 탈퇴한 회원) 404. `before`·`size`는 결제 목록과 같음 | 2 |
 | POST | `/api/admin/members/{id}/wallet/grant` · `/revoke` | 재화 지급 · 회수 `{amount, reason}` (수량은 정수 1~1,000,000, 사유 1~200자) → `{userId, balance}` (바뀐 뒤 잔액). 잔액보다 많이 회수하면 409 `INSUFFICIENT_BALANCE`, 지갑이 없으면 404 | 2 |
 | POST | `/api/admin/chat-messages/{id}/blind` | 메시지 가리기 | 2 |
 | GET · POST | `/api/admin/banned-words` | 금칙어 목록 · 등록 | 2 |
