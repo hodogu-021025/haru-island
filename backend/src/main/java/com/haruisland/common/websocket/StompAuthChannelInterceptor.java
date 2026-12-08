@@ -7,6 +7,7 @@ import com.haruisland.common.websocket.StompTokenVerifier.VerifiedToken;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -25,7 +26,8 @@ import org.springframework.stereotype.Component;
  *   <li>그 밖의 프레임(구독, 보내기 등): 연결 검사를 통과한 연결에서만 받는다. Spring은 연결하지 않은 채 보낸 프레임도 브로커에 넘기므로
  *       여기서 막는다.
  *   <li>구독·보내기(SUBSCRIBE·SEND): 토큰 만료 시각이 지났으면 연결을 {@code TOKEN_EXPIRED}(4001)로 닫고 그 프레임은 버린다.
- *   <li>구독(SUBSCRIBE): {@code /topic/}과 {@code /user/queue/}로 시작하는 주소만, 패턴 문자({@code * ? { }}) 없이 받는다. Spring
+ *   <li>구독(SUBSCRIBE): {@code /topic/...}과 {@code /user/queue/...} 주소만, 영문·숫자·{@code -}·{@code _} 칸을 {@code /} 하나로 이은 모양으로 받는다
+ *       (패턴 문자 {@code * ? { }}, 빈 칸, 공백, {@code .}, {@code %} 불가). Spring
  *       기본 브로커는 구독 주소를 Ant 패턴으로 해석해서, 두면 {@code /topic/**}로 모든 섬을, {@code /queue/**}로 남의 개인 큐를 받을 수
  *       있다. 개인 큐는 {@code /user/queue/...}로 구독하면 Spring이 그 연결의 큐로 바꿔 준다. 그다음 기능이 등록한 {@link
  *       StompSubscriptionGuard}로 확인한다 (예: 섬 채널은 그 섬 멤버만).
@@ -43,8 +45,18 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     private static final String BEARER = "Bearer ";
     private static final String APP_PREFIX = WebSocketConfig.APP_PREFIX + "/";
 
-    /** 클라이언트가 구독할 수 있는 주소의 시작. 여기 없는 {@code /queue/...} 직접 구독은 남의 개인 큐를 받는 길이라 막는다. */
-    private static final List<String> SUBSCRIBE_PREFIXES = List.of("/topic/", "/user/queue/");
+    /**
+     * 클라이언트가 구독할 수 있는 주소. {@code /topic/...} 또는 {@code /user/queue/...}이고, 영문·숫자·{@code -}·{@code _}로 된 칸을 {@code /}
+     * 하나로 이은 모양만 받는다.
+     *
+     * <ul>
+     *   <li>{@code /queue/...} 직접 구독은 남의 개인 큐를 받는 길이라 막는다.
+     *   <li>{@code *}·{@code ?}·{@code {}}는 브로커가 Ant 패턴으로 해석해 {@code /topic/**}처럼 여러 주소를 한꺼번에 받게 되므로 막는다.
+     *   <li>빈 칸({@code //}, 끝의 {@code /}), 공백, {@code .}·{@code %}는 섬 채널 확인({@link StompSubscriptionGuard})이 주소를 기능과 다르게
+     *       읽을 여지를 남기므로 막는다. 정상 프론트는 이런 주소를 쓰지 않는다.
+     * </ul>
+     */
+    private static final Pattern SUBSCRIBABLE = Pattern.compile("^/(topic|user/queue)(/[A-Za-z0-9_-]+)+$");
 
     /** 서버가 클라이언트에게만 보내는 프레임. 클라이언트에게서 오면 받지 않는다. */
     private static final Set<StompCommand> SERVER_ONLY_COMMANDS =
@@ -107,10 +119,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
 
     /** 패턴 문자가 없고, 구독할 수 있는 곳으로 시작하는 주소인지. */
     private static boolean isSubscribableDestination(String destination) {
-        if (destination == null || destination.chars().anyMatch(c -> c == '*' || c == '?' || c == '{' || c == '}')) {
-            return false;
-        }
-        return SUBSCRIBE_PREFIXES.stream().anyMatch(destination::startsWith);
+        return destination != null && SUBSCRIBABLE.matcher(destination).matches();
     }
 
     private static boolean isAppDestination(String destination) {

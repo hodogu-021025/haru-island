@@ -171,9 +171,17 @@ class StompConnectTest {
                 "/topic/island/1/mov?",
                 "/queue/**",
                 "/queue/island/snapshot-userabc",
-                "/user/queue/**"
+                "/user/queue/**",
+                // 빈 칸·끝의 /·공백·점·퍼센트가 든 주소: 섬 채널 확인이 주소를 기능과 다르게 읽을 여지가 있어 모양에서 막는다
+                "/topic//island/1/move",
+                "/topic/island/1/move/",
+                "/topic/island/1/move ",
+                "/topic/island/1/../2/move",
+                "/topic/island/%31/move",
+                "/topic",
+                "/user/queue"
             })
-    @DisplayName("패턴 주소와 /queue 직접 구독은 ACCESS_DENIED로 끊긴다 (브로커가 Ant 패턴으로 해석해 남의 섬·개인 큐를 받게 됨)")
+    @DisplayName("패턴 주소, /queue 직접 구독, 모양이 이상한 주소는 ACCESS_DENIED로 끊긴다 (브로커가 Ant 패턴으로 해석해 남의 섬·개인 큐를 받게 됨)")
     void rejectsPatternAndRawQueueSubscriptions(String destination) throws Exception {
         given(verifier.verify("good-token")).willReturn(new VerifiedToken(new AuthUser(7L, Role.USER), EXPIRES_AT));
 
