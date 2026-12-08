@@ -6,6 +6,8 @@
  */
 export { DevPage } from './DevPage'
 export { LoginPage } from './LoginPage'
+export { OAuthCallbackPage } from './OAuthCallbackPage'
+export { OAuthNicknamePage } from './OAuthNicknamePage'
 export { RequireAuth } from './RequireAuth'
 export { SignupPage } from './SignupPage'
 export type { Me, MyAvatar } from './api'

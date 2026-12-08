@@ -3,10 +3,12 @@ package com.haruisland.auth.service;
 import com.haruisland.auth.AvatarChangedEvent;
 import com.haruisland.auth.AvatarLook;
 import com.haruisland.auth.domain.AvatarCatalog;
+import com.haruisland.auth.domain.SocialProvider;
 import com.haruisland.auth.domain.User;
 import com.haruisland.auth.dto.AvatarRequest;
 import com.haruisland.auth.dto.AvatarResponse;
 import com.haruisland.auth.dto.MeResponse;
+import com.haruisland.auth.repository.SocialAccountRepository;
 import com.haruisland.auth.repository.UserRepository;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.security.SecurityErrorCode;
@@ -21,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class MeService {
 
     private final UserRepository userRepository;
+    private final SocialAccountRepository socialAccountRepository;
     private final ApplicationEventPublisher eventPublisher;
 
     /**
@@ -30,7 +33,8 @@ public class MeService {
      */
     @Transactional(readOnly = true)
     public MeResponse me(Long userId) {
-        return MeResponse.from(activeUser(userId));
+        User user = activeUser(userId);
+        return MeResponse.from(user, socialAccountRepository.existsByUserIdAndProvider(userId, SocialProvider.GOOGLE));
     }
 
     /**

@@ -12,7 +12,7 @@ import jakarta.validation.constraints.Size;
  * <p>이메일은 앞뒤 공백을, 닉네임은 앞뒤 공백과 유니코드 표현 차이를 여기서 먼저 정리한 뒤 검사한다. 비밀번호는 입력한 그대로 둔다.
  *
  * @param email 로그인 ID. 영문 문자(ASCII)만. 영어가 아닌 글자는 Java와 DB가 소문자로 바꾸는 결과가 다를 수 있어서 받지 않는다
- * @param password 8~64자, UTF-8 72바이트 이하
+ * @param password 8~20자, UTF-8 72바이트 이하
  * @param nickname 2~12자, 완성형 한글·영문·숫자
  */
 public record SignupRequest(

@@ -1,6 +1,12 @@
 import { createBrowserRouter, Outlet, type RouteObject } from 'react-router'
 import { AdminPage } from '@/features/admin'
-import { LoginPage, RequireAuth, SignupPage } from '@/features/auth'
+import {
+  LoginPage,
+  OAuthCallbackPage,
+  OAuthNicknamePage,
+  RequireAuth,
+  SignupPage,
+} from '@/features/auth'
 import { IslandLoading } from './IslandLoading'
 import { NotFoundPage } from './NotFoundPage'
 
@@ -31,6 +37,9 @@ const devRoutes: RouteObject[] = import.meta.env.DEV ? await loadDevRoutes() : [
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
   { path: '/signup', element: <SignupPage /> },
+  // 구글 로그인에서 돌아오는 화면. 서버가 로그인한 계정은 callback, 처음 온 구글 계정은 nickname으로 보낸다.
+  { path: '/oauth/callback', element: <OAuthCallbackPage /> },
+  { path: '/oauth/nickname', element: <OAuthNicknamePage /> },
   // 아래 화면은 로그인해야 본다. 로그인하지 않았으면 /login?next=지금 주소 로 보낸다 (features/auth의 RequireAuth).
   {
     element: (

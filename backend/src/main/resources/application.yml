@@ -84,6 +84,13 @@ app:
     payment-order: { limit: 10, window: 1m }  # 재화 충전 주문 만들기, 사용자당
     chat: { limit: 10, window: 10s }          # 전체 채팅 보내기, 사용자당
 
+  # 구글 로그인 (specs/auth.md "구글 로그인"). Google Cloud Console의 OAuth 클라이언트(웹 애플리케이션)에서 받는다.
+  # 비밀값이라 환경변수로만 받는다. 없거나 비어 있어도 앱은 뜨고, 구글 로그인만 /login?error=OAUTH_FAILED로 돌아간다.
+  # 리디렉션 URI는 front-base-url + /login/oauth2/code/google 이다 (구글에 등록한 값과 글자까지 같아야 함).
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
+
   # 토스페이먼츠 결제 (specs/shop.md "재화 충전"). 테스트 키라 실제 돈은 나가지 않는다.
   toss:
     # 결제위젯 연동 시크릿 키. 비밀값이라 환경변수로만 받는다. 없거나 비어 있어도 앱은 뜨고, 결제 승인만 실패한다.
