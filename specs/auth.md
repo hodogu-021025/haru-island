@@ -2,7 +2,7 @@
 
 > **담당: 팀장** · 로그인 기능의 설계는 팀장이 관리하고, 이 문서에는 **다른 기능과 프론트가 알아야 할 것**만 적습니다. 회원 테이블과 가입 이벤트는 [users.md](users.md), 에러 코드 전체는 [errors.md](errors.md#errors)에 있습니다.
 >
-> 지금은 회원가입, 닉네임 중복 확인, 로그인, Access Token 확인, `GET /api/me`, 아바타 캐릭터·펫 바꾸기까지 들어와 있습니다. 재발급과 로그아웃은 다음 PR에서 만듭니다. "(다음 PR)"이라고 적힌 것은 아직 코드에 없습니다.
+> 지금은 회원가입, 닉네임 중복 확인, 로그인, Access Token 확인, `GET /api/me`, 아바타 캐릭터·펫 바꾸기, 재발급, 로그아웃까지 들어와 있습니다. "(다음 PR)"이라고 적힌 것은 아직 코드에 없습니다.
 
 ## API
 
@@ -13,8 +13,8 @@
 | POST | `/api/auth/login` | 불필요 | 로그인, 토큰 발급 | 있음 |
 | GET | `/api/me` | Access Token | 내 정보 (회원 번호, 이메일, 닉네임, 권한, 비밀번호 유무, 아바타) | 있음 |
 | PUT | `/api/me/avatar` | Access Token | 3D 섬의 내 아바타 캐릭터·펫 바꾸기 ([아래](#avatar)) | 있음 |
-| POST | `/api/auth/refresh` | Refresh 쿠키 | Access Token 재발급 | 다음 PR |
-| POST | `/api/auth/logout` | Refresh 쿠키 | 로그아웃 | 다음 PR |
+| POST | `/api/auth/refresh` | Refresh 쿠키 | Access Token 재발급 ([아래](#refresh)) | 있음 |
+| POST | `/api/auth/logout` | Refresh 쿠키 | 로그아웃 ([아래](#logout)) | 있음 |
 
 로그인 없이 부를 수 있는 API(가입, 닉네임 확인, 로그인)는 **IP당 1분에 20회**까지입니다. 넘으면 `429 TOO_MANY_REQUESTS`이고, 입력값이 틀린 요청도 횟수에 들어갑니다 ([rate-limit.md](rate-limit.md)).
 
@@ -84,6 +84,51 @@ Set-Cookie: refresh_token=<Refresh Token>; Path=/api/auth; Max-Age=1209600; Secu
 - 로그인하면 **다른 기기의 로그인은 무효**가 됩니다 (동시 로그인 불가). 먼저 로그인한 기기는 다음 재발급 때 로그인 화면으로 갑니다.
 - `Authorization` 헤더에 만료된 토큰이 붙어 있어도 로그인·가입·닉네임 확인은 막히지 않습니다.
 - Redis에 문제가 있는 동안 **로그인은 `500 INTERNAL_ERROR`**입니다. Refresh Token을 저장하지 못하면 로그인을 성공시키지 않습니다.
+
+<a id="refresh"></a>
+### 재발급
+
+```http
+POST /api/auth/refresh
+Origin: https://<배포 주소>
+Cookie: refresh_token=<Refresh Token>
+```
+
+```http
+200 OK
+Set-Cookie: refresh_token=<새 Refresh Token>; Path=/api/auth; Max-Age=1209600; Secure; HttpOnly; SameSite=Lax
+
+{ "accessToken": "<새 Access Token>", "accessTokenExpiresAt": "2026-12-08T03:58:00Z" }
+```
+
+- 본문 없이 보냅니다. 브라우저가 쿠키를 자동으로 싣습니다 (`Path=/api/auth`). 응답 모양은 로그인과 같습니다.
+- **재발급할 때마다 Refresh Token도 바뀝니다** (Rotation). 새 쿠키의 수명은 다시 14일이라, 마지막으로 쓴 날부터 14일 동안 로그인이 유지됩니다.
+- 새 Access Token의 권한은 DB에서 다시 읽습니다. 그사이 관리자 권한이 생기거나 회수됐으면 새 토큰에 반영됩니다.
+- **여러 탭이 거의 동시에 재발급해도 됩니다.** 먼저 온 요청이 토큰을 바꾸고, 10초 안에 직전 토큰으로 온 요청은 토큰을 다시 바꾸지 않고 **지금 유효한 토큰으로 쿠키를 다시** 받습니다. 바꾼 응답을 받지 못하고(새로고침, 시간 초과) 다시 보낸 경우도 같아서, 브라우저가 예전 토큰을 계속 들고 있다가 다음 재발급에서 재사용으로 몰리지 않습니다.
+- **이미 바뀐 예전 토큰이 10초 뒤에 다시 쓰이면 탈취로 봅니다**: `401 REFRESH_TOKEN_REUSED`이고, 로그인 기록을 지우고 실시간 연결을 끊습니다(close 4005 `LOGGED_OUT`). 진짜 사용자의 새 토큰도 함께 무효가 되므로 다시 로그인해야 합니다.
+- 그 밖의 401은 `REFRESH_TOKEN_INVALID`입니다: 쿠키 없음, 서명·형식이 틀림, 만료, 로그아웃함, **다른 기기에서 새로 로그인함**(밀려난 기기), 탈퇴함. 401이면 응답이 쿠키도 지웁니다.
+- 정지된 계정은 `403 ACCOUNT_SUSPENDED`이고 토큰을 바꾸지 않습니다 (쿠키도 그대로). 정지 기한이 지난 뒤 재발급하면 정지가 풀립니다.
+- `Origin` 헤더가 없으면 `403 INVALID_ORIGIN`, 허용 목록(`app.allowed-origins`) 밖이면 CORS가 403으로 막습니다. 쿠키로 인증하는 API를 다른 사이트가 부르지 못하게 하는 것입니다 (브라우저는 POST에 항상 `Origin`을 실음).
+- **`/api/auth/refresh`가 401이면 절대 다시 재발급하지 않고** 로그인 화면으로 갑니다 ([에러 코드](errors.md)).
+
+<a id="logout"></a>
+### 로그아웃
+
+```http
+POST /api/auth/logout
+Origin: https://<배포 주소>
+Cookie: refresh_token=<Refresh Token>
+```
+
+```http
+200 OK
+Set-Cookie: refresh_token=; Path=/api/auth; Max-Age=0; Secure; HttpOnly; SameSite=Lax
+```
+
+- **항상 200**이고 쿠키를 지웁니다. 쿠키가 없거나 만료돼도 로그아웃할 수 있어야 하기 때문입니다. 프론트는 메모리의 Access Token도 버립니다.
+- 쿠키의 토큰이 **지금 로그인의 것일 때만** 로그인 기록을 지우고 실시간 연결을 끊습니다(close 4005). 다른 기기에서 새로 로그인해 밀려난 기기에서 로그아웃하면 새 기기의 로그인은 그대로입니다.
+- Access Token은 서버에 저장하지 않으므로 로그아웃한 뒤에도 만료(최대 30분)까지는 유효합니다. 정지·탈퇴처럼 바로 막아야 할 때는 [Redis 키](#redis-keys)로 막습니다.
+- `Origin` 확인은 재발급과 같습니다.
 
 <a id="me"></a>
 ### 내 정보
@@ -180,8 +225,9 @@ List<ScheduleResponse> list(@AuthenticationPrincipal AuthUser user, @PathVariabl
 | 기간 | 30분. 만료 1~2분 전에 미리 재발급 | 마지막으로 쓴 날부터 14일 (재발급할 때마다 연장) |
 
 - 로그인 응답의 `accessTokenExpiresAt`은 UTC(`Z`)이고 토큰 안의 만료 시각과 같습니다. 프론트는 이 값으로 미리 재발급할 때를 정합니다.
-- **재발급 API는 다음 PR에서 들어옵니다.** 그때까지는 Access Token이 만료되면(30분) 다시 로그인해야 합니다.
-- 새로고침하면 메모리의 Access Token이 사라지므로, 앱이 처음 뜰 때 재발급을 한 번 불러 로그인 상태를 되살립니다 (다음 PR).
+- Access Token이 만료되면(30분) [재발급](#refresh)으로 새 토큰을 받습니다. 만료 1~2분 전에 미리 재발급하고, 그래도 `401 ACCESS_TOKEN_EXPIRED`를 받으면 재발급한 뒤 원래 요청을 한 번 다시 보냅니다.
+- 새로고침하면 메모리의 Access Token이 사라지므로, 앱이 처음 뜰 때 재발급을 한 번 불러 로그인 상태를 되살립니다 (프론트 로그인 화면 PR에서 붙임).
+- 한 탭 안에서 여러 요청이 동시에 401을 받으면 **재발급은 한 번만** 보내고, 나머지는 그 결과를 기다렸다가 다시 보냅니다. REST와 STOMP도 같은 재발급 함수를 씁니다 (Refresh Token은 쓸 때마다 바뀌어서, 따로 거의 동시에 재발급하면 늦은 쪽이 10초 유예 안이어야 통과합니다).
 - Access Token에는 회원 번호, 권한, 로그인을 구분하는 ID만 들어 있고 닉네임·이메일은 없습니다. 프론트는 토큰을 풀어서 쓰지 않고, 내 정보는 `GET /api/me`로 받습니다.
 - 서버는 토큰을 `HS256`으로 서명합니다. 키는 환경변수 `JWT_SECRET`(32바이트 이상)이고, 없거나 짧으면 서버가 뜨지 않습니다.
 
