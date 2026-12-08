@@ -1,7 +1,10 @@
 import { useId, useState, type FormEvent } from 'react'
 import { getApiError, getHttpStatus } from '@/shared/api'
 import { toDateString } from '@/shared/lib'
+import { useKakaoMap } from './kakaoMap'
+import { PlaceSearch } from './PlaceSearch'
 import { addDays, formatDate, titleLength } from './scheduleForm'
+import { TripMap } from './TripMap'
 import type { Trip, TripDay, TripPlace } from './tripApi'
 import {
   formatTripPeriod,
@@ -353,7 +356,7 @@ function TripDetailView({
   onDeleted: () => void
   onDirtyChange: (dirty: boolean) => void
 }) {
-  const searchNoteId = useId()
+  const kakao = useKakaoMap()
   const detail = useTrip(islandId, tripId)
   const deleteTrip = useDeleteTrip(islandId)
   const places = useTripPlaceMutations(islandId, tripId)
@@ -361,6 +364,8 @@ function TripDetailView({
   const [actionError, setActionError] = useState<string | null>(null)
   // 메모를 고치고 있는 장소 (한 번에 하나)
   const [memoPlaceId, setMemoPlaceId] = useState<number | null>(null)
+  // 지도에 보이고 검색한 장소를 담을 날
+  const [selectedDay, setSelectedDay] = useState(1)
 
   if (detail.isPending) return <p className={calendarStyles.hint}>불러오는 중…</p>
   if (detail.isError) {
@@ -385,6 +390,8 @@ function TripDetailView({
   const onFail = (fallback: string) => (error: unknown) =>
     setActionError(errorMessage(error, fallback))
   const busy = places.update.isPending || places.remove.isPending || places.reorder.isPending
+  // 기간을 줄여 고른 날이 없어졌으면 첫째 날을 보여 준다. days는 비지 않는다 (여행은 최소 하루).
+  const currentDay = days.find((day) => day.dayNumber === selectedDay) ?? days[0]!
 
   const move = (day: TripDay, index: number, delta: number) => {
     const ids = day.places.map((place) => place.id)
@@ -472,22 +479,36 @@ function TripDetailView({
 
       <div className={styles.detailBody}>
         <div className={styles.days}>
-          <div className={styles.search}>
-            <input
-              className={calendarStyles.input}
-              placeholder="장소 검색 (예: 제주 협재해변)"
-              aria-label="장소 검색"
-              aria-describedby={searchNoteId}
-              disabled
-            />
-            <p id={searchNoteId} className={calendarStyles.hint}>
-              장소 검색은 카카오맵을 연결하면 쓸 수 있어요.
-            </p>
-          </div>
+          <PlaceSearch
+            kakao={kakao}
+            dayNumber={currentDay.dayNumber}
+            adding={places.add.isPending}
+            onAdd={(input) => {
+              setActionError(null)
+              places.add.mutate(input, {
+                onError: onFail('장소를 담지 못했어요. 다시 해 주세요.'),
+              })
+            }}
+          />
           {days.map((day) => (
-            <section key={day.dayNumber} className={styles.day} aria-label={`${day.dayNumber}일째`}>
+            <section
+              key={day.dayNumber}
+              className={
+                day.dayNumber === currentDay.dayNumber
+                  ? `${styles.day} ${styles.daySelected}`
+                  : styles.day
+              }
+              aria-label={`${day.dayNumber}일째`}
+            >
               <h4 className={styles.dayTitle}>
-                {day.dayNumber}일째 <span className={styles.dayDate}>{formatDate(day.date)}</span>
+                <button
+                  type="button"
+                  className={styles.dayButton}
+                  onClick={() => setSelectedDay(day.dayNumber)}
+                  aria-pressed={day.dayNumber === currentDay.dayNumber}
+                >
+                  {day.dayNumber}일째 <span className={styles.dayDate}>{formatDate(day.date)}</span>
+                </button>
               </h4>
               {day.places.length === 0 ? (
                 <p className={calendarStyles.hint}>아직 담은 장소가 없어요.</p>
@@ -544,9 +565,27 @@ function TripDetailView({
             </section>
           ))}
         </div>
-        <div className={styles.map} role="note">
-          지도는 카카오맵을 연결하면 여기에 보여요. 고른 날의 장소에 순서 번호 핀과 이동 순서 선이
-          그려져요.
+        <div className={styles.mapColumn}>
+          {days.length > 1 && (
+            <div className={styles.dayTabs} role="group" aria-label="지도에 볼 날">
+              {days.map((day) => (
+                <button
+                  key={day.dayNumber}
+                  type="button"
+                  className={
+                    day.dayNumber === currentDay.dayNumber
+                      ? `${styles.dayTab} ${styles.dayTabSelected}`
+                      : styles.dayTab
+                  }
+                  onClick={() => setSelectedDay(day.dayNumber)}
+                  aria-pressed={day.dayNumber === currentDay.dayNumber}
+                >
+                  {day.dayNumber}일째
+                </button>
+              ))}
+            </div>
+          )}
+          <TripMap kakao={kakao} places={currentDay.places} dayNumber={currentDay.dayNumber} />
         </div>
       </div>
     </section>

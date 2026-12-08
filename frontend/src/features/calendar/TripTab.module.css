@@ -134,10 +134,89 @@
   font-size: 0.8125rem;
 }
 
+/* 검색창과 [검색] 버튼 한 줄 */
+.searchRow {
+  display: flex;
+  gap: 8px;
+}
+
+.searchRow input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 검색 결과: 고르면 지도에 보이는 날의 맨 뒤에 담긴다 */
+.results {
+  border: 1px solid var(--isle-line);
+  border-radius: var(--isle-radius);
+  background: #fff;
+}
+
+.resultsHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px 8px 14px;
+  border-bottom: 1px solid var(--isle-line);
+  color: var(--isle-ink-2);
+  font-size: 0.8125rem;
+}
+
+.resultList {
+  max-height: 280px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+}
+
+.result:not(:last-child) {
+  border-bottom: 1px solid var(--isle-line);
+}
+
+.resultBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 .day {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+/* 날 제목을 누르면 그 날을 지도에 보여 준다 */
+.dayButton {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.dayButton:focus-visible {
+  border-radius: 4px;
+  outline: none;
+  box-shadow: var(--isle-focus);
+}
+
+.daySelected .dayButton {
+  color: var(--isle-accent);
 }
 
 /* "1일째  12월 19일 (토)" */
@@ -294,11 +373,103 @@
   gap: 8px;
 }
 
-/* 지도 자리: 옅은 모눈 위에 안내 문구 */
-.map {
+/* 오른쪽 지도 칸: 목록을 내려도 지도는 보이게 붙여 둔다 */
+.mapColumn {
   position: sticky;
   top: 0;
   align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 지도에 볼 날 고르기 */
+.dayTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.dayTab {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--isle-line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--isle-ink-2);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.dayTab:hover {
+  background: var(--isle-surface-2);
+}
+
+.dayTab:focus-visible {
+  outline: none;
+  box-shadow: var(--isle-focus);
+}
+
+.dayTabSelected,
+.dayTabSelected:hover {
+  border-color: var(--isle-accent);
+  background: var(--isle-accent-soft);
+  color: var(--isle-accent);
+  font-weight: 700;
+}
+
+.mapFrame {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--isle-line);
+  border-radius: var(--isle-radius);
+  background: var(--isle-sky-soft);
+}
+
+.mapCanvas {
+  width: 100%;
+  height: 380px;
+}
+
+/* 지도 위 가운데 안내 (불러오는 중, 장소 없음). 지도 조작은 막지 않는다. */
+.mapNote {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 2;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 92%);
+  color: var(--isle-ink-2);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* 지도 핀: 장소 목록의 순서 점과 같은 모양 */
+.pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--isle-amber, #c47a26);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 30%);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 카카오맵을 못 불러왔을 때의 자리: 옅은 모눈 위에 안내 문구 */
+.map {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -317,8 +488,15 @@
 }
 
 @media (width < 840px) {
-  .map {
+  .mapColumn {
     position: static;
+  }
+
+  .map {
     min-height: 220px;
+  }
+
+  .mapCanvas {
+    height: 260px;
   }
 }
