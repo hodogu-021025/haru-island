@@ -184,15 +184,15 @@ function drawRoute(
   // 구간 i(장소 i → i+1)의 가운데에 화살표를 둔다. 각도와 숨김은 화면 좌표로 정하므로 idle마다 다시 맞춘다.
   const arrows = path.slice(1).map((to, index) => {
     const from = path[index]!
-    const element = document.createElement('div')
-    element.className = styles.routeArrow ?? ''
-    element.setAttribute('aria-hidden', 'true')
+    const element = arrowElement()
     const overlay = new maps.CustomOverlay({
       position: new maps.LatLng(
         (from.getLat() + to.getLat()) / 2,
         (from.getLng() + to.getLng()) / 2,
       ),
       content: element,
+      xAnchor: 0.5,
+      yAnchor: 0.5,
       zIndex: 0,
       map,
     })
@@ -310,6 +310,25 @@ function pinElement(
     members.length === 1 ? (styles.pin ?? '') : `${styles.pin ?? ''} ${styles.pinGroup ?? ''}`
   pin.addEventListener('click', onClick)
   return pin
+}
+
+/**
+ * 방향 표시: 흰 동그라미 안에 오른쪽(→)을 향한 꺾쇠. 동그라미 가운데가 구간 가운데에 오고,
+ * 구간 각도만큼 돌려서 꺾쇠가 선을 따라 가리키게 한다 (돌려도 동그라미 모양은 그대로).
+ */
+function arrowElement(): HTMLElement {
+  const svgNs = 'http://www.w3.org/2000/svg'
+  const element = document.createElement('div')
+  element.className = styles.routeArrow ?? ''
+  element.setAttribute('aria-hidden', 'true')
+  const svg = document.createElementNS(svgNs, 'svg')
+  svg.setAttribute('viewBox', '0 0 20 20')
+  const chevron = document.createElementNS(svgNs, 'path')
+  // 꺾쇠의 가로 폭(7.5~12.5)의 가운데가 동그라미 가운데(10)에 오게 그린다.
+  chevron.setAttribute('d', 'M7.5 5.5 L12.5 10 L7.5 14.5')
+  svg.append(chevron)
+  element.append(svg)
+  return element
 }
 
 /**

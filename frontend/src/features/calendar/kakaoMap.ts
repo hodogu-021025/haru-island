@@ -56,6 +56,7 @@ export type KakaoMaps = {
   CustomOverlay: new (options: {
     position: KakaoLatLng
     content: HTMLElement
+    xAnchor?: number
     yAnchor?: number
     zIndex?: number
     map?: KakaoMap

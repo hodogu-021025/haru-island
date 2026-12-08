@@ -729,26 +729,27 @@
   transform: scale(1.15);
 }
 
-/* 동선 구간 가운데의 진행 방향 표시. 오른쪽(→)을 향한 꺾쇠를 구간 각도만큼 돌린다 (TripMap). */
+/* 동선 구간 가운데의 진행 방향 표시: 핀과 같은 흰 테두리 동그라미 안에 꺾쇠 (TripMap arrowElement) */
 .routeArrow {
-  position: relative;
+  display: flex;
+  box-sizing: border-box;
   width: 20px;
   height: 20px;
+  border: 1.5px solid #c47a26;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
   pointer-events: none;
 }
 
-.routeArrow::before {
-  position: absolute;
-  top: 4px;
-  left: 2px;
-  box-sizing: border-box;
-  width: 12px;
-  height: 12px;
-  border-top: 3.5px solid #a8631a;
-  border-right: 3.5px solid #a8631a;
-  content: '';
-  filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1px #fff);
-  transform: rotate(45deg);
+.routeArrow svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: #c47a26;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.4;
 }
 
 .routeArrow[hidden] {
