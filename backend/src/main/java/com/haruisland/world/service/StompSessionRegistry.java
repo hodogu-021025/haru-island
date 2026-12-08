@@ -1,10 +1,11 @@
 package com.haruisland.world.service;
 
+import com.haruisland.auth.AvatarLook;
 import com.haruisland.common.time.AppTime;
 import com.haruisland.common.websocket.StompPrincipal;
 import com.haruisland.common.websocket.WebSocketSessions;
 import com.haruisland.common.websocket.WsCloseReason;
-import com.haruisland.world.dto.UserPose;
+import com.haruisland.world.dto.PresentUser;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -131,13 +132,14 @@ public class StompSessionRegistry {
      * 입장이 뒤늦게 다시 넣고, 매핑이 없어 끊김 처리도 퇴장 대기를 걸지 않아 유령으로 남는다. 매핑 확인과 넣기를 {@link #disconnect}와 같은
      * 잠금 안에서 해서, 끊기 전이면 넣은 뒤 끊기가 지우고 끊은 뒤면 넣지 않는다.
      *
+     * @param avatar 들어오는 사람의 캐릭터와 펫 (입장 스냅샷과 JOIN에 넣음)
      * @return 들어간 섬의 접속자. 매핑된 연결이 아니면(이미 끊겼거나 밀려남) 빈 값
      */
-    public Optional<List<UserPose>> enterIfCurrent(Long userId, String sessionId, Long islandId) {
-        AtomicReference<List<UserPose>> entered = new AtomicReference<>();
+    public Optional<List<PresentUser>> enterIfCurrent(Long userId, String sessionId, Long islandId, AvatarLook avatar) {
+        AtomicReference<List<PresentUser>> entered = new AtomicReference<>();
         current.computeIfPresent(userId, (id, mapped) -> {
             if (mapped.sessionId().equals(sessionId)) {
-                entered.set(presence.enter(userId, islandId));
+                entered.set(presence.enter(userId, islandId, avatar));
             }
             return mapped;
         });
