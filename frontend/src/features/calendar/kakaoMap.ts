@@ -34,7 +34,12 @@ export type KakaoMap = {
 }
 
 export type KakaoOverlay = { setMap(map: KakaoMap | null): void }
-export type KakaoPolyline = KakaoOverlay & { setPath(path: KakaoLatLng[]): void }
+/** 핀: 마우스를 올린 핀을 다른 핀 위로 올릴 때 setZIndex를 쓴다. */
+export type KakaoCustomOverlay = KakaoOverlay & { setZIndex(zIndex: number): void }
+export type KakaoPolyline = KakaoOverlay & {
+  setPath(path: KakaoLatLng[]): void
+  setOptions(options: { strokeOpacity?: number }): void
+}
 
 /** 키워드 검색 결과 한 건 (카카오 로컬 API 응답 그대로). x는 경도, y는 위도이고 문자열이다. */
 export type KakaoPlaceResult = {
@@ -61,11 +66,11 @@ export type KakaoMaps = {
     yAnchor?: number
     zIndex?: number
     map?: KakaoMap
-  }) => KakaoOverlay
+  }) => KakaoCustomOverlay
   event: {
-    /** 'idle': 확대·이동이 끝났을 때 */
-    addListener(target: KakaoMap, type: 'idle', handler: () => void): void
-    removeListener(target: KakaoMap, type: 'idle', handler: () => void): void
+    /** 'idle': 확대·이동이 끝났을 때. 'tilesloaded': 보이는 범위의 지도 그림을 다 받았을 때 */
+    addListener(target: KakaoMap, type: 'idle' | 'tilesloaded', handler: () => void): void
+    removeListener(target: KakaoMap, type: 'idle' | 'tilesloaded', handler: () => void): void
   }
   Polyline: new (options: {
     path: KakaoLatLng[]
