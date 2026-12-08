@@ -20,6 +20,7 @@ export type KakaoMap = {
   relayout(): void
   getProjection(): { containerPointFromCoords(latLng: KakaoLatLng): KakaoPoint }
   setCenter(latLng: KakaoLatLng): void
+  getLevel(): number
   setLevel(level: number): void
   setBounds(
     bounds: KakaoLatLngBounds,

@@ -183,18 +183,24 @@ function pinElement(
   const pin = document.createElement('div')
   pin.textContent = pinLabel(members.map((member) => member.order))
   pin.title = members.map((member) => `${member.order}. ${member.place.name}`).join('\n')
-  if (members.length === 1) {
-    pin.className = styles.pin ?? ''
-    return pin
-  }
-  // 묶은 핀은 누르면 그 장소들이 나뉘어 보이도록 확대한다.
-  pin.className = `${styles.pin ?? ''} ${styles.pinGroup ?? ''}`
+  pin.className =
+    members.length === 1 ? (styles.pin ?? '') : `${styles.pin ?? ''} ${styles.pinGroup ?? ''}`
+  // 누르면 그 장소로 확대한다. 묶은 핀은 장소들이 나뉘어 보일 만큼 확대된다.
   pin.addEventListener('click', onZoom)
   return pin
 }
 
-/** 묶인 장소들만 화면에 담기도록 확대한다. 같은 자리면 더 확대할 수 없어 묶음이 그대로 남는다. */
+/**
+ * 핀을 누르면 확대한다. 장소 하나면 그 자리를 가운데 두고 동네가 보이는 정도로(이미 더 가까우면 그대로),
+ * 묶음이면 그 장소들만 화면에 담는다. 같은 자리의 묶음은 더 확대해도 나뉘지 않는다.
+ */
 function zoomTo(maps: KakaoMaps, map: KakaoMap, points: KakaoLatLng[]) {
+  const [only] = points
+  if (points.length === 1 && only) {
+    map.setLevel(Math.min(map.getLevel(), SINGLE_PLACE_LEVEL))
+    map.setCenter(only)
+    return
+  }
   const bounds = new maps.LatLngBounds()
   points.forEach((point) => bounds.extend(point))
   map.setBounds(bounds, BOUNDS_PADDING, BOUNDS_PADDING, BOUNDS_PADDING, BOUNDS_PADDING)

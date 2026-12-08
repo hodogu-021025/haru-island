@@ -469,11 +469,11 @@
   font-size: 0.75rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  cursor: zoom-in;
 }
 
 .pinGroup {
   border-radius: 13px;
-  cursor: zoom-in;
 }
 
 /* 카카오맵을 못 불러왔을 때의 자리: 옅은 모눈 위에 안내 문구 */
