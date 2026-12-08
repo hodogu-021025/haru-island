@@ -11,6 +11,7 @@ import { getApiError } from './error'
  *
  * 로그인했으면 요청마다 Access Token을 붙이고, 응답이 401·403이면 specs/auth.md "에러와 프론트 동작"대로 처리한다:
  * - 401 ACCESS_TOKEN_EXPIRED: 재발급한 뒤 원래 요청을 한 번만 다시 보낸다. 다시 보낸 요청이 또 401이면 로그인 화면.
+ *   요청을 보낸 뒤 이미 다른 곳에서 재발급해 토큰이 바뀌었으면(같은 만료에 늦게 온 401) 재발급하지 않고 지금 토큰으로 다시 보낸다.
  * - 그 밖의 401(ACCESS_TOKEN_INVALID 등): 재발급하지 않고 로그인 화면.
  * - 403 ACCOUNT_SUSPENDED: 재발급하지 않고 정지 안내와 함께 로그인 화면.
  * 가입·로그인·재발급·로그아웃(/auth/...)은 화면이 직접 에러를 다루므로 여기서 건드리지 않는다.
@@ -21,8 +22,8 @@ export const apiClient = axios.create({
   timeout: 10_000,
 })
 
-/** 이 클라이언트가 붙인 토큰으로 보낸 요청인지, 이미 재발급 뒤 다시 보낸 요청인지. */
-type SessionRequest = InternalAxiosRequestConfig & { sessionToken?: boolean; retried?: boolean }
+/** 이 클라이언트가 붙인 토큰(sessionToken)으로 보낸 요청인지, 이미 재발급 뒤 다시 보낸 요청인지. */
+type SessionRequest = InternalAxiosRequestConfig & { sessionToken?: string; retried?: boolean }
 
 function isAuthEndpoint(url: string | undefined): boolean {
   return url !== undefined && url.startsWith('/auth/')
@@ -33,7 +34,7 @@ apiClient.interceptors.request.use((config: SessionRequest) => {
   // 개발 화면이 토큰을 손으로 넣은 요청(Authorization이 이미 있음)은 그대로 둔다.
   if (token && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${token}`
-    config.sessionToken = true
+    config.sessionToken = token
   }
   return config
 })
@@ -62,9 +63,10 @@ apiClient.interceptors.response.use(undefined, async (error: unknown) => {
   }
 
   if (code === 'ACCESS_TOKEN_EXPIRED' && !config.retried) {
-    let token: string | null
+    const current = hooks.getAccessToken()
+    let token: string | null = current !== config.sessionToken ? current : null
     try {
-      token = await hooks.refresh()
+      token ??= await hooks.refresh()
     } catch {
       // 네트워크 오류: 로그인은 그대로 두고 원래 요청만 실패시킨다.
       return Promise.reject(error)
