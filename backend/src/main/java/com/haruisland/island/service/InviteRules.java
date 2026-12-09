@@ -63,8 +63,8 @@ class InviteRules {
             throw new BusinessException(IslandErrorCode.ISLAND_FULL);
         }
         if (memberRepository.existsByIslandIdAndUserId(island.getId(), userId)) {
-            // 링크로만 생긴다: 섬장이나 이미 들어온 섬원이 링크를 연 경우.
-            throw new BusinessException(IslandErrorCode.INVITEE_UNAVAILABLE);
+            // 섬장·섬원이 링크를 열었거나, 링크로 먼저 들어온 뒤 닉네임 초대를 수락한 경우. 초대할 수 없다는 기본 문구 대신 알맞게 알린다.
+            throw new BusinessException(IslandErrorCode.INVITEE_UNAVAILABLE, "이미 이 섬의 멤버입니다");
         }
         if (belongsToOtherIsland(userId)) {
             throw new BusinessException(IslandErrorCode.ISLAND_LIMIT_EXCEEDED);
