@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import { getApiError } from '@/shared/api'
+import { HaruLoader } from '@/shared/ui'
 import type { Schedule } from './api'
 import { useCreateSchedule, useDeleteSchedule, useUpdateSchedule } from './queries'
 import {
@@ -159,7 +160,7 @@ export function ScheduleFormPanel({
 
       <div className={styles.actions}>
         <button type="submit" className={styles.primaryButton} disabled={saving}>
-          {saving ? '저장 중' : '저장'}
+          {saving ? <HaruLoader size="inline" tone="onColor" label="저장하는 중" /> : '저장'}
         </button>
         <button type="button" className={styles.secondaryButton} onClick={onCancel}>
           취소

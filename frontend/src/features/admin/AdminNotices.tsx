@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { getApiError, getHttpStatus } from '@/shared/api'
+import { HaruLoader } from '@/shared/ui'
 import {
   MAX_PINNED_NOTICES,
   NOTICE_CONTENT_MAX_LENGTH,
@@ -196,7 +197,11 @@ function NoticeList({
   })
 
   if (notices.isPending) {
-    return <p className={common.hint}>불러오는 중…</p>
+    return (
+      <p className={common.hint}>
+        <HaruLoader label="불러오는 중" />
+      </p>
+    )
   }
   if (notices.isError) {
     return (
@@ -256,7 +261,11 @@ function NoticeList({
           onClick={() => void notices.fetchNextPage()}
           disabled={notices.isFetchingNextPage}
         >
-          {notices.isFetchingNextPage ? '불러오는 중…' : '더 보기'}
+          {notices.isFetchingNextPage ? (
+            <HaruLoader size="inline" label="불러오는 중" />
+          ) : (
+            '더 보기'
+          )}
         </button>
       )}
     </div>
@@ -278,7 +287,11 @@ function NoticeDetail({
   const [editing, setEditing] = useState(false)
 
   if (notice.isPending) {
-    return <p className={`${styles.panel} ${common.hint}`}>불러오는 중…</p>
+    return (
+      <p className={`${styles.panel} ${common.hint}`}>
+        <HaruLoader label="불러오는 중" />
+      </p>
+    )
   }
   const gone = getHttpStatus(notice.error) === 404
   // 받아 둔 내용이 있으면 다시 받기가 실패해도 그대로 보여 준다. 고치는 중이면 지워졌어도 편집 칸을 두어
@@ -382,7 +395,7 @@ function NoticeView({
                   })
                 }
               >
-                {remove.isPending ? '삭제하는 중…' : '삭제'}
+                {remove.isPending ? <HaruLoader size="inline" label="삭제하는 중" /> : '삭제'}
               </button>
             </div>
           </div>
@@ -584,7 +597,13 @@ function NoticeEditor({
             취소
           </button>
           <button type="submit" className={styles.primaryButton} disabled={save.isPending}>
-            {save.isPending ? '저장하는 중…' : notice ? '저장' : '올리기'}
+            {save.isPending ? (
+              <HaruLoader size="inline" tone="onColor" label="저장하는 중" />
+            ) : notice ? (
+              '저장'
+            ) : (
+              '올리기'
+            )}
           </button>
         </div>
       )}

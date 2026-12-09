@@ -30,7 +30,7 @@ export function IslandCalendar({
 }) {
   if (!calendar || islandId === null) return null
   return (
-    <WindowLoading label="캘린더를 여는 중…">
+    <WindowLoading label="캘린더를 여는 중">
       <CalendarModal
         open
         islandId={islandId}

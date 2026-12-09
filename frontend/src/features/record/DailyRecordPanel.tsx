@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import { getApiError } from '@/shared/api'
+import { HaruLoader } from '@/shared/ui'
 import type { DailyRecord, Mood } from './api'
 import { CONTENT_MAX_LENGTH, contentLength, isWritableDate, moodInfo, MOODS } from './moods'
 import { useDeleteDailyRecord, usePutDailyRecord } from './queries'
@@ -51,7 +52,9 @@ export function DailyRecordPanel({
     return (
       <section className={styles.panel} aria-label="하루 기록">
         <h3 className={styles.heading}>하루 기록</h3>
-        <p className={styles.muted}>불러오는 중</p>
+        <p className={styles.muted}>
+          <HaruLoader label="불러오는 중" />
+        </p>
       </section>
     )
   }
@@ -272,7 +275,11 @@ function RecordForm({
 
       <div className={styles.actions}>
         <button type="submit" className={styles.primaryButton} disabled={putRecord.isPending}>
-          {putRecord.isPending ? '저장 중' : '저장'}
+          {putRecord.isPending ? (
+            <HaruLoader size="inline" tone="onColor" label="저장하는 중" />
+          ) : (
+            '저장'
+          )}
         </button>
         {onCancel && (
           <button
