@@ -65,14 +65,35 @@ export function worthTidying(currentKm: number, tidiedKm: number): boolean {
   return saved >= 5 && saved >= currentKm * 0.15
 }
 
-/** "약 38km", 1km 아래는 "약 400m" */
+/** "약 38km", 1km 아래는 "약 400m", 50m 아래는 "100m 이내" */
 export function formatKm(km: number): string {
   // 한 번 반올림한 값으로 단위를 고른다. 950m는 "약 1000m"가 아니라 "약 1.0km", 9.96km는 "약 10.0km"가 아니라 "약 10km".
   // (toFixed는 0.95를 "0.9"로 내리기도 해서 쓰지 않고 10배 해 반올림한다)
   const tenths = Math.round(km * 10)
-  if (tenths < 10) return `약 ${Math.max(1, tenths) * 100}m`
+  // 50m 아래(같은 건물 등)는 0으로 반올림되므로 "약 0m"나 실제보다 큰 "약 100m" 대신 이렇게 쓴다.
+  if (tenths === 0) return '100m 이내'
+  if (tenths < 10) return `약 ${tenths * 100}m`
   if (tenths < 100) return `약 ${(tenths / 10).toFixed(1)}km`
   return `약 ${Math.round(km)}km`
+}
+
+/** formatKm이 보여 주는 값 (km). 10km 아래는 0.1km 단위, 그 위는 1km 단위로 반올림한다. */
+export function displayedKm(km: number): number {
+  const tenths = Math.round(km * 10)
+  return tenths < 100 ? tenths / 10 : Math.round(km)
+}
+
+/**
+ * 구간마다 화면에 보이는 값을 더한 동선 거리 (km). 날짜 머리의 합계를 장소 옆 구간 거리("↓ 약 27km")를 더한 값과 맞춘다.
+ * 실제 거리를 더한 뒤 반올림하면 27km·10km 구간의 합이 38km로 보일 수 있다.
+ * 구간이 모두 "100m 이내"(0으로 반올림)면 더해도 0이라, 40m 구간 세 개(120m)도 "100m 이내"가 된다. 그때는 실제 거리를 쓴다.
+ */
+export function displayedRouteKm(points: Point[]): number {
+  let total = 0
+  for (let i = 1; i < points.length; i++) {
+    total += displayedKm(distanceKm(points[i - 1]!, points[i]!))
+  }
+  return total === 0 ? routeKm(points) : total
 }
 
 /**
