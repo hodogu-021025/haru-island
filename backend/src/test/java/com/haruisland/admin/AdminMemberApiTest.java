@@ -1,11 +1,13 @@
 package com.haruisland.admin;
 
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.haruisland.common.security.Role;
 import com.haruisland.common.security.WithAuthUser;
+import com.haruisland.island.IslandFacade;
 import com.haruisland.support.IntegrationTest;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** 관리자 회원 검색·상세 API (specs/admin.md "계정 관리"). */
@@ -35,8 +38,12 @@ class AdminMemberApiTest {
     @Autowired
     JdbcTemplate jdbcTemplate;
 
+    @MockitoBean
+    IslandFacade islandFacade;
+
     @BeforeEach
     void setUp() {
+        when(islandFacade.countIslandsOf(SUSPENDED_ID)).thenReturn(2L);
         insertUser(ADMIN_ID, "회원검색관리자", "ADMIN", "ACTIVE", null);
         insertUser(KIM_ID, "SrchKim", "USER", "ACTIVE", null);
         insertUser(LEE_ID, "Srch이영희", "USER", "ACTIVE", null);
@@ -111,7 +118,7 @@ class AdminMemberApiTest {
 
     @Test
     @WithAuthUser(userId = ADMIN_ID, role = Role.ADMIN)
-    @DisplayName("상세는 상태·정지 기한·가입 시각을 주고, 경고 수·섬 수는 아직 비어 있다. 없는 회원은 404")
+    @DisplayName("상세는 상태·정지 기한·가입 시각과 속한 섬 수(IslandFacade)를 주고, 경고 수는 아직 비어 있다. 없는 회원은 404")
     void detail() throws Exception {
         mockMvc.perform(get("/api/admin/members/{id}", SUSPENDED_ID))
                 .andExpect(status().isOk())
@@ -120,11 +127,12 @@ class AdminMemberApiTest {
                 .andExpect(jsonPath("$.suspendedUntil").value("2027-01-01T00:00:00Z"))
                 .andExpect(jsonPath("$.withdrawnAt").doesNotExist())
                 .andExpect(jsonPath("$.warningCount").doesNotExist())
-                .andExpect(jsonPath("$.islandCount").doesNotExist());
+                .andExpect(jsonPath("$.islandCount").value(2));
 
         mockMvc.perform(get("/api/admin/members/{id}", WITHDRAWN_ID))
                 .andExpect(jsonPath("$.nickname").value("탈퇴한 사용자"))
-                .andExpect(jsonPath("$.withdrawnAt").exists());
+                .andExpect(jsonPath("$.withdrawnAt").exists())
+                .andExpect(jsonPath("$.islandCount").value(0));
 
         mockMvc.perform(get("/api/admin/members/{id}", 999_999))
                 .andExpect(status().isNotFound())

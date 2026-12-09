@@ -241,7 +241,7 @@ function MemberDetail({ memberId, onBack }: MemberDetailProps) {
             <dt>받은 경고</dt>
             <dd>{member.data.warningCount ?? '준비 중'}</dd>
             <dt>속한 섬</dt>
-            <dd>{member.data.islandCount ?? '준비 중'}</dd>
+            <dd>{member.data.islandCount}</dd>
           </dl>
           <p className={styles.hint}>정지·해제는 로그인 쪽 처리가 생기면 여기에 붙입니다.</p>
 

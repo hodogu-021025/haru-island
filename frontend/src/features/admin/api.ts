@@ -126,8 +126,8 @@ export type AdminMemberDetail = AdminMember & {
   withdrawnAt: string | null
   /** 경고 기능이 생기기 전에는 null */
   warningCount: number | null
-  /** 섬 기능에 셀 방법이 생기기 전에는 null */
-  islandCount: number | null
+  /** 지금 속한 섬 수 (섬장인 내 섬 포함, 나간 섬 제외) */
+  islandCount: number
 }
 
 /** 회원 검색. query는 닉네임 일부 또는 회원 번호. */

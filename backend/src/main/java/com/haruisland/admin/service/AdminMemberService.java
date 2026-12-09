@@ -8,6 +8,7 @@ import com.haruisland.auth.domain.User;
 import com.haruisland.auth.domain.UserStatus;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
+import com.haruisland.island.IslandFacade;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AdminMemberService {
 
     private final AdminUserRepository userRepository;
+    private final IslandFacade islandFacade;
 
     /**
      * 회원을 최근 가입한 순서로 {@code size}명 준다.
@@ -61,7 +63,7 @@ public class AdminMemberService {
                 user.getCreatedAt(),
                 user.getWithdrawnAt(),
                 null,
-                null);
+                islandFacade.countIslandsOf(userId));
     }
 
     /** LIKE의 특수 문자({@code \ % _})를 글자 그대로 찾게 바꾼다. */

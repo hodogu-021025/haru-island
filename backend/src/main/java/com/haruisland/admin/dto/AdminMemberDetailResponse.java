@@ -12,7 +12,7 @@ import java.time.Instant;
  * @param createdAt 가입 시각
  * @param withdrawnAt 탈퇴 시각. 탈퇴하지 않았으면 null
  * @param warningCount 받은 경고 수. 경고 기능이 아직 없어서 지금은 항상 null
- * @param islandCount 속한 섬 수 (섬장 포함). 섬 기능에 셀 방법이 아직 없어서 지금은 항상 null
+ * @param islandCount 지금 속한 섬 수 (섬장인 내 섬 포함, 나간 섬 제외. {@code IslandFacade.countIslandsOf})
  */
 public record AdminMemberDetailResponse(
         Long id,
@@ -23,4 +23,4 @@ public record AdminMemberDetailResponse(
         Instant createdAt,
         Instant withdrawnAt,
         Integer warningCount,
-        Integer islandCount) {}
+        long islandCount) {}
