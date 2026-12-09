@@ -13,11 +13,13 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class WorldFacade {
 
-    /** 다른 기능이 연결을 끊을 때 쓸 수 있는 사유. 만료·교체·토큰 오류는 world 기능이 스스로 판단한다. */
+    /**
+     * 다른 기능이 연결을 끊을 때 쓸 수 있는 사유. 만료·교체·토큰 오류는 world 기능이 스스로 판단한다. 섬 접근이 없어진 경우
+     * ({@code ISLAND_ACCESS_REVOKED})는 섬을 가려야 해서 {@link #revokeIslandAccess}로만 끊는다.
+     */
     private static final Set<WsCloseReason> EXTERNAL_REASONS = EnumSet.of(
             WsCloseReason.OTHER_DEVICE_LOGIN,
             WsCloseReason.LOGGED_OUT,
-            WsCloseReason.ISLAND_ACCESS_REVOKED,
             WsCloseReason.ACCOUNT_SUSPENDED,
             WsCloseReason.FORCE_DISCONNECTED);
 
@@ -42,7 +44,6 @@ public class WorldFacade {
      *
      * <ul>
      *   <li>로그인: 다른 기기 로그인 {@code OTHER_DEVICE_LOGIN}, 로그아웃·재사용 감지·강제 로그아웃 {@code LOGGED_OUT}
-     *   <li>섬: 섬에서 나감·내보내짐 {@code ISLAND_ACCESS_REVOKED}
      *   <li>관리자: 계정 정지 {@code ACCOUNT_SUSPENDED}, 강제 접속 종료 {@code FORCE_DISCONNECTED}
      * </ul>
      *
@@ -51,6 +52,8 @@ public class WorldFacade {
      *
      * <p>예: {@code worldFacade.disconnect(event.userId(), WsCloseReason.ACCOUNT_SUSPENDED);}
      *
+     * <p>섬에서 나감·내보내짐은 이 메서드가 아니라 {@link #revokeIslandAccess}를 부른다.
+     *
      * @throws IllegalArgumentException 위 목록에 없는 사유
      */
     public void disconnect(Long userId, WsCloseReason reason) {
@@ -58,5 +61,26 @@ public class WorldFacade {
             throw new IllegalArgumentException("다른 기능이 쓸 수 없는 종료 사유: " + reason);
         }
         sessionRegistry.disconnect(userId, reason);
+    }
+
+    /**
+     * 그 섬에 대한 접근이 없어졌을 때 부른다: 섬에서 나감·내보내짐, 섬장 탈퇴로 섬이 지워짐(남은 섬원마다). specs/island.md "나가기 ·
+     * 내보내기".
+     *
+     * <ul>
+     *   <li>그 섬에 들어가 있거나 그 섬 채널을 구독 중이면 연결을 {@code ISLAND_ACCESS_REVOKED}(4006)로 닫고 바로 퇴장(LEAVE)시킨다.
+     *       연결이 끊겨 퇴장 대기 중이어도 바로 퇴장시킨다. → true
+     *   <li>다른 섬에 있거나 접속하지 않았으면 아무것도 하지 않는다. → false. 이때는 부르는 쪽이 알림을 보낸다 ("다른 섬에 있으면 닫지 않고
+     *       알림만").
+     * </ul>
+     *
+     * <p>소속 변경과 함께이므로 {@code @TransactionalEventListener(phase = AFTER_COMMIT)}에서 부른다 (CONVENTIONS §6).
+     *
+     * <p>예: {@code if (!worldFacade.revokeIslandAccess(event.userId(), event.islandId())) { 알림 보내기 }}
+     *
+     * @return 연결을 닫았거나 섬에서 퇴장시켰으면 true
+     */
+    public boolean revokeIslandAccess(Long userId, Long islandId) {
+        return sessionRegistry.revokeIslandAccess(userId, islandId);
     }
 }

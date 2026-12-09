@@ -232,7 +232,9 @@ DISCONNECT 발생 (프론트 종료, 네트워크 끊김, 서버가 닫음)
 
 **구현 위치와 다른 기능이 연결을 끊는 방법**
 
-- 다른 기능이 연결을 끊을 때는 **`WorldFacade.disconnect(userId, 사유)`만** 부릅니다. 쓸 수 있는 사유는 `OTHER_DEVICE_LOGIN`·`LOGGED_OUT`(로그인), `ISLAND_ACCESS_REVOKED`(섬), `ACCOUNT_SUSPENDED`·`FORCE_DISCONNECTED`(관리자)입니다. 만료·교체·토큰 오류는 world가 스스로 판단하므로 넘기면 거부합니다. 섬에 들어가 있었으면 퇴장 대기 없이 바로 `LEAVE`가 갑니다 (연결이 이미 끊겨 퇴장 대기 중이어도). 연결도 섬도 없으면 아무 일도 하지 않습니다.
+- 다른 기능이 연결을 끊을 때는 **`WorldFacade.disconnect(userId, 사유)`만** 부릅니다. 쓸 수 있는 사유는 `OTHER_DEVICE_LOGIN`·`LOGGED_OUT`(로그인), `ACCOUNT_SUSPENDED`·`FORCE_DISCONNECTED`(관리자)입니다. 만료·교체·토큰 오류는 world가 스스로 판단하고, 섬 접근이 없어진 경우(`ISLAND_ACCESS_REVOKED`)는 아래 `revokeIslandAccess`로만 끊으므로 넘기면 거부합니다. 섬에 들어가 있었으면 퇴장 대기 없이 바로 `LEAVE`가 갑니다 (연결이 이미 끊겨 퇴장 대기 중이어도). 연결도 섬도 없으면 아무 일도 하지 않습니다.
+- 섬에서 나감·내보내짐·섬 삭제(섬장 탈퇴, 남은 섬원마다)는 **`WorldFacade.revokeIslandAccess(userId, islandId)`**를 부릅니다. 그 섬에 들어가 있거나 **그 섬 채널(`/topic/island/{islandId}/...`)을 구독 중이면** 4006으로 닫고 바로 `LEAVE`, 연결이 끊겨 퇴장 대기 중인데 그 섬에 있었으면 바로 `LEAVE`이고 `true`를 돌려줍니다. 다른 섬에 들어가 있으면서 이 섬 채널을 구독 중일 수 있어서(입장 전 구독, 화면 전환 중) 구독도 봅니다. 둘 다 아니면 아무것도 하지 않고 `false` → 부르는 쪽이 알림을 보냅니다 ([섬 나가기·내보내기](island.md)). 확인과 끊기는 세션 매핑 잠금 안에서 한 번에 합니다.
+  - 섬 입장은 멤버 확인과 섬에 넣기 사이에 틈이 있어, 그 사이에 내보내기가 커밋되면 `revokeIslandAccess`가 아직 섬에 없는 사람으로 보고 지나갑니다. 그래서 입장은 넣은 뒤 멤버인지 한 번 더 보고, 아니면 스스로 `revokeIslandAccess`를 부릅니다.
 - 채팅·말풍선처럼 `/app/island/{islandId}/...`로 온 메시지가 **보낸 사람이 지금 들어가 있는 섬**으로 온 것인지는 `WorldFacade.isIn(userId, islandId)`로 확인합니다. 아닐 때 버릴지 에러로 알릴지는 부르는 쪽 명세를 따릅니다 (이동은 버림, 채팅은 [chat.md 공통 규칙](chat.md)). 메모리만 보므로 메시지마다 불러도 됩니다. 연결이 끊겨 퇴장 대기 중(5초 안)이어도 `true`입니다 (이동 중계와 같은 기준).
 - DB를 바꾸는 일과 함께라면 [커밋 뒤에](../CONVENTIONS.md#after-commit) `@TransactionalEventListener(phase = AFTER_COMMIT)`에서 부릅니다.
 - 서버가 일부러 끊을 때(`disconnect`)는 매핑을 먼저 지우고 닫으므로, 뒤따르는 끊김은 "이미 정리된 연결"로 보고 퇴장 대기 없이 처리합니다. 토큰 만료(4001)는 매핑을 남긴 채 닫아서 일반 끊김처럼 5초 퇴장 대기를 거칩니다 (재발급 뒤 곧 다시 붙으므로).

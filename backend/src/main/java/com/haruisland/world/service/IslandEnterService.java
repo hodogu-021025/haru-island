@@ -2,6 +2,7 @@ package com.haruisland.world.service;
 
 import com.haruisland.auth.AuthFacade;
 import com.haruisland.auth.AvatarLook;
+import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.time.AppTime;
 import com.haruisland.island.IslandFacade;
 import com.haruisland.world.dto.IslandSnapshot;
@@ -42,9 +43,24 @@ public class IslandEnterService {
         if (entered.isEmpty()) {
             return;
         }
+        // 넣은 뒤 멤버인지 한 번 더 본다. 첫 확인과 넣기 사이에 내보내기가 커밋되면, 그 커밋 뒤의 revokeIslandAccess는 아직 섬에 없는
+        // 사람이라 아무것도 하지 않고 지나간다. 그 커밋이 여기보다 늦으면 revokeIslandAccess가 이미 들어간 사람을 보고 끊는다.
+        if (!stillMember(islandId, userId)) {
+            registry.revokeIslandAccess(userId, islandId);
+            return;
+        }
         List<PresentUser> users = entered.get();
         // 테마는 상점의 아이템이 생기면 채운다.
         IslandSnapshot snapshot = new IslandSnapshot(islandId, users, null, appTime.now());
         messaging.convertAndSendToUser(String.valueOf(userId), SNAPSHOT_QUEUE, snapshot);
+    }
+
+    private boolean stillMember(Long islandId, Long userId) {
+        try {
+            islandFacade.requireMember(islandId, userId);
+            return true;
+        } catch (BusinessException e) {
+            return false;
+        }
     }
 }

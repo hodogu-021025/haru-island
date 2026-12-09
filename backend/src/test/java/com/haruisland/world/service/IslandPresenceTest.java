@@ -1,6 +1,7 @@
 package com.haruisland.world.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 
 import com.haruisland.auth.AvatarChangedEvent;
@@ -282,22 +283,94 @@ class IslandPresenceTest {
         RawStompClient bobClient = connect(bob);
         watch(bobClient, presence(home));
 
-        worldFacade.disconnect(alice, WsCloseReason.ISLAND_ACCESS_REVOKED);
+        worldFacade.disconnect(alice, WsCloseReason.LOGGED_OUT);
 
         String leave = bobClient.nextMessage(presence(home), Duration.ofSeconds(2));
         assertThat(JsonPath.<String>read(leave, "$.type")).isEqualTo("LEAVE");
-        assertThat(aliceClient.closeStatus()).isEqualTo(WsCloseReason.ISLAND_ACCESS_REVOKED.toCloseStatus());
+        assertThat(aliceClient.closeStatus()).isEqualTo(WsCloseReason.LOGGED_OUT.toCloseStatus());
     }
 
     @Test
-    @DisplayName("서버가 연결을 끊은 뒤 늦게 도착한 입장은 접속자에 넣지 않는다 (멤버 확인 직후 섬에서 내보내진 경우)")
+    @DisplayName("섬 접근이 없어졌을 때 그 섬에 들어가 있으면 4006으로 닫고 바로 LEAVE가 간다")
+    void revokeClosesWhenInThatIsland() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        enterAndWait(aliceClient, alice, other);
+        RawStompClient carolClient = connect(carol);
+        watch(carolClient, presence(other));
+
+        assertThat(worldFacade.revokeIslandAccess(alice, other)).isTrue();
+
+        String leave = carolClient.nextMessage(presence(other), Duration.ofSeconds(2));
+        assertThat(JsonPath.<String>read(leave, "$.type")).isEqualTo("LEAVE");
+        assertThat(aliceClient.closeStatus()).isEqualTo(WsCloseReason.ISLAND_ACCESS_REVOKED.toCloseStatus());
+        assertThat(worldFacade.isIn(alice, other)).isFalse();
+    }
+
+    @Test
+    @DisplayName("다른 섬에 들어가 있고 그 섬 채널도 구독하지 않으면 연결을 그대로 두고 false다 (알림은 부르는 쪽)")
+    void revokeLeavesOtherIslandAlone() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        enterAndWait(aliceClient, alice, home);
+        RawStompClient bobClient = connect(bob);
+        watch(bobClient, presence(home));
+
+        assertThat(worldFacade.revokeIslandAccess(alice, other)).isFalse();
+
+        assertThat(bobClient.nextMessage(presence(home), QUIET)).isNull();
+        assertThat(aliceClient.isOpen()).isTrue();
+        assertThat(worldFacade.isIn(alice, home)).isTrue();
+    }
+
+    @Test
+    @DisplayName("다른 섬에 있어도 그 섬 채널을 구독 중이면 4006으로 닫는다 (닫지 않으면 그 섬 메시지를 계속 받음)")
+    void revokeClosesWhenSubscribedToThatIsland() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        enterAndWait(aliceClient, alice, home);
+        watch(aliceClient, move(other));
+        RawStompClient bobClient = connect(bob);
+        watch(bobClient, presence(home));
+
+        assertThat(worldFacade.revokeIslandAccess(alice, other)).isTrue();
+
+        assertThat(aliceClient.closeStatus()).isEqualTo(WsCloseReason.ISLAND_ACCESS_REVOKED.toCloseStatus());
+        // 연결을 닫았으니 들어가 있던 섬에서도 기다리지 않고 바로 나간다.
+        String leave = bobClient.nextMessage(presence(home), Duration.ofSeconds(2));
+        assertThat(JsonPath.<String>read(leave, "$.type")).isEqualTo("LEAVE");
+    }
+
+    @Test
+    @DisplayName("연결이 끊겨 퇴장 대기 중이어도 그 섬에 있었으면 5초를 기다리지 않고 바로 LEAVE가 간다")
+    void revokeDuringLeaveWaitLeavesImmediately() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        enterAndWait(aliceClient, alice, other);
+        RawStompClient carolClient = connect(carol);
+        watch(carolClient, presence(other));
+        aliceClient.closeQuietly();
+        aliceClient.closeStatus();
+
+        assertThat(worldFacade.revokeIslandAccess(alice, other)).isTrue();
+
+        String leave = carolClient.nextMessage(presence(other), Duration.ofSeconds(2));
+        assertThat(JsonPath.<String>read(leave, "$.type")).isEqualTo("LEAVE");
+    }
+
+    @Test
+    @DisplayName("접속하지 않은 사람은 false이고, disconnect로는 ISLAND_ACCESS_REVOKED를 쓸 수 없다")
+    void revokeWithoutConnectionAndOldReasonRejected() {
+        assertThat(worldFacade.revokeIslandAccess(dave, home)).isFalse();
+        assertThatThrownBy(() -> worldFacade.disconnect(alice, WsCloseReason.ISLAND_ACCESS_REVOKED))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("서버가 연결을 끊은 뒤 늦게 도착한 입장은 접속자에 넣지 않는다 (멤버 확인 직후 연결이 끊긴 경우)")
     void lateEnterAfterServerDisconnectIsIgnored() throws Exception {
         RawStompClient bobClient = connect(bob);
         enterAndWait(bobClient, bob, home);
         watch(bobClient, presence(home));
         RawStompClient aliceClient = connect(alice);
         String aliceSession = "이미 끊긴 연결";
-        worldFacade.disconnect(alice, WsCloseReason.ISLAND_ACCESS_REVOKED);
+        worldFacade.disconnect(alice, WsCloseReason.LOGGED_OUT);
         aliceClient.closeStatus();
 
         // 멤버 확인을 통과한 입장 처리가 끊기보다 늦게 섬에 넣으려는 상황과 같다.
