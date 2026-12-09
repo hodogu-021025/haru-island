@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
 import { AvatarPicker } from './AvatarPicker'
 import { useServerLook } from './avatar/useServerLook'
 import { useLookStore } from './avatar/lookStore'
 import { useCurrentIsland } from './currentIsland'
 import { setMovementBlocked } from './input/inputStore'
+import { TouchJoystick } from './input/TouchJoystick'
+import { useInteractionStore, type InteractionId } from './interaction/interactionStore'
+import { InteractionPrompt, type InteractionAction } from './InteractionPrompt'
 import { IslandAi } from './IslandAi'
 import { IslandCalendar, type CalendarRequest } from './IslandCalendar'
 import { IslandScene } from './IslandScene'
@@ -20,7 +23,9 @@ type OpenWindow = ({ kind: 'calendar' } & CalendarRequest) | { kind: 'ai' }
  * 캐릭터·펫은 서버에 저장한 값(GET /api/me)으로 그리고, 고르면 서버에 저장한다. 내 정보를 받는 동안이나 받지 못했을 때는
  * 이 브라우저(localStorage)에 기억한 값으로 그린다. 내 아바타 머리 위에는 내 닉네임을 띄운다(받기 전에는 띄우지 않음).
  * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 오른쪽 위에 안내한다 (RealtimeNotice).
- * 캘린더는 게시판 앞에서 F를 누르거나 오른쪽 위 [캘린더]로 열고(IslandCalendar), AI 섬지기는 오른쪽 아래 버튼으로 연다(IslandAi).
+ * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]나 오른쪽 위 [캘린더]로 열고(IslandCalendar),
+ * AI 섬지기는 오른쪽 아래 버튼으로 연다(IslandAi).
+ * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
  * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 닫으면 열 때 누른 버튼으로 초점을 돌려준다.
  * 다른 사람 아바타(실시간 동기화)는 world/sync가 붙으면 그린다.
  */
@@ -77,6 +82,24 @@ export function WorldPage() {
     if (opener?.isConnected) opener.focus()
   }, [windowOpen])
 
+  // 센서마다 할 수 있는 것. 섬지기·텐트 센서를 붙이면 여기에 한 줄씩 더한다.
+  const interactions = useMemo<Record<InteractionId, InteractionAction>>(
+    () => ({
+      calendar: {
+        label: '캘린더 열기',
+        available: island.islandId !== null,
+        onActivate: showCalendar,
+      },
+    }),
+    [island.islandId, showCalendar],
+  )
+  const nearSensor = useInteractionStore((state) => state.nearby !== null)
+  const [joystickUsed, setJoystickUsed] = useState(readJoystickUsed)
+  const markJoystickUsed = useCallback(() => {
+    setJoystickUsed(true)
+    rememberJoystickUsed()
+  }, [])
+
   const look = server.look ?? { character, pet }
   // 서버 값이 있으면 서버에 저장하고, 다음에 받는 동안 보일 값도 같게 이 브라우저에 기억한다.
   const change: typeof changeLocal = (next) => {
@@ -104,6 +127,7 @@ export function WorldPage() {
   return (
     <main className={styles.page}>
       <IslandScene look={look} nickname={nickname} />
+      <TouchJoystick onStart={joystickUsed ? undefined : markJoystickUsed} />
       <AvatarPicker look={look} onChange={change} />
       <div className={styles.corner}>
         <div className={styles.topBar}>
@@ -132,11 +156,13 @@ export function WorldPage() {
           </p>
         )}
       </div>
+      <InteractionPrompt actions={interactions} canOpen={!windowOpen} />
+      {!joystickUsed && !nearSensor && !windowOpen && (
+        <p className={styles.touchHint}>화면을 끌어서 움직여요</p>
+      )}
       <IslandCalendar
         calendar={openWindow?.kind === 'calendar' ? openWindow : null}
         islandId={island.islandId}
-        canOpen={!windowOpen}
-        onOpen={showCalendar}
         onClose={closeCalendar}
       />
       <IslandAi
@@ -149,4 +175,24 @@ export function WorldPage() {
       />
     </main>
   )
+}
+
+/** 터치 조이스틱을 한 번이라도 썼는지 이 브라우저에 기억하는 키. 쓰고 나면 "화면을 끌어서 움직여요"를 다시 띄우지 않는다. */
+const JOYSTICK_USED_KEY = 'haru.world.joystick-used.v1'
+
+function readJoystickUsed(): boolean {
+  try {
+    return localStorage.getItem(JOYSTICK_USED_KEY) === 'true'
+  } catch {
+    // 저장소를 막은 브라우저(사생활 보호 모드 등)는 매번 안내한다.
+    return false
+  }
+}
+
+function rememberJoystickUsed(): void {
+  try {
+    localStorage.setItem(JOYSTICK_USED_KEY, 'true')
+  } catch {
+    // 기억하지 못해도 이번 접속에서는 안내를 지운다.
+  }
 }
