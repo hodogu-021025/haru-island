@@ -1,0 +1,740 @@
+/*
+ * 섬 관리 창과 초대 링크 화면.
+ * 방향: 캘린더 창(CalendarModal.module.css)과 같은 "섬 위에 펼친 종이" 톤. 따뜻한 흰 바탕, 가는 선,
+ * 강조색은 섬의 잔디 초록 하나. 상자를 겹겹이 쌓지 않고 가는 선과 여백으로 나눈다.
+ * 색 이름과 값은 캘린더 창의 --isle-* 변수와 같게 둔다.
+ */
+
+.backdrop,
+.page,
+.pageWrap {
+  --isle-ink: #2b2925;
+  --isle-ink-2: #6b665c;
+  --isle-ink-3: #9c968a;
+  --isle-line: #ebe5d9;
+  --isle-line-soft: #f3eee5;
+  --isle-surface: #fffdf9;
+  --isle-surface-2: #f8f4ec;
+  --isle-accent: #3d7a52;
+  --isle-accent-hover: #336947;
+  --isle-accent-soft: #e7f0e9;
+  --isle-amber: #c47a26;
+  --isle-amber-text: #8a5414;
+  --isle-amber-soft: #fbf0e0;
+  --isle-danger: #b4463c;
+  --isle-danger-soft: #fbecea;
+  --isle-radius: 14px;
+  --isle-radius-small: 10px;
+  --isle-focus: 0 0 0 3px rgb(61 122 82 / 28%);
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(24 32 28 / 38%);
+  backdrop-filter: blur(3px);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--isle-surface);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 60%) inset,
+    0 24px 60px rgb(24 32 28 / 28%);
+  color: var(--isle-ink);
+  font-size: 0.9375rem;
+  /* 한국어 단어 중간에서 줄이 바뀌지 않게 한다. */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------- 머리 */
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--isle-line-soft);
+}
+
+.titleGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--isle-ink-3);
+  font-size: 0.8125rem;
+}
+
+/* 내 섬 / 들어간 섬: 회색 홈 안에서 고른 쪽만 흰 조각이 올라온다 (캘린더 탭과 같음) */
+.tabs {
+  display: inline-flex;
+  max-width: 100%;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--isle-surface-2);
+}
+
+.tab,
+.tabActive {
+  min-width: 64px;
+  max-width: 160px;
+  padding: 6px 14px;
+  overflow: hidden;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--isle-ink-2);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.tab:hover {
+  color: var(--isle-ink);
+}
+
+.tabActive {
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(24 32 28 / 12%);
+  color: var(--isle-ink);
+  font-weight: 600;
+}
+
+.closeButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--isle-ink-3);
+  font-size: 1.375rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.closeButton:hover {
+  background: var(--isle-surface-2);
+  color: var(--isle-ink);
+}
+
+/* ---------------------------------------------------------------- 본문 */
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 18px 20px 22px;
+  overflow-y: auto;
+}
+
+/* 넓은 화면에서는 섬 사람들(왼쪽)과 초대(오른쪽)를 나란히 둔다. 좁으면 위아래로. */
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+
+@media (width >= 720px) {
+  .columns:has(.side) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .side {
+    padding-left: 24px;
+    border-left: 1px solid var(--isle-line-soft);
+  }
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sectionTitle {
+  margin: 0;
+  color: var(--isle-ink);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.label {
+  margin: 0;
+  color: var(--isle-ink-2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.count {
+  color: var(--isle-ink-3);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  margin: 0;
+  color: var(--isle-ink-3);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+.note {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--isle-radius-small);
+  background: var(--isle-surface-2);
+  color: var(--isle-ink-2);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+/* ---------------------------------------------------------------- 섬 사람들: 여섯 자리 */
+
+.seats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.seat,
+.seatEmpty {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 6px 10px;
+  border-radius: var(--isle-radius);
+  text-align: center;
+}
+
+.seat {
+  border: 1px solid var(--isle-line);
+  background: #fff;
+}
+
+.seatEmpty {
+  justify-content: center;
+  border: 1px dashed var(--isle-line);
+  color: var(--isle-ink-3);
+  font-size: 0.75rem;
+}
+
+.seatEmpty::before {
+  content: '';
+  width: 40px;
+  height: 40px;
+  border: 1px dashed var(--isle-line);
+  border-radius: 50%;
+}
+
+.seatName {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--isle-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.seatRole {
+  color: var(--isle-ink-3);
+  font-size: 0.75rem;
+}
+
+.ownerTag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--isle-accent-soft);
+  color: var(--isle-accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* 자리 안의 작은 내보내기 버튼 */
+.seatAction {
+  margin-top: 2px;
+  padding: 2px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--isle-ink-3);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.seatAction:hover:not(:disabled) {
+  background: var(--isle-danger-soft);
+  color: var(--isle-danger);
+}
+
+.avatar,
+.avatarSmall {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 50%;
+  font-weight: 700;
+}
+
+.avatar {
+  width: 40px;
+  height: 40px;
+  font-size: 0.9375rem;
+}
+
+.avatarSmall {
+  width: 30px;
+  height: 30px;
+  font-size: 0.8125rem;
+}
+
+/* ---------------------------------------------------------------- 목록 (보낸 초대·받은 초대) */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 0;
+  border-top: 1px solid var(--isle-line-soft);
+}
+
+.row:first-child {
+  border-top: none;
+}
+
+.rowMain {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rowTitle {
+  color: var(--isle-ink);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.rowSub {
+  color: var(--isle-ink-3);
+  font-size: 0.8125rem;
+}
+
+.rowActions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+/* 받은 초대: 본문 맨 위의 옅은 호박색 띠 */
+.received {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  border: 1px solid #f1dfc2;
+  border-radius: var(--isle-radius);
+  background: var(--isle-amber-soft);
+}
+
+.received .label {
+  color: var(--isle-amber-text);
+}
+
+.received .row {
+  border-top-color: #f1dfc2;
+}
+
+/* ---------------------------------------------------------------- 초대 링크 */
+
+.linkBox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--isle-radius);
+  background: var(--isle-surface-2);
+}
+
+.linkStatus {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--isle-ink-2);
+  font-size: 0.875rem;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--isle-accent);
+}
+
+/* ---------------------------------------------------------------- 입력·버튼 (캘린더 창과 같음) */
+
+.form {
+  display: flex;
+  gap: 8px;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--isle-line);
+  border-radius: var(--isle-radius-small);
+  background: #fff;
+  color: var(--isle-ink);
+  font: inherit;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.input::placeholder {
+  color: var(--isle-ink-3);
+}
+
+.input:focus {
+  border-color: var(--isle-accent);
+  outline: none;
+  box-shadow: var(--isle-focus);
+}
+
+.linkInput {
+  composes: input;
+  color: var(--isle-ink-2);
+  font-family: ui-monospace, monospace;
+  font-size: 0.8125rem;
+}
+
+.primaryButton,
+.secondaryButton,
+.dangerButton,
+.quietButton {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--isle-radius-small);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+
+.primaryButton {
+  background: var(--isle-accent);
+  color: #fff;
+}
+
+.primaryButton:hover:not(:disabled) {
+  background: var(--isle-accent-hover);
+}
+
+.secondaryButton {
+  border-color: var(--isle-line);
+  background: #fff;
+  color: var(--isle-ink);
+}
+
+.secondaryButton:hover:not(:disabled) {
+  background: var(--isle-surface-2);
+}
+
+.dangerButton {
+  border-color: #efd3cf;
+  background: #fff;
+  color: var(--isle-danger);
+}
+
+.dangerButton:hover:not(:disabled) {
+  background: var(--isle-danger-soft);
+}
+
+/* 목록 안의 작은 글자 버튼 (취소) */
+.quietButton {
+  height: 30px;
+  padding: 0 10px;
+  background: transparent;
+  color: var(--isle-ink-3);
+  font-weight: 500;
+}
+
+.quietButton:hover:not(:disabled) {
+  background: var(--isle-danger-soft);
+  color: var(--isle-danger);
+}
+
+.primaryButton:focus-visible,
+.secondaryButton:focus-visible,
+.dangerButton:focus-visible,
+.quietButton:focus-visible,
+.seatAction:focus-visible,
+.closeButton:focus-visible,
+.tab:focus-visible,
+.tabActive:focus-visible {
+  outline: none;
+  box-shadow: var(--isle-focus);
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled,
+.dangerButton:disabled,
+.quietButton:disabled,
+.seatAction:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.buttonRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wide {
+  width: 100%;
+}
+
+/* 섬 나가기: 맨 아래 조용한 글자 버튼 */
+.leaveButton {
+  align-self: flex-start;
+  padding: 4px 0;
+  border: none;
+  background: none;
+  color: var(--isle-danger);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.leaveButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---------------------------------------------------------------- 알림 문구 */
+
+.error,
+.success {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.error {
+  color: var(--isle-danger);
+}
+
+.success {
+  color: var(--isle-accent);
+}
+
+/* ---------------------------------------------------------------- 초대 링크 화면 */
+
+.pageWrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px 16px;
+  background: var(--isle-surface-2);
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: min(400px, 100%);
+  padding: 32px 24px 24px;
+  border: 1px solid var(--isle-line);
+  border-radius: 20px;
+  background: var(--isle-surface);
+  box-shadow: 0 12px 32px rgb(24 32 28 / 8%);
+  color: var(--isle-ink);
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.pageMark {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: var(--isle-accent-soft);
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.pageMarkQuiet {
+  composes: pageMark;
+  background: var(--isle-surface-2);
+}
+
+.pageLabel {
+  margin: 0;
+  color: var(--isle-accent);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.pageTitle {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.pageText {
+  margin: 0;
+  color: var(--isle-ink-2);
+  line-height: 1.6;
+}
+
+.pageFacts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  margin: 8px 0 4px;
+  border-top: 1px solid var(--isle-line-soft);
+  border-bottom: 1px solid var(--isle-line-soft);
+}
+
+.fact {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 8px;
+}
+
+.fact + .fact {
+  border-left: 1px solid var(--isle-line-soft);
+}
+
+.factLabel {
+  color: var(--isle-ink-3);
+  font-size: 0.75rem;
+}
+
+.factValue {
+  color: var(--isle-ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pageActions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.pageActions .primaryButton,
+.pageActions .secondaryButton {
+  height: 42px;
+}
+
+.textLink {
+  padding: 8px;
+  color: var(--isle-ink-3);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.textLink:hover {
+  color: var(--isle-ink);
+}
+
+.factValue,
+.factLabel {
+  margin: 0;
+}
