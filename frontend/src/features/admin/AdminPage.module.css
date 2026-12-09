@@ -127,14 +127,48 @@
   list-style: none;
 }
 
-.statCard {
+.statItem {
   display: flex;
+}
+
+/* 카드 하나. 누르면 자세히 볼 메뉴가 있는 카드는 링크(.statCardLink)로 그리고 모양은 같다. 한 줄의 카드 높이를 맞춘다. */
+.statCard,
+.statCardLink {
+  display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 4px;
   padding: 16px;
   border: 1px solid #e4e7eb;
   border-radius: 12px;
   background: #fff;
+}
+
+.statCardLink {
+  color: inherit;
+  text-decoration: none;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.statCardLink:hover {
+  border-color: #9aa5b1;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 8%);
+}
+
+.statArrow {
+  margin-left: 4px;
+  color: #9aa5b1;
+}
+
+.statCardLink:hover .statArrow {
+  color: #52606d;
+}
+
+.statCardLink:focus-visible {
+  outline: 2px solid #2f5d9e;
+  outline-offset: 2px;
 }
 
 .statLabel {
