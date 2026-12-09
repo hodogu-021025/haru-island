@@ -10,6 +10,8 @@ import com.haruisland.chat.repository.ChatUserRepository;
 import com.haruisland.chat.repository.ReportRepository;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
+import com.haruisland.common.ratelimit.RateLimitProperties;
+import com.haruisland.common.ratelimit.RateLimiter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,32 +21,49 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ReportService {
 
+    /** 호출 제한 이름 (specs/rate-limit.md "신고·문의 작성", 1시간 10건). */
+    private static final String RATE_LIMIT_NAME = "report";
+
     private final ReportRepository reportRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final ChatUserRepository chatUserRepository;
+    private final RateLimiter rateLimiter;
+    private final RateLimitProperties rateLimits;
 
     /**
      * 신고를 넣는다. 메시지 신고면 그때 원문을 복사해 둔다 (specs/admin.md "메시지 신고면 서버가 원문을 복사").
      *
-     * @throws BusinessException 없는 회원·메시지면 {@code 404 NOT_FOUND}, 같은 대상을 다시 신고하면 {@code 409
-     *     ALREADY_REPORTED}
+     * @throws BusinessException 자기 자신이나 자기가 쓴 메시지를 신고하면 {@code 400 INVALID_INPUT}, 없는 회원·메시지면
+     *     {@code 404 NOT_FOUND}, 같은 대상을 다시 신고하면 {@code 409 ALREADY_REPORTED}, 1시간 10건을 넘으면
+     *     {@code 429 TOO_MANY_REQUESTS}
      */
     @Transactional
     public ReportResponse create(Long reporterId, ReportCreateRequest request) {
         Long targetId = request.targetId();
         Report report = switch (request.targetType()) {
             case USER -> {
+                requireNotSelf(targetId.equals(reporterId));
                 requireUser(targetId);
                 yield Report.ofUser(reporterId, targetId, request.reason(), request.description());
             }
-            case CHAT_MESSAGE ->
-                Report.ofChatMessage(
-                        reporterId, targetId, request.reason(), request.description(), contentOf(targetId));
+            case CHAT_MESSAGE -> {
+                // 내용도 쓰고 작성자도 봐야 해서 행을 한 번만 읽어 둘 다 쓴다.
+                ChatMessage message = chatMessageRepository
+                        .findById(targetId)
+                        .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+                requireNotSelf(message.isWrittenBy(reporterId));
+                // 가린 메시지도 원문을 복사한다 — 관리자가 가릴 만했는지 판단할 근거이기 때문이다.
+                yield Report.ofChatMessage(
+                        reporterId, targetId, request.reason(), request.description(), message.getContent());
+            }
         };
         // DB에도 unique가 있지만 그건 동시 요청용 마지막 방패다. 보통은 여기서 걸러 409를 깔끔하게 돌려준다.
         if (reportRepository.existsByReporterIdAndTargetTypeAndTargetId(reporterId, request.targetType(), targetId)) {
             throw new BusinessException(ChatErrorCode.ALREADY_REPORTED);
         }
+        // 시간당 횟수는 실제로 넣을 수 있을 때만 센다. 먼저 세면 404·409를 받는 동안에도 횟수가 깎여,
+        // 신고할 수 있는 대상이 생겨도 한동안 429를 받는다 (InquiryService와 같은 이유).
+        rateLimiter.checkUser(RATE_LIMIT_NAME, reporterId, rateLimits.report());
         return ReportResponse.from(reportRepository.save(report));
     }
 
@@ -55,11 +74,10 @@ public class ReportService {
         }
     }
 
-    /** 신고할 때 복사해 둘 원문. 가린 메시지도 원문을 복사한다 — 관리자가 판단할 근거이기 때문이다. */
-    private String contentOf(Long messageId) {
-        return chatMessageRepository
-                .findById(messageId)
-                .map(ChatMessage::getContent)
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+    /** 자기 자신(또는 자기가 쓴 메시지)은 신고할 수 없다. 전용 코드를 만들지 않고 공통 400을 쓴다. */
+    private static void requireNotSelf(boolean isSelf) {
+        if (isSelf) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT, "자기 자신은 신고할 수 없습니다");
+        }
     }
 }
