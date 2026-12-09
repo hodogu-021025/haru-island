@@ -12,4 +12,10 @@ export { RequireAuth } from './RequireAuth'
 export { SignupPage } from './SignupPage'
 export type { Me, MyAvatar } from './api'
 export { meKeys, useMe, useUpdateMyAvatar } from './queries'
+export {
+  reconnectRealtime,
+  useRealtimeChecking,
+  useRealtimeConnection,
+  watchRealtimeSession,
+} from './realtime'
 export { signOutNow, startAuth, stompAuth, useSession, type AuthStatus } from './session'

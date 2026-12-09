@@ -17,7 +17,7 @@ const DIRECTION_BY_CODE: Record<string, MoveInput> = {
 }
 
 /** 입력칸에 글을 쓰는 중이면 이동하지 않는다 (나중의 채팅 입력과 부딪히지 않게). */
-function isTyping(target: EventTarget | null) {
+export function isTyping(target: EventTarget | null) {
   return (
     target instanceof HTMLElement &&
     (target.isContentEditable ||
@@ -48,6 +48,8 @@ export function useKeyboardInput() {
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.code in DIRECTION_BY_CODE) || isTyping(event.target)) return
+      // 창이 떠 있는 동안은 방향키를 창(달력 이동 등)에 맡긴다.
+      if (useInputStore.getState().blocked) return
       // Ctrl·Cmd·Alt 조합(Ctrl+S, Cmd+A 등)은 브라우저 단축키로 둔다. macOS는 Cmd를 누른 채 뗀 키의 keyup을 보내지 않아서,
       // 이동으로 받으면 아바타가 창을 벗어날 때까지 혼자 걷는다.
       if (event.ctrlKey || event.metaKey || event.altKey) return
@@ -75,6 +77,11 @@ export function useKeyboardInput() {
       if (document.hidden) stop()
     }
 
+    // 창이 열리면 누르고 있던 키도 잊는다. 그대로 두면 창을 닫았을 때, 그사이 뗀 키 때문에 아바타가 혼자 걷는다.
+    const unsubscribe = useInputStore.subscribe((state, previous) => {
+      if (state.blocked && !previous.blocked) stop()
+    })
+
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
     window.addEventListener('blur', stop)
@@ -84,6 +91,7 @@ export function useKeyboardInput() {
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', stop)
       document.removeEventListener('visibilitychange', onVisibilityChange)
+      unsubscribe()
       stop()
     }
   }, [])

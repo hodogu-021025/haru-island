@@ -1,13 +1,7 @@
 import { Billboard, Text } from '@react-three/drei'
 import { Suspense, useMemo, useState } from 'react'
 import { Shape } from 'three'
-
-/**
- * 이름표 글꼴. 한글이 들어 있어야 한다: troika(drei Text) 기본 글꼴에는 한글이 없어 네모 칸으로 깨진다.
- * 닉네임에 완성형 한글 11,172자가 모두 올 수 있어서 글자를 잘라 낸 파일은 쓰지 않는다. 출처와 라이선스는 frontend/ASSETS.md.
- * woff2가 아니라 woff다: troika 0.52는 woff2를 읽지 못한다("woff2 fonts not supported").
- */
-const FONT_URL = '/fonts/Pretendard-Medium.woff'
+import { FONT_URL } from '../assets'
 
 /** 글자 크기 (m). 카메라가 늘 같은 거리(약 18m)에 있어서 화면에서도 늘 같은 크기로 보인다. */
 const FONT_SIZE = 0.3
