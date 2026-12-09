@@ -224,10 +224,10 @@ class LoginApiTest {
     }
 
     @Test
-    @DisplayName("가입할 수 있는 비밀번호는 모두 로그인할 수 있다 (이모지가 섞인 64자: 글자 수는 64, UTF-16 단위로는 66)")
+    @DisplayName("가입할 수 있는 비밀번호는 모두 로그인할 수 있다 (모두 이모지인 18자: 글자 수는 18, UTF-16 단위로는 36, 72바이트)")
     void acceptsEveryPasswordThatSignupAccepts() throws Exception {
         String email = uniqueEmail();
-        String password = "a".repeat(62) + "😀😀"; // 64자, 70바이트
+        String password = "😀".repeat(18); // 18자, 72바이트
         String ip = uniqueIp();
         mockMvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)

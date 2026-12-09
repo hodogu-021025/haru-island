@@ -109,10 +109,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException e) {
-        String constraint = e.getCause() instanceof org.hibernate.exception.ConstraintViolationException cause
-                ? cause.getConstraintName()
-                : null;
-        log.warn("DB 제약 위반: constraint={}", constraint);
+        log.warn("DB 제약 위반: constraint={}", ConstraintNames.of(e));
         return respond(CommonErrorCode.CONFLICT, null);
     }
 

@@ -6,7 +6,7 @@ import jakarta.validation.constraints.NotNull;
 
 /** 문의 쓰기. 제목은 한 줄, 내용은 여러 줄이어도 된다. */
 public record CreateInquiryRequest(
-        @NotNull InquiryCategory category,
+        @NotNull(message = "문의 유형을 골라 주세요") InquiryCategory category,
 
         @PlainText(
                 max = Inquiry.TITLE_MAX_LENGTH,

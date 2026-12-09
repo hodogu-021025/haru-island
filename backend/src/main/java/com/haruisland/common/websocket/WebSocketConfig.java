@@ -24,6 +24,13 @@ import org.springframework.web.socket.config.annotation.WebSocketTransportRegist
  *
  * <p>로그인 확인은 HTTP 연결(handshake)이 아니라 CONNECT 프레임에서 한다 ({@link StompAuthChannelInterceptor}). 그래서
  * SecurityConfig는 {@code /ws/**}를 열어 둔다.
+ *
+ * <p><b>보내는 순서</b>: Spring은 기본으로 한 연결로 보낼 메시지를 여러 스레드가 나눠 보내서, 같은 사람의 LEAVE·JOIN이 발행한 순서와 다르게 도착해
+ * 아바타가 사라질 수 있다 (specs/world.md "받은 순서대로 적용"). 그래서 보내는 쪽은 연결마다 발행한 순서를 지키게 한다.
+ *
+ * <p>받는 쪽 순서 보장({@code setPreserveReceiveOrder})은 켜지 않는다. 켜면 인터셉터에서 던진 예외가 다른 스레드에서 나서, CONNECT 거부·구독
+ * 거부 때 사유 코드를 담은 ERROR 프레임이 클라이언트에 가지 않는다(StompConnectTest가 깨짐). 그래서 프론트는 "구독 → 입장"을 연달아 보내도 되지만,
+ * 스냅샷을 일정 시간 안에 받지 못하면 입장을 한 번 더 보낸다 (입장은 여러 번 보내도 결과가 같음).
  */
 @Configuration
 @EnableWebSocketMessageBroker
@@ -64,6 +71,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                 .setHeartbeatValue(new long[] {HEARTBEAT_MS, HEARTBEAT_MS})
                 .setTaskScheduler(heartbeatScheduler);
         registry.setUserDestinationPrefix("/user");
+        // 한 연결로 보내는 메시지를 발행한 순서대로 보낸다 (같은 사람의 LEAVE → JOIN이 거꾸로 도착하지 않게).
+        registry.setPreservePublishOrder(true);
     }
 
     @Override

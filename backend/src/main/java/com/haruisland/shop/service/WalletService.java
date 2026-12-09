@@ -29,6 +29,15 @@ public class WalletService {
     }
 
     /**
+     * 탈퇴 정리를 시작하기 전에 지갑 행을 잠근다 (없으면 아무것도 하지 않음). 구매·충전·지급은 지갑을 먼저 잠그므로, 진행 중인 요청이 끝난 뒤에 보유 아이템과
+     * 지갑을 지우게 된다. 잠그지 않고 보유 아이템부터 지우면 그사이 커밋된 구매의 아이템이 탈퇴한 회원에게 남는다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockWallet(Long userId) {
+        walletRepository.findByUserIdForUpdate(userId);
+    }
+
+    /**
      * 탈퇴하는 회원의 지갑을 지운다. 탈퇴 처리와 같은 트랜잭션이어야 하므로 이미 열린 트랜잭션 안에서만 부를 수 있다 (MANDATORY).
      *
      * <p>지갑이 없으면 아무것도 하지 않는다. 남은 재화는 돌려주지 않는다 (specs/shop.md: 탈퇴한 회원은 환불할 재화가 없음).

@@ -1,0 +1,66 @@
+.page {
+  position: fixed;
+  inset: 0;
+  /* 나중에 모바일 조이스틱을 붙일 때 끌기가 스크롤·확대로 새지 않게 한다. */
+  touch-action: none;
+}
+
+/* 아래쪽은 캐릭터·펫 고르기 자리라서 안내와 로그아웃은 오른쪽 위에 둔다. */
+.topBar {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.hint,
+.logout {
+  margin: 0;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 80%);
+  font-size: 14px;
+  color: inherit;
+}
+
+.hint {
+  pointer-events: none;
+}
+
+.logout {
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+}
+
+.logout:hover:not(:disabled) {
+  background: rgb(255 255 255 / 95%);
+}
+
+.logout:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.error {
+  position: absolute;
+  top: 64px;
+  right: 16px;
+  max-width: min(320px, calc(100% - 32px));
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgb(255 240 240 / 92%);
+  color: #b42318;
+  font-size: 14px;
+}
+
+/* 키보드가 없는 터치 기기(휴대폰·태블릿)에서는 키 안내를 숨긴다. */
+@media (hover: none) and (pointer: coarse) {
+  .hint {
+    display: none;
+  }
+}
