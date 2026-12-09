@@ -86,7 +86,11 @@ function tokenSubject(token: string): string | null {
 
 function signIn(grant: TokenGrant): void {
   const previous = useSession.getState().token
-  const token = { token: grant.accessToken, expiresAt: grant.accessTokenExpiresAt }
+  const token = {
+    token: grant.accessToken,
+    expiresAt: grant.accessTokenExpiresAt,
+    localExpiresAt: grant.localExpiresAt,
+  }
   useSession.setState({ status: 'authenticated', token, notice: null })
   scheduleRefresh(grant.localExpiresAt)
   // 다른 탭에서 다른 계정으로 로그인하면 쿠키가 바뀌어, 이 탭의 재발급이 그 계정의 토큰을 받는다. 앞 계정의 데이터를 버리고 새로 받는다.

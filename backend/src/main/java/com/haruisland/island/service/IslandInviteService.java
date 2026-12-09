@@ -23,8 +23,12 @@ import com.haruisland.island.repository.IslandRepository;
 import com.haruisland.island.repository.IslandUserRepository;
 import java.text.Normalizer;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -132,10 +136,21 @@ public class IslandInviteService {
     /** 내가 받은 대기 중 초대 (만료된 것 제외). */
     @Transactional(readOnly = true)
     public ReceivedInviteListResponse receivedInvites(Long userId) {
-        List<ReceivedInviteResponse> items =
-                inviteRepository.findValidReceivedWithInviter(userId, appTime.now()).stream()
-                        .map(this::toReceived)
-                        .toList();
+        List<InviteWithUser> rows = inviteRepository.findValidReceivedWithInviter(userId, appTime.now());
+        if (rows.isEmpty()) {
+            return new ReceivedInviteListResponse(List.of());
+        }
+        // 섬마다 인원을 따로 세지 않고 한 번에 센다 (초대 수만큼 쿼리가 늘지 않게).
+        Map<Long, Long> memberCounts = new HashMap<>();
+        Set<Long> islandIds = new HashSet<>();
+        for (InviteWithUser row : rows) islandIds.add(row.invite().getIsland().getId());
+        for (Object[] count : memberRepository.countByIslandIds(islandIds)) {
+            memberCounts.put((Long) count[0], (Long) count[1]);
+        }
+        List<ReceivedInviteResponse> items = rows.stream()
+                .map(row -> toReceived(
+                        row, memberCounts.getOrDefault(row.invite().getIsland().getId(), 0L)))
+                .toList();
         return new ReceivedInviteListResponse(items);
     }
 
@@ -191,7 +206,7 @@ public class IslandInviteService {
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
     }
 
-    private ReceivedInviteResponse toReceived(InviteWithUser row) {
+    private ReceivedInviteResponse toReceived(InviteWithUser row, long memberCount) {
         IslandInvite invite = row.invite();
         Island island = invite.getIsland();
         return new ReceivedInviteResponse(
@@ -199,7 +214,7 @@ public class IslandInviteService {
                 island.getId(),
                 island.getName(),
                 row.user().displayName(),
-                memberRepository.countByIslandId(island.getId()),
+                memberCount,
                 invite.getExpiresAt());
     }
 

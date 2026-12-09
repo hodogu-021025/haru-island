@@ -1,4 +1,5 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useDialogFocus } from '@/shared/lib'
 import {
   MAX_MEMBERS,
   inviteLinkUrl,
@@ -51,6 +52,8 @@ function IslandPanel({ islandId, onClose }: Omit<IslandModalProps, 'open'>) {
     null
   // 다른 섬에 속해 있으면 내 섬으로 초대할 수 없다 (specs/island.md "규칙").
   const inOtherIsland = islands.some((island) => island.role === 'MEMBER')
+  const panelRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(panelRef)
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -63,10 +66,12 @@ function IslandPanel({ islandId, onClose }: Omit<IslandModalProps, 'open'>) {
   return (
     <div className={styles.backdrop} onClick={onClose}>
       <div
+        ref={panelRef}
         className={styles.panel}
         role="dialog"
         aria-modal="true"
         aria-labelledby={headingId}
+        tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
       >
         <header className={styles.header}>

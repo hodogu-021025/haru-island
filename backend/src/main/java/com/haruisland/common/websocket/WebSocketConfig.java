@@ -3,6 +3,7 @@ package com.haruisland.common.websocket;
 import com.haruisland.common.config.AppProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.messaging.simp.config.ChannelRegistration;
@@ -52,7 +53,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     /** Spring이 STOMP용으로 만들어 두는 스케줄러를 heartbeat에 쓴다. 이 설정이 그 스케줄러보다 먼저 만들어지므로 늦게 주입받는다. */
     @Autowired
-    public void setHeartbeatScheduler(@Lazy TaskScheduler messageBrokerTaskScheduler) {
+    public void setHeartbeatScheduler(
+            @Lazy @Qualifier("messageBrokerTaskScheduler") TaskScheduler messageBrokerTaskScheduler) {
         this.heartbeatScheduler = messageBrokerTaskScheduler;
     }
 

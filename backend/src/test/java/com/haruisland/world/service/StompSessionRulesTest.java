@@ -146,6 +146,18 @@ class StompSessionRulesTest {
         assertThat(client.closeStatus()).isEqualTo(WsCloseReason.TOKEN_EXPIRED.toCloseStatus());
     }
 
+    @Test
+    @DisplayName("주기 확인은 열려 있는 연결의 매핑을 지우지 않는다")
+    void periodicCheckKeepsOpenConnectionMapping() throws Exception {
+        RawStompClient client = connect(110L, inThirtyMinutes());
+
+        registry.closeExpiredSessions();
+        worldFacade.disconnect(110L, WsCloseReason.LOGGED_OUT);
+
+        // 매핑이 남아 있어야 위 끊기가 이 연결을 닫는다.
+        assertThat(client.closeStatus()).isEqualTo(WsCloseReason.LOGGED_OUT.toCloseStatus());
+    }
+
     /** JWT 만료 시각처럼 초 단위로 자른다. */
     private Instant inThirtyMinutes() {
         return Instant.now().plus(Duration.ofMinutes(30)).truncatedTo(ChronoUnit.SECONDS);

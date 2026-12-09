@@ -25,9 +25,9 @@ public interface IslandInviteRepository extends JpaRepository<IslandInvite, Long
             + " and i.expiresAt > :now order by i.id")
     List<InviteWithUser> findValidSentWithInvitee(@Param("islandId") Long islandId, @Param("now") Instant now);
 
-    /** 내가 받은, 아직 유효한 초대와 보낸 사람. 받은 순서대로. */
+    /** 내가 받은, 아직 유효한 초대와 보낸 사람. 받은 순서대로. 섬 이름을 쓰므로 섬도 함께 읽는다 (초대마다 따로 읽지 않게). */
     @Query("select new com.haruisland.island.repository.InviteWithUser(i, u)"
-            + " from IslandInvite i join User u on u.id = i.inviterId"
+            + " from IslandInvite i join fetch i.island join User u on u.id = i.inviterId"
             + " where i.inviteeId = :inviteeId and i.status = com.haruisland.island.domain.InviteStatus.PENDING"
             + " and i.expiresAt > :now order by i.id")
     List<InviteWithUser> findValidReceivedWithInviter(@Param("inviteeId") Long inviteeId, @Param("now") Instant now);

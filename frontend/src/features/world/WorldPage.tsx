@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { signOutNow, useMe } from '@/features/auth'
 import { AvatarPicker } from './AvatarPicker'
 import { useServerLook } from './avatar/useServerLook'
-import { useLookStore } from './avatar/lookStore'
+import { useLookStore, type LookChange } from './avatar/lookStore'
 import { IslandScene } from './IslandScene'
 import styles from './WorldPage.module.css'
 
@@ -24,11 +24,21 @@ export function WorldPage() {
   const [logoutError, setLogoutError] = useState<string | null>(null)
 
   const look = server.look ?? { character, pet }
+  // 내 정보를 받는 동안 고른 것. 받은 뒤 서버에 저장한다: 그냥 두면 받자마자 서버 값으로 되돌아가 고른 것이 사라진다.
+  const pendingRef = useRef<LookChange | null>(null)
   // 서버 값이 있으면 서버에 저장하고, 다음에 받는 동안 보일 값도 같게 이 브라우저에 기억한다.
   const change: typeof changeLocal = (next) => {
     changeLocal(next)
     if (server.look) server.change(next)
+    else if (server.loading) pendingRef.current = { ...pendingRef.current, ...next }
   }
+  const serverReady = server.look !== null
+  const saveServerLook = server.change
+  useEffect(() => {
+    if (!serverReady || !pendingRef.current) return
+    saveServerLook(pendingRef.current)
+    pendingRef.current = null
+  }, [serverReady, saveServerLook])
 
   const logout = async () => {
     setLeaving(true)
