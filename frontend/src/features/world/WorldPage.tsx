@@ -13,6 +13,7 @@ import { InteractionPrompt, type InteractionAction } from './InteractionPrompt'
 import { IslandAi } from './IslandAi'
 import { IslandCalendar, type CalendarRequest } from './IslandCalendar'
 import { IslandScene } from './IslandScene'
+import { IslandSwitchButton } from './IslandSwitchButton'
 import { useMemberNames } from './memberNames'
 import { RealtimeNotice } from './RealtimeNotice'
 import { useIslandSync } from './sync/useIslandSync'
@@ -29,6 +30,7 @@ type OpenWindow = ({ kind: 'calendar' } & CalendarRequest) | { kind: 'ai' } | { 
  * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 오른쪽 위에 안내한다 (RealtimeNotice).
  * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]나 오른쪽 위 [캘린더]로 열고(IslandCalendar),
  * AI 섬지기는 오른쪽 아래 버튼으로 연다(IslandAi). 섬 관리(멤버, 초대, 받은 초대)는 오른쪽 위 [섬 관리]로 연다(섬 기능의 IslandModal).
+ * 섬이 둘(내 섬, 초대받은 섬)이면 오른쪽 위 [섬 이동]으로 오가고, 그 아래에 지금 섬 이름을 띄운다.
  * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
  * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(캐릭터·펫 고르기, 오른쪽 위 줄)은 inert로 막아
  * Tab이 창 안으로 가게 한다. 닫으면 열 때 누른 버튼으로 초점을 돌려준다.
@@ -173,6 +175,13 @@ export function WorldPage() {
           >
             섬 관리
           </button>
+          {island.other && (
+            <IslandSwitchButton
+              destination={island.other.name}
+              disabled={windowOpen}
+              onMove={island.moveToOther}
+            />
+          )}
           <button
             type="button"
             className={styles.topButton}
@@ -182,6 +191,12 @@ export function WorldPage() {
             {leaving ? '로그아웃 중…' : '로그아웃'}
           </button>
         </div>
+        {/* 섬이 둘일 때만 지금 섬을 알려 준다. [섬 이동]을 눌러도 초점은 버튼에 남아서, 바뀐 섬을 화면 낭독기가 읽게 한다. */}
+        {island.other && island.current && (
+          <p className={styles.islandName} aria-live="polite">
+            {island.current.name}에 있어요
+          </p>
+        )}
         <RealtimeNotice />
         {error && (
           <p className={styles.error} role="alert">
