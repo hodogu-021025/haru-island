@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { toDateString } from '@/shared/lib'
 import { ACTION_LABELS, TARGET_LABELS } from './actionLabels'
 import type { AdminAction, AdminActionFilter, AdminActionType } from './api'
@@ -24,6 +25,32 @@ function targetText(action: AdminAction): string {
     : `${label} #${action.targetId}`
 }
 
+/** 회원 메뉴의 그 회원 상세 주소 (AdminMembers의 ?member=). */
+function memberPath(userId: number): string {
+  return `?menu=members&member=${userId}`
+}
+
+/**
+ * 대상 칸. 대상이 회원이고 회원 정보가 남아 있으면(이름이 있으면) 누르면 그 회원 상세로 간다.
+ * 회원 상세 안의 받은 조치 목록(linkTarget=false)은 대상이 늘 그 회원이라 링크를 걸지 않는다.
+ */
+function TargetCell({ action, linkTarget }: { action: AdminAction; linkTarget: boolean }) {
+  const text = targetText(action)
+  if (
+    !linkTarget ||
+    action.targetType !== 'USER' ||
+    action.targetId === null ||
+    !action.targetName
+  ) {
+    return <>{text}</>
+  }
+  return (
+    <Link to={memberPath(action.targetId)} className={styles.linkButton}>
+      {text}
+    </Link>
+  )
+}
+
 /** 조치 이력 메뉴 (specs/admin.md 1순위). 관리자·종류·기간으로 거르고, 수정·삭제는 없다. */
 export function AdminActions() {
   return (
@@ -39,7 +66,7 @@ type ActionHistoryProps = {
   targetUserId?: number
 }
 
-/** 거르기 칸과 조치 목록. 회원 상세에서도 targetUserId를 넘겨 다시 쓴다. */
+/** 거르기 칸과 조치 목록. 회원 상세에서도 targetUserId를 넘겨 다시 쓴다. 관리자·대상 회원 이름을 누르면 그 회원 상세로 간다. */
 export function ActionHistory({ targetUserId }: ActionHistoryProps) {
   const typeId = useId()
   const fromId = useId()
@@ -151,10 +178,18 @@ export function ActionHistory({ targetUserId }: ActionHistoryProps) {
                 <tr key={action.id}>
                   <td className={styles.nowrap}>{TIME.format(new Date(action.createdAt))}</td>
                   <td className={styles.nowrap}>
-                    {action.adminName ?? '알 수 없음'} (#{action.adminId})
+                    {action.adminName ? (
+                      <Link to={memberPath(action.adminId)} className={styles.linkButton}>
+                        {action.adminName} (#{action.adminId})
+                      </Link>
+                    ) : (
+                      <>알 수 없음 (#{action.adminId})</>
+                    )}
                   </td>
                   <td className={styles.nowrap}>{ACTION_LABELS[action.actionType]}</td>
-                  <td>{targetText(action)}</td>
+                  <td>
+                    <TargetCell action={action} linkTarget={targetUserId === undefined} />
+                  </td>
                   <td className={styles.reason}>{action.reason ?? '—'}</td>
                 </tr>
               ))}

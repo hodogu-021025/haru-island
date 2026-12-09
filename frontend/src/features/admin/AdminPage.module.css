@@ -391,6 +391,7 @@
 /* 회원 화면 */
 .linkButton {
   padding: 0;
+  text-decoration: none;
   border: none;
   font: inherit;
   color: #1565c0;
