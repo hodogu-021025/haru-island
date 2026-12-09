@@ -45,7 +45,8 @@ export function WorldPage() {
   useRealtimeConnection()
   const server = useServerLook(true)
   // useServerLook과 같은 내 정보 캐시를 읽는다 (요청은 한 번).
-  const me = useMe().data
+  const meQuery = useMe()
+  const me = meQuery.data
   const nickname = me?.nickname ?? null
   const character = useLookStore((state) => state.character)
   const pet = useLookStore((state) => state.pet)
@@ -61,7 +62,8 @@ export function WorldPage() {
   useIslandSync(island.islandId, loseIsland)
   useNotifications()
   const memberNames = useMemberNames(island.islandId)
-  const spawn = useSpawnPoint(island.islandId, me?.id ?? null)
+  // 내 정보를 받는 중이면 undefined: 그동안은 처음 자리를 정하지 않고 좌표도 보내지 않는다.
+  const spawn = useSpawnPoint(island.islandId, meQuery.isPending ? undefined : (me?.id ?? null))
   // 섬이 둘이면 다른 섬의 멤버 목록도 미리 받아 둔다. [섬 이동] 뒤 사람들은 실시간으로 바로 오는데 목록을 그때 받으면, 받는 동안
   // 이름표 없이 보이고 처음 자리도 늦게 정해진다. 같은 캐시라 옮긴 뒤 useMemberNames·useSpawnPoint가 바로 쓴다.
   useIsland(island.other?.islandId ?? null)
