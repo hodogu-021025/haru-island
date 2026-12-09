@@ -81,6 +81,23 @@ export interface PropPlacement {
 }
 
 /**
+ * 캘린더 게시판 (specs/calendar.md: 섬 중앙의 게시판). 아바타가 처음 서는 가운데(0, 0)에서 화면 위쪽(-z)으로 조금 떨어진 곳에
+ * 카메라 쪽(+z)을 보고 선다. 아직 충돌이 없어서 아바타가 통과한다.
+ */
+export const NOTICE_BOARD = { x: 0, z: -4 } as const
+
+/**
+ * 게시판 센서: 게시판 앞(+z)의 이 점에서 ENTER_RADIUS 안에 들어오면 `[F] 캘린더 열기`를 띄운다. 나갈 때는 LEAVE_RADIUS를 넘어야
+ * 닫아서, 경계에 서 있을 때 안내가 깜빡이지 않게 한다.
+ */
+export const NOTICE_BOARD_SENSOR = {
+  x: NOTICE_BOARD.x,
+  z: NOTICE_BOARD.z + 1,
+  enterRadius: 2,
+  leaveRadius: 2.4,
+} as const
+
+/**
  * 소품 배치. 아직 충돌이 없어서 아바타가 소품을 통과한다 (충돌은 다음 단계에서 @react-three/rapier로 붙인다).
  * 아바타가 처음 서는 가운데(0, 0) 근처는 비워 둔다.
  */

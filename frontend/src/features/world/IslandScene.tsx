@@ -8,12 +8,17 @@ import { Pet } from './avatar/Pet'
 import { CAMERA_OFFSET } from './camera/cameraOffset'
 import { FollowCamera } from './camera/FollowCamera'
 import { useKeyboardInput } from './input/useKeyboardInput'
+import { ProximitySensor } from './interaction/ProximitySensor'
+import { NOTICE_BOARD_SENSOR } from './terrain/islandLayout'
+import { NoticeBoard } from './terrain/NoticeBoard'
 import { Ground, Props, Sea } from './terrain/Terrain'
 
 const SKY_COLOR = '#9fdcf7'
 
 /**
  * 3D 섬 장면. 부모 요소의 크기를 가득 채운다.
+ *
+ * 캘린더 게시판 앞에는 센서가 있어서, 아바타가 들어가면 interactionStore의 nearby가 'calendar'가 된다 (안내와 열기는 부르는 화면이 함).
  *
  * dpr은 1~1.5로 제한한다: 고해상도 화면(dpr 3)에서 그대로 그리면 픽셀 수가 4배가 되어 모바일에서 느려진다.
  *
@@ -61,6 +66,7 @@ export function IslandScene({
       <Suspense fallback={null}>
         <Ground />
         <Props />
+        <NoticeBoard />
         <MyAvatar avatarRef={avatarRef} character={look.character} nickname={nickname} />
       </Suspense>
       {/* 펫은 따로 기다린다. 펫을 처음 데려올 때 모델을 받는 동안 섬과 아바타가 사라지지 않게 한다. */}
@@ -68,6 +74,14 @@ export function IslandScene({
         {look.pet && <Pet name={look.pet} ownerRef={avatarRef} />}
       </Suspense>
       <Sea />
+      <ProximitySensor
+        id="calendar"
+        x={NOTICE_BOARD_SENSOR.x}
+        z={NOTICE_BOARD_SENSOR.z}
+        enterRadius={NOTICE_BOARD_SENSOR.enterRadius}
+        leaveRadius={NOTICE_BOARD_SENSOR.leaveRadius}
+        targetRef={avatarRef}
+      />
       <FollowCamera targetRef={avatarRef} />
     </Canvas>
   )

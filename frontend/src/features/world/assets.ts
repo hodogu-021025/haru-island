@@ -22,6 +22,13 @@ export const CHARACTER_SCALE = 2.5
  */
 export const PET_SCALE = 0.4
 
+/**
+ * 장면 안 글자(이름표, 게시판)의 글꼴. 한글이 들어 있어야 한다: troika(drei Text) 기본 글꼴에는 한글이 없어 네모 칸으로 깨진다.
+ * 닉네임에 완성형 한글 11,172자가 모두 올 수 있어서 글자를 잘라 낸 파일은 쓰지 않는다. 출처와 라이선스는 frontend/ASSETS.md.
+ * woff2가 아니라 woff다: troika 0.52는 woff2를 읽지 못한다("woff2 fonts not supported").
+ */
+export const FONT_URL = '/fonts/Pretendard-Medium.woff'
+
 const TERRAIN_BASE = '/models/kenney-platformer'
 const CHARACTER_BASE = '/models/kenney-mini-characters'
 const PET_BASE = '/models/kenney-cube-pets'

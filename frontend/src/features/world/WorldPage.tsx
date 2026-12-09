@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
 import { AvatarPicker } from './AvatarPicker'
 import { useServerLook } from './avatar/useServerLook'
 import { useLookStore } from './avatar/lookStore'
+import { useCurrentIsland } from './currentIsland'
+import { IslandCalendar } from './IslandCalendar'
 import { IslandScene } from './IslandScene'
 import { RealtimeNotice } from './RealtimeNotice'
 import styles from './WorldPage.module.css'
@@ -13,6 +15,7 @@ import styles from './WorldPage.module.css'
  * 캐릭터·펫은 서버에 저장한 값(GET /api/me)으로 그리고, 고르면 서버에 저장한다. 내 정보를 받는 동안이나 받지 못했을 때는
  * 이 브라우저(localStorage)에 기억한 값으로 그린다. 내 아바타 머리 위에는 내 닉네임을 띄운다(받기 전에는 띄우지 않음).
  * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 오른쪽 위에 안내한다 (RealtimeNotice).
+ * 캘린더는 게시판 앞에서 F를 누르거나 오른쪽 위 [캘린더]로 연다 (IslandCalendar).
  * 다른 사람 아바타(실시간 동기화)는 world/sync가 붙으면 그린다.
  */
 export function WorldPage() {
@@ -25,6 +28,10 @@ export function WorldPage() {
   const changeLocal = useLookStore((state) => state.change)
   const [leaving, setLeaving] = useState(false)
   const [logoutError, setLogoutError] = useState<string | null>(null)
+  const island = useCurrentIsland()
+  const [calendarOpen, setCalendarOpen] = useState(false)
+  const openCalendar = useCallback(() => setCalendarOpen(true), [])
+  const closeCalendar = useCallback(() => setCalendarOpen(false), [])
 
   const look = server.look ?? { character, pet }
   // 서버 값이 있으면 서버에 저장하고, 다음에 받는 동안 보일 값도 같게 이 브라우저에 기억한다.
@@ -45,7 +52,10 @@ export function WorldPage() {
       setLogoutError('로그아웃하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.')
     }
   }
-  const error = logoutError ?? server.error
+  const islandError = island.failed
+    ? '섬 정보를 불러오지 못해 캘린더를 열 수 없어요. 새로고침해 주세요.'
+    : null
+  const error = logoutError ?? server.error ?? islandError
 
   return (
     <main className={styles.page}>
@@ -56,7 +66,15 @@ export function WorldPage() {
           <p className={styles.hint}>WASD 또는 방향키로 이동</p>
           <button
             type="button"
-            className={styles.logout}
+            className={styles.topButton}
+            onClick={openCalendar}
+            disabled={island.islandId === null}
+          >
+            캘린더
+          </button>
+          <button
+            type="button"
+            className={styles.topButton}
             onClick={() => void logout()}
             disabled={leaving}
           >
@@ -70,6 +88,12 @@ export function WorldPage() {
           </p>
         )}
       </div>
+      <IslandCalendar
+        open={calendarOpen}
+        islandId={island.islandId}
+        onOpen={openCalendar}
+        onClose={closeCalendar}
+      />
     </main>
   )
 }
