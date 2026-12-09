@@ -11,6 +11,7 @@ import com.haruisland.calendar.dto.TripRequest;
 import com.haruisland.calendar.dto.TripResponse;
 import com.haruisland.calendar.repository.TripPlaceRepository;
 import com.haruisland.calendar.repository.TripRepository;
+import com.haruisland.calendar.service.CalendarChangePublisher.CalendarChangedEvent;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
 import com.haruisland.island.IslandFacade;
@@ -23,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +45,7 @@ public class TripService {
     private final TripPlaceRepository tripPlaceRepository;
     private final IslandFacade islandFacade;
     private final EntityManager entityManager;
+    private final ApplicationEventPublisher events;
 
     /** 기간과 겹치는 여행 (캘린더 띠). 장소는 담지 않는다. */
     @Transactional(readOnly = true)
@@ -64,6 +67,7 @@ public class TripService {
         User author = entityManager.getReference(User.class, userId);
         Trip trip = Trip.plan(islandId, author, request.title(), request.startDate(), request.endDate());
         tripRepository.saveAndFlush(trip);
+        events.publishEvent(CalendarChangedEvent.trip(islandId, trip.getId()));
         return toResponse(trip, userId, false, Set.of(userId));
     }
 
@@ -103,6 +107,7 @@ public class TripService {
         }
         trip.change(request.title(), request.startDate(), request.endDate());
         tripRepository.flush();
+        events.publishEvent(CalendarChangedEvent.trip(islandId, tripId));
         return toResponse(trip, userId, owner, islandFacade.memberIds(islandId));
     }
 
@@ -114,6 +119,7 @@ public class TripService {
         requireManageable(trip, userId, islandFacade.isOwner(islandId, userId));
         tripRepository.delete(trip);
         tripRepository.flush();
+        events.publishEvent(CalendarChangedEvent.trip(islandId, tripId));
     }
 
     /** 여행을 잠그고 읽는다 ({@link TripRepository#findForUpdate}). 다른 섬의 여행 번호면 {@code 404}. */

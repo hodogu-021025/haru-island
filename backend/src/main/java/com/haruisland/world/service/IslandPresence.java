@@ -1,0 +1,237 @@
+package com.haruisland.world.service;
+
+import com.haruisland.auth.AvatarLook;
+import com.haruisland.world.dto.Pose;
+import com.haruisland.world.dto.PresenceEvent;
+import com.haruisland.world.dto.PresentUser;
+import com.haruisland.world.dto.UserPose;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ScheduledFuture;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.messaging.simp.SimpMessageSendingOperations;
+import org.springframework.scheduling.TaskScheduler;
+import org.springframework.stereotype.Component;
+
+/**
+ * 누가 어느 섬에 들어가 있고 마지막 위치와 생김새(캐릭터·펫)가 어떤지 (specs/world.md의 입장·퇴장과 좌표 정리).
+ *
+ * <ul>
+ *   <li>연결이 끊기면 바로 지우지 않고 5초 기다린다. 그 안에 다시 붙으면 아무 알림도 보내지 않는다 (잠깐 끊겼다 붙을 때 깜빡임 방지).
+ *   <li>서버가 일부러 끊은 경우(로그아웃, 섬에서 내보냄 등)는 기다리지 않고 바로 퇴장시킨다.
+ *   <li>접속자를 지우는 곳은 {@link #remove} 하나뿐이다. 여러 곳에서 지우면 빠뜨리기 쉽고, 빠진 항목은 새로 들어온 사람에게 유령 아바타로
+ *       보인다.
+ * </ul>
+ *
+ * <p>상태 변경은 이 객체 하나로 잠근다. 친구끼리 쓰는 섬이라 접속자가 많지 않다. 알림 발행은 잠금 밖에서 한다.
+ *
+ * <p>서버 1대 기준이라 메모리에 둔다. 서버를 여러 대로 늘리면 Redis로 옮겨야 한다.
+ */
+@Component
+public class IslandPresence {
+
+    static final Duration LEAVE_DELAY = Duration.ofSeconds(5);
+
+    private final SimpMessageSendingOperations messaging;
+    private final TaskScheduler scheduler;
+
+    /** userId → 지금 들어가 있는 섬, 마지막 위치, 생김새. 이 객체로 잠그고 쓴다. */
+    private final Map<Long, Present> present = new HashMap<>();
+
+    /** userId → 퇴장 대기 타이머. 이 객체로 잠그고 쓴다. */
+    private final Map<Long, LeaveTimer> leaveTimers = new HashMap<>();
+
+    /** 퇴장 대기는 STOMP heartbeat에 쓰는 스케줄러를 같이 쓴다. */
+    public IslandPresence(
+            SimpMessageSendingOperations messaging, @Qualifier("messageBrokerTaskScheduler") TaskScheduler scheduler) {
+        this.messaging = messaging;
+        this.scheduler = scheduler;
+    }
+
+    /**
+     * 섬에 들어간다. 멤버 확인은 부르는 쪽이 먼저 한다.
+     *
+     * <ul>
+     *   <li>이미 그 섬에 있으면(5초 안에 다시 붙음) 알림 없이 위치를 그대로 둔다. 끊긴 사이 생김새가 바뀌었으면 {@code LOOK}만 보낸다.
+     *   <li>다른 섬에 있었으면 그 섬에 {@code LEAVE}를 보낸다. 아바타는 한 번에 한 섬에만 있다.
+     *   <li>새로 들어왔으면 그 섬에 생김새를 담아 {@code JOIN}을 보낸다.
+     * </ul>
+     *
+     * @param avatar 들어오는 사람의 캐릭터와 펫 (방금 DB에서 읽은 값)
+     * @return 들어간 뒤 그 섬에 있는 사람 모두의 위치와 생김새 (자신 포함)
+     */
+    public List<PresentUser> enter(Long userId, Long islandId, AvatarLook avatar) {
+        Present left = null;
+        boolean joined = false;
+        boolean lookChanged = false;
+        List<PresentUser> users;
+        synchronized (this) {
+            cancelLeaveTimerLocked(userId);
+            Present before = present.get(userId);
+            if (before == null || !before.islandId().equals(islandId)) {
+                if (before != null) {
+                    left = remove(userId);
+                }
+                present.put(userId, new Present(islandId, null, avatar));
+                joined = true;
+            } else if (!avatar.equals(before.avatar())) {
+                present.put(userId, new Present(islandId, before.pose(), avatar));
+                lookChanged = true;
+            }
+            users = present.entrySet().stream()
+                    .filter(entry -> entry.getValue().islandId().equals(islandId))
+                    .map(entry -> PresentUser.of(
+                            entry.getKey(),
+                            entry.getValue().pose(),
+                            entry.getValue().avatar()))
+                    .toList();
+        }
+        publishLeave(userId, left);
+        if (joined) {
+            messaging.convertAndSend(presenceTopic(islandId), PresenceEvent.join(userId, avatar));
+        } else if (lookChanged) {
+            messaging.convertAndSend(presenceTopic(islandId), PresenceEvent.look(userId, avatar));
+        }
+        return users;
+    }
+
+    /**
+     * 생김새(캐릭터·펫)가 바뀌었다. 섬에 들어가 있으면 저장하고 그 섬에 {@code LOOK}을 보낸다. 섬에 없거나 같은 값이면 아무것도 하지 않는다.
+     *
+     * <p>퇴장 대기 중(끊긴 지 5초 안)이어도 섬에 있는 것으로 보고 알린다. 다시 붙었을 때 다른 사람 화면이 이미 바뀐 모습이게 하기 위해서다.
+     *
+     * @return 알렸으면 true
+     */
+    public boolean changeLook(Long userId, AvatarLook avatar) {
+        Long islandId;
+        synchronized (this) {
+            Present now = present.get(userId);
+            if (now == null || avatar.equals(now.avatar())) {
+                return false;
+            }
+            present.put(userId, new Present(now.islandId(), now.pose(), avatar));
+            islandId = now.islandId();
+        }
+        messaging.convertAndSend(presenceTopic(islandId), PresenceEvent.look(userId, avatar));
+        return true;
+    }
+
+    /**
+     * 위치를 저장하고 그 섬에 중계한다. 보낸 사람이 지금 들어가 있는 섬이 아니면 버린다 (specs/world.md).
+     *
+     * <p>초당 10번씩 오는 메시지라 DB로 멤버를 확인하지 않는다. 들어올 때 확인했고, 섬에서 내보내지면 연결이 끊기며 바로 퇴장된다.
+     *
+     * <p>{@code seq}로 거르지 않고 마지막에 받은 것을 저장한다. 새로고침하면 프론트의 {@code seq}가 처음부터 다시 시작할 수 있어서, 서버가
+     * 거르면 그 사람의 이동이 한동안 막힌다. 늦게 온 옛 위치는 받는 쪽이 {@code seq}로 거른다.
+     *
+     * @return 중계했으면 true
+     */
+    public boolean move(Long userId, Long islandId, Pose pose) {
+        synchronized (this) {
+            Present now = present.get(userId);
+            if (now == null || !now.islandId().equals(islandId)) {
+                return false;
+            }
+            present.put(userId, new Present(islandId, pose, now.avatar()));
+        }
+        messaging.convertAndSend(moveTopic(islandId), UserPose.of(userId, pose));
+        return true;
+    }
+
+    /**
+     * 그 사람이 지금 그 섬에 들어가 있는지. 이동 중계({@link #move})와 같은 기준이다.
+     *
+     * <p>연결이 끊겨 퇴장 대기 중(5초 안)이어도 들어가 있는 것으로 본다. 그동안은 끊긴 연결이라 그 사람이 메시지를 보낼 수 없다.
+     */
+    public boolean isIn(Long userId, Long islandId) {
+        synchronized (this) {
+            Present now = present.get(userId);
+            return now != null && now.islandId().equals(islandId);
+        }
+    }
+
+    /** 연결이 끊겼다. 섬에 들어가 있었으면 5초 뒤 퇴장시킨다. 이미 기다리는 중이면 처음부터 다시 센다. */
+    public void startLeaveTimer(Long userId) {
+        synchronized (this) {
+            if (!present.containsKey(userId)) {
+                return;
+            }
+            cancelLeaveTimerLocked(userId);
+            LeaveTimer timer = new LeaveTimer();
+            leaveTimers.put(userId, timer);
+            // 스케줄러는 자기 시계로 시각을 잰다. AppTime 시계는 테스트에서 고정할 수 있어 여기 쓰면 타이머가 어긋난다.
+            timer.future = scheduler.schedule(
+                    () -> leaveAfterWait(userId, timer),
+                    scheduler.getClock().instant().plus(LEAVE_DELAY));
+        }
+    }
+
+    /** 다시 연결됐다. 퇴장 대기 중이면 취소한다 (퇴장·입장 알림 없음). */
+    public void cancelLeaveTimer(Long userId) {
+        synchronized (this) {
+            cancelLeaveTimerLocked(userId);
+        }
+    }
+
+    /** 서버가 연결을 일부러 끊었다. 기다리지 않고 바로 퇴장시킨다. 섬에 없으면 아무것도 하지 않는다. */
+    public void leaveNow(Long userId) {
+        Present removed;
+        synchronized (this) {
+            cancelLeaveTimerLocked(userId);
+            removed = remove(userId);
+        }
+        publishLeave(userId, removed);
+    }
+
+    /** 5초가 지났다. 그동안 취소되거나 새 타이머로 바뀌지 않았을 때만 퇴장시킨다. */
+    private void leaveAfterWait(Long userId, LeaveTimer timer) {
+        Present removed;
+        synchronized (this) {
+            if (!leaveTimers.remove(userId, timer)) {
+                return;
+            }
+            removed = remove(userId);
+        }
+        publishLeave(userId, removed);
+    }
+
+    /** 섬을 떠나는 사람을 지운다. 접속자를 지우는 유일한 곳이다. 잠금 안에서 부른다. */
+    private Present remove(Long userId) {
+        return present.remove(userId);
+    }
+
+    private void cancelLeaveTimerLocked(Long userId) {
+        LeaveTimer timer = leaveTimers.remove(userId);
+        if (timer != null && timer.future != null) {
+            timer.future.cancel(false);
+        }
+    }
+
+    private void publishLeave(Long userId, Present removed) {
+        if (removed != null) {
+            messaging.convertAndSend(presenceTopic(removed.islandId()), PresenceEvent.leave(userId));
+        }
+    }
+
+    static String presenceTopic(Long islandId) {
+        return "/topic/island/" + islandId + "/presence";
+    }
+
+    static String moveTopic(Long islandId) {
+        return "/topic/island/" + islandId + "/move";
+    }
+
+    /**
+     * @param islandId 지금 들어가 있는 섬
+     * @param pose 마지막 위치. 들어온 뒤 아직 움직이지 않았으면 null
+     * @param avatar 캐릭터와 펫. 들어올 때 읽고, 바뀌면 {@link #changeLook}으로 고친다
+     */
+    record Present(Long islandId, Pose pose, AvatarLook avatar) {}
+
+    /** 타이머마다 다른 객체라서, 끝난 타이머가 그 뒤에 새로 건 타이머를 지우지 않는다. */
+    private static final class LeaveTimer {
+        private ScheduledFuture<?> future;
+    }
+}

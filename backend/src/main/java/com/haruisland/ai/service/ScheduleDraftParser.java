@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 /**
@@ -24,6 +25,9 @@ public class ScheduleDraftParser {
 
     /** 오늘에서 이만큼 넘게 떨어진 날짜는 LLM이 연도를 잘못 계산한 것으로 본다. */
     static final int MAX_YEARS_FROM_TODAY = 2;
+
+    /** 줄바꿈과 그 앞뒤 공백. 일정 API의 {@code @ScheduleTitle}이 막는 줄바꿈({@code \R})과 같은 기준이다. */
+    private static final Pattern LINE_BREAK = Pattern.compile("\\s*\\R\\s*");
 
     public ScheduleDraftResponse parse(LlmScheduleDraft draft, String inputText, LocalDate today) {
         if (draft == null || !draft.understood()) {
@@ -59,10 +63,14 @@ public class ScheduleDraftParser {
         return ScheduleDraftResponse.timed(title, startAt, endAt);
     }
 
-    /** LLM이 제목을 비우면 사용자가 말한 문장을 그대로 제목으로 쓴다 (사용자가 확인 화면에서 고칠 수 있음). */
+    /**
+     * LLM이 제목을 비우면 사용자가 말한 문장을 그대로 제목으로 쓴다 (사용자가 확인 화면에서 고칠 수 있음).
+     *
+     * <p>가운데 든 줄바꿈은 공백 하나로 바꾼다. 일정 API가 줄바꿈 든 제목을 400으로 막아서, 그대로 두면 초안을 저장할 때 실패한다.
+     */
     private static String titleOf(String llmTitle, String inputText) {
         String title = isBlank(llmTitle) ? inputText : llmTitle;
-        title = title == null ? "" : title.strip();
+        title = title == null ? "" : LINE_BREAK.matcher(title.strip()).replaceAll(" ");
         if (title.isEmpty()) {
             throw AiCallException.parseFailed("제목이 비어 있음");
         }

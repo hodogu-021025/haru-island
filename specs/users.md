@@ -66,8 +66,25 @@ class WalletOnSignup {
 | `status` | `ACTIVE` / `SUSPENDED` / `WITHDRAWN` (`auth.domain.UserStatus`) |
 | `suspended_until` | 정지 기한. 정지 상태일 때만 있음. 정지인데 비어 있으면 기한 없는 정지 |
 | `withdrawn_at` | 탈퇴 시각 |
+| `avatar_character` | 3D 섬의 아바타 캐릭터 모델 이름. 기본 `character-male-a` ([auth.md](auth.md#avatar)) |
+| `avatar_pet` | 아바타를 따라다니는 펫 모델 이름. 펫이 없으면 `NULL`. 캐릭터·펫은 개인정보가 아니라서 탈퇴해도 비우지 않습니다 |
 | `created_at`, `updated_at` | 만든·고친 시각 |
 
 - 잘못된 상태(탈퇴했는데 닉네임이 남음, 정지가 아닌데 정지 기한이 있음 등)는 DB 제약이 막습니다.
 - 다른 기능에서 닉네임으로 회원을 찾아야 하면(예: donggu1121의 닉네임 초대) 팀장에게 요청합니다. 팀장이 `AuthFacade`에 메서드를 엽니다. `UserRepository`는 로그인 기능 안에서만 씁니다.
 - 비밀번호 해시는 엔티티 밖으로 꺼낼 수 없습니다 (getter 없음). 이메일은 개인 정보라 로그인 기능 밖에서는 화면에 보여 주지 않습니다.
+
+### 연결된 소셜 계정 (`social_accounts`)
+
+구글로 가입했거나 구글 계정을 연결한 회원의 구글 계정입니다 ([auth.md의 구글 로그인](auth.md#google-login)). 로그인 기능 안에서만 씁니다.
+
+| 컬럼 | 내용 |
+|---|---|
+| `user_id` | 연결된 회원 |
+| `provider` | `GOOGLE` (`auth.domain.SocialProvider`). 다른 제공자를 붙일 때 늘림 |
+| `provider_user_id` | 구글의 사용자 고유 ID(`sub`). 구글 사용자는 이것으로 찾음 |
+| `email` | 구글 계정 이메일. 화면 표시용이고 로그인·계정 찾기에 쓰지 않음. 구글이 주지 않으면 `NULL` |
+
+- `(provider, provider_user_id)`가 unique라 구글 계정 하나는 회원 한 명에만 연결됩니다. 구글 가입이 동시에 두 번 들어오면 이 제약이 마지막에 막습니다.
+- `(user_id, provider)`도 unique라 회원 한 명에게 구글 계정은 하나만 연결됩니다.
+- `users.email`과는 다른 컬럼이라, 자체 가입 회원과 같은 이메일의 구글 계정이 따로 있어도 됩니다 (자동으로 합치지 않음).

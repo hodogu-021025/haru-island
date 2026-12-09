@@ -37,11 +37,14 @@ public class AdminActionService {
      * 조치를 남긴다. 부르는 쪽의 트랜잭션에 함께 들어가서, 조치가 롤백되면 기록도 남지 않는다. 트랜잭션 밖에서 부르면 혼자 커밋되지 않고 {@code IllegalTransactionStateException}이 난다 ({@code MANDATORY}).
      *
      * @param reason 사유. 비었으면 null로, 500글자가 넘으면 잘라서 남긴다
+     * @return 남긴 조치의 id
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void record(
+    public Long record(
             Long adminId, AdminActionType actionType, AdminTargetType targetType, Long targetId, String reason) {
-        actionRepository.save(AdminAction.of(adminId, actionType, targetType, targetId, reason));
+        return actionRepository
+                .save(AdminAction.of(adminId, actionType, targetType, targetId, reason))
+                .getId();
     }
 
     /**
