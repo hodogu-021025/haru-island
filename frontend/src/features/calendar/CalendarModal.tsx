@@ -8,6 +8,7 @@ import {
   DailyRecordPanel,
   isWritableDate,
   moodInfo,
+  MoodSummary,
   useDailyRecords,
   type DailyRecord,
 } from '@/features/record'
@@ -125,6 +126,8 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
   useDialogFocus(panelRef)
   const sideRef = useRef<HTMLDivElement>(null)
   const [range, setRange] = useState<{ from: string; to: string } | null>(null)
+  // 달력이 보여 주는 달 (range는 앞뒤 달 날짜까지 포함한 6주라 따로 둔다). 기분 모음이 이 달만 센다.
+  const [month, setMonth] = useState<{ from: string; to: string } | null>(null)
   const [editorState, setEditorState] = useState<Editor | null>(() => {
     if (newScheduleTitle === undefined) return null
     const today = toDateString(new Date())
@@ -219,6 +222,11 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
     const from = toDateString(info.start)
     const to = toDateString(info.end)
     setRange((prev) => (prev?.from === from && prev.to === to ? prev : { from, to }))
+    const monthFrom = toDateString(info.view.currentStart)
+    const monthTo = toDateString(info.view.currentEnd)
+    setMonth((prev) =>
+      prev?.from === monthFrom && prev.to === monthTo ? prev : { from: monthFrom, to: monthTo },
+    )
     // 다른 달로 넘기면 보던 일정 화면을 닫는다. 닫지 않으면 그 달로 돌아왔을 때 닫혔던 화면이 저절로 다시 열린다.
     // 보기 화면에는 쓰던 내용이 없으므로 setEditor(쓰던 내용 표시도 지움)를 거치지 않고 상태만 바꾼다.
     setEditorState((prev) => (prev?.mode === 'view' ? null : prev))
@@ -405,6 +413,10 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
               dateClick={onDateClick}
               eventClick={onEventClick}
             />
+            {/* 달을 넘긴 직후 받는 동안에는 앞 달 기록(keepPreviousData)이라, 새 달을 받을 때까지 그리지 않는다. */}
+            {showRecords && month && records.data && !records.isPlaceholderData && (
+              <MoodSummary records={records.data} month={month} />
+            )}
             <p className={styles.hint}>
               {showRecords
                 ? '날짜를 누르면 하루 기록과 새 일정, 일정을 누르면 자세히 볼 수 있어요.'
