@@ -3,6 +3,7 @@ import { AdminActions } from './AdminActions'
 import { AdminAiUsage } from './AdminAiUsage'
 import { AdminDashboard } from './AdminDashboard'
 import { AdminInquiries } from './AdminInquiries'
+import { AdminMembers } from './AdminMembers'
 import { AdminNotices } from './AdminNotices'
 import { SectionPlaceholder } from './SectionPlaceholder'
 
@@ -42,7 +43,7 @@ export const adminSections: AdminSection[] = [
     group: '운영',
     owner: 'DOHYEON0330',
     priority: 1,
-    element: placeholder('회원', 'DOHYEON0330', '회원 검색·목록·상세, 정지·해제'),
+    element: <AdminMembers />,
   },
   {
     key: 'actions',
