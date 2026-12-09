@@ -95,6 +95,14 @@ class IslandFacadeTest {
     }
 
     @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("탈퇴 정리를 트랜잭션 밖에서 부르면 거부한다 (탈퇴와 같은 트랜잭션이어야 함)")
+    void deleteUserDataRequiresTransaction() {
+        assertThatThrownBy(() -> islandFacade.deleteUserData(Long.MAX_VALUE))
+                .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    @Test
     @DisplayName("DB가 없는 회원의 섬을 막는다")
     void rejectsIslandOfUnknownUser() {
         assertThatThrownBy(() -> islandService.createMyIsland(Long.MAX_VALUE, "하루"))
