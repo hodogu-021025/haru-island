@@ -62,10 +62,19 @@ type TripTabProps = {
   canDiscard: () => boolean
   /** 쓰던 내용이 있는지 알린다. 닫거나 화면을 바꾸기 전에 한 번 물어볼 때 쓴다. */
   onDirtyChange: (dirty: boolean) => void
+  /** 장소로 새 일정 입력 화면을 연다 (제목은 장소 이름, date는 그 날 'YYYY-MM-DD'). 저장은 사용자가 한다. */
+  onMakeSchedule: (title: string, date: string) => void
 }
 
 /** 캘린더 모달의 여행 탭 (specs/trip.md "화면"). 여행 목록 → 여행을 열면 날짜별 장소와 지도. */
-export function TripTab({ islandId, view, onViewChange, canDiscard, onDirtyChange }: TripTabProps) {
+export function TripTab({
+  islandId,
+  view,
+  onViewChange,
+  canDiscard,
+  onDirtyChange,
+  onMakeSchedule,
+}: TripTabProps) {
   switch (view.mode) {
     case 'list':
       return (
@@ -111,6 +120,7 @@ export function TripTab({ islandId, view, onViewChange, canDiscard, onDirtyChang
           }}
           onDeleted={() => onViewChange({ mode: 'list' })}
           onDirtyChange={onDirtyChange}
+          onMakeSchedule={onMakeSchedule}
         />
       )
   }
@@ -370,6 +380,7 @@ function TripDetailView({
   onBack,
   onDeleted,
   onDirtyChange,
+  onMakeSchedule,
 }: {
   islandId: number
   tripId: number
@@ -377,6 +388,7 @@ function TripDetailView({
   onBack: () => void
   onDeleted: () => void
   onDirtyChange: (dirty: boolean) => void
+  onMakeSchedule: (title: string, date: string) => void
 }) {
   const kakao = useKakaoMap()
   const detail = useTrip(islandId, tripId)
@@ -710,6 +722,7 @@ function TripDetailView({
                           )
                         }}
                         onEditMemo={() => setMemoPlaceId(place.id)}
+                        onMakeSchedule={() => onMakeSchedule(place.name, day.date)}
                         onSaveMemo={(memo) => {
                           setActionError(null)
                           places.update.mutate(
@@ -1096,6 +1109,7 @@ function PlaceItem({
   onMoveDown,
   onMoveToDay,
   onEditMemo,
+  onMakeSchedule,
   onSaveMemo,
   onCancelMemo,
   onMemoDirtyChange,
@@ -1119,6 +1133,7 @@ function PlaceItem({
   onMoveDown: () => void
   onMoveToDay: (dayNumber: number) => void
   onEditMemo: () => void
+  onMakeSchedule: () => void
   onSaveMemo: (memo: string) => void
   onCancelMemo: () => void
   onMemoDirtyChange: (dirty: boolean) => void
@@ -1173,6 +1188,7 @@ function PlaceItem({
               onMoveDown={onMoveDown}
               onMoveToDay={onMoveToDay}
               onEditMemo={onEditMemo}
+              onMakeSchedule={onMakeSchedule}
               onRemove={() => setConfirmingRemove(true)}
             />
           )}
@@ -1224,6 +1240,7 @@ function PlaceMenu({
   onMoveDown,
   onMoveToDay,
   onEditMemo,
+  onMakeSchedule,
   onRemove,
 }: {
   place: TripPlace
@@ -1235,6 +1252,7 @@ function PlaceMenu({
   onMoveDown: () => void
   onMoveToDay: (dayNumber: number) => void
   onEditMemo: () => void
+  onMakeSchedule: () => void
   onRemove: () => void
 }) {
   const menuId = useId()
@@ -1320,6 +1338,14 @@ function PlaceMenu({
             onClick={run(onEditMemo)}
           >
             {place.memo ? '메모 고치기' : '메모 남기기'}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className={styles.menuItem}
+            onClick={run(onMakeSchedule)}
+          >
+            일정으로 만들기
           </button>
           <button
             type="button"
