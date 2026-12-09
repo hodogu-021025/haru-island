@@ -1,6 +1,7 @@
 import { useGLTF } from '@react-three/drei'
 import { useLayoutEffect } from 'react'
 import { Mesh, MeshStandardMaterial, type Object3D, type Texture } from 'three'
+import { configureTextBuilder } from 'troika-three-text'
 
 /*
  * 3D 모델 경로와 크기 기준. 출처와 라이선스는 frontend/ASSETS.md.
@@ -24,10 +25,18 @@ export const PET_SCALE = 0.4
 
 /**
  * 장면 안 글자(이름표, 게시판)의 글꼴. 한글이 들어 있어야 한다: troika(drei Text) 기본 글꼴에는 한글이 없어 네모 칸으로 깨진다.
- * 닉네임에 완성형 한글 11,172자가 모두 올 수 있어서 글자를 잘라 낸 파일은 쓰지 않는다. 출처와 라이선스는 frontend/ASSETS.md.
- * woff2가 아니라 woff다: troika 0.52는 woff2를 읽지 못한다("woff2 fonts not supported").
+ *
+ * 닉네임에는 완성형 한글 11,172자가 모두 올 수 있지만, 전부 담은 글꼴은 1.1MB라서 둘로 나눴다.
+ * - FONT_URL: 영문·숫자와 자주 쓰는 한글 2,350자(KS X 1001). 약 207KB. 장면 글자는 이 글꼴로 그린다.
+ * - REST_FONT_URL: 나머지 한글 8,822자. 약 706KB. 앞 글꼴에 없는 글자가 든 닉네임이 나올 때만 받는다.
+ * troika는 글자마다 Text의 font를 먼저 보고, 없으면 defaultFontURL을 받아 찾는다.
+ * 출처와 라이선스, 다시 만드는 법은 frontend/ASSETS.md. woff2가 아니라 woff다: troika 0.52는 woff2를 읽지 못한다.
  */
-export const FONT_URL = '/fonts/Pretendard-Medium.woff'
+export const FONT_URL = '/fonts/nameplate-common.woff'
+const REST_FONT_URL = '/fonts/nameplate-rest.woff'
+
+// 모든 Text가 함께 쓰는 설정이라, 장면의 글자를 처음 그리기 전(이 모듈을 읽을 때) 한 번 정한다.
+configureTextBuilder({ defaultFontURL: REST_FONT_URL })
 
 const TERRAIN_BASE = '/models/kenney-platformer'
 const CHARACTER_BASE = '/models/kenney-mini-characters'
