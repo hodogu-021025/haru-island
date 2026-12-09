@@ -9,6 +9,7 @@ import com.haruisland.calendar.dto.TripPlaceRequest;
 import com.haruisland.calendar.dto.TripPlaceResponse;
 import com.haruisland.calendar.dto.TripPlaceUpdateRequest;
 import com.haruisland.calendar.repository.TripPlaceRepository;
+import com.haruisland.calendar.service.CalendarChangePublisher.CalendarChangedEvent;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
 import com.haruisland.island.IslandFacade;
@@ -17,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +36,7 @@ public class TripPlaceService {
     private final TripPlaceRepository tripPlaceRepository;
     private final IslandFacade islandFacade;
     private final EntityManager entityManager;
+    private final ApplicationEventPublisher events;
 
     /** 그 날의 맨 뒤에 담는다. */
     @Transactional
@@ -59,6 +62,7 @@ public class TripPlaceService {
                 request.memo(),
                 addedBy);
         tripPlaceRepository.saveAndFlush(place);
+        events.publishEvent(CalendarChangedEvent.trip(islandId, tripId));
         return TripService.toPlaceResponse(place, Set.of(userId));
     }
 
@@ -81,6 +85,7 @@ public class TripPlaceService {
             place.changeMemo(request.memo());
         }
         tripPlaceRepository.flush();
+        events.publishEvent(CalendarChangedEvent.trip(islandId, tripId));
         return TripService.toPlaceResponse(place, islandFacade.memberIds(islandId));
     }
 
@@ -95,6 +100,7 @@ public class TripPlaceService {
         tripPlaceRepository.flush();
         closeGaps(tripId, day);
         tripPlaceRepository.flush();
+        events.publishEvent(CalendarChangedEvent.trip(islandId, tripId));
     }
 
     /**
@@ -116,6 +122,7 @@ public class TripPlaceService {
             place.placeAt(dayNumber, order.indexOf(place.getId()));
         }
         tripPlaceRepository.flush();
+        events.publishEvent(CalendarChangedEvent.trip(islandId, tripId));
     }
 
     private TripPlace findInTrip(Long tripId, Long placeId) {

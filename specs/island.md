@@ -93,3 +93,47 @@ WebSocket 연결(CONNECT)만으로는 그 사람이 **어느 섬에 있는지** 
 | DELETE | `/api/islands/{islandId}/members/me` | 섬 나가기 |
 | DELETE | `/api/islands/{islandId}/members/{userId}` | 섬원 내보내기 (섬장만) |
 | PUT | `/api/islands/{islandId}/theme` | 섬 테마 적용 (섬장만, 가진 테마만. [⑦](shop.md#payment)) |
+
+**`GET /api/islands/me` 응답**: 내 섬(`OWNER`)이 먼저, 초대받은 섬(`MEMBER`)이 다음입니다. 프론트는 여기서 섬 번호를 알아 `SEND /app/island/{islandId}/enter`로 들어갑니다.
+
+```json
+{ "items": [
+  { "islandId": 12, "name": "하루의 섬", "role": "OWNER" },
+  { "islandId": 7, "name": "바다의 섬", "role": "MEMBER" }
+] }
+```
+
+**`GET /api/islands/{islandId}` 응답**: 섬 멤버만 볼 수 있고, 아니거나 없는 섬이면 `403 NOT_ISLAND_MEMBER`입니다. 멤버는 섬장이 먼저, 그다음 들어온 순서입니다. `themeItemId`가 `null`이면 기본 테마입니다.
+
+```json
+{ "islandId": 12, "name": "하루의 섬", "themeItemId": null,
+  "members": [
+    { "userId": 3, "nickname": "하루", "role": "OWNER" },
+    { "userId": 8, "nickname": "바다", "role": "MEMBER" }
+  ] }
+```
+
+**닉네임 초대 응답** (닉네임은 대소문자를 무시하고 찾습니다. `expiresAt`은 보낸 때부터 7일 뒤입니다)
+
+- `POST /api/islands/{islandId}/invites` `{ "nickname": "바다" }` → `201`. 같은 사람에게 이미 유효한 초대가 있으면 새로 만들지 않고 그 초대를 그대로 돌려줍니다. `GET /api/islands/{islandId}/invites`는 같은 모양을 `items`로 감싸 돌려줍니다.
+
+  ```json
+  { "inviteId": 41, "userId": 8, "nickname": "바다", "expiresAt": "2026-12-14T03:00:00Z" }
+  ```
+- `GET /api/invites` (`memberCount`는 지금 섬 인원)
+
+  ```json
+  { "items": [
+    { "inviteId": 41, "islandId": 12, "islandName": "하루의 섬", "inviterNickname": "하루", "memberCount": 2, "expiresAt": "2026-12-14T03:00:00Z" }
+  ] }
+  ```
+- `POST /api/invites/{inviteId}/accept` → `200` `{ "islandId": 12, "name": "하루의 섬", "role": "MEMBER" }`. 거절은 `204`, 취소는 `204`입니다.
+- 오류: 섬장이 아니거나 없는 섬 `403 NOT_ISLAND_OWNER`, 없는 닉네임 `404 USER_NOT_FOUND`, 내가 다른 섬 소속 `409 INVITE_NOT_ALLOWED`, 6명 `409 ISLAND_FULL`, 받는 사람이 나 자신이거나 "혼자"가 아님 `409 INVITEE_UNAVAILABLE`. 수락할 때는 위 "수락할 때 검사" 순서대로 `410 INVITE_EXPIRED` → `409 ISLAND_FULL` → `409 ISLAND_LIMIT_EXCEEDED`(다른 섬 소속) → `409 OWNER_HAS_MEMBERS`(내 섬에 섬원 있음) → `410 INVITE_EXPIRED`(초대한 사람 상태 바뀜). 이미 처리된 초대를 취소·거절하면 `410 INVITE_EXPIRED`, 남의 초대나 없는 초대는 `404 NOT_FOUND`입니다.
+
+**초대 알림** (`/user/queue/notifications`, 초대가 커밋된 뒤에만 보냄. 접속 중이 아니면 받은 초대 목록에서 봅니다)
+
+```json
+{ "type": "ISLAND_INVITE", "inviteId": 41, "islandId": 12, "islandName": "하루의 섬", "inviterNickname": "하루", "expiresAt": "2026-12-14T03:00:00Z" }
+```
+
+**다른 기능이 쓰는 `IslandFacade` 메서드**: `requireMember(islandId, userId)`, `isOwner(islandId, userId)`, `memberIds(islandId)`, `countIslandsOf(userId)`(지금 속한 섬 수, 0~2), `countIslands()`(전체 섬 수).

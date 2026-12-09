@@ -2,6 +2,7 @@ package com.haruisland.shop;
 
 import com.haruisland.shop.service.OwnedItemService;
 import com.haruisland.shop.service.WalletService;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -28,7 +29,29 @@ public class ShopFacade {
      * @param userId 탈퇴하는 회원의 id
      */
     public void deleteUserData(Long userId) {
+        // 지갑을 먼저 잠가, 진행 중인 구매(지갑을 잠그고 아이템을 넣음)가 끝난 뒤에 지운다.
+        walletService.lockWallet(userId);
         ownedItemService.deleteOwnedItems(userId);
         walletService.deleteWallet(userId);
+    }
+
+    /**
+     * 그 회원이 섬에 적용할 수 있는 테마인지. 섬 테마 적용({@code PUT /api/islands/{islandId}/theme})에서 섬장이 가진 테마인지 확인할 때 쓴다.
+     *
+     * <ul>
+     *   <li>{@code themeItemId}가 {@code null}(기본 테마)이면 누구나 쓸 수 있으므로 true.
+     *   <li>그 회원이 산 섬 테마면 true. 판매를 끝낸 테마도 이미 샀으면 true다.
+     *   <li>없는 아이템, 테마가 아닌 아이템(아바타·섬 꾸미기), 사지 않은 테마는 예외 없이 false. 부르는 쪽은 false면 {@code 404 NOT_FOUND}를 준다.
+     * </ul>
+     *
+     * @param userId 테마를 적용하려는 회원(섬장)의 id
+     * @param themeItemId 적용할 테마 아이템의 id. 기본 테마로 되돌릴 때는 {@code null}
+     */
+    public boolean ownsTheme(Long userId, Long themeItemId) {
+        Objects.requireNonNull(userId, "userId");
+        if (themeItemId == null) {
+            return true;
+        }
+        return ownedItemService.ownsTheme(userId, themeItemId);
     }
 }

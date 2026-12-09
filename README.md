@@ -108,6 +108,6 @@ npm run build         # 빌드 (CI는 위 셋과 format:check, build를 돌림)
 | 로그인 사용자 | 컨트롤러에서 `@AuthenticationPrincipal AuthUser user`. 테스트에서는 `@WithAuthUser` |
 | 통합 테스트 | 테스트 클래스에 `@IntegrationTest` (실제 PostgreSQL·Redis, MockMvc, 고정할 수 있는 시계) |
 | 호출 횟수 제한 | `RateLimiter`와 `RateLimitProperties`(한도)를 주입받아 `checkIp("signup", request, limits.publicApi())`, `checkUser("report", user.userId(), limits.report())`, `checkUserDaily(...)`. 넘으면 `429 TOO_MANY_REQUESTS`. 로그인 실패처럼 실패만 셀 때는 비교 전에 `tryAttempt`, 틀리면 `recordFailure`, 맞으면 `clearFailures`. 한도 숫자는 `application.yml`의 `app.rate-limit` ([specs/rate-limit.md](specs/rate-limit.md)) |
-| 사용자 IP | `ClientIpResolver.resolve(request)`. CloudFront 뒤에서는 `CloudFront-Viewer-Address`의 IP (원본 비밀 헤더 검사 필터가 `TRUSTED_PROXY_ATTRIBUTE`를 넣은 요청만) |
+| 사용자 IP | `ClientIpResolver.resolve(request)`. CloudFront 뒤에서는 `CloudFront-Viewer-Address`의 IP (원본 비밀 헤더 검사 필터 `OriginSecretFilter`가 `TRUSTED_PROXY_ATTRIBUTE`를 넣은 요청만. 운영에서 이 헤더가 없거나 틀린 요청은 403, [specs/rate-limit.md](specs/rate-limit.md#origin-secret)) |
 
 DB 테이블은 Flyway 마이그레이션으로만 만듭니다. 규칙은 [backend/src/main/resources/db/migration/README.md](backend/src/main/resources/db/migration/README.md)에 있습니다.

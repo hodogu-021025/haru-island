@@ -685,13 +685,14 @@ export function MemoList({ islandId }: { islandId: number }) {
 | `island` | 섬, 멤버, 초대, 섬 테마 적용 | 섬 관리·초대 화면 |
 | `world` | 섬 입장·퇴장, 좌표 (WebSocket) | 3D 장면, 아바타, 이동, 조이스틱, 섬지기 모델 |
 | `calendar` | 일정, 여행 계획 | 캘린더 모달, 여행 탭과 카카오맵 |
-| `chat` | 채팅, 근접 말풍선, 귓속말 | 채팅창, 말풍선 |
+| `chat` | 채팅, 근접 말풍선, 귓속말, 그리고 신고·경고·채팅 관리(메시지 가리기, 금칙어)의 사용자·관리자 API (`/api/reports`, `/api/me/warnings`, `/api/admin/reports`, `/api/admin/banned-words` 등) | 채팅창, 말풍선, 신고 화면, 경고 배너, 관리자 신고·채팅 관리 화면 |
 | `media` | LiveKit 토큰, 방에서 내보내기 | 근접 음성·화상 |
 | `ai` | 일정 초안, 일정 조회, 호출 기록 | AI 창, 음성 인식 |
 | `shop` | 토스 충전, 지갑, 아이템·테마 구매 | 상점, 결제 화면 |
 | `record` | 하루 기록 | 하루 기록 입력·표시 |
-| `admin` | 관리자 API, 그리고 신고·문의·공지·경고의 사용자 쪽 API (`/api/reports`, `/api/inquiries`, `/api/notices`, `/api/me/warnings`) | `/admin` 화면, 신고·문의·공지 화면 |
+| `admin` | 관리자 화면 틀·대시보드·회원 관리·조치 이력, 그리고 문의·공지의 사용자·관리자 API (`/api/inquiries`, `/api/notices`) | `/admin` 화면 틀, 문의·공지 화면 |
 
+- **패키지는 주소가 아니라 맡은 사람(묶음)으로 고릅니다.** 주소가 `/api/admin/...`이어도 그 기능을 맡은 사람의 패키지에 둡니다 (예: AI 사용량 `ai/controller/AdminAiUsageController`, 신고 처리는 `chat`). 관리자만 들어오는 것은 패키지가 아니라 주소(`/api/admin/**`)로 막습니다(`SecurityConfig`). 그래야 코드 오너(같은 묶음)가 리뷰합니다. 관리자 화면에 붙일 화면은 자기 기능 폴더에 만들어 `index.ts`로 내보내고, `features/admin/sections.tsx`에서 붙입니다.
 - 여러 기능이 같이 쓰는 것은 백엔드 `common`, 프론트 `src/shared`에 둡니다. 특정 기능에만 필요한 코드는 두지 않습니다.
 - **다른 기능의 하위 패키지(`controller`, `service`, `repository`, `dto`)를 직접 쓰지 않습니다.** 기능끼리 얽히면 한쪽을 고칠 때 다른 쪽이 깨집니다. `XxxFacade`와 그것이 주고받는 record·이벤트만 씁니다.
   - 예: AI 일정 조회는 `CalendarFacade.findSchedules(islandId, from, to)`.

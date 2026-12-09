@@ -43,4 +43,18 @@ public class IslandFacade {
     public Set<Long> memberIds(Long islandId) {
         return islandService.memberIds(islandId);
     }
+
+    /**
+     * 그 회원이 지금 속한 섬 수 (섬장인 내 섬 포함, 나간 섬 제외). 0~2. 행을 읽지 않고 센다.
+     *
+     * <p>예: 관리자 회원 상세의 "속한 섬 수".
+     */
+    public long countIslandsOf(Long userId) {
+        return islandService.countIslandsOf(userId);
+    }
+
+    /** 전체 섬 수. 예: 관리자 대시보드 통계. */
+    public long countIslands() {
+        return islandService.countIslands();
+    }
 }

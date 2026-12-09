@@ -19,10 +19,10 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 /**
- * 토스페이먼츠 결제 API를 부른다. 승인·조회는 서버에서만 하고, 시크릿 키는 이 클래스 밖으로 나가지 않는다.
+ * 토스페이먼츠 결제 API를 부른다. 승인·조회·취소는 서버에서만 하고, 시크릿 키는 이 클래스 밖으로 나가지 않는다.
  *
- * <p>예외를 던지지 않고 {@link TossResult}로 돌려준다: 토스가 4xx로 거절하면 {@code Rejected}, 시간 초과·5xx·연결 실패처럼 결과를 알 수
- * 없으면 {@code Unknown}.
+ * <p>예외를 던지지 않고 {@link TossResult}(승인·조회)나 {@link TossCancelResult}(취소)로 돌려준다: 토스가 4xx로 거절하면
+ * {@code Rejected}, 시간 초과·5xx·연결 실패처럼 결과를 알 수 없으면 {@code Unknown}.
  *
  * <p>테스트는 이 클래스를 {@code @MockitoBean}으로 바꾼다. 실제 토스를 부르지 않는다.
  */
@@ -41,6 +41,12 @@ public class TossPaymentsClient {
      */
     private static final Set<String> NOT_REJECTED_CODES =
             Set.of("ALREADY_PROCESSED_PAYMENT", "IDEMPOTENT_REQUEST_PROCESSING");
+
+    private static final String NOT_CONFIGURED_CODE = "TOSS_NOT_CONFIGURED";
+    private static final String NOT_CONFIGURED_MESSAGE = "결제 설정이 아직 되어 있지 않습니다";
+
+    /** 조회한 결제가 이 주문의 것이 아니다. 결과를 모르는 것으로 보고 주문을 그대로 둔다. */
+    static final String ORDER_MISMATCH_CODE = "ORDER_MISMATCH";
 
     private final TossProperties properties;
     private final RestClient restClient;
@@ -86,7 +92,7 @@ public class TossPaymentsClient {
                     .body(TossPayment.class);
             return toResult(payment);
         } catch (HttpClientErrorException e) {
-            TossError error = readError(e);
+            TossError error = readError(e, "결제를 승인하지 못했습니다");
             // 429(요청이 너무 많음)는 토스가 처리하지 않았다는 뜻일 뿐이라 거절로 보지 않는다.
             if (NOT_REJECTED_CODES.contains(error.code()) || e.getStatusCode().value() == 429) {
                 return new TossResult.Unknown(error.code());
@@ -103,22 +109,101 @@ public class TossPaymentsClient {
      *
      * <p>조회 요청 자체가 실패하면(4xx 포함) 거절이 아니라 {@code Unknown}이다. 조회가 안 된 것이지 결제가 안 된 것은 아니라서, 이때 주문을
      * 실패로 바꾸면 토스에서는 돈이 나갔는데 재화를 넣지 못하게 된다. 거절은 토스가 결제 상태(ABORTED 등)로 분명히 알려 줄 때만이다.
+     *
+     * <p>조회한 결제의 주문 번호가 {@code orderId}와 다르면 {@code Unknown}이다. 다른 주문의 결제 키를 보낸 경우라서, 그 결제가 거절됐다고
+     * 이 주문을 실패로 바꾸면 안 된다 (이 주문의 결제는 아직 진행 중일 수 있다).
      */
-    public TossResult lookup(String paymentKey) {
+    public TossResult lookup(String paymentKey, String orderId) {
         if (!properties.hasSecretKey()) {
             return notConfigured();
         }
         try {
-            TossPayment payment = restClient
-                    .get()
-                    .uri("/v1/payments/{paymentKey}", paymentKey)
-                    .retrieve()
-                    .body(TossPayment.class);
+            TossPayment payment = fetch(paymentKey);
+            if (payment != null && !orderId.equals(payment.orderId())) {
+                log.warn("토스 결제 조회 결과의 주문 번호가 다름: orderId={}, tossOrderId={}", orderId, payment.orderId());
+                return new TossResult.Unknown(ORDER_MISMATCH_CODE);
+            }
             return toResult(payment);
         } catch (RestClientException e) {
             log.warn("토스 결제 조회 실패: {}", e.toString());
             return new TossResult.Unknown(e.getClass().getSimpleName());
         }
+    }
+
+    /**
+     * 결제 전액을 취소한다 ({@code POST /v1/payments/{paymentKey}/cancel}). 결과를 몰라 다시 부를 때는 같은 {@code idempotencyKey}와
+     * 같은 사유를 넘긴다: 첫 요청이 처리됐으면 그 결과를 돌려받고, 아니면 이번에 처리된다.
+     *
+     * <p>이미 취소된 결제라는 응답({@code ALREADY_CANCELED_PAYMENT})은 취소됨으로 본다. 같은 멱등키의 첫 요청이 처리 중이라는 409와 429는
+     * 거절이 아니라 결과를 모르는 것이다.
+     */
+    public TossCancelResult cancel(String paymentKey, String idempotencyKey, String cancelReason) {
+        if (!properties.hasSecretKey()) {
+            log.warn("TOSS_SECRET_KEY가 없어 토스를 부르지 않음");
+            return new TossCancelResult.Rejected(NOT_CONFIGURED_CODE, NOT_CONFIGURED_MESSAGE);
+        }
+        try {
+            TossPayment payment = restClient
+                    .post()
+                    .uri("/v1/payments/{paymentKey}/cancel", paymentKey)
+                    .header("Idempotency-Key", idempotencyKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("cancelReason", cancelReason))
+                    .retrieve()
+                    .body(TossPayment.class);
+            if (payment != null && "CANCELED".equals(payment.status())) {
+                return new TossCancelResult.Canceled();
+            }
+            // 전액 취소에 2xx로 답했는데 CANCELED가 아니면(부분 취소 등) 무엇이 됐는지 확실하지 않다.
+            return new TossCancelResult.Unknown(payment == null ? "EMPTY_RESPONSE" : payment.status());
+        } catch (HttpClientErrorException e) {
+            TossError error = readError(e, "결제를 취소하지 못했습니다");
+            if ("ALREADY_CANCELED_PAYMENT".equals(error.code())) {
+                return new TossCancelResult.Canceled();
+            }
+            if ("IDEMPOTENT_REQUEST_PROCESSING".equals(error.code())
+                    || e.getStatusCode().value() == 429) {
+                return new TossCancelResult.Unknown(error.code());
+            }
+            return new TossCancelResult.Rejected(error.code(), error.message());
+        } catch (RestClientException e) {
+            log.warn("토스 결제 취소 결과를 모름: {}", e.toString());
+            return new TossCancelResult.Unknown(e.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * 결제가 취소됐는지 조회한다. 취소 요청이 거절됐을 때, 회수한 재화를 되돌리기 전에 정말 취소되지 않았는지 확인하려고 쓴다.
+     *
+     * <p>토스 상태가 CANCELED면 취소됨, DONE이면 취소되지 않음, 그 밖의 상태나 조회 실패는 결과를 모름이다.
+     */
+    public TossCancelResult cancelStatus(String paymentKey) {
+        if (!properties.hasSecretKey()) {
+            // 키가 없으면 취소 요청도 보내지 못했으므로 취소되지 않은 것이 확실하다.
+            return new TossCancelResult.Rejected(NOT_CONFIGURED_CODE, NOT_CONFIGURED_MESSAGE);
+        }
+        try {
+            TossPayment payment = fetch(paymentKey);
+            String status = payment == null ? null : payment.status();
+            if ("CANCELED".equals(status)) {
+                return new TossCancelResult.Canceled();
+            }
+            if ("DONE".equals(status)) {
+                return new TossCancelResult.Rejected("DONE", "결제가 취소되지 않았습니다");
+            }
+            return new TossCancelResult.Unknown(status == null ? "EMPTY_RESPONSE" : status);
+        } catch (RestClientException e) {
+            log.warn("토스 결제 조회 실패: {}", e.toString());
+            return new TossCancelResult.Unknown(e.getClass().getSimpleName());
+        }
+    }
+
+    private TossPayment fetch(String paymentKey) {
+        return restClient
+                .get()
+                .uri("/v1/payments/{paymentKey}", paymentKey)
+                .retrieve()
+                .body(TossPayment.class);
     }
 
     private static TossResult toResult(TossPayment payment) {
@@ -147,7 +232,7 @@ public class TossPaymentsClient {
         };
     }
 
-    private static TossError readError(HttpClientErrorException e) {
+    private static TossError readError(HttpClientErrorException e, String defaultMessage) {
         try {
             TossError error = e.getResponseBodyAs(TossError.class);
             if (error != null && error.code() != null) {
@@ -156,12 +241,12 @@ public class TossPaymentsClient {
         } catch (RuntimeException ignored) {
             // 본문이 JSON이 아니면 아래 기본값을 쓴다.
         }
-        return new TossError("HTTP_" + e.getStatusCode().value(), "결제를 승인하지 못했습니다");
+        return new TossError("HTTP_" + e.getStatusCode().value(), defaultMessage);
     }
 
     private static TossResult notConfigured() {
         log.warn("TOSS_SECRET_KEY가 없어 토스를 부르지 않음");
-        return new TossResult.Rejected("TOSS_NOT_CONFIGURED", "결제 설정이 아직 되어 있지 않습니다");
+        return new TossResult.Rejected(NOT_CONFIGURED_CODE, NOT_CONFIGURED_MESSAGE);
     }
 
     /** 토스 인증: 시크릿 키 뒤에 콜론을 붙여 Base64로 바꾼다 (비밀번호 없음). */

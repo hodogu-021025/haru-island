@@ -23,6 +23,8 @@ import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
@@ -46,7 +48,11 @@ import org.springframework.web.socket.messaging.WebSocketStompClient;
 class StompConnectTest {
 
     private static final String ALLOWED_ORIGIN = "http://localhost:5173";
-    private static final Instant EXPIRES_AT = Instant.parse("2026-12-04T03:30:00Z");
+    private static final String CONNECT_GOOD =
+            "CONNECT\naccept-version:1.2\nhost:localhost\nAuthorization:Bearer good-token\n\n\0";
+    /** 연결 중 만료 확인(4001)에 걸리지 않도록 먼 미래로 둔다. */
+    private static final Instant EXPIRES_AT = Instant.parse("2099-01-01T00:00:00Z");
+
     private static final long TIMEOUT_SECONDS = 5;
 
     @LocalServerPort
@@ -84,6 +90,18 @@ class StompConnectTest {
                         .get(TIMEOUT_SECONDS, TimeUnit.SECONDS)
                         .getHeartbeat())
                 .containsExactly(WebSocketConfig.HEARTBEAT_MS, WebSocketConfig.HEARTBEAT_MS);
+        session.disconnect();
+    }
+
+    @Test
+    @DisplayName("Bearer의 대소문자는 가리지 않는다 (REST와 같음)")
+    void acceptsLowercaseBearer() throws Exception {
+        given(verifier.verify("good-token")).willReturn(new VerifiedToken(new AuthUser(7L, Role.USER), EXPIRES_AT));
+
+        StompSession session =
+                connect(ALLOWED_ORIGIN, "bearer good-token", new Recorder()).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+
+        assertThat(session.isConnected()).isTrue();
         session.disconnect();
     }
 
@@ -143,6 +161,54 @@ class StompConnectTest {
         assertThat(reply).startsWith("CONNECTED");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+            strings = {
+                "/topic/**",
+                "/topic/*/1/presence",
+                "/topic/isl*/1/move",
+                "/topic/{a}/{b}/move",
+                "/topic/island/1/mov?",
+                "/queue/**",
+                "/queue/island/snapshot-userabc",
+                "/user/queue/**",
+                // 빈 칸·끝의 /·공백·점·퍼센트가 든 주소: 섬 채널 확인이 주소를 기능과 다르게 읽을 여지가 있어 모양에서 막는다
+                "/topic//island/1/move",
+                "/topic/island/1/move/",
+                "/topic/island/1/move ",
+                "/topic/island/1/../2/move",
+                "/topic/island/%31/move",
+                "/topic",
+                "/user/queue"
+            })
+    @DisplayName("패턴 주소, /queue 직접 구독, 모양이 이상한 주소는 ACCESS_DENIED로 끊긴다 (브로커가 Ant 패턴으로 해석해 남의 섬·개인 큐를 받게 됨)")
+    void rejectsPatternAndRawQueueSubscriptions(String destination) throws Exception {
+        given(verifier.verify("good-token")).willReturn(new VerifiedToken(new AuthUser(7L, Role.USER), EXPIRES_AT));
+
+        List<String> replies = repliesTo(CONNECT_GOOD, "SUBSCRIBE\nid:sub-0\ndestination:" + destination + "\n\n\0");
+
+        assertThat(replies.get(0)).startsWith("CONNECTED");
+        assertThat(replies.get(1)).startsWith("ERROR").contains("message:ACCESS_DENIED");
+    }
+
+    @Test
+    @DisplayName("개인 큐(/user/queue/...)와 /topic 주소는 그대로 구독된다")
+    void acceptsUserQueueAndTopicSubscriptions() throws Exception {
+        given(verifier.verify("good-token")).willReturn(new VerifiedToken(new AuthUser(7L, Role.USER), EXPIRES_AT));
+
+        // 기본 브로커는 구독에 receipt를 주지 않는다. 그래서 두 주소를 구독한 뒤 없는 섬에 입장해 에러 큐로 오는 메시지를 받는다.
+        // 구독 중 하나라도 거부됐다면 이 메시지 대신 ERROR가 먼저 온다.
+        List<String> replies = repliesAfterSendingAll(
+                2,
+                CONNECT_GOOD,
+                "SUBSCRIBE\nid:sub-0\ndestination:/topic/test/chat\n\n\0",
+                "SUBSCRIBE\nid:sub-1\ndestination:/user/queue/errors\n\n\0",
+                "SEND\ndestination:/app/island/0/enter\n\n\0");
+
+        assertThat(replies.get(0)).startsWith("CONNECTED");
+        assertThat(replies.get(1)).startsWith("MESSAGE").contains("NOT_ISLAND_MEMBER");
+    }
+
     @Test
     @DisplayName("연결(CONNECT)하지 않고 구독하거나 보내면 거부한다")
     void rejectsFramesBeforeConnect() throws Exception {
@@ -157,7 +223,8 @@ class StompConnectTest {
     void rejectsSendingStraightToTopic() throws Exception {
         given(verifier.verify("good-token")).willReturn(new VerifiedToken(new AuthUser(7L, Role.USER), EXPIRES_AT));
         given(verifier.verify("other-token")).willReturn(new VerifiedToken(new AuthUser(8L, Role.USER), EXPIRES_AT));
-        String destination = "/topic/island/1/chat";
+        // 섬 채널은 그 섬 멤버만 구독할 수 있어서(world의 IslandSubscriptionGuard), 구독 확인이 없는 주소로 시험한다.
+        String destination = "/topic/test/chat";
 
         StompSession listening =
                 connect(ALLOWED_ORIGIN, "Bearer good-token", new Recorder()).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
@@ -191,7 +258,8 @@ class StompConnectTest {
     void rejectsMessageFrameStraightToTopic() throws Exception {
         given(verifier.verify("good-token")).willReturn(new VerifiedToken(new AuthUser(7L, Role.USER), EXPIRES_AT));
         given(verifier.verify("other-token")).willReturn(new VerifiedToken(new AuthUser(8L, Role.USER), EXPIRES_AT));
-        String destination = "/topic/island/1/chat";
+        // 위 테스트와 같이 구독 확인이 없는 주소로 시험한다.
+        String destination = "/topic/test/chat";
 
         StompSession listening =
                 connect(ALLOWED_ORIGIN, "Bearer good-token", new Recorder()).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
@@ -246,6 +314,51 @@ class StompConnectTest {
             List<String> collected = new ArrayList<>();
             for (String frame : frames) {
                 session.sendMessage(new TextMessage(frame));
+                String reply = replies.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                collected.add(reply == null ? "(응답 없음)" : reply);
+                if (reply != null && reply.startsWith("CONNECTED")) {
+                    // Spring은 거부할 때 ERROR 프레임을 보내고 바로 연결을 닫는다. 그 순간 다른 스레드가 아직 CONNECTED를 보내는 중이면
+                    // ERROR는 보내지지 않고 대기열에 들어가는데, 닫기는 대기열을 비우지 않아 ERROR가 사라진다 (Spring의
+                    // ConcurrentWebSocketSessionDecorator). 이 테스트는 우리 거부 규칙을 보려는 것이라, CONNECTED 전송이 끝날 틈을 둔다.
+                    // 실제로도 드물게 생길 수 있어 프론트는 사유 없이 닫히는 경우를 따로 처리한다 (specs/world.md).
+                    Thread.sleep(200);
+                }
+            }
+            return collected;
+        } finally {
+            session.close();
+        }
+    }
+
+    /**
+     * 프레임을 기다리지 않고 모두 보낸 뒤 서버가 돌려준 프레임을 {@code count}개 모은다. 응답이 없는 프레임(구독)이 섞였을 때 쓴다.
+     *
+     * <p>서버는 받은 프레임을 스레드 풀에서 처리해서 순서가 보장되지 않는다. 구독이 등록될 시간을 주려고 프레임 사이에 잠깐 쉰다.
+     */
+    private List<String> repliesAfterSendingAll(int count, String... frames) throws Exception {
+        BlockingQueue<String> replies = new LinkedBlockingQueue<>();
+        WebSocketHttpHeaders handshakeHeaders = new WebSocketHttpHeaders();
+        handshakeHeaders.setOrigin(ALLOWED_ORIGIN);
+        WebSocketSession session = new StandardWebSocketClient()
+                .execute(
+                        new TextWebSocketHandler() {
+                            @Override
+                            protected void handleTextMessage(WebSocketSession session, TextMessage message) {
+                                if (!message.getPayload().isBlank()) {
+                                    replies.add(message.getPayload());
+                                }
+                            }
+                        },
+                        handshakeHeaders,
+                        URI.create("ws://localhost:" + port + "/ws"))
+                .get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        try {
+            for (String frame : frames) {
+                session.sendMessage(new TextMessage(frame));
+                Thread.sleep(300);
+            }
+            List<String> collected = new ArrayList<>();
+            for (int i = 0; i < count; i++) {
                 String reply = replies.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
                 collected.add(reply == null ? "(응답 없음)" : reply);
             }

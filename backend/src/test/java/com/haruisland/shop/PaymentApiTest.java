@@ -236,7 +236,7 @@ class PaymentApiTest {
         String orderId = createOrder(userId);
         given(tossPaymentsClient.confirm(anyString(), anyString(), anyLong()))
                 .willReturn(new TossResult.Unknown("ResourceAccessException"));
-        given(tossPaymentsClient.lookup(PAYMENT_KEY))
+        given(tossPaymentsClient.lookup(PAYMENT_KEY, orderId))
                 .willReturn(new TossResult.Approved(PAYMENT_KEY, orderId, 1000, APPROVED_AT));
 
         confirmRequest(userId, orderId, 1000)
@@ -253,7 +253,8 @@ class PaymentApiTest {
         String orderId = createOrder(userId);
         given(tossPaymentsClient.confirm(anyString(), anyString(), anyLong()))
                 .willReturn(new TossResult.Unknown("ResourceAccessException"));
-        given(tossPaymentsClient.lookup(anyString())).willReturn(new TossResult.Unknown("ResourceAccessException"));
+        given(tossPaymentsClient.lookup(anyString(), anyString()))
+                .willReturn(new TossResult.Unknown("ResourceAccessException"));
 
         confirmRequest(userId, orderId, 1000)
                 .andExpect(status().isBadGateway())
@@ -464,7 +465,7 @@ class PaymentApiTest {
             }
             return new TossResult.Unknown("IDEMPOTENT_REQUEST_PROCESSING");
         });
-        given(tossPaymentsClient.lookup(anyString())).willReturn(new TossResult.Unknown("IN_PROGRESS"));
+        given(tossPaymentsClient.lookup(anyString(), anyString())).willReturn(new TossResult.Unknown("IN_PROGRESS"));
         ConfirmPaymentRequest request = new ConfirmPaymentRequest(PAYMENT_KEY, orderId, 1000L);
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {

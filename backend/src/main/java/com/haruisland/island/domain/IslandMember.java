@@ -49,4 +49,9 @@ public class IslandMember extends BaseTimeEntity {
     public static IslandMember ownerOf(Island island) {
         return new IslandMember(island, island.getOwnerId(), IslandRole.OWNER);
     }
+
+    /** 초대를 수락해 들어온 섬원. */
+    public static IslandMember memberOf(Island island, Long userId) {
+        return new IslandMember(island, userId, IslandRole.MEMBER);
+    }
 }

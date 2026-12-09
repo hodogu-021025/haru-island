@@ -16,6 +16,12 @@ export const scheduleKeys = {
   range: (islandId: number, from: string, to: string) => ['schedules', islandId, from, to] as const,
 }
 
+/**
+ * 일정·여행을 고치는 요청에 다는 키. 실시간 알림을 받았을 때 이 섬의 이 요청이 진행 중이면 다시 불러오기를 미룬다 (liveUpdates.ts).
+ * 다른 기능의 요청(AI 섬지기 등)은 세지 않는다.
+ */
+export const calendarMutationKey = (islandId: number) => ['calendar', islandId] as const
+
 /** 기간 안의 일정. 달을 넘길 때 새 달을 불러오는 동안 이전 달 일정을 그대로 보여 준다. */
 export function useSchedules(islandId: number, range: { from: string; to: string } | null) {
   return useQuery({
@@ -33,6 +39,7 @@ export function useSchedules(islandId: number, range: { from: string; to: string
 export function useCreateSchedule(islandId: number) {
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: calendarMutationKey(islandId),
     mutationFn: (input: ScheduleInput) => createSchedule(islandId, input),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: scheduleKeys.island(islandId) }),
   })
@@ -41,6 +48,7 @@ export function useCreateSchedule(islandId: number) {
 export function useUpdateSchedule(islandId: number) {
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: calendarMutationKey(islandId),
     mutationFn: ({ scheduleId, input }: { scheduleId: number; input: ScheduleInput }) =>
       updateSchedule(islandId, scheduleId, input),
     // 실패해도 다시 불러온다: 403·404는 그 사이 권한이 바뀌었거나 남이 지운 경우라 화면을 서버에 맞춘다.
@@ -51,6 +59,7 @@ export function useUpdateSchedule(islandId: number) {
 export function useDeleteSchedule(islandId: number) {
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: calendarMutationKey(islandId),
     mutationFn: (scheduleId: number) => deleteSchedule(islandId, scheduleId),
     onSettled: () => queryClient.invalidateQueries({ queryKey: scheduleKeys.island(islandId) }),
   })
