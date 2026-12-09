@@ -3,11 +3,15 @@ import { apiClient } from '@/shared/api'
 /** 섬에서의 내 역할. 내 섬이면 OWNER, 초대받아 들어간 섬이면 MEMBER. */
 export type IslandRole = 'OWNER' | 'MEMBER'
 
-/** 내가 속한 섬 하나 (specs/island.md "GET /api/islands/me 응답"). */
+/**
+ * 내가 속한 섬 하나 (specs/island.md "GET /api/islands/me 응답").
+ * theme은 적용한 섬 테마의 이름(상점 테마 코드, 예: 'sunset')이고 null이면 기본 테마.
+ */
 export type MyIsland = {
   islandId: number
   name: string
   role: IslandRole
+  theme: string | null
 }
 
 export type IslandMember = {

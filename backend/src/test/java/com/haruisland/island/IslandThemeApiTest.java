@@ -79,7 +79,7 @@ class IslandThemeApiTest {
                 .andExpect(jsonPath("$.items[1].islandId").value(island))
                 .andExpect(jsonPath("$.items[1].theme").value("sunset"));
         assertThat(events.stream(IslandThemeChangedEvent.class))
-                .containsExactly(new IslandThemeChangedEvent(island, sunset));
+                .containsExactly(new IslandThemeChangedEvent(island, sunset, "sunset"));
     }
 
     @Test
@@ -95,7 +95,8 @@ class IslandThemeApiTest {
         as(OWNER, get("/api/islands/me")).andExpect(jsonPath("$.items[0].theme").isEmpty());
         assertThat(events.stream(IslandThemeChangedEvent.class))
                 .containsExactly(
-                        new IslandThemeChangedEvent(island, sunset), new IslandThemeChangedEvent(island, null));
+                        new IslandThemeChangedEvent(island, sunset, "sunset"),
+                        new IslandThemeChangedEvent(island, null, null));
     }
 
     @Test

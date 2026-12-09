@@ -57,13 +57,13 @@
 - `users`에는 들어온 사람 자신도 있습니다. 프론트는 자기 `userId`를 빼고 그립니다.
 - 들어온 뒤 아직 움직이지 않은 사람은 `userId`와 `avatar` 말고 모두 `null`입니다. 기본 위치에 그립니다.
 - `avatar`는 그 사람의 캐릭터와 펫입니다 (`pet`이 `null`이면 펫 없음). 서버는 들어올 때 DB에서 한 번 읽어 두고, 바뀌면 `LOOK`으로 고칩니다. 프론트는 캐릭터 모델로 아바타를 그리고 그 옆에 펫을 붙입니다. 이 화면이 모르는 이름(프론트가 더 오래된 배포)이면 기본 캐릭터·펫 없음으로 그립니다.
-- `theme`은 그 섬에 적용한 섬 테마의 이름(상점 테마 코드 `asset_key`, 예: `sunset`)이고, `null`이면 기본 테마입니다. 섬 조회 응답의 `theme`과 같은 값이고, 서버는 `ShopFacade.themeName`으로 꺼냅니다. 프론트가 모르는 이름(프론트가 더 오래된 배포)이면 기본 테마로 그립니다. 스냅샷에 채우는 일과 테마가 바뀔 때 보내는 `THEME`은 실시간 기능이 아직 붙이지 않아서, 그 전까지는 `null`이 옵니다. 상점의 착용 아이템(아바타 꾸미기)은 [섬 꾸미기 설계](shop.md) 때 형식을 정해 넣습니다.
+- `theme`은 그 섬에 적용한 섬 테마의 이름(상점 테마 코드 `asset_key`, 예: `sunset`)이고, `null`이면 기본 테마입니다. 섬 조회 응답의 `theme`과 같은 값이고, 서버는 들어올 때 `IslandFacade.themeName(islandId)`로 읽습니다. 들어온 뒤 바뀌면 presence 채널의 `THEME`으로 알립니다 ([아래](#presence)). 프론트가 모르는 이름(프론트가 더 오래된 배포)이면 기본 테마로 그립니다. 프론트는 스냅샷을 받기 전에는 섬 목록(`GET /api/islands/me`)의 `theme`으로 그리고, 받은 뒤에는 스냅샷과 `THEME`의 값으로 그립니다. 상점의 착용 아이템(아바타 꾸미기)은 [섬 꾸미기 설계](shop.md) 때 형식을 정해 넣습니다.
 - 멤버가 아닌 섬에 입장하려 하면 연결은 유지하고 `/user/queue/errors`로 `NOT_ISLAND_MEMBER`를 보냅니다. 섬에서 막 내보내져 화면이 아직 바뀌지 않았을 때처럼 정상 사용 중에도 생길 수 있기 때문입니다. 섬 채널(`/topic/island/{islandId}/...`) **구독**은 정상 프론트에서 생기지 않는 위반이라 ERROR로 연결을 닫습니다 ([에러 응답](errors.md#errors)).
 - **스냅샷보다 먼저 온 `JOIN`·`LEAVE`는 버리지 않고 모아 두었다가, 스냅샷으로 목록을 만든 뒤 받은 순서대로 적용합니다.** 들어오는 사람은 presence 채널을 먼저 구독하고 있어서, 서버가 스냅샷을 만든 직후 다른 사람이 들어오면 그 사람의 `JOIN`이 스냅샷보다 먼저 도착할 수 있습니다. 스냅샷으로 목록을 덮어쓰기만 하면 그 사람이 빠집니다. `JOIN`·`LEAVE`는 같은 것을 두 번 적용해도 결과가 같아서(이미 있으면 그대로, 없으면 그대로) 스냅샷에 이미 반영된 것을 다시 적용해도 됩니다.
 - **다시 연결하면 항상 입장 메시지를 다시 보냅니다.** 5초 안에 다시 붙으면 서버는 그 섬에 있는 것으로 두는데, 입장을 보내지 않으면 스냅샷을 받지 못해 끊긴 사이의 변화를 놓칩니다.
 - 에러 큐의 `NOT_ISLAND_MEMBER`는 입장 거부와 채팅 보내기 거부([채팅](chat.md))가 같은 모양이라, 프론트는 **입장을 보내고 스냅샷을 기다리는 동안** 온 것만 보고 `GET /api/islands/me`에 그 섬이 없을 때만 들어갈 수 없게 된 섬으로 봅니다. 스냅샷을 받은 뒤 온 것은 다른 요청의 거부라 섬은 그대로입니다 (그 사이 내보내지면 close 4006이 옵니다).
 - **들어갈 수 없게 된 섬**(위처럼 확인한 `NOT_ISLAND_MEMBER`, 또는 close 4006 알림)은 화면이 내 섬으로 옮기기 전에 다시 연결되어도 그 섬 채널을 다시 구독하거나 입장을 보내지 않습니다. 구독하면 위 규칙대로 서버가 연결을 닫고, 프론트는 `NOT_ISLAND_MEMBER`로 멈춰 다시 연결하지 않습니다.
-- 프론트 코드: `features/world/sync` (`useIslandSync`가 구독·입장, `remoteStore`가 다른 사람 목록과 좌표, `reportMyPose`가 내 좌표 보내기).
+- 프론트 코드: `features/world/sync` (`useIslandSync`가 구독·입장, `remoteStore`가 다른 사람 목록과 좌표·섬 테마, `reportMyPose`가 내 좌표 보내기).
 
 ## 받는 쪽 (다른 아바타)
 - 받은 좌표로 바로 순간이동시키지 않고, 매 프레임 목표 좌표로 **보간(lerp)**해서 부드럽게 움직입니다.
@@ -97,18 +97,21 @@
 | 5초 안에 재접속 | 타이머 취소, 좌표 유지 | 변화 없음 |
 | 퇴장 확정 (5초 경과, 다른 섬으로 이동, 또는 로그아웃·다른 기기 로그인·Refresh Token 재사용 감지·섬에서 나감/내보내짐·계정 정지·강제 로그아웃·강제 접속 종료로 서버가 닫음, 섬장 탈퇴로 섬이 사라짐) | 좌표 맵에서 **`remove()`**, `LEAVE` 발행 | 접속자 목록에서 제거 → 아바타 **즉시 언마운트** |
 | 생김새 바뀜 (섬에 있는 사람이 `PUT /api/me/avatar`로 캐릭터·펫을 바꿈, 커밋된 뒤. 5초 대기 중이어도 보냄) | 그 사람의 생김새를 고치고 `LOOK` 발행 | 그 아바타의 캐릭터·펫만 바꿈 (위치 그대로) |
+| 섬 테마 바뀜 (섬장이 `PUT /api/islands/{islandId}/theme`으로 바꿈, 커밋된 뒤) | `THEME` 발행 (`IslandThemeChangedEvent`의 테마 이름을 그대로) | 하늘·바다·조명을 그 테마로 바꾸고, 섬 목록(`islandKeys.mine()`)을 다시 받음 |
 
 ```json
 // /topic/island/{islandId}/presence
 { "type": "JOIN", "userId": 7, "avatar": { "character": "character-robot", "pet": "animal-dog" } }
 { "type": "LEAVE", "userId": 7 }
 { "type": "LOOK", "userId": 7, "avatar": { "character": "character-knight", "pet": null } }
+{ "type": "THEME", "theme": "sunset" }
 ```
 
 - `JOIN`과 `LOOK`에는 `avatar`가 있고 `LEAVE`에는 없습니다 (스냅샷의 `avatar`와 같은 모양).
+- `THEME`은 사람과 상관없어서 `userId`가 없습니다. `theme`은 스냅샷의 `theme`과 같은 값이고, 기본 테마로 돌아가면 빠지지 않고 `"theme": null`로 옵니다. 섬에 아무도 없어도 보냅니다 (구독자가 없으면 버려짐).
 - 5초 안에 다시 붙어 같은 섬에 들어왔는데 끊긴 사이 생김새가 바뀌었으면 `JOIN` 대신 `LOOK`만 보냅니다.
 - 섬에 없을 때 바꾸면 아무것도 보내지 않고, 다음에 들어올 때 새 생김새로 `JOIN`합니다.
-- `LOOK`은 스냅샷보다 먼저 와도 `JOIN`·`LEAVE`처럼 모아 두었다가 순서대로 적용합니다. 목록에 없는 사람의 `LOOK`은 버립니다.
+- `LOOK`은 스냅샷보다 먼저 와도 `JOIN`·`LEAVE`처럼 모아 두었다가 순서대로 적용합니다. 목록에 없는 사람의 `LOOK`은 버립니다. `THEME`도 스냅샷 전에 오면 모아 두었다가 스냅샷 뒤에 적용해서, 입장하는 사이 바뀐 테마가 스냅샷의 옛 값으로 덮이지 않습니다.
 
 - 4단계부터는 퇴장 확정 때 LiveKit 방에서도 내보냅니다 (`removeParticipant`, [⑤ 토큰 발급](media.md#lv-token)).
 - 좌표 맵에서 지우는 곳은 **퇴장 확정 처리 한 곳**으로 모읍니다. 여러 곳에서 지우면 빠뜨리기 쉽고, 빠진 항목은 메모리에 남는 "유령 좌표"가 되어 신규 접속자에게 유령 아바타로 보입니다.
@@ -259,6 +262,6 @@ DISCONNECT 발생 (프론트 종료, 네트워크 끊김, 서버가 닫음)
 - 서버가 일부러 끊을 때(`disconnect`)는 매핑을 먼저 지우고 닫으므로, 뒤따르는 끊김은 "이미 정리된 연결"로 보고 퇴장 대기 없이 처리합니다. 토큰 만료(4001)는 매핑을 남긴 채 닫아서 일반 끊김처럼 5초 퇴장 대기를 거칩니다 (재발급 뒤 곧 다시 붙으므로).
 - 1분 만료 확인은 **이미 닫힌 연결이 매핑에 남아 있으면** 지우고 퇴장 대기를 시작합니다. 연결 직후 끊기면 끊김 처리가 CONNECTED 처리보다 먼저 돌아(다른 스레드) 죽은 연결이 매핑될 수 있고, 그대로 두면 앞 연결로 섬에 있던 사람이 퇴장하지 않습니다.
 - 코드: 매핑·`REPLACED`·1분 만료 확인은 `world/service/StompSessionRegistry`, 메시지마다 만료 확인은 `common/websocket/StompAuthChannelInterceptor`, 사유 코드로 닫기는 `common/websocket/WebSocketSessions`.
-- 코드: 접속자·마지막 좌표·5초 퇴장 대기는 `world/service/IslandPresence`(지우는 곳은 여기 한 곳), 섬 입장과 스냅샷은 `world/service/IslandEnterService`, 메시지 받는 곳은 `world/controller/IslandStompController`, 섬 채널 구독 확인은 `world/service/IslandSubscriptionGuard`(common의 `StompSubscriptionGuard` 구현).
+- 코드: 접속자·마지막 좌표·5초 퇴장 대기는 `world/service/IslandPresence`(지우는 곳은 여기 한 곳), 섬 입장과 스냅샷은 `world/service/IslandEnterService`, 섬 테마 바뀜(`THEME`)은 `world/service/IslandThemeListener`, 메시지 받는 곳은 `world/controller/IslandStompController`, 섬 채널 구독 확인은 `world/service/IslandSubscriptionGuard`(common의 `StompSubscriptionGuard` 구현).
 - **오늘 접속자**: 섬 입장에서 멤버를 다시 확인한 뒤 스냅샷을 보내기 전에 Redis HyperLogLog `dau:{yyyyMMdd}`(한국 날짜, `AppTime.today()`)에 회원 번호를 넣습니다. 넣기와 처음 한 번의 8일 만료를 한 스크립트로 합니다. 다시 연결해 입장을 다시 보내도 같은 사람은 한 번만 셉니다. Redis에 문제가 생기면 세지 않고 입장은 그대로 합니다 (WARN 로그). 관리자 대시보드는 `WorldFacade.countTodayVisitors()`로 세고, 읽지 못하면 `null`입니다 ([admin.md](admin.md)). 코드는 `world/service/DailyVisitors`.
 - `@MessageMapping`에서 난 예외는 `common/websocket/StompMessageExceptionHandler`가 REST와 같은 에러 응답 형식으로 보낸 연결의 `/user/queue/errors`에 보냅니다. 채팅 등 다른 STOMP 핸들러도 `BusinessException`만 던지면 됩니다.
