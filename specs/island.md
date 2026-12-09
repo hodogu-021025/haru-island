@@ -98,19 +98,19 @@ WebSocket 연결(CONNECT)만으로는 그 사람이 **어느 섬에 있는지** 
 | DELETE | `/api/islands/{islandId}/members/{userId}` | 섬원 내보내기 (섬장만) |
 | PUT | `/api/islands/{islandId}/theme` | 섬 테마 적용 (섬장만, 가진 테마만. [⑦](shop.md#payment)) |
 
-**`GET /api/islands/me` 응답**: 내 섬(`OWNER`)이 먼저, 초대받은 섬(`MEMBER`)이 다음입니다. 프론트는 여기서 섬 번호를 알아 `SEND /app/island/{islandId}/enter`로 들어갑니다.
+**`GET /api/islands/me` 응답**: 내 섬(`OWNER`)이 먼저, 초대받은 섬(`MEMBER`)이 다음입니다. 프론트는 여기서 섬 번호를 알아 `SEND /app/island/{islandId}/enter`로 들어갑니다. `theme`은 적용한 섬 테마의 이름(상점 테마 코드, 예: `sunset`)이고 `null`이면 기본 테마입니다. 3D 화면이 이 이름으로 하늘·바다·조명 색 묶음을 고르고, 모르는 이름이면 기본 테마로 그립니다. 초대·링크 수락 응답도 같은 모양의 섬 하나입니다.
 
 ```json
 { "items": [
-  { "islandId": 12, "name": "하루의 섬", "role": "OWNER" },
-  { "islandId": 7, "name": "바다의 섬", "role": "MEMBER" }
+  { "islandId": 12, "name": "하루의 섬", "role": "OWNER", "theme": "sunset" },
+  { "islandId": 7, "name": "바다의 섬", "role": "MEMBER", "theme": null }
 ] }
 ```
 
-**`GET /api/islands/{islandId}` 응답**: 섬 멤버만 볼 수 있고, 아니거나 없는 섬이면 `403 NOT_ISLAND_MEMBER`입니다. 멤버는 섬장이 먼저, 그다음 들어온 순서입니다. `themeItemId`가 `null`이면 기본 테마입니다.
+**`GET /api/islands/{islandId}` 응답**: 섬 멤버만 볼 수 있고, 아니거나 없는 섬이면 `403 NOT_ISLAND_MEMBER`입니다. 멤버는 섬장이 먼저, 그다음 들어온 순서입니다. `themeItemId`(적용한 테마 아이템 번호, 섬 설정 화면이 적용 중인 아이템을 표시할 때 씀)와 `theme`(그 테마의 이름, 3D 화면이 씀)이 `null`이면 기본 테마입니다. 이름은 상점의 `ShopFacade.themeName`으로 꺼냅니다.
 
 ```json
-{ "islandId": 12, "name": "하루의 섬", "themeItemId": null,
+{ "islandId": 12, "name": "하루의 섬", "themeItemId": 5, "theme": "sunset",
   "members": [
     { "userId": 3, "nickname": "하루", "role": "OWNER" },
     { "userId": 8, "nickname": "바다", "role": "MEMBER" }
@@ -131,7 +131,7 @@ WebSocket 연결(CONNECT)만으로는 그 사람이 **어느 섬에 있는지** 
     { "inviteId": 41, "islandId": 12, "islandName": "하루의 섬", "inviterNickname": "하루", "memberCount": 2, "expiresAt": "2026-12-14T03:00:00Z" }
   ] }
   ```
-- `POST /api/invites/{inviteId}/accept` → `200` `{ "islandId": 12, "name": "하루의 섬", "role": "MEMBER" }`. 거절은 `204`, 취소는 `204`입니다.
+- `POST /api/invites/{inviteId}/accept` → `200` `{ "islandId": 12, "name": "하루의 섬", "role": "MEMBER", "theme": null }`. 거절은 `204`, 취소는 `204`입니다.
 - 오류: 섬장이 아니거나 없는 섬 `403 NOT_ISLAND_OWNER`, 없는 닉네임 `404 USER_NOT_FOUND`, 내가 다른 섬 소속 `409 INVITE_NOT_ALLOWED`, 6명 `409 ISLAND_FULL`, 받는 사람이 나 자신이거나 "혼자"가 아님 `409 INVITEE_UNAVAILABLE`. 수락할 때는 위 "수락할 때 검사" 순서대로 `410 INVITE_EXPIRED` → `409 ISLAND_FULL` → `409 INVITEE_UNAVAILABLE`(이미 이 섬 멤버, "이미 이 섬의 멤버입니다") → `409 ISLAND_LIMIT_EXCEEDED`(다른 섬 소속) → `409 OWNER_HAS_MEMBERS`(내 섬에 섬원 있음) → `410 INVITE_EXPIRED`(초대한 사람 상태 바뀜). 이미 처리된 초대를 취소·거절하면 `410 INVITE_EXPIRED`, 남의 초대나 없는 초대는 `404 NOT_FOUND`입니다.
 
 **섬 테마 적용**: `PUT /api/islands/{islandId}/theme` `{ "itemId": 5 }` (기본 테마는 `{ "itemId": null }`) → `204`. 섬장이 아니거나 없는 섬 `403 NOT_ISLAND_OWNER`, 갖지 않은 테마 `404 NOT_FOUND`(상점의 `ShopFacade.ownsTheme`으로 확인). 바뀌면 커밋 뒤 `IslandThemeChangedEvent(islandId, themeItemId)`를 받아 실시간 기능이 presence 채널로 `THEME`을 보냅니다. 이미 적용한 테마를 다시 보내면 아무것도 하지 않습니다.
@@ -158,7 +158,7 @@ WebSocket 연결(CONNECT)만으로는 그 사람이 **어느 섬에 있는지** 
   ```json
   { "islandId": 12, "islandName": "하루의 섬", "ownerNickname": "하루", "memberCount": 2, "expiresAt": "2026-12-14T03:00:00Z" }
   ```
-- `POST /api/invite-links/{token}/accept` → `200` `{ "islandId": 12, "name": "하루의 섬", "role": "MEMBER" }`. 닉네임 초대 수락과 같은 순서로 검사하고, 이미 그 섬에 있는 사람(섬장 포함)이 수락하면 `409 INVITEE_UNAVAILABLE`입니다. 링크는 여러 사람이 쓸 수 있어서 수락해도 그대로 남습니다.
+- `POST /api/invite-links/{token}/accept` → `200` `{ "islandId": 12, "name": "하루의 섬", "role": "MEMBER", "theme": null }`. 닉네임 초대 수락과 같은 순서로 검사하고, 이미 그 섬에 있는 사람(섬장 포함)이 수락하면 `409 INVITEE_UNAVAILABLE`입니다. 링크는 여러 사람이 쓸 수 있어서 수락해도 그대로 남습니다.
 - 닉네임 초대든 링크든 다른 섬에 들어가면, 그 사람이 보낸 대기 중 초대는 취소되고 그 사람 섬의 링크는 폐기됩니다.
 
 **다른 기능이 쓰는 `IslandFacade` 메서드**: `requireMember(islandId, userId)`, `isOwner(islandId, userId)`, `memberIds(islandId)`, `countIslandsOf(userId)`(지금 속한 섬 수, 0~2), `countIslands()`(전체 섬 수), `deleteUserData(userId)`(탈퇴 때, 탈퇴 트랜잭션 안에서).

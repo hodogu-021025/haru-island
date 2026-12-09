@@ -4,6 +4,8 @@ import com.haruisland.shop.domain.Item;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface ItemRepository extends JpaRepository<Item, Long> {
 
@@ -12,4 +14,8 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
     /** 판매 중인 아이템 하나. 없거나 판매를 끝냈으면 비어 있다. */
     Optional<Item> findByIdAndOnSaleTrue(Long id);
+
+    /** 섬 테마의 이름(asset_key). 판매를 끝낸 테마도 찾는다. 없는 아이템이나 테마가 아닌 아이템이면 비어 있다. */
+    @Query("SELECT i.assetKey FROM Item i WHERE i.id = :id AND i.type = com.haruisland.shop.domain.ItemType.THEME")
+    Optional<String> findThemeAssetKey(@Param("id") Long id);
 }

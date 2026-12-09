@@ -16,6 +16,7 @@ import com.haruisland.island.repository.IslandInviteLinkRepository;
 import com.haruisland.island.repository.IslandMemberRepository;
 import com.haruisland.island.repository.IslandRepository;
 import com.haruisland.island.repository.IslandUserRepository;
+import com.haruisland.shop.ShopFacade;
 import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +41,7 @@ public class IslandInviteLinkService {
     private final IslandUserRepository userRepository;
     private final InviteRules rules;
     private final AppTime appTime;
+    private final ShopFacade shopFacade;
 
     /** 링크를 새로 만들고 이전 링크는 폐기한다. 섬장만, 다른 섬에 속해 있으면 409 INVITE_NOT_ALLOWED. */
     @Transactional
@@ -108,7 +110,8 @@ public class IslandInviteLinkService {
         }
         rules.checkCanJoin(island, link.getCreatorId(), userId);
 
-        MyIslandResponse joined = new MyIslandResponse(island.getId(), island.getName(), IslandRole.MEMBER);
+        MyIslandResponse joined = new MyIslandResponse(
+                island.getId(), island.getName(), IslandRole.MEMBER, shopFacade.themeName(island.getThemeItemId()));
         rules.join(island, userId, now);
         return joined;
     }
