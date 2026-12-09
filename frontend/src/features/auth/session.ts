@@ -28,7 +28,10 @@ import {
 export type AuthStatus = 'unknown' | 'authenticated' | 'anonymous'
 
 /** 로그인 화면에 보여 줄 "왜 로그인 화면으로 왔는지". 처음 들어온 사람에게는 없다. */
-export type AuthNotice = { kind: 'expired' | 'suspended' | 'reused'; message: string }
+export type AuthNotice = {
+  kind: 'expired' | 'suspended' | 'reused' | 'other-device'
+  message: string
+}
 
 type SessionState = {
   status: AuthStatus
@@ -115,6 +118,18 @@ function signOut(notice: AuthNotice | null): void {
   stopStomp()
   useSession.setState({ status: 'anonymous', token: null, notice })
   queryClient.clear()
+}
+
+/**
+ * 다른 기기에서 로그인해 실시간 연결이 끊겼다 (close 4004, specs/world.md). 그 기기의 로그인으로 이 기기의 Refresh Token은 이미
+ * 무효라서 서버에 로그아웃을 보내지 않고 이 브라우저에서만 끝낸다. 재발급에 맡기면 "로그인이 끝났어요"로만 안내되어 따로 둔다.
+ */
+export function signOutByOtherDevice(): void {
+  if (useSession.getState().status !== 'authenticated') return
+  signOut({
+    kind: 'other-device',
+    message: '다른 기기에서 로그인되었어요. 이 기기에서 쓰려면 다시 로그인해 주세요.',
+  })
 }
 
 /** 응답을 받지 못한 실패인지 (끊김·시간 초과·5xx). 서버가 토큰을 바꿨는지 알 수 없으니 유예 안에 다시 보내 확인한다. */

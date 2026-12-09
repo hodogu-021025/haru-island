@@ -5,11 +5,27 @@
   touch-action: none;
 }
 
-/* 아래쪽은 캐릭터·펫 고르기 자리라서 안내와 로그아웃은 오른쪽 위에 둔다. */
-.topBar {
+/*
+ * 아래쪽은 캐릭터·펫 고르기 자리라서 안내와 로그아웃은 오른쪽 위에 둔다. 실시간 연결 안내와 오류는 그 아래에 차례로 쌓는다
+ * (둘이 함께 떠도 겹치지 않게).
+ */
+.corner {
   position: absolute;
   top: 16px;
   right: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-end;
+  max-width: calc(100% - 32px);
+  pointer-events: none;
+}
+
+.corner > * {
+  pointer-events: auto;
+}
+
+.topBar {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -46,16 +62,67 @@
 }
 
 .error {
-  position: absolute;
-  top: 64px;
-  right: 16px;
-  max-width: min(320px, calc(100% - 32px));
+  max-width: 320px;
   margin: 0;
   padding: 8px 12px;
   border-radius: 8px;
   background: rgb(255 240 240 / 92%);
   color: #b42318;
   font-size: 14px;
+}
+
+/* 실시간 연결: 다시 연결하는 중 (작게, 누를 것 없음) */
+.realtime {
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 80%);
+  color: #52606d;
+  font-size: 13px;
+}
+
+/* 실시간 연결이 멈춤: 이유와 다시 잇는 버튼 */
+.realtimeStopped {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: flex-end;
+  max-width: 320px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 92%);
+  box-shadow: 0 2px 8px rgb(15 23 42 / 12%);
+}
+
+.realtimeText {
+  flex: 1 1 180px;
+  margin: 0;
+  font-size: 14px;
+  color: #1f2933;
+  word-break: keep-all;
+}
+
+.realtimeButton {
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid #cbd2d9;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1f2933;
+  cursor: pointer;
+}
+
+.realtimeButton:hover {
+  background: #f5f7fa;
+}
+
+.realtimeButton:focus-visible {
+  outline: 2px solid #2f5d9e;
+  outline-offset: 1px;
 }
 
 /* 키보드가 없는 터치 기기(휴대폰·태블릿)에서는 키 안내를 숨긴다. */

@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { signOutNow, useMe } from '@/features/auth'
+import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
 import { AvatarPicker } from './AvatarPicker'
 import { useServerLook } from './avatar/useServerLook'
 import { useLookStore } from './avatar/lookStore'
 import { IslandScene } from './IslandScene'
+import { RealtimeNotice } from './RealtimeNotice'
 import styles from './WorldPage.module.css'
 
 /**
@@ -11,9 +12,11 @@ import styles from './WorldPage.module.css'
  *
  * 캐릭터·펫은 서버에 저장한 값(GET /api/me)으로 그리고, 고르면 서버에 저장한다. 내 정보를 받는 동안이나 받지 못했을 때는
  * 이 브라우저(localStorage)에 기억한 값으로 그린다. 내 아바타 머리 위에는 내 닉네임을 띄운다(받기 전에는 띄우지 않음).
+ * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 오른쪽 위에 안내한다 (RealtimeNotice).
  * 다른 사람 아바타(실시간 동기화)는 world/sync가 붙으면 그린다.
  */
 export function WorldPage() {
+  useRealtimeConnection()
   const server = useServerLook(true)
   // useServerLook과 같은 내 정보 캐시를 읽는다 (요청은 한 번).
   const nickname = useMe().data?.nickname ?? null
@@ -48,22 +51,25 @@ export function WorldPage() {
     <main className={styles.page}>
       <IslandScene look={look} nickname={nickname} />
       <AvatarPicker look={look} onChange={change} />
-      <div className={styles.topBar}>
-        <p className={styles.hint}>WASD 또는 방향키로 이동</p>
-        <button
-          type="button"
-          className={styles.logout}
-          onClick={() => void logout()}
-          disabled={leaving}
-        >
-          {leaving ? '로그아웃 중…' : '로그아웃'}
-        </button>
+      <div className={styles.corner}>
+        <div className={styles.topBar}>
+          <p className={styles.hint}>WASD 또는 방향키로 이동</p>
+          <button
+            type="button"
+            className={styles.logout}
+            onClick={() => void logout()}
+            disabled={leaving}
+          >
+            {leaving ? '로그아웃 중…' : '로그아웃'}
+          </button>
+        </div>
+        <RealtimeNotice />
+        {error && (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        )}
       </div>
-      {error && (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      )}
     </main>
   )
 }
