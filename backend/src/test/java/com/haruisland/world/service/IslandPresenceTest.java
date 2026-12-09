@@ -10,6 +10,8 @@ import com.haruisland.common.security.Role;
 import com.haruisland.common.websocket.StompTokenVerifier;
 import com.haruisland.common.websocket.StompTokenVerifier.VerifiedToken;
 import com.haruisland.common.websocket.WsCloseReason;
+import com.haruisland.island.IslandMemberRemovedEvent;
+import com.haruisland.island.IslandMemberRemovedEvent.Reason;
 import com.haruisland.support.IntegrationTest;
 import com.haruisland.world.WorldFacade;
 import com.jayway.jsonpath.JsonPath;
@@ -36,6 +38,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>STOMP 메시지 처리는 요청 스레드가 아니라서 회원과 섬을 실제로 커밋하고 테스트가 끝나면 지운다. 회원 번호는 DB가 정한 것을 쓴다.
  *
  * <p>섬: {@code home}(alice 섬장, bob 멤버), {@code other}(carol 섬장, alice 멤버). dave는 어느 섬에도 없다.
+ *
+ * <p>섬에서 빠짐({@link IslandMemberRemovedEvent})을 받는 {@link IslandRemovalListener}도 여기서 실제 연결로 본다.
  */
 @IntegrationTest
 class IslandPresenceTest {
@@ -477,7 +481,92 @@ class IslandPresenceTest {
         assertThat(bobClient.nextMessage(presence(home), QUIET)).isNull();
     }
 
+    // ---- 섬에서 빠짐 (IslandMemberRemovedEvent) ----
+
+    @Test
+    @DisplayName("그 섬에 들어가 있다가 빠지면 커밋 뒤 4006으로 닫히고 그 섬에 LEAVE가 간다")
+    void removedWhileInThatIslandCloses() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        enterAndWait(aliceClient, alice, other);
+        RawStompClient carolClient = connect(carol);
+        watch(carolClient, presence(other));
+
+        removeMember(other, alice, Reason.KICKED);
+
+        String leave = carolClient.nextMessage(presence(other), Duration.ofSeconds(2));
+        assertThat(JsonPath.<String>read(leave, "$.type")).isEqualTo("LEAVE");
+        assertThat(JsonPath.<Number>read(leave, "$.userId").longValue()).isEqualTo(alice);
+        assertThat(aliceClient.closeStatus()).isEqualTo(WsCloseReason.ISLAND_ACCESS_REVOKED.toCloseStatus());
+    }
+
+    @Test
+    @DisplayName("다른 섬에 있다가 빠지면 연결은 그대로 두고 ISLAND_REMOVED 알림만 간다")
+    void removedWhileElsewhereNotifies() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        enterAndWait(aliceClient, alice, home);
+        watch(aliceClient, NOTIFICATIONS, alice);
+
+        removeMember(other, alice, Reason.KICKED);
+
+        String notification = aliceClient.nextMessage(NOTIFICATIONS, Duration.ofSeconds(2));
+        assertThat(JsonPath.<String>read(notification, "$.type")).isEqualTo("ISLAND_REMOVED");
+        assertThat(JsonPath.<Number>read(notification, "$.islandId").longValue())
+                .isEqualTo(other);
+        assertThat(JsonPath.<String>read(notification, "$.reason")).isEqualTo("KICKED");
+        assertThat(aliceClient.isOpen()).isTrue();
+        assertThat(worldFacade.isIn(alice, home)).isTrue();
+    }
+
+    @Test
+    @DisplayName("섬장이 탈퇴해 섬이 지워지면 남은 섬원마다 처리된다: 들어가 있던 사람은 4006, 접속만 한 사람은 알림")
+    void islandDeletedHandlesEachMember() throws Exception {
+        long erin = insertUser();
+        insertMember(other, erin, "MEMBER");
+        RawStompClient aliceClient = connect(alice);
+        enterAndWait(aliceClient, alice, other);
+        RawStompClient erinClient = connect(erin);
+        watch(erinClient, NOTIFICATIONS, erin);
+
+        transactionTemplate.executeWithoutResult(status -> {
+            events.publishEvent(new IslandMemberRemovedEvent(other, alice, Reason.ISLAND_DELETED));
+            events.publishEvent(new IslandMemberRemovedEvent(other, erin, Reason.ISLAND_DELETED));
+        });
+
+        assertThat(aliceClient.closeStatus()).isEqualTo(WsCloseReason.ISLAND_ACCESS_REVOKED.toCloseStatus());
+        String notification = erinClient.nextMessage(NOTIFICATIONS, Duration.ofSeconds(2));
+        assertThat(JsonPath.<String>read(notification, "$.reason")).isEqualTo("ISLAND_DELETED");
+        assertThat(erinClient.isOpen()).isTrue();
+    }
+
+    @Test
+    @DisplayName("빠지는 트랜잭션이 롤백되면 닫지도 알리지도 않는다")
+    void rolledBackRemovalDoesNothing() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        enterAndWait(aliceClient, alice, other);
+        watch(aliceClient, NOTIFICATIONS, alice);
+        RawStompClient carolClient = connect(carol);
+        watch(carolClient, presence(other));
+
+        transactionTemplate.executeWithoutResult(status -> {
+            events.publishEvent(new IslandMemberRemovedEvent(other, alice, Reason.LEFT));
+            status.setRollbackOnly();
+        });
+
+        assertThat(carolClient.nextMessage(presence(other), QUIET)).isNull();
+        assertThat(aliceClient.nextMessage(NOTIFICATIONS, QUIET)).isNull();
+        assertThat(aliceClient.isOpen()).isTrue();
+        assertThat(worldFacade.isIn(alice, other)).isTrue();
+    }
+
     // ---- 도우미 ----
+
+    /** 나가기·내보내기와 같다: 소속 행을 지우고 같은 트랜잭션에서 이벤트를 낸 뒤 커밋한다. */
+    private void removeMember(long islandId, long userId, Reason reason) {
+        transactionTemplate.executeWithoutResult(status -> {
+            jdbcTemplate.update("DELETE FROM island_members WHERE island_id = ? AND user_id = ?", islandId, userId);
+            events.publishEvent(new IslandMemberRemovedEvent(islandId, userId, reason));
+        });
+    }
 
     /** 회원의 캐릭터·펫을 DB에 바로 넣는다 (입장할 때 읽는 값). */
     private void setAvatar(long userId, String character, String pet) {
@@ -495,6 +584,7 @@ class IslandPresenceTest {
 
     private static final String SNAPSHOT = "/user/queue/island/snapshot";
     private static final String ERRORS = "/user/queue/errors";
+    private static final String NOTIFICATIONS = "/user/queue/notifications";
     private static final String PROBE = "probe";
 
     private static String enter(long islandId) {
