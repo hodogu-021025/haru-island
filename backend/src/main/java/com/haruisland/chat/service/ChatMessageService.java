@@ -14,6 +14,8 @@ import com.haruisland.common.ratelimit.RateLimitProperties;
 import com.haruisland.common.ratelimit.RateLimiter;
 import com.haruisland.common.time.AppTime;
 import com.haruisland.island.IslandFacade;
+import com.haruisland.island.domain.IslandErrorCode;
+import com.haruisland.world.WorldFacade;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -35,6 +37,7 @@ public class ChatMessageService {
     private final ChatMessageRepository chatMessageRepository;
     private final ChatUserRepository chatUserRepository;
     private final IslandFacade islandFacade;
+    private final WorldFacade worldFacade;
     private final RateLimiter rateLimiter;
     private final RateLimitProperties rateLimits;
     private final AppTime appTime;
@@ -42,6 +45,7 @@ public class ChatMessageService {
 
     @Transactional(readOnly = true)
     public ChatMessageListResponse list(Long islandId, Long userId, Long before, int size) {
+        // 기록 조회는 REST라 접속 중이 아니어도 본다. 그래서 "들어가 있는지"가 아니라 멤버인지를 확인한다.
         islandFacade.requireMember(islandId, userId);
 
         if (size < 1 || size > MAX_SIZE) {
@@ -61,8 +65,13 @@ public class ChatMessageService {
     /** 전체 채팅 보내기. 저장한 뒤 커밋되면 {@link ChatMessageSentEvent}로 섬에 뿌린다 (specs/chat.md). */
     @Transactional
     public void send(Long islandId, Long userId, ChatSendRequest request) {
-        // 임시: 멤버인지만 본다. kpj9218 님의 worldFacade.isIn 이 오면 "지금 들어가 있는 섬인지"로 바꾼다 (specs/chat.md 41줄)
-        islandFacade.requireMember(islandId, userId);
+        // 멤버인지가 아니라 "지금 그 섬에 들어가 있는지"를 본다 (specs/chat.md "보내는 것도 확인합니다").
+        // 구독만 막으면 다른 섬에 있는 멤버가 /app/island/{islandId}/chat 으로 남의 섬에 보낼 수 있다.
+        // 섬에 들어갈 때 멤버인지는 IslandEnterService가 이미 확인했고, isIn은 메모리만 보므로 메시지마다 불러도 된다.
+        // 연결은 끊지 않고 /user/queue/errors로 알린다 (specs/errors.md "정상 사용 중에도 생길 수 있는 오류").
+        if (!worldFacade.isIn(userId, islandId)) {
+            throw new BusinessException(IslandErrorCode.NOT_ISLAND_MEMBER);
+        }
 
         rateLimiter.checkUser(RATE_LIMIT_NAME, userId, rateLimits.chat());
 
