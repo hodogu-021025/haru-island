@@ -141,6 +141,8 @@ WebSocket 연결(CONNECT)만으로는 그 사람이 **어느 섬에 있는지** 
 { "type": "ISLAND_INVITE", "inviteId": 41, "islandId": 12, "islandName": "하루의 섬", "inviterNickname": "하루", "expiresAt": "2026-12-14T03:00:00Z" }
 ```
 
+같은 채널로 섬에서 빠졌을 때의 알림(`ISLAND_REMOVED`, 다른 섬에 있어 연결을 닫지 않은 경우)도 옵니다. 모양은 [world.md의 섬 접근 끊기](world.md#ws-session)에 있습니다.
+
 **초대 링크 응답** (없는 토큰, 만료·폐기된 링크는 모두 `410 INVITE_EXPIRED`)
 
 - `POST /api/islands/{islandId}/invite-link` → `201`. 토큰은 256비트 무작위 값을 base64url로 적은 43자이고, 이 응답에서만 볼 수 있습니다. 프론트가 `https://<배포 주소>/invite/{token}`으로 링크를 만듭니다. 섬장만, 다른 섬에 속해 있으면 `409 INVITE_NOT_ALLOWED`.
