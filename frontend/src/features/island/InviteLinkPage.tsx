@@ -5,12 +5,10 @@ import { errorMessage, formatDate } from './format'
 import { useAcceptInviteLink, useInviteLink } from './queries'
 import styles from './IslandModal.module.css'
 
-/** 로그인·가입을 거치는 동안 토큰을 잃지 않게 잠깐 보관하는 자리 (specs/island.md "초대 링크 주의점"). */
-export const PENDING_INVITE_TOKEN_KEY = 'haru.pendingInviteToken'
-
 /**
  * 초대 링크 화면 (`/invite/:token`). 섬 이름·섬장·인원을 보여 주고, 로그인한 사람이 [수락]을 눌러야 들어간다.
- * 주소는 app/router.tsx에 붙인다.
+ * 주소는 app/router.tsx에 로그인해야 보는 화면으로 붙인다. 로그인하지 않았으면 로그인 화면이 `?next=/invite/{token}`을 받아,
+ * 로그인·가입·구글 로그인 뒤 이 주소로 돌아온다 (specs/island.md "초대 링크 주의점").
  */
 export function InviteLinkPage() {
   const { token = '' } = useParams()
@@ -28,8 +26,8 @@ export function InviteLinkView({ token }: { token: string }) {
   const accept = useAcceptInviteLink()
   const status = getHttpStatus(info.error)
 
+  // 보는 사이 로그인이 풀린 경우 (처음 열 때는 RequireAuth가 먼저 로그인 화면으로 보낸다).
   if (status === 401) {
-    rememberToken(token)
     return (
       <main className={styles.page}>
         <div className={styles.pageMarkQuiet} aria-hidden="true">
@@ -42,7 +40,10 @@ export function InviteLinkView({ token }: { token: string }) {
           로그인하면 이 화면으로 다시 돌아와요.
         </p>
         <div className={styles.pageActions}>
-          <Link to="/" className={`${styles.primaryButton} ${styles.wide}`}>
+          <Link
+            to={`/login?next=${encodeURIComponent(`/invite/${token}`)}`}
+            className={`${styles.primaryButton} ${styles.wide}`}
+          >
             로그인하러 가기
           </Link>
         </div>
@@ -52,10 +53,8 @@ export function InviteLinkView({ token }: { token: string }) {
 
   const onAccept = () => {
     accept.mutate(token, {
-      onSuccess: () => {
-        forgetToken()
-        void navigate('/')
-      },
+      // 섬 화면으로 간다. 초대받은 섬이 생겼으므로 그 섬에 먼저 들어간다 (world의 useCurrentIsland).
+      onSuccess: () => void navigate('/'),
     })
   }
 
@@ -118,20 +117,4 @@ export function InviteLinkView({ token }: { token: string }) {
       )}
     </main>
   )
-}
-
-function rememberToken(token: string) {
-  try {
-    sessionStorage.setItem(PENDING_INVITE_TOKEN_KEY, token)
-  } catch {
-    // 저장소를 못 쓰면 로그인 뒤 링크를 다시 열어야 한다.
-  }
-}
-
-function forgetToken() {
-  try {
-    sessionStorage.removeItem(PENDING_INVITE_TOKEN_KEY)
-  } catch {
-    // 지우지 못해도 다음 수락 때 410으로 끝난다.
-  }
 }

@@ -81,7 +81,7 @@ export interface PropPlacement {
 }
 
 /**
- * 캘린더 게시판 (specs/calendar.md: 섬 중앙의 게시판). 아바타가 처음 서는 가운데(0, 0)에서 화면 위쪽(-z)으로 조금 떨어진 곳에
+ * 캘린더 게시판 (specs/calendar.md: 섬 중앙의 게시판). 섬 가운데(0, 0)에서 화면 위쪽(-z)으로 조금 떨어진 곳에
  * 카메라 쪽(+z)을 보고 선다. 아직 충돌이 없어서 아바타가 통과한다.
  */
 export const NOTICE_BOARD = { x: 0, z: -4 } as const
@@ -97,9 +97,25 @@ export const NOTICE_BOARD_SENSOR = {
   leaveRadius: 2.4,
 } as const
 
+/** 처음 서는 자리가 섬 가운데에서 떨어진 거리 (m). */
+const SPAWN_RADIUS = 3
+
+/**
+ * 섬에 들어올 때 서는 자리. 섬 인원 상한(6명)만큼 있고, 가운데에서 SPAWN_RADIUS만큼 떨어져 게시판 반대쪽(+z)과 양옆에 둘러선다.
+ * 모두 가운데(0, 0)에 서면 아바타가 겹쳐서 한 명처럼 보인다. 게시판 센서 밖이라 들어오자마자 `[F] 캘린더 열기`가 뜨지 않는다.
+ * 각도는 +x에서 +z 쪽으로 잰다. 카메라가 +z 쪽에서 보므로, 앞 순서(섬장, 첫 섬원)부터 카메라 앞에서 좌우로 나란히 서게
+ * 60°·120°를 먼저 두고 바깥쪽(20°·160°, -20°·200°)으로 넓혀 간다.
+ */
+export const SPAWN_POINTS: readonly { x: number; z: number }[] = [60, 120, 20, 160, -20, 200].map(
+  (degrees) => {
+    const radians = (degrees * Math.PI) / 180
+    return { x: SPAWN_RADIUS * Math.cos(radians), z: SPAWN_RADIUS * Math.sin(radians) }
+  },
+)
+
 /**
  * 소품 배치. 아직 충돌이 없어서 아바타가 소품을 통과한다 (충돌은 다음 단계에서 @react-three/rapier로 붙인다).
- * 아바타가 처음 서는 가운데(0, 0) 근처는 비워 둔다.
+ * 아바타가 처음 서는 자리(SPAWN_POINTS)가 있는 가운데 근처는 비워 둔다.
  */
 export const PROPS: readonly PropPlacement[] = [
   { model: 'tree', x: -8, z: -8 },

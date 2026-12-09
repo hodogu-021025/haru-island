@@ -14,6 +14,7 @@ import { NOTICE_BOARD_SENSOR } from './terrain/islandLayout'
 import { NoticeBoard } from './terrain/NoticeBoard'
 import { Ground, Props, Sea } from './terrain/Terrain'
 import { resolveIslandTheme } from './theme/islandThemes'
+import type { SpawnPoint } from './spawn'
 
 /** memberNames를 넘기지 않았을 때. 매 렌더 새 객체를 만들지 않게 하나를 둔다. */
 const NO_NAMES: Record<number, string> = {}
@@ -32,17 +33,20 @@ const NO_NAMES: Record<number, string> = {}
  * @param theme 섬 테마 이름 (예: 'sunset'). 없거나 모르는 이름이면 기본 테마
  * @param memberNames 다른 사람 아바타의 이름표에 쓸 userId → 닉네임. 다른 사람은 world/sync의 접속자 목록대로 그리고, 목록이
  *   비어 있으면(동기화를 붙이지 않은 개발 화면) 아무도 그리지 않는다
+ * @param spawn 이 섬에서 내 아바타가 처음 설 자리 (spawn.ts). 없으면 서 있던 자리 그대로
  */
 export function IslandScene({
   look,
   nickname = null,
   theme = null,
   memberNames = NO_NAMES,
+  spawn = null,
 }: {
   look: AvatarLook
   nickname?: string | null
   theme?: string | null
   memberNames?: Record<number, string>
+  spawn?: SpawnPoint | null
 }) {
   preloadModels(look)
   const avatarRef = useRef<Group>(null)
@@ -83,7 +87,12 @@ export function IslandScene({
         <Ground />
         <Props />
         <NoticeBoard />
-        <MyAvatar avatarRef={avatarRef} character={look.character} nickname={nickname} />
+        <MyAvatar
+          avatarRef={avatarRef}
+          character={look.character}
+          nickname={nickname}
+          spawn={spawn}
+        />
       </Suspense>
       {/* 펫은 따로 기다린다. 펫을 처음 데려올 때 모델을 받는 동안 섬과 아바타가 사라지지 않게 한다. */}
       <Suspense fallback={null}>
