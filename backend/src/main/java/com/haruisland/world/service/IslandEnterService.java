@@ -25,6 +25,7 @@ public class IslandEnterService {
     private final StompSessionRegistry registry;
     private final SimpMessageSendingOperations messaging;
     private final AppTime appTime;
+    private final DailyVisitors dailyVisitors;
 
     /**
      * 그 섬에 들어가고, 들어간 사람에게 섬의 현재 상태를 보낸다. 프론트는 {@code /user/queue/island/snapshot}을 먼저 구독한 뒤 입장
@@ -49,6 +50,8 @@ public class IslandEnterService {
             registry.revokeIslandAccess(userId, islandId);
             return;
         }
+        // 관리자 대시보드의 오늘 접속자. 섬에 실제로 들어간 사람만 센다.
+        dailyVisitors.record(userId);
         List<PresentUser> users = entered.get();
         // 테마는 상점의 아이템이 생기면 채운다.
         IslandSnapshot snapshot = new IslandSnapshot(islandId, users, null, appTime.now());

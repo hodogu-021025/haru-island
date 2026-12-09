@@ -1,14 +1,18 @@
 package com.haruisland.world;
 
 import com.haruisland.common.websocket.WsCloseReason;
+import com.haruisland.world.service.DailyVisitors;
 import com.haruisland.world.service.IslandPresence;
 import com.haruisland.world.service.StompSessionRegistry;
 import java.util.EnumSet;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
 /** 다른 기능이 실시간 연결(world) 기능을 쓸 때 부르는 유일한 입구. */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class WorldFacade {
@@ -25,6 +29,7 @@ public class WorldFacade {
 
     private final StompSessionRegistry sessionRegistry;
     private final IslandPresence presence;
+    private final DailyVisitors dailyVisitors;
 
     /**
      * 그 사람이 지금 그 섬에 들어가 있는지 (섬 입장 메시지로 들어간 섬). {@code /app/island/{islandId}/...}로 온 채팅·말풍선이 보낸 사람이
@@ -82,5 +87,22 @@ public class WorldFacade {
      */
     public boolean revokeIslandAccess(Long userId, Long islandId) {
         return sessionRegistry.revokeIslandAccess(userId, islandId);
+    }
+
+    /**
+     * 오늘(한국 날짜) 섬에 들어온 사람 수. 관리자 대시보드의 "오늘 접속자"에 쓴다 (specs/admin.md "대시보드 오늘 접속자"). 섬 입장 메시지를 받을
+     * 때마다 세고, 같은 사람은 하루에 한 번만 센다.
+     *
+     * <p>Redis를 읽지 못하면 null을 돌려준다. 대시보드의 다른 숫자는 그대로 보이고 이 칸만 비게 하려는 것이다.
+     *
+     * <p>예: {@code Long todayVisitors = worldFacade.countTodayVisitors();}
+     */
+    public Long countTodayVisitors() {
+        try {
+            return dailyVisitors.countToday();
+        } catch (DataAccessException e) {
+            log.warn("오늘 접속자 수를 읽지 못했습니다", e);
+            return null;
+        }
     }
 }

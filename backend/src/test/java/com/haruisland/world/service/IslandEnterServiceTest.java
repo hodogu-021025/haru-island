@@ -33,8 +33,9 @@ class IslandEnterServiceTest {
     private final IslandFacade islandFacade = mock(IslandFacade.class);
     private final StompSessionRegistry registry = mock(StompSessionRegistry.class);
     private final SimpMessageSendingOperations messaging = mock(SimpMessageSendingOperations.class);
-    private final IslandEnterService service =
-            new IslandEnterService(islandFacade, mock(AuthFacade.class), registry, messaging, mock(AppTime.class));
+    private final DailyVisitors dailyVisitors = mock(DailyVisitors.class);
+    private final IslandEnterService service = new IslandEnterService(
+            islandFacade, mock(AuthFacade.class), registry, messaging, mock(AppTime.class), dailyVisitors);
 
     @Test
     @DisplayName("넣은 뒤 다시 본 멤버 확인이 실패하면(그 사이 내보내기가 커밋됨) 섬 접근을 거두고 스냅샷을 보내지 않는다")
@@ -49,16 +50,18 @@ class IslandEnterServiceTest {
 
         verify(registry).revokeIslandAccess(USER, ISLAND);
         verify(messaging, never()).convertAndSendToUser(anyString(), anyString(), any());
+        verify(dailyVisitors, never()).record(any());
     }
 
     @Test
-    @DisplayName("다시 본 멤버 확인도 통과하면 거두지 않고 스냅샷을 보낸다")
+    @DisplayName("다시 본 멤버 확인도 통과하면 거두지 않고 오늘 접속자로 센 뒤 스냅샷을 보낸다")
     void sendsSnapshotWhenStillMember() {
         given(registry.enterIfCurrent(any(), anyString(), any(), any())).willReturn(Optional.of(List.of()));
 
         service.enter(USER, SESSION, ISLAND);
 
         verify(registry, never()).revokeIslandAccess(any(), any());
+        verify(dailyVisitors).record(USER);
         verify(messaging).convertAndSendToUser(anyString(), anyString(), any());
     }
 
@@ -72,5 +75,6 @@ class IslandEnterServiceTest {
         assertThatThrownBy(() -> service.enter(USER, SESSION, ISLAND)).isInstanceOf(BusinessException.class);
 
         verify(registry, never()).enterIfCurrent(any(), anyString(), any(), any());
+        verify(dailyVisitors, never()).record(any());
     }
 }
