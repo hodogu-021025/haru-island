@@ -63,12 +63,21 @@ class IslandThemeApiTest {
     }
 
     @Test
-    @DisplayName("섬장이 가진 테마를 적용하면 섬 정보에 보이고 이벤트가 나간다")
+    @DisplayName("섬장이 가진 테마를 적용하면 섬 정보와 섬 목록에 테마 이름까지 보이고 이벤트가 나간다")
     void applyOwnedTheme() throws Exception {
         applyTheme(OWNER, sunset).andExpect(status().isNoContent());
 
         as(MEMBER, get("/api/islands/" + island))
-                .andExpect(jsonPath("$.themeItemId").value(sunset));
+                .andExpect(jsonPath("$.themeItemId").value(sunset))
+                .andExpect(jsonPath("$.theme").value("sunset"));
+        as(OWNER, get("/api/islands/me"))
+                .andExpect(jsonPath("$.items[0].islandId").value(island))
+                .andExpect(jsonPath("$.items[0].theme").value("sunset"));
+        // 섬원의 목록에서는 자기 섬이 먼저, 테마를 적용한 이 섬이 다음이다.
+        as(MEMBER, get("/api/islands/me"))
+                .andExpect(jsonPath("$.items[0].theme").isEmpty())
+                .andExpect(jsonPath("$.items[1].islandId").value(island))
+                .andExpect(jsonPath("$.items[1].theme").value("sunset"));
         assertThat(events.stream(IslandThemeChangedEvent.class))
                 .containsExactly(new IslandThemeChangedEvent(island, sunset));
     }
@@ -81,7 +90,9 @@ class IslandThemeApiTest {
         applyTheme(OWNER, null).andExpect(status().isNoContent());
 
         as(OWNER, get("/api/islands/" + island))
-                .andExpect(jsonPath("$.themeItemId").isEmpty());
+                .andExpect(jsonPath("$.themeItemId").isEmpty())
+                .andExpect(jsonPath("$.theme").isEmpty());
+        as(OWNER, get("/api/islands/me")).andExpect(jsonPath("$.items[0].theme").isEmpty());
         assertThat(events.stream(IslandThemeChangedEvent.class))
                 .containsExactly(
                         new IslandThemeChangedEvent(island, sunset), new IslandThemeChangedEvent(island, null));

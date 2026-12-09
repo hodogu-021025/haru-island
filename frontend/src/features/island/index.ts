@@ -9,6 +9,6 @@ export { DevPage } from './DevPage'
 export { IslandModal, type IslandModalProps } from './IslandModal'
 /** 초대 링크 화면: app/router.tsx에 `/invite/:token`으로 붙인다. 로그인 뒤 이 토큰으로 돌아온다. */
 export { InviteLinkPage, PENDING_INVITE_TOKEN_KEY } from './InviteLinkPage'
-/** 섬 목록 (섬 입장 전에 섬 번호를 알 때) */
-export { useMyIslands, islandKeys } from './queries'
+/** 섬 목록(섬 입장 전에 섬 번호를 알 때)과 섬 정보·멤버(3D가 다른 사람 아바타의 이름표에 멤버 닉네임을 씀) */
+export { useMyIslands, useIsland, islandKeys } from './queries'
 export type { MyIsland, IslandRole } from './api'

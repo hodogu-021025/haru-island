@@ -1,0 +1,40 @@
+/*
+ * 3D 장면 위에 깔리는 투명한 층. 화면 버튼보다 아래에 있다 (WorldPage.module.css 맨 위의 자리표).
+ * 끌기가 스크롤·확대로 새지 않게 하고, iOS에서 길게 누르면 뜨는 확대경·선택 메뉴를 끈다.
+ */
+.area {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* 누른 자리에 생기는 조이스틱 바닥. 지름은 JOYSTICK_RADIUS(50px)의 두 배. */
+.base {
+  position: absolute;
+  top: -50px;
+  left: -50px;
+  width: 100px;
+  height: 100px;
+  border: 2px solid rgb(255 255 255 / 70%);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 20%);
+  pointer-events: none;
+}
+
+.base[hidden] {
+  display: none;
+}
+
+.knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 90%);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 20%);
+}

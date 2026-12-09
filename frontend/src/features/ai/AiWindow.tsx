@@ -10,6 +10,7 @@ import {
 import {
   draftToForm,
   formToSchedule,
+  pastNotice,
   toggleAllDay,
   validateForm,
   type DraftForm,
@@ -24,13 +25,14 @@ export type AiWindowProps = {
   islandId: number
   onClose: () => void
   /**
-   * AI가 422·429·503으로 실패했을 때 일반 일정 추가 화면을 연다. 인식한 글자를 제목으로 넘긴다.
-   * 캘린더(D) 화면이 생기면 3D 연동(팀장)에서 연결한다. 없으면 AI 창 안에서 안내만 보여 준다.
+   * AI가 422·429·503으로 실패했을 때 일반 일정 추가 화면을 연다. 인식한 글자를 제목으로 넘긴다 (specs/ai.md).
+   * 캘린더 모달에 `newScheduleTitle={title}`로 넘겨 열면 일정 추가 화면이 그 제목으로 열린다. 부른 뒤 AI 창은 스스로 닫힌다.
+   * 넘기지 않으면 AI 창 안에서 말한 내용과 "캘린더에서 직접 추가해 주세요" 안내만 보여 준다.
    */
   onFallbackToScheduleForm?: (title: string) => void
   /**
-   * 캘린더 모달을 연다 (이번 주가 보이는 처음 화면). 일정 조회 답의 [캘린더에서 보기]와,
-   * 조회가 422·429·503으로 실패했을 때 쓴다. 3D 연동(팀장)에서 연결한다. 없으면 버튼을 숨기고 안내만 보여 준다.
+   * 캘린더 모달을 연다 (newScheduleTitle 없이, 이번 주가 보이는 처음 화면). 일정 조회 답의 [캘린더에서 보기]와,
+   * 조회가 422·429·503으로 실패했을 때 쓴다. 부른 뒤 AI 창은 스스로 닫힌다. 넘기지 않으면 [캘린더에서 보기]를 숨기고 안내만 보여 준다.
    */
   onOpenCalendar?: () => void
 }
@@ -348,19 +350,12 @@ function AiWindowPanel({
             {step.mode === 'draft' ? (
               <>
                 <p className={styles.info}>
-                  말씀하신 내용은 그대로 두었어요. 일반 일정 추가 화면에서 날짜와 시간만 골라
-                  주세요.
+                  말씀하신 내용은 아래에 그대로 두었어요. 캘린더에서 일정을 직접 추가해 주세요.
                 </p>
                 <p className={styles.quote}>“{text.trim()}”</p>
-                <p className={styles.hint}>
-                  (캘린더 화면이 연결되면 여기서 일정 추가 화면이 자동으로 열립니다.)
-                </p>
               </>
             ) : (
-              <>
-                <p className={styles.info}>캘린더에서 일정을 직접 확인해 주세요.</p>
-                <p className={styles.hint}>(캘린더 화면이 연결되면 여기서 캘린더가 열립니다.)</p>
-              </>
+              <p className={styles.info}>캘린더에서 일정을 직접 확인해 주세요.</p>
             )}
             <div className={styles.actions}>
               <button
@@ -404,6 +399,7 @@ function ConfirmStep({
   const startId = useId()
   const endId = useId()
   const problem = validateForm(form)
+  const notice = pastNotice(form)
   const inputType = form.allDay ? 'date' : 'datetime-local'
 
   return (
@@ -454,6 +450,7 @@ function ConfirmStep({
       </div>
 
       {problem && <p className={styles.error}>{problem}</p>}
+      {!problem && notice && <p className={styles.info}>{notice}</p>}
       {submitError && (
         <p className={styles.error} role="alert">
           {submitError}

@@ -104,7 +104,8 @@ class IslandInviteApiTest {
         as(ALONE, post("/api/invites/" + inviteId + "/accept"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.islandId").value(ownersIsland))
-                .andExpect(jsonPath("$.role").value("MEMBER"));
+                .andExpect(jsonPath("$.role").value("MEMBER"))
+                .andExpect(jsonPath("$.theme").isEmpty());
 
         as(ALONE, get("/api/islands/me")).andExpect(jsonPath("$.items.length()").value(2));
         as(ALONE, get("/api/invites")).andExpect(jsonPath("$.items.length()").value(0));

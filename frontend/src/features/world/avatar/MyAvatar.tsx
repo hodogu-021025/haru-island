@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useDeferredValue, useMemo, type RefObject } from 'react'
 import type { Group } from 'three'
 import { CHARACTER_SCALE, type CharacterName } from '../assets'
-import { useInputStore } from '../input/inputStore'
+import { isWindowOpen, STOPPED, useInputStore } from '../input/inputStore'
 import { dampAngle, facingAngle, frameDelta, stepPosition } from '../movement'
 import { reportMyPose } from '../sync/reportMyPose'
 import { canStandAt } from '../terrain/islandLayout'
@@ -18,6 +18,9 @@ const MOVED_EPSILON = 0.0001
 
 /**
  * 내 아바타. 이동 입력(moveInput)을 매 프레임 읽어 움직인다.
+ *
+ * 창이 떠 있으면(isWindowOpen) 입력이 남아 있어도 서 있는다. 키보드·조이스틱은 키나 손가락이 움직일 때만 창을 확인하므로, 키 반복이
+ * 꺼져 있거나 손가락을 멈춘 채 다른 기능의 창이 뜨면 입력이 남는다. 여기서 한 번 더 막아 그사이 걷지 않게 한다.
  *
  * 좌표는 React 상태가 아니라 three.js 객체(ref)에 바로 쓴다. 매 프레임 상태를 바꾸면 초당 60번 다시 그리게 된다 (CONVENTIONS 4장).
  * 카메라와 펫도 같은 ref로 아바타 위치를 읽는다.
@@ -48,7 +51,7 @@ export function MyAvatar({
     const avatar = avatarRef.current
     if (!avatar) return
     const delta = frameDelta(rawDelta)
-    const input = useInputStore.getState().moveInput
+    const input = isWindowOpen() ? STOPPED : useInputStore.getState().moveInput
 
     const from = { x: avatar.position.x, z: avatar.position.z }
     const to = stepPosition(from, input, delta, canStandAt)
@@ -60,7 +63,8 @@ export function MyAvatar({
       avatar.rotation.y = dampAngle(avatar.rotation.y, facingAngle(input), TURN_SMOOTHING, delta)
     }
     const animState = moved ? 'WALK' : 'IDLE'
-    play(animState)
+    // 조이스틱을 조금만 기울이면 천천히 걷는다. 걷기 애니메이션도 그만큼 느리게 틀어 발이 미끄러져 보이지 않게 한다.
+    play(animState, moved ? Math.hypot(input.x, input.y) : 1)
     // 다른 사람 화면에 알린다. 보내는 간격과 멈출 때 바로 보내기는 world/sync가 정한다.
     reportMyPose({ x: to.x, z: to.z, rotY: avatar.rotation.y, animState })
   }, -1)

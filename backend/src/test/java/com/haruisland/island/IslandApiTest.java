@@ -61,7 +61,8 @@ class IslandApiTest {
                 .andExpect(jsonPath("$.items[1].islandId").value(ownersIslandId))
                 .andExpect(jsonPath("$.items[1].name").value("섬장의 섬"))
                 .andExpect(jsonPath("$.items[1].role").value("MEMBER"))
-                .andExpect(jsonPath("$.items[0].length()").value(3));
+                .andExpect(jsonPath("$.items[0].theme").isEmpty())
+                .andExpect(jsonPath("$.items[0].length()").value(4));
     }
 
     @Test
@@ -102,6 +103,7 @@ class IslandApiTest {
                 .andExpect(jsonPath("$.islandId").value(ownersIslandId))
                 .andExpect(jsonPath("$.name").value("섬장의 섬"))
                 .andExpect(jsonPath("$.themeItemId").value(nullValue()))
+                .andExpect(jsonPath("$.theme").value(nullValue()))
                 .andExpect(jsonPath("$.members.length()").value(2))
                 .andExpect(jsonPath("$.members[0].userId").value(OWNER))
                 .andExpect(jsonPath("$.members[0].nickname").value("섬장"))

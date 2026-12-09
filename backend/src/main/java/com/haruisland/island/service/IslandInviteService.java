@@ -21,6 +21,7 @@ import com.haruisland.island.repository.IslandInviteRepository;
 import com.haruisland.island.repository.IslandMemberRepository;
 import com.haruisland.island.repository.IslandRepository;
 import com.haruisland.island.repository.IslandUserRepository;
+import com.haruisland.shop.ShopFacade;
 import java.text.Normalizer;
 import java.time.Instant;
 import java.util.HashMap;
@@ -52,6 +53,7 @@ public class IslandInviteService {
     private final InviteRules rules;
     private final ApplicationEventPublisher events;
     private final AppTime appTime;
+    private final ShopFacade shopFacade;
 
     // ---------------------------------------------------------------- 보내는 쪽 (섬장)
 
@@ -178,7 +180,8 @@ public class IslandInviteService {
         rules.checkCanJoin(island, invite.getInviterId(), userId);
 
         invite.accept();
-        MyIslandResponse joined = new MyIslandResponse(island.getId(), island.getName(), IslandRole.MEMBER);
+        MyIslandResponse joined = new MyIslandResponse(
+                island.getId(), island.getName(), IslandRole.MEMBER, shopFacade.themeName(island.getThemeItemId()));
         rules.join(island, userId, now);
         return joined;
     }

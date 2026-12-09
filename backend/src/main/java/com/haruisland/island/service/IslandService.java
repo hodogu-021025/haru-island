@@ -11,6 +11,7 @@ import com.haruisland.island.dto.MyIslandListResponse;
 import com.haruisland.island.dto.MyIslandResponse;
 import com.haruisland.island.repository.IslandMemberRepository;
 import com.haruisland.island.repository.IslandRepository;
+import com.haruisland.shop.ShopFacade;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
@@ -25,6 +26,7 @@ public class IslandService {
 
     private final IslandRepository islandRepository;
     private final IslandMemberRepository islandMemberRepository;
+    private final ShopFacade shopFacade;
 
     /**
      * 내 섬과 섬장 소속을 만든다. 가입 이벤트를 받는 {@link IslandOnSignup}이 부른다. 회원 생성과 같은 트랜잭션이어야 하므로 이미 열린
@@ -71,15 +73,21 @@ public class IslandService {
                 .sorted(Comparator.comparing(row -> row.member().getRole() == IslandRole.OWNER ? 0 : 1))
                 .map(IslandMemberResponse::from)
                 .toList();
-        return new IslandDetailResponse(island.getId(), island.getName(), island.getThemeItemId(), members);
+        return new IslandDetailResponse(
+                island.getId(),
+                island.getName(),
+                island.getThemeItemId(),
+                shopFacade.themeName(island.getThemeItemId()),
+                members);
     }
 
-    /** 내가 속한 섬 목록. 내 섬(OWNER)이 먼저 온다. */
+    /** 내가 속한 섬 목록. 내 섬(OWNER)이 먼저 온다. 테마 이름은 섬마다 한 번 읽는다 (한 사람이 속하는 섬은 최대 2개). */
     @Transactional(readOnly = true)
     public MyIslandListResponse myIslands(Long userId) {
         List<MyIslandResponse> items = islandMemberRepository.findWithIslandByUserId(userId).stream()
                 .sorted(Comparator.comparing(m -> m.getRole() == IslandRole.OWNER ? 0 : 1))
-                .map(MyIslandResponse::from)
+                .map(m -> MyIslandResponse.of(
+                        m, shopFacade.themeName(m.getIsland().getThemeItemId())))
                 .toList();
         return new MyIslandListResponse(items);
     }

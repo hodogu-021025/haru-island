@@ -25,4 +25,16 @@ class ScheduleDraftLlmTest {
                 .contains("- 2026-12-20 일요일 (다다음 주)")
                 .doesNotContain("2026-12-21");
     }
+
+    @Test
+    @DisplayName("날짜표 밖의 날짜를 계산하도록 이번 달·다음 달의 첫날과 말일을 넣는다")
+    void systemPromptHasThisAndNextMonth() {
+        String prompt = ScheduleDraftLlm.systemPrompt(
+                Instant.parse("2026-12-03T16:30:00Z").atZone(AppTime.ZONE));
+
+        assertThat(prompt)
+                .contains("이번 달: 2026년 12월 (2026-12-01 ~ 2026-12-31)")
+                .contains("다음 달: 2027년 1월 (2027-01-01 ~ 2027-01-31)")
+                .contains("\"다음 달 15일\"은 다음 달의 15일");
+    }
 }
