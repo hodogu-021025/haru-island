@@ -59,7 +59,7 @@ public class ShopFacade {
 
     /**
      * 섬 테마 아이템의 이름. 3D 화면이 하늘·바다·조명 색 묶음을 고르는 이름(items.asset_key, 예: {@code sunset})이다. 섬 조회 응답, 섬 입장
-     * 스냅샷, 테마가 바뀔 때 보내는 {@code THEME}에 넣는다 (specs/shop.md "섬 테마").
+     * 스냅샷, 테마가 바뀔 때 보내는 {@code THEME}에 넣는다 (specs/shop.md "아이템 구매"의 섬 테마 적용).
      *
      * <ul>
      *   <li>{@code themeItemId}가 {@code null}(기본 테마)이면 null.
