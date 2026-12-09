@@ -15,7 +15,15 @@ import { useKakaoMap } from './kakaoMap'
 import { PlaceSearch } from './PlaceSearch'
 import { addDays, formatDate, titleLength } from './scheduleForm'
 import { TripMap } from './TripMap'
-import { dayColor, distanceKm, formatKm, routeKm, shorterOrder, worthTidying } from './tripRoute'
+import {
+  dayColor,
+  displayedRouteKm,
+  distanceKm,
+  formatKm,
+  routeKm,
+  shorterOrder,
+  worthTidying,
+} from './tripRoute'
 import type { Trip, TripDay, TripPlace } from './tripApi'
 import {
   formatTripPeriod,
@@ -610,7 +618,11 @@ function TripDetailView({
                     <span className={styles.dayNumber}>{day.dayNumber}일째</span>
                     <span className={styles.dayDate}>{formatDate(day.date)}</span>
                     {day.places.length > 0 && (
-                      <span className={styles.dayCount}>{day.places.length}곳</span>
+                      <span className={styles.dayCount}>
+                        {day.places.length}곳
+                        {/* 두 곳부터 그날 동선의 직선거리 합. 장소 옆에 보이는 구간 거리를 더한 값이라 손으로 더해도 맞는다. */}
+                        {day.places.length > 1 && ` · ${formatKm(displayedRouteKm(day.places))}`}
+                      </span>
                     )}
                   </button>
                 </h4>
