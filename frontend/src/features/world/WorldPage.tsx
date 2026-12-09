@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
 import { AvatarPicker } from './AvatarPicker'
 import { useServerLook } from './avatar/useServerLook'
@@ -21,7 +21,7 @@ type OpenWindow = ({ kind: 'calendar' } & CalendarRequest) | { kind: 'ai' }
  * 이 브라우저(localStorage)에 기억한 값으로 그린다. 내 아바타 머리 위에는 내 닉네임을 띄운다(받기 전에는 띄우지 않음).
  * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 오른쪽 위에 안내한다 (RealtimeNotice).
  * 캘린더는 게시판 앞에서 F를 누르거나 오른쪽 위 [캘린더]로 열고(IslandCalendar), AI 섬지기는 오른쪽 아래 버튼으로 연다(IslandAi).
- * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다.
+ * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 닫으면 열 때 누른 버튼으로 초점을 돌려준다.
  * 다른 사람 아바타(실시간 동기화)는 world/sync가 붙으면 그린다.
  */
 export function WorldPage() {
@@ -40,9 +40,22 @@ export function WorldPage() {
     (newScheduleTitle?: string) => setOpenWindow({ kind: 'calendar', newScheduleTitle }),
     [],
   )
+  // 창을 열 때 초점이 있던 곳(누른 버튼). 닫으면 거기로 돌려준다: 키보드로 쓰는 사람이 자리를 잃지 않게.
+  // AI 창에서 캘린더로 넘어갈 때는 바꾸지 않아서, 캘린더를 닫으면 처음 누른 AI 버튼으로 돌아간다.
+  const openerRef = useRef<HTMLElement | null>(null)
+  const rememberOpener = useCallback(() => {
+    const active = document.activeElement
+    openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null
+  }, [])
   // 제목 없이 처음 화면으로 연다: [캘린더] 바로가기와 게시판 앞 [F]
-  const showCalendar = useCallback(() => openCalendar(), [openCalendar])
-  const openAi = useCallback(() => setOpenWindow({ kind: 'ai' }), [])
+  const showCalendar = useCallback(() => {
+    rememberOpener()
+    openCalendar()
+  }, [rememberOpener, openCalendar])
+  const openAi = useCallback(() => {
+    rememberOpener()
+    setOpenWindow({ kind: 'ai' })
+  }, [rememberOpener])
   // 닫기는 그 창이 아직 떠 있을 때만 닫는다: AI 창은 캘린더로 넘기면서(onOpenCalendar) 곧바로 자기 onClose도 부른다.
   const closeCalendar = useCallback(
     () => setOpenWindow((w) => (w?.kind === 'calendar' ? null : w)),
@@ -54,6 +67,14 @@ export function WorldPage() {
   useEffect(() => {
     setMovementBlocked(windowOpen)
     return () => setMovementBlocked(false)
+  }, [windowOpen])
+
+  // 창이 닫히면 연 버튼으로 초점을 돌려준다. 그 버튼이 사라졌으면(게시판에서 멀어진 [F] 안내) 그냥 둔다.
+  useEffect(() => {
+    if (windowOpen) return
+    const opener = openerRef.current
+    openerRef.current = null
+    if (opener?.isConnected) opener.focus()
   }, [windowOpen])
 
   const look = server.look ?? { character, pet }
@@ -91,7 +112,7 @@ export function WorldPage() {
             type="button"
             className={styles.topButton}
             onClick={showCalendar}
-            disabled={island.islandId === null}
+            disabled={island.islandId === null || windowOpen}
           >
             캘린더
           </button>

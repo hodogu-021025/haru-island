@@ -27,7 +27,7 @@ export function IslandAi({
   open: boolean
   /** 열 섬. 아직 모르면(받는 중, 실패) null이고 버튼을 잠근다 */
   islandId: number | null
-  /** 다른 창이 떠 있지 않은지. 떠 있으면 버튼을 숨긴다 (창 뒤에 가려 누를 수도 없음) */
+  /** 다른 창이 떠 있지 않은지. 떠 있으면 버튼을 잠근다 (숨기지 않음: 닫을 때 이 버튼으로 초점을 돌려주려고) */
   canOpen: boolean
   onOpen: () => void
   onClose: () => void
@@ -36,20 +36,18 @@ export function IslandAi({
 }) {
   return (
     <>
-      {canOpen && (
-        <button
-          type="button"
-          className={styles.aiButton}
-          onClick={onOpen}
-          disabled={islandId === null}
-          aria-label="AI 섬지기"
-        >
-          <span className={styles.aiButtonMark} aria-hidden="true">
-            AI
-          </span>
-          <span className={styles.aiButtonLabel}>섬지기</span>
-        </button>
-      )}
+      <button
+        type="button"
+        className={styles.aiButton}
+        onClick={onOpen}
+        disabled={!canOpen || islandId === null}
+        aria-label="AI 섬지기"
+      >
+        <span className={styles.aiButtonMark} aria-hidden="true">
+          AI
+        </span>
+        <span className={styles.aiButtonLabel}>섬지기</span>
+      </button>
       {open && islandId !== null && (
         <WindowLoading label="AI 섬지기를 여는 중…">
           <AiWindow
