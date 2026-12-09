@@ -97,19 +97,19 @@ WebSocket 연결(CONNECT)만으로는 그 사람이 **어느 섬에 있는지** 
 | DELETE | `/api/islands/{islandId}/members/{userId}` | 섬원 내보내기 (섬장만) |
 | PUT | `/api/islands/{islandId}/theme` | 섬 테마 적용 (섬장만, 가진 테마만. [⑦](shop.md#payment)) |
 
-**`GET /api/islands/me` 응답**: 내 섬(`OWNER`)이 먼저, 초대받은 섬(`MEMBER`)이 다음입니다. 프론트는 여기서 섬 번호를 알아 `SEND /app/island/{islandId}/enter`로 들어갑니다.
+**`GET /api/islands/me` 응답**: 내 섬(`OWNER`)이 먼저, 초대받은 섬(`MEMBER`)이 다음입니다. 프론트는 여기서 섬 번호를 알아 `SEND /app/island/{islandId}/enter`로 들어갑니다. `theme`은 적용한 섬 테마의 이름(상점 테마 코드, 예: `sunset`)이고 `null`이면 기본 테마입니다. 3D 화면이 이 이름으로 하늘·바다·조명 색 묶음을 고르고, 모르는 이름이면 기본 테마로 그립니다. 초대·링크 수락 응답도 같은 모양의 섬 하나입니다.
 
 ```json
 { "items": [
-  { "islandId": 12, "name": "하루의 섬", "role": "OWNER" },
-  { "islandId": 7, "name": "바다의 섬", "role": "MEMBER" }
+  { "islandId": 12, "name": "하루의 섬", "role": "OWNER", "theme": "sunset" },
+  { "islandId": 7, "name": "바다의 섬", "role": "MEMBER", "theme": null }
 ] }
 ```
 
-**`GET /api/islands/{islandId}` 응답**: 섬 멤버만 볼 수 있고, 아니거나 없는 섬이면 `403 NOT_ISLAND_MEMBER`입니다. 멤버는 섬장이 먼저, 그다음 들어온 순서입니다. `themeItemId`가 `null`이면 기본 테마입니다.
+**`GET /api/islands/{islandId}` 응답**: 섬 멤버만 볼 수 있고, 아니거나 없는 섬이면 `403 NOT_ISLAND_MEMBER`입니다. 멤버는 섬장이 먼저, 그다음 들어온 순서입니다. `themeItemId`(적용한 테마 아이템 번호, 섬 설정 화면이 적용 중인 아이템을 표시할 때 씀)와 `theme`(그 테마의 이름, 3D 화면이 씀)이 `null`이면 기본 테마입니다. 이름은 상점의 `ShopFacade.themeName`으로 꺼냅니다.
 
 ```json
-{ "islandId": 12, "name": "하루의 섬", "themeItemId": null,
+{ "islandId": 12, "name": "하루의 섬", "themeItemId": 5, "theme": "sunset",
   "members": [
     { "userId": 3, "nickname": "하루", "role": "OWNER" },
     { "userId": 8, "nickname": "바다", "role": "MEMBER" }

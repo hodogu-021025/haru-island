@@ -28,6 +28,12 @@ public class ShopCatalogService {
                 .toList());
     }
 
+    /** 섬 테마 아이템의 이름(asset_key, 예: sunset). 판매를 끝낸 테마도 이름을 준다. 없는 아이템이나 테마가 아닌 아이템이면 null. */
+    @Transactional(readOnly = true)
+    public String themeName(Long themeItemId) {
+        return itemRepository.findThemeAssetKey(themeItemId).orElse(null);
+    }
+
     /** 판매 중인 아이템과, 그중 그 회원이 이미 가진 것 표시. */
     @Transactional(readOnly = true)
     public ItemListResponse listItems(Long userId) {
