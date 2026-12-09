@@ -5,6 +5,7 @@ import { preloadModels } from './assets'
 import type { AvatarLook } from './avatar/lookStore'
 import { MyAvatar } from './avatar/MyAvatar'
 import { Pet } from './avatar/Pet'
+import { RemoteAvatars } from './avatar/RemoteAvatars'
 import { CAMERA_OFFSET } from './camera/cameraOffset'
 import { FollowCamera } from './camera/FollowCamera'
 import { useKeyboardInput } from './input/useKeyboardInput'
@@ -13,6 +14,9 @@ import { NOTICE_BOARD_SENSOR } from './terrain/islandLayout'
 import { NoticeBoard } from './terrain/NoticeBoard'
 import { Ground, Props, Sea } from './terrain/Terrain'
 import { resolveIslandTheme } from './theme/islandThemes'
+
+/** memberNames를 넘기지 않았을 때. 매 렌더 새 객체를 만들지 않게 하나를 둔다. */
+const NO_NAMES: Record<number, string> = {}
 
 /**
  * 3D 섬 장면. 부모 요소의 크기를 가득 채운다.
@@ -26,15 +30,19 @@ import { resolveIslandTheme } from './theme/islandThemes'
  * @param look 내 아바타의 캐릭터와 펫. 로그인했으면 서버 값, 아니면 이 브라우저에 기억한 값이다 (부르는 쪽이 정함)
  * @param nickname 내 아바타 머리 위에 띄울 닉네임. 없으면(로그인 전) 이름표를 그리지 않는다
  * @param theme 섬 테마 이름 (예: 'sunset'). 없거나 모르는 이름이면 기본 테마
+ * @param memberNames 다른 사람 아바타의 이름표에 쓸 userId → 닉네임. 다른 사람은 world/sync의 접속자 목록대로 그리고, 목록이
+ *   비어 있으면(동기화를 붙이지 않은 개발 화면) 아무도 그리지 않는다
  */
 export function IslandScene({
   look,
   nickname = null,
   theme = null,
+  memberNames = NO_NAMES,
 }: {
   look: AvatarLook
   nickname?: string | null
   theme?: string | null
+  memberNames?: Record<number, string>
 }) {
   preloadModels(look)
   const avatarRef = useRef<Group>(null)
@@ -81,6 +89,8 @@ export function IslandScene({
       <Suspense fallback={null}>
         {look.pet && <Pet name={look.pet} ownerRef={avatarRef} />}
       </Suspense>
+      {/* 다른 사람들은 사람마다 따로 기다린다 (RemoteAvatars). */}
+      <RemoteAvatars nicknames={memberNames} />
       <Sea color={colors.sea} />
       <ProximitySensor
         id="calendar"

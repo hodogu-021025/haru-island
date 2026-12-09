@@ -1,6 +1,7 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
-import { IslandModal } from '@/features/island'
+import { IslandModal, islandKeys } from '@/features/island'
 import { AvatarPicker } from './AvatarPicker'
 import { useServerLook } from './avatar/useServerLook'
 import { useLookStore } from './avatar/lookStore'
@@ -12,7 +13,9 @@ import { InteractionPrompt, type InteractionAction } from './InteractionPrompt'
 import { IslandAi } from './IslandAi'
 import { IslandCalendar, type CalendarRequest } from './IslandCalendar'
 import { IslandScene } from './IslandScene'
+import { useMemberNames } from './memberNames'
 import { RealtimeNotice } from './RealtimeNotice'
+import { useIslandSync } from './sync/useIslandSync'
 import styles from './WorldPage.module.css'
 
 /** 3D 화면 위에 떠 있는 창. 한 번에 하나만 뜬다. */
@@ -29,7 +32,9 @@ type OpenWindow = ({ kind: 'calendar' } & CalendarRequest) | { kind: 'ai' } | { 
  * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
  * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(캐릭터·펫 고르기, 오른쪽 위 줄)은 inert로 막아
  * Tab이 창 안으로 가게 한다. 닫으면 열 때 누른 버튼으로 초점을 돌려준다.
- * 다른 사람 아바타(실시간 동기화)는 world/sync가 붙으면 그린다.
+ * 같은 섬에 들어온 다른 사람들은 실시간 동기화(world/sync)로 받아 그린다. 들어가는 섬은 초대받은 섬이 있으면 그 섬, 없으면 내 섬이고
+ * (useCurrentIsland, 섬 기능 창들도 같은 섬), 그 섬에서 빠지면(나감·내보내짐) 내가 속한 섬 목록을 다시 받아 내 섬으로 옮긴다.
+ * 이름표의 닉네임은 그 섬의 멤버 목록에서 찾는다.
  */
 export function WorldPage() {
   useRealtimeConnection()
@@ -42,6 +47,13 @@ export function WorldPage() {
   const [leaving, setLeaving] = useState(false)
   const [logoutError, setLogoutError] = useState<string | null>(null)
   const island = useCurrentIsland()
+  const queryClient = useQueryClient()
+  const loseIsland = useCallback(
+    () => void queryClient.invalidateQueries({ queryKey: islandKeys.all }),
+    [queryClient],
+  )
+  useIslandSync(island.islandId, loseIsland)
+  const memberNames = useMemberNames(island.islandId)
   const [openWindow, setOpenWindow] = useState<OpenWindow | null>(null)
   const openCalendar = useCallback(
     (newScheduleTitle?: string) => setOpenWindow({ kind: 'calendar', newScheduleTitle }),
@@ -133,7 +145,7 @@ export function WorldPage() {
 
   return (
     <main className={styles.page}>
-      <IslandScene look={look} nickname={nickname} />
+      <IslandScene look={look} nickname={nickname} memberNames={memberNames} />
       <TouchJoystick onStart={joystickUsed ? undefined : markJoystickUsed} />
       {/*
         창이 떠 있는 동안 뒤에서 아직 누를 수 있는 것(캐릭터·펫 고르기, 오른쪽 위 줄)은 inert로 막는다. 창들은 초점을 창 안으로

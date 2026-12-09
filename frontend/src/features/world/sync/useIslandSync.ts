@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
-import { stompAuth, useMe } from '@/features/auth'
+import { useMe } from '@/features/auth'
 import { apiClient } from '@/shared/api'
-import { clearStompNotice, publish, startStomp, subscribe, useStompStatus } from '@/shared/ws'
+import { clearStompNotice, publish, subscribe, useStompStatus } from '@/shared/ws'
 import { parseErrorCode, parseMove, parsePresence, parseSnapshot } from './messages'
 import {
   applyMove,
@@ -36,7 +36,8 @@ async function isStillMember(islandId: number): Promise<boolean> {
 /**
  * 이 섬의 실시간 접속자와 좌표를 맞춘다 (specs/world.md, specs/island.md 섬 입장). 섬 화면에 하나만 붙인다.
  *
- * - 실시간 연결을 켠다 (이미 켜져 있으면 그대로). 끄는 것은 로그인 기능이 로그아웃 때 한다.
+ * - 실시간 연결은 켜지 않는다. 섬 화면이 로그인 기능의 useRealtimeConnection으로 켜고, 멈춘 연결(다른 탭이 가져감 등)을 다시
+ *   켜는 것도 거기서 사용자가 고른다. 여기서 켜면 멈춘 연결이 화면을 다시 열 때 저절로 붙어 다른 탭과 서로 빼앗는다.
  * - 연결이 새로 맺어질 때마다(재연결, 만료 전 교체 포함) 섬 채널을 다시 구독하고 입장을 보낸다. 끊긴 사이의 변화는 스냅샷으로 메운다.
  *   섬에서 내보내져(4006) 다시 연결할 때는 연결 관리가 섬 채널 구독을 지우므로 여기서 다시 건다.
  * - 스냅샷을 3초 안에 받지 못하면 입장을 한 번 더 보낸다 (입장이 구독보다 먼저 처리되는 드문 경우).
@@ -72,10 +73,6 @@ export function useIslandSync(islandId: number | null, onAccessLost: () => void)
   useEffect(() => {
     loseAccessRef.current = loseAccess
   })
-
-  useEffect(() => {
-    startStomp(stompAuth)
-  }, [])
 
   // 섬이 바뀌거나 화면이 사라지면 다른 사람 목록을 비우고 좌표를 보내지 않는다.
   useEffect(() => {
