@@ -21,6 +21,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.core.HyperLogLogOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 
@@ -30,6 +31,11 @@ class DailyVisitorsTest {
 
     /** UTC 12-31 15:30 = 한국 2027-01-01 00:30. 키 날짜는 한국 날짜여야 한다. 다른 테스트의 날짜와 겹치지 않게 먼 날로 둔다. */
     private static final Instant NOW = Instant.parse("2026-12-31T15:30:00Z");
+
+    /** 이 클래스 전용 회원 번호 대역(77xx, CONVENTIONS.md 백엔드 테스트). 세기만 하고 DB에는 넣지 않는다. */
+    static final long VISITOR_A = 7701;
+
+    static final long VISITOR_B = 7702;
 
     private static final String TODAY_KEY = "dau:20270101";
     private static final String YESTERDAY_KEY = "dau:20261231";
@@ -65,9 +71,9 @@ class DailyVisitorsTest {
     void countsEachPersonOnceWithKoreanDateKeyAndTtl() {
         assertThat(dailyVisitors.todayKey()).isEqualTo(TODAY_KEY);
 
-        dailyVisitors.record(9601L);
-        dailyVisitors.record(9602L);
-        dailyVisitors.record(9601L); // 다시 들어와도 한 번
+        dailyVisitors.record(VISITOR_A);
+        dailyVisitors.record(VISITOR_B);
+        dailyVisitors.record(VISITOR_A); // 다시 들어와도 한 번
 
         assertThat(worldFacade.countTodayVisitors()).isEqualTo(2L);
         Long ttl = redisTemplate.getExpire(TODAY_KEY, TimeUnit.SECONDS);
@@ -81,7 +87,7 @@ class DailyVisitorsTest {
     @DisplayName("날짜가 바뀌면 새 키에서 0부터 센다")
     void startsFromZeroOnNewDay() {
         clock.fixAt(Instant.parse("2026-12-31T14:59:59Z")); // 한국 12-31 23:59:59
-        dailyVisitors.record(9601L);
+        dailyVisitors.record(VISITOR_A);
 
         clock.fixAt(NOW);
 
@@ -92,10 +98,10 @@ class DailyVisitorsTest {
     @Test
     @DisplayName("이미 만료가 걸린 키에 다시 넣어도 만료를 늘리지 않는다")
     void keepsExistingTtl() {
-        dailyVisitors.record(9601L);
+        dailyVisitors.record(VISITOR_A);
         redisTemplate.expire(TODAY_KEY, Duration.ofDays(1));
 
-        dailyVisitors.record(9602L);
+        dailyVisitors.record(VISITOR_B);
 
         assertThat(redisTemplate.getExpire(TODAY_KEY, TimeUnit.SECONDS))
                 .isLessThanOrEqualTo(Duration.ofDays(1).toSeconds());
@@ -111,6 +117,22 @@ class DailyVisitorsTest {
         AppTime appTime = mock(AppTime.class);
         given(appTime.today()).willReturn(LocalDate.of(2027, 1, 1));
 
-        assertThatCode(() -> new DailyVisitors(broken, appTime).record(9601L)).doesNotThrowAnyException();
+        assertThatCode(() -> new DailyVisitors(broken, appTime).record(VISITOR_A))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("Redis를 읽지 못하면 오늘 접속자 수는 null이다 (대시보드에서 이 칸만 준비 중)")
+    void countIsNullWhenRedisReadFails() {
+        StringRedisTemplate broken = mock(StringRedisTemplate.class);
+        HyperLogLogOperations<String, String> hyperLogLog = mock();
+        given(broken.opsForHyperLogLog()).willReturn(hyperLogLog);
+        given(hyperLogLog.size(any(String[].class))).willThrow(new RedisConnectionFailureException("down"));
+        AppTime appTime = mock(AppTime.class);
+        given(appTime.today()).willReturn(LocalDate.of(2027, 1, 1));
+        WorldFacade facade = new WorldFacade(
+                mock(StompSessionRegistry.class), mock(IslandPresence.class), new DailyVisitors(broken, appTime));
+
+        assertThat(facade.countTodayVisitors()).isNull();
     }
 }
