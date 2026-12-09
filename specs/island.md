@@ -52,7 +52,7 @@
 - 나가거나 내보내진 사람이 **그 섬에 들어가 있으면** 서버가 WebSocket을 **close 4006 `ISLAND_ACCESS_REVOKED`**로 닫습니다 (다른 섬에 있으면 닫지 않고 알림만 보냄). Spring 기본 브로커는 서버가 남의 구독을 취소할 수 없어서, 닫지 않으면 그 섬의 채팅을 계속 받게 됩니다. 프론트는 내 섬으로 이동해 다시 연결합니다. 그 섬 채널을 구독 중이면 다른 섬에 들어가 있어도 닫습니다. 서버는 `WorldFacade.revokeIslandAccess(userId, islandId)`를 부르고, `false`(닫지 않음)면 알림을 보냅니다 ([구현 위치](world.md)). (4단계에서는 LiveKit 방에서도 `removeParticipant`로 내보냄) 연결 종료와 알림은 소속 변경이 **커밋된 뒤** 실행합니다 ([커밋 후 실행 규칙](../CONVENTIONS.md#after-commit)).
 - 섬장이 정지([⑧ 관리자](admin.md#admin))돼도 섬은 그대로 두고 섬원은 계속 씁니다.
 - API: `DELETE /api/islands/{islandId}/members/me`(나가기, 섬원만) → `204`. 멤버가 아니거나 없는 섬이면 `403 NOT_ISLAND_MEMBER`, 섬장이면 `409 OWNER_CANNOT_LEAVE`. `DELETE /api/islands/{islandId}/members/{userId}`(내보내기) → `204`. 섬장이 아니면 `403 NOT_ISLAND_OWNER`, 그 섬의 섬원이 아니면(섬장 자신 포함) `404 NOT_FOUND`.
-- 소속을 지운 트랜잭션에서 `IslandMemberRemovedEvent(islandId, userId, reason: LEFT | KICKED)`(`com.haruisland.island`)를 발행합니다. 실시간 기능이 커밋 뒤에 받아 close 4006 또는 알림을 처리합니다. 나간 사람이 그 섬에 남긴 일정·채팅은 그대로 남습니다.
+- 소속을 지운 트랜잭션에서 `IslandMemberRemovedEvent(islandId, userId, reason: LEFT | KICKED | ISLAND_DELETED)`(`com.haruisland.island`)를 발행합니다. 실시간 기능이 커밋 뒤에 받아 close 4006 또는 알림을 처리합니다. 나간 사람이 그 섬에 남긴 일정·채팅은 그대로 남습니다.
 
 **탈퇴하면** (탈퇴 처리 자체는 로그인 담당이 만들고, 내 섬을 지우는 메서드를 `IslandFacade`로 제공합니다)
 - **섬장이 탈퇴**: 내 섬과 그 섬의 일정·여행 계획·채팅 기록·초대가 모두 삭제되고, 섬원은 섬에서 나가게 됩니다. 섬원은 원래 자기 섬이 있으므로 "혼자" 상태로 돌아갑니다. 그 섬에 들어가 있던 섬원은 close 4006으로 끊기고 내 섬으로 이동합니다. 탈퇴 전 경고 화면에서 섬원 수와 함께 이 사실을 보여 줍니다.
