@@ -1,60 +1,47 @@
-import { lazy, Suspense, useEffect } from 'react'
-import type { CalendarModalProps } from '@/features/calendar'
+import { useEffect } from 'react'
 import { isTyping } from './input/useKeyboardInput'
-import { setMovementBlocked } from './input/inputStore'
 import { useInteractionStore } from './interaction/interactionStore'
+import { lazyWindow } from './lazyWindow'
+import { WindowLoading } from './WindowLoading'
 import styles from './WorldPage.module.css'
 
 /*
  * 3D 화면에서 캘린더로 들어가는 입구 (specs/calendar.md, CONVENTIONS "3D 연동 지점").
  *
  * - 게시판 앞 센서에 들어가면 화면 아래에 `[F] 캘린더 열기`를 띄운다. F키나 그 버튼(모바일은 터치)으로 연다.
- * - 오른쪽 위 [캘린더] 바로가기 버튼은 WorldPage가 그리고 같은 onOpen을 부른다.
- * - 창이 열려 있는 동안은 아바타를 움직이지 않는다 (specs/trip.md: 지도를 끌어도 아바타가 움직이지 않음).
- * - 캘린더 창(FullCalendar, 여행 탭)은 처음 열 때 받는다. 섬 화면의 첫 로딩에 싣지 않는다.
+ * - 오른쪽 위 [캘린더] 바로가기와 AI 창의 "캘린더로 넘기기"는 WorldPage가 같은 상태로 연다.
+ * - 창이 열려 있는 동안 아바타를 멈추는 것은 WorldPage가 한다 (창이 여럿이라 한곳에서).
  */
 
-/** 받지 못했을 때(배포로 파일 이름이 바뀜, 네트워크) 보여 줄 창. lazy는 실패도 기억하므로 새로고침해야 다시 받는다. */
-function CalendarLoadFailed({ onClose }: CalendarModalProps) {
-  return (
-    <div className={styles.calendarStatus} role="alert">
-      <p className={styles.realtimeText}>캘린더를 열지 못했어요. 새로고침한 뒤 다시 열어 주세요.</p>
-      <button type="button" className={styles.realtimeButton} onClick={onClose}>
-        닫기
-      </button>
-    </div>
-  )
-}
-
-const CalendarModal = lazy(() =>
-  import('@/features/calendar').then(
-    (module) => ({ default: module.CalendarModal }),
-    () => ({ default: CalendarLoadFailed }),
-  ),
+const CalendarModal = lazyWindow(
+  () => import('@/features/calendar').then((module) => module.CalendarModal),
+  '캘린더를 열지 못했어요. 새로고침한 뒤 다시 열어 주세요.',
 )
 
+/** 열린 캘린더. newScheduleTitle이 있으면 그 제목으로 새 일정 입력 화면을 띄운다 (AI가 실패했을 때, specs/ai.md). */
+export type CalendarRequest = { newScheduleTitle?: string }
+
 export function IslandCalendar({
-  open,
+  calendar,
   islandId,
+  canOpen,
   onOpen,
   onClose,
 }: {
-  open: boolean
+  /** 열려 있으면 그 요청, 닫혀 있으면 null */
+  calendar: CalendarRequest | null
   /** 열 섬. 아직 모르면(받는 중, 실패) null이고 열지 않는다 */
   islandId: number | null
+  /** 다른 창(AI 섬지기 등)이 떠 있지 않아서 게시판 앞 [F]로 열 수 있는지 */
+  canOpen: boolean
   onOpen: () => void
   onClose: () => void
 }) {
   const nearBoard = useInteractionStore((state) => state.nearby === 'calendar')
-  const canOpen = islandId !== null && !open
+  const ready = canOpen && islandId !== null
 
   useEffect(() => {
-    setMovementBlocked(open)
-    return () => setMovementBlocked(false)
-  }, [open])
-
-  useEffect(() => {
-    if (!canOpen) return
+    if (!ready) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.code !== 'KeyF' || event.repeat || isTyping(event.target)) return
       if (event.ctrlKey || event.metaKey || event.altKey) return
@@ -64,26 +51,25 @@ export function IslandCalendar({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [canOpen, onOpen])
+  }, [ready, onOpen])
 
   return (
     <>
-      {nearBoard && !open && (
-        <button type="button" className={styles.prompt} onClick={onOpen} disabled={!canOpen}>
+      {nearBoard && canOpen && (
+        <button type="button" className={styles.prompt} onClick={onOpen} disabled={!ready}>
           <kbd className={styles.promptKey}>F</kbd>
           캘린더 열기
         </button>
       )}
-      {open && islandId !== null && (
-        <Suspense
-          fallback={
-            <p className={styles.calendarStatus} role="status">
-              캘린더를 여는 중…
-            </p>
-          }
-        >
-          <CalendarModal open islandId={islandId} onClose={onClose} />
-        </Suspense>
+      {calendar && islandId !== null && (
+        <WindowLoading label="캘린더를 여는 중…">
+          <CalendarModal
+            open
+            islandId={islandId}
+            onClose={onClose}
+            newScheduleTitle={calendar.newScheduleTitle}
+          />
+        </WindowLoading>
       )}
     </>
   )

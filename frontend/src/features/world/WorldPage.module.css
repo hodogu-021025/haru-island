@@ -179,8 +179,73 @@
   color: #fff;
 }
 
-/* 캘린더 창을 받는 중이거나 받지 못했을 때: 화면 가운데 작은 안내 */
-.calendarStatus {
+/*
+ * AI 섬지기 버튼: 오른쪽 아래. 왼쪽 아래는 캐릭터·펫 고르기, 가운데 아래는 센서 안내 자리라 겹치지 않는다.
+ * 터치하기 쉽게 높이 52px 이상으로 둔다.
+ */
+.aiButton {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 52px;
+  padding: 8px 16px 8px 8px;
+  border: 1px solid rgb(0 0 0 / 10%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 92%);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 12%);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1f2933;
+  cursor: pointer;
+}
+
+.aiButton:hover:not(:disabled) {
+  background: #fff;
+}
+
+.aiButton:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.aiButton:focus-visible {
+  outline: 2px solid #2f5d9e;
+  outline-offset: 2px;
+}
+
+.aiButtonMark {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #3d7a52;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.aiButtonLabel {
+  white-space: nowrap;
+}
+
+/* 360px보다 좁으면(작은 휴대폰) 왼쪽 아래 캐릭터·펫 고르기(16~216px)와 겹치지 않게 글자를 빼고 동그란 표시만 둔다. */
+@media (width < 360px) {
+  .aiButton {
+    padding: 7px;
+  }
+
+  .aiButtonLabel {
+    display: none;
+  }
+}
+
+/* 창(캘린더, AI 섬지기)을 받는 중이거나 받지 못했을 때: 화면 가운데 작은 안내 */
+.windowStatus {
   position: absolute;
   top: 50%;
   left: 50%;

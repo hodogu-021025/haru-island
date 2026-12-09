@@ -1,13 +1,18 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
 import { AvatarPicker } from './AvatarPicker'
 import { useServerLook } from './avatar/useServerLook'
 import { useLookStore } from './avatar/lookStore'
 import { useCurrentIsland } from './currentIsland'
-import { IslandCalendar } from './IslandCalendar'
+import { setMovementBlocked } from './input/inputStore'
+import { IslandAi } from './IslandAi'
+import { IslandCalendar, type CalendarRequest } from './IslandCalendar'
 import { IslandScene } from './IslandScene'
 import { RealtimeNotice } from './RealtimeNotice'
 import styles from './WorldPage.module.css'
+
+/** 3D 화면 위에 떠 있는 창. 한 번에 하나만 뜬다. */
+type OpenWindow = ({ kind: 'calendar' } & CalendarRequest) | { kind: 'ai' }
 
 /**
  * 첫 화면(/): 3D 섬. 화면 전체를 섬이 채우고, 아래에 캐릭터·펫 고르기가 있다. 로그인해야 들어온다 (app/router.tsx).
@@ -15,7 +20,8 @@ import styles from './WorldPage.module.css'
  * 캐릭터·펫은 서버에 저장한 값(GET /api/me)으로 그리고, 고르면 서버에 저장한다. 내 정보를 받는 동안이나 받지 못했을 때는
  * 이 브라우저(localStorage)에 기억한 값으로 그린다. 내 아바타 머리 위에는 내 닉네임을 띄운다(받기 전에는 띄우지 않음).
  * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 오른쪽 위에 안내한다 (RealtimeNotice).
- * 캘린더는 게시판 앞에서 F를 누르거나 오른쪽 위 [캘린더]로 연다 (IslandCalendar).
+ * 캘린더는 게시판 앞에서 F를 누르거나 오른쪽 위 [캘린더]로 열고(IslandCalendar), AI 섬지기는 오른쪽 아래 버튼으로 연다(IslandAi).
+ * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다.
  * 다른 사람 아바타(실시간 동기화)는 world/sync가 붙으면 그린다.
  */
 export function WorldPage() {
@@ -29,9 +35,26 @@ export function WorldPage() {
   const [leaving, setLeaving] = useState(false)
   const [logoutError, setLogoutError] = useState<string | null>(null)
   const island = useCurrentIsland()
-  const [calendarOpen, setCalendarOpen] = useState(false)
-  const openCalendar = useCallback(() => setCalendarOpen(true), [])
-  const closeCalendar = useCallback(() => setCalendarOpen(false), [])
+  const [openWindow, setOpenWindow] = useState<OpenWindow | null>(null)
+  const openCalendar = useCallback(
+    (newScheduleTitle?: string) => setOpenWindow({ kind: 'calendar', newScheduleTitle }),
+    [],
+  )
+  // 제목 없이 처음 화면으로 연다: [캘린더] 바로가기와 게시판 앞 [F]
+  const showCalendar = useCallback(() => openCalendar(), [openCalendar])
+  const openAi = useCallback(() => setOpenWindow({ kind: 'ai' }), [])
+  // 닫기는 그 창이 아직 떠 있을 때만 닫는다: AI 창은 캘린더로 넘기면서(onOpenCalendar) 곧바로 자기 onClose도 부른다.
+  const closeCalendar = useCallback(
+    () => setOpenWindow((w) => (w?.kind === 'calendar' ? null : w)),
+    [],
+  )
+  const closeAi = useCallback(() => setOpenWindow((w) => (w?.kind === 'ai' ? null : w)), [])
+  const windowOpen = openWindow !== null
+
+  useEffect(() => {
+    setMovementBlocked(windowOpen)
+    return () => setMovementBlocked(false)
+  }, [windowOpen])
 
   const look = server.look ?? { character, pet }
   // 서버 값이 있으면 서버에 저장하고, 다음에 받는 동안 보일 값도 같게 이 브라우저에 기억한다.
@@ -53,7 +76,7 @@ export function WorldPage() {
     }
   }
   const islandError = island.failed
-    ? '섬 정보를 불러오지 못해 캘린더를 열 수 없어요. 새로고침해 주세요.'
+    ? '섬 정보를 불러오지 못해 캘린더와 AI 섬지기를 열 수 없어요. 새로고침해 주세요.'
     : null
   const error = logoutError ?? server.error ?? islandError
 
@@ -67,7 +90,7 @@ export function WorldPage() {
           <button
             type="button"
             className={styles.topButton}
-            onClick={openCalendar}
+            onClick={showCalendar}
             disabled={island.islandId === null}
           >
             캘린더
@@ -89,10 +112,19 @@ export function WorldPage() {
         )}
       </div>
       <IslandCalendar
-        open={calendarOpen}
+        calendar={openWindow?.kind === 'calendar' ? openWindow : null}
         islandId={island.islandId}
-        onOpen={openCalendar}
+        canOpen={!windowOpen}
+        onOpen={showCalendar}
         onClose={closeCalendar}
+      />
+      <IslandAi
+        open={openWindow?.kind === 'ai'}
+        islandId={island.islandId}
+        canOpen={!windowOpen}
+        onOpen={openAi}
+        onClose={closeAi}
+        onOpenCalendar={openCalendar}
       />
     </main>
   )
