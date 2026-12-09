@@ -36,8 +36,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RecordApplicationEvents
 class IslandThemeApiTest {
 
-    static final long OWNER = 8701;
-    static final long MEMBER = 8702;
+    static final long OWNER = 7801;
+    static final long MEMBER = 7802;
 
     @Autowired
     MockMvc mockMvc;
