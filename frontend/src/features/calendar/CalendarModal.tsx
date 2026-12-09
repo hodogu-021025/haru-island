@@ -133,6 +133,7 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
   const [showRecords, setShowRecords] = useState(loadShowRecords)
   const [tab, setTab] = useState<'calendar' | 'trip'>('calendar')
   const [tripView, setTripViewState] = useState<TripView>({ mode: 'list' })
+  const calendarRef = useRef<FullCalendar>(null)
   const schedules = useSchedules(islandId, range)
   const records = useDailyRecords(range, showRecords)
   const trips = useTrips(islandId, range)
@@ -357,6 +358,14 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
               onViewChange={setTripView}
               canDiscard={canDiscard}
               onDirtyChange={setDirty}
+              onMakeSchedule={(title, date) => {
+                // 메모를 쓰던 중이면 묻는다. 여행 탭을 떠나면 그 화면이 닫히기 때문이다.
+                if (!canDiscard()) return
+                setEditor({ mode: 'create', form: newScheduleForm(date, addDays(date, 1), title) })
+                setTab('calendar')
+                // 달력도 그 날짜가 있는 달로 넘긴다. 보던 여행은 그대로라 여행 탭으로 돌아오면 이어서 본다.
+                calendarRef.current?.getApi().gotoDate(date)
+              }}
             />
           </div>
         )}
@@ -369,6 +378,7 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
               </p>
             )}
             <FullCalendar
+              ref={calendarRef}
               plugins={[dayGridPlugin, interactionPlugin]}
               initialView="dayGridMonth"
               locale={koLocale}
