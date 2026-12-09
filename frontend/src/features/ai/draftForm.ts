@@ -108,6 +108,17 @@ export function validateForm(form: DraftForm): string | null {
 }
 
 /**
+ * 일정이 이미 지났으면 알려 줄 문구, 아니면 null. 막지는 않는다 (지난 일정을 적어 두는 것도 된다).
+ * 연도 없이 말한 "12월 1일"을 AI가 올해로 볼지 내년으로 볼지 일정하지 않아서, 사용자가 확인 화면에서 알아차리게 한다.
+ * 종일 일정은 끝 날짜가 오늘보다 앞일 때, 시간 일정은 끝 시각이 지금 이전일 때 지난 것으로 본다.
+ */
+export function pastNotice(form: DraftForm, now: Date = new Date()): string | null {
+  if (!form.end) return null
+  const past = form.allDay ? form.end < toDateString(now) : form.end <= toDateTimeLocal(now)
+  return past ? '이미 지난 날짜예요. 날짜가 맞는지 확인해 주세요.' : null
+}
+
+/**
  * 확인 화면 입력값을 일정 생성 API에 보낼 모양으로 바꾼다 ([등록]에서 씀).
  * 시각은 UTC ISO 문자열, 종일 일정의 endDate는 포함하지 않는 다음 날로 되돌린다.
  * validateForm을 통과한 값만 넘긴다 (빈 날짜는 Invalid Date가 된다).

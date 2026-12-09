@@ -29,6 +29,18 @@ class ScheduleQueryLlmTest {
     }
 
     @Test
+    @DisplayName("기간 프롬프트의 이번 달·다음 달은 한국 날짜로 정하고, 31일에도 다음 달 말일을 맞게 적는다")
+    void rangePromptHasThisAndNextMonth() {
+        // UTC 2027-01-30 15:30 = 한국 2027-01-31 00:30. 1월 31일에서 한 달 뒤는 2월 28일까지다.
+        String prompt = ScheduleQueryLlm.rangePrompt(
+                Instant.parse("2027-01-30T15:30:00Z").atZone(AppTime.ZONE));
+
+        assertThat(prompt)
+                .contains("이번 달: 2027년 1월 (2027-01-01 ~ 2027-01-31)")
+                .contains("다음 달: 2027년 2월 (2027-02-01 ~ 2027-02-28)");
+    }
+
+    @Test
     @DisplayName("일정 목록에는 한국 시각, 종일 여부, 제목만 넣고, 제목의 줄바꿈은 한 줄로 만든다")
     void answerMessageListsSchedules() {
         List<ScheduleSummary> schedules = List.of(
