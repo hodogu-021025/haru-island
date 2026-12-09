@@ -34,7 +34,6 @@ public class LoginController {
                 .header(
                         HttpHeaders.SET_COOKIE,
                         refreshCookie.of(result.refreshToken()).toString())
-                .body(new LoginResponse(
-                        result.accessToken().value(), result.accessToken().expiresAt()));
+                .body(LoginResponse.of(result.accessToken()));
     }
 }

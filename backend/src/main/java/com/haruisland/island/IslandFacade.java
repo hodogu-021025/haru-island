@@ -1,6 +1,7 @@
 package com.haruisland.island;
 
 import com.haruisland.island.service.IslandService;
+import com.haruisland.island.service.IslandWithdrawalService;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Component;
 public class IslandFacade {
 
     private final IslandService islandService;
+    private final IslandWithdrawalService withdrawalService;
 
     /**
      * 그 섬의 멤버(섬장 포함)인지 확인한다. 섬 멤버 확인은 이 메서드 하나로만 한다.
@@ -56,5 +58,21 @@ public class IslandFacade {
     /** 전체 섬 수. 예: 관리자 대시보드 통계. */
     public long countIslands() {
         return islandService.countIslands();
+    }
+
+    /**
+     * 탈퇴하는 회원의 섬 데이터를 지운다: 섬원으로 속한 섬에서 나가고, 내 섬(소속·초대·링크·일정·여행·채팅 포함)을 지우고, 받은 대기 중 초대를
+     * 취소한다. 내 섬의 섬원은 각자 "혼자" 상태로 돌아간다.
+     *
+     * <p><b>탈퇴 처리와 같은 트랜잭션 안에서 불러야 한다.</b> 트랜잭션 밖에서 부르면 {@code IllegalTransactionStateException}이 난다.
+     * 탈퇴가 롤백되면 삭제도 함께 취소된다. 빠진 사람마다 {@link IslandMemberRemovedEvent}를 발행하므로, 그 섬에 들어가 있던 섬원의 연결은 커밋
+     * 뒤에 실시간 기능이 정리한다.
+     *
+     * <p>지울 것이 없으면 아무것도 하지 않으므로 여러 번 불러도 된다.
+     *
+     * @param userId 탈퇴하는 회원의 id
+     */
+    public void deleteUserData(Long userId) {
+        withdrawalService.deleteUserData(userId);
     }
 }

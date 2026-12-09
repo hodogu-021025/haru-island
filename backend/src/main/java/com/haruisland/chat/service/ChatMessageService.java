@@ -1,19 +1,29 @@
 package com.haruisland.chat.service;
 
+import com.haruisland.auth.domain.User;
 import com.haruisland.chat.domain.ChatMessage;
+import com.haruisland.chat.dto.ChatMessageEvent;
 import com.haruisland.chat.dto.ChatMessageListResponse;
 import com.haruisland.chat.dto.ChatMessageResponse;
+import com.haruisland.chat.dto.ChatSendRequest;
 import com.haruisland.chat.repository.ChatMessageRepository;
+import com.haruisland.chat.repository.ChatUserRepository;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
+import com.haruisland.common.ratelimit.RateLimitProperties;
+import com.haruisland.common.ratelimit.RateLimiter;
+import com.haruisland.common.time.AppTime;
 import com.haruisland.island.IslandFacade;
+import com.haruisland.island.domain.IslandErrorCode;
+import com.haruisland.world.WorldFacade;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 전체 채팅 기록 조회 (specs/chat.md). */
+/** 전체 채팅: 보내기와 기록 조회 (specs/chat.md). */
 @Service
 @RequiredArgsConstructor
 public class ChatMessageService {
@@ -21,11 +31,21 @@ public class ChatMessageService {
     /** 한 번에 읽을 수 있는 최대 개수 (specs/chat.md의 size=50). 주소창으로 더 큰 수를 보낼 수 있어 서버에서 막는다. */
     public static final int MAX_SIZE = 50;
 
+    /** 호출 제한 이름. 기능마다 다르게 지어 횟수를 나눠 쓰지 않는다 (specs/rate-limit.md). */
+    private static final String RATE_LIMIT_NAME = "chat";
+
     private final ChatMessageRepository chatMessageRepository;
+    private final ChatUserRepository chatUserRepository;
     private final IslandFacade islandFacade;
+    private final WorldFacade worldFacade;
+    private final RateLimiter rateLimiter;
+    private final RateLimitProperties rateLimits;
+    private final AppTime appTime;
+    private final ApplicationEventPublisher events;
 
     @Transactional(readOnly = true)
     public ChatMessageListResponse list(Long islandId, Long userId, Long before, int size) {
+        // 기록 조회는 REST라 접속 중이 아니어도 본다. 그래서 "들어가 있는지"가 아니라 멤버인지를 확인한다.
         islandFacade.requireMember(islandId, userId);
 
         if (size < 1 || size > MAX_SIZE) {
@@ -40,5 +60,28 @@ public class ChatMessageService {
         // DB는 인덱스 방향대로 최신부터 주지만, 화면은 위가 오래된 것이다. 화면이 그대로 그릴 수 있게 서버가 뒤집어 준다.
         return new ChatMessageListResponse(
                 messages.stream().map(ChatMessageResponse::from).toList().reversed());
+    }
+
+    /** 전체 채팅 보내기. 저장한 뒤 커밋되면 {@link ChatMessageSentEvent}로 섬에 뿌린다 (specs/chat.md). */
+    @Transactional
+    public void send(Long islandId, Long userId, ChatSendRequest request) {
+        // 멤버인지가 아니라 "지금 그 섬에 들어가 있는지"를 본다 (specs/chat.md "보내는 것도 확인합니다").
+        // 구독만 막으면 다른 섬에 있는 멤버가 /app/island/{islandId}/chat 으로 남의 섬에 보낼 수 있다.
+        // 섬에 들어갈 때 멤버인지는 IslandEnterService가 이미 확인했고, isIn은 메모리만 보므로 메시지마다 불러도 된다.
+        // 연결은 끊지 않고 /user/queue/errors로 알린다 (specs/errors.md "정상 사용 중에도 생길 수 있는 오류").
+        if (!worldFacade.isIn(userId, islandId)) {
+            throw new BusinessException(IslandErrorCode.NOT_ISLAND_MEMBER);
+        }
+
+        rateLimiter.checkUser(RATE_LIMIT_NAME, userId, rateLimits.chat());
+
+        User sender = chatUserRepository
+                .findById(userId)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND, "보낸 사람을 찾을 수 없습니다"));
+
+        ChatMessage saved =
+                chatMessageRepository.save(new ChatMessage(islandId, sender, request.content(), appTime.now()));
+
+        events.publishEvent(new ChatMessageSentEvent(islandId, ChatMessageEvent.from(saved)));
     }
 }

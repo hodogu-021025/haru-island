@@ -228,6 +228,26 @@ class InquiryApiTest {
     }
 
     @Test
+    @DisplayName("열린 문의가 꽉 차 409를 받은 시도는 시간당 횟수에 세지 않는다")
+    void conflictDoesNotUseRateLimit() throws Exception {
+        long userId = insertUser();
+        for (int i = 0; i < 5; i++) {
+            write(userId, "ETC", "문의 " + i, "내용").andExpect(status().isCreated());
+        }
+        // 꽉 찬 상태로 시간당 한도(10)보다 많이 다시 시도한다.
+        for (int i = 0; i < 10; i++) {
+            write(userId, "ETC", "다시 시도 " + i, "내용").andExpect(status().isConflict());
+        }
+
+        // 하나가 닫히면 바로 쓸 수 있다 (실제로 쓴 것은 5건뿐이라 429가 아님).
+        jdbcTemplate.update(
+                "UPDATE inquiries SET status = 'CLOSED' WHERE id = (SELECT min(id) FROM inquiries WHERE user_id = ?)",
+                userId);
+        write(userId, "ETC", "여섯째", "내용").andExpect(status().isCreated());
+        assertThat(countOf(userId)).isEqualTo(6);
+    }
+
+    @Test
     @DisplayName("로그인하지 않으면 쓰기·목록·상세 모두 401")
     void requiresLogin() throws Exception {
         mockMvc.perform(post("/api/inquiries")

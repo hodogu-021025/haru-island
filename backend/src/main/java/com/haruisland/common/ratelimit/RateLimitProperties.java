@@ -11,7 +11,7 @@ import org.springframework.validation.annotation.Validated;
  *
  * <p>값이 빠지면 서버가 뜰 때 바로 실패합니다.
  *
- * @param publicApi 닉네임 확인·회원가입·구글 가입·로그인 요청, IP 기준
+ * @param publicApi 닉네임 확인·회원가입·구글 가입·로그인 요청과 구글 로그인 시작, IP 기준
  * @param loginFailure 로그인 실패: {@code window} 안에 {@code limit}번 실패하면 {@code window} 동안 막음, 이메일+IP 기준
  * @param inviteLink 초대 링크 정보 조회, IP 기준
  * @param aiPerMinute AI 초안·조회, 사용자 기준

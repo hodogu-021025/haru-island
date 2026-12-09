@@ -236,7 +236,7 @@ class PaymentApiTest {
         String orderId = createOrder(userId);
         given(tossPaymentsClient.confirm(anyString(), anyString(), anyLong()))
                 .willReturn(new TossResult.Unknown("ResourceAccessException"));
-        given(tossPaymentsClient.lookup(PAYMENT_KEY))
+        given(tossPaymentsClient.lookup(PAYMENT_KEY, orderId))
                 .willReturn(new TossResult.Approved(PAYMENT_KEY, orderId, 1000, APPROVED_AT));
 
         confirmRequest(userId, orderId, 1000)
@@ -253,7 +253,8 @@ class PaymentApiTest {
         String orderId = createOrder(userId);
         given(tossPaymentsClient.confirm(anyString(), anyString(), anyLong()))
                 .willReturn(new TossResult.Unknown("ResourceAccessException"));
-        given(tossPaymentsClient.lookup(anyString())).willReturn(new TossResult.Unknown("ResourceAccessException"));
+        given(tossPaymentsClient.lookup(anyString(), anyString()))
+                .willReturn(new TossResult.Unknown("ResourceAccessException"));
 
         confirmRequest(userId, orderId, 1000)
                 .andExpect(status().isBadGateway())
@@ -265,6 +266,48 @@ class PaymentApiTest {
         tossApproves(orderId, 1000);
         confirmRequest(userId, orderId, 1000).andExpect(status().isOk());
         assertThat(balanceOf(userId)).isEqualTo(100L);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("토스 승인 뒤 반영이 실패하면(지갑 없음 등) 다시 시도하라는 502이고 주문은 READY로 남는다. 다시 승인하면 이어서 재화가 들어온다")
+    void approveFailsAfterToss(CapturedOutput output) throws Exception {
+        // 반영 트랜잭션이 실제로 롤백되는지 봐야 하므로 테스트 트랜잭션으로 감싸지 않는다.
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        long userId = tx.execute(status -> insertUserWithBalance(0));
+        try {
+            String orderId = paymentService.createOrder(userId, packageId()).orderId();
+            // 반영 중 업무 규칙이 아닌 예외가 나게 지갑을 없앤다 (DB 연결 끊김 같은 경우를 대신함).
+            jdbcTemplate.update("DELETE FROM wallets WHERE user_id = ?", userId);
+            tossApproves(orderId, 1000);
+
+            confirmRequest(userId, orderId, 1000)
+                    .andExpect(status().isBadGateway())
+                    .andExpect(jsonPath("$.code").value("PAYMENT_CONFIRM_FAILED"))
+                    .andExpect(jsonPath("$.message").value("결제 결과를 반영하지 못했습니다. 잠시 후 다시 시도해 주세요"));
+
+            assertThat(output).contains("토스 승인 뒤 반영하지 못함").contains(orderId);
+            assertThat(paymentRow(orderId)).containsEntry("status", "READY");
+            assertThat(chargeCount(userId)).isZero();
+
+            // 원인이 풀린 뒤 같은 값으로 다시 승인하면 (토스는 같은 승인 결과를 줌) 이어서 처리된다.
+            jdbcTemplate.update(
+                    "INSERT INTO wallets (user_id, balance, created_at, updated_at) VALUES (?, 0, now(), now())",
+                    userId);
+            confirmRequest(userId, orderId, 1000)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.balance").value(100));
+
+            assertThat(paymentRow(orderId)).containsEntry("status", "DONE");
+            assertThat(balanceOf(userId)).isEqualTo(100L);
+            assertThat(chargeCount(userId)).isOne();
+        } finally {
+            // 이 테스트는 실제로 커밋하므로 직접 지운다.
+            jdbcTemplate.update("DELETE FROM currency_ledger WHERE user_id = ?", userId);
+            jdbcTemplate.update("DELETE FROM payments WHERE user_id = ?", userId);
+            jdbcTemplate.update("DELETE FROM wallets WHERE user_id = ?", userId);
+            jdbcTemplate.update("DELETE FROM users WHERE id = ?", userId);
+        }
     }
 
     @Test
@@ -464,7 +507,7 @@ class PaymentApiTest {
             }
             return new TossResult.Unknown("IDEMPOTENT_REQUEST_PROCESSING");
         });
-        given(tossPaymentsClient.lookup(anyString())).willReturn(new TossResult.Unknown("IN_PROGRESS"));
+        given(tossPaymentsClient.lookup(anyString(), anyString())).willReturn(new TossResult.Unknown("IN_PROGRESS"));
         ConfirmPaymentRequest request = new ConfirmPaymentRequest(PAYMENT_KEY, orderId, 1000L);
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {

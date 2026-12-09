@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,6 +38,9 @@ class AdminStatsApiTest {
     private static final long WITHDRAWN_ID = 9504;
     private static final long MEMBER_ID = 9505;
 
+    /** NOW의 한국 날짜로 센 오늘 접속자 키. 섬 입장으로 세는 것은 world 테스트가 보고, 여기서는 비워 두고 0이 오는지만 본다. */
+    private static final String VISITORS_KEY = "dau:20270310";
+
     @Autowired
     MockMvc mockMvc;
 
@@ -46,12 +50,16 @@ class AdminStatsApiTest {
     @Autowired
     MutableClock clock;
 
+    @Autowired
+    StringRedisTemplate redisTemplate;
+
     @MockitoBean
     AiFacade aiFacade;
 
     @BeforeEach
     void setUp() {
         clock.fixAt(NOW);
+        redisTemplate.delete(VISITORS_KEY);
         jdbcTemplate.update("DELETE FROM users WHERE id IN (?, ?, ?)", TODAY_ID, YESTERDAY_ID, WITHDRAWN_ID);
         insertUser(ADMIN_ID, "통계관리자", "ADMIN", Instant.parse("2026-12-01T00:00:00Z"));
         insertUser(MEMBER_ID, "통계주민", "USER", Instant.parse("2026-12-01T00:00:00Z"));
@@ -61,6 +69,7 @@ class AdminStatsApiTest {
     @AfterEach
     void cleanUp() {
         clock.reset();
+        redisTemplate.delete(VISITORS_KEY);
         // 이 테스트는 실제로 커밋하므로, 넣은 섬·문의·회원을 직접 지운다.
         jdbcTemplate.update("DELETE FROM inquiries WHERE user_id IN (?, ?)", TODAY_ID, MEMBER_ID);
         jdbcTemplate.update("DELETE FROM island_members WHERE user_id IN (?, ?)", TODAY_ID, MEMBER_ID);
@@ -102,7 +111,7 @@ class AdminStatsApiTest {
 
         String after = mockMvc.perform(get("/api/admin/stats"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.todayVisitors").doesNotExist())
+                .andExpect(jsonPath("$.todayVisitors").value(0))
                 .andExpect(jsonPath("$.openReports").doesNotExist())
                 .andExpect(jsonPath("$.ai.calls").value(12))
                 .andExpect(jsonPath("$.ai.providerRequests").value(10))

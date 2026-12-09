@@ -28,12 +28,18 @@ public class IslandSubscriptionGuard implements StompSubscriptionGuard {
 
     @Override
     public void check(AuthUser user, String destination) {
+        Long islandId = islandIdOf(destination);
+        if (islandId != null) {
+            islandFacade.requireMember(islandId, user.userId());
+        }
+    }
+
+    /** 섬 채널이면 섬 번호, 아니면 null ({@link IslandSubscribeRecheck}도 쓴다). 번호를 읽지 못하는 섬 채널 주소는 없는 섬(-1)과 같게 본다. */
+    static Long islandIdOf(String destination) {
         if (destination == null || !destination.startsWith(ISLAND_TOPIC_PREFIX)) {
-            return;
+            return null;
         }
         Matcher matcher = ISLAND_TOPIC.matcher(destination);
-        // 번호가 아닌 주소는 없는 섬과 같게 본다.
-        Long islandId = matcher.matches() ? Long.valueOf(matcher.group(1)) : -1L;
-        islandFacade.requireMember(islandId, user.userId());
+        return matcher.matches() ? Long.valueOf(matcher.group(1)) : -1L;
     }
 }

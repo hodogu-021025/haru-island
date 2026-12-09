@@ -1,6 +1,7 @@
 package com.haruisland.shop;
 
 import com.haruisland.shop.service.OwnedItemService;
+import com.haruisland.shop.service.ShopCatalogService;
 import com.haruisland.shop.service.WalletService;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,7 @@ public class ShopFacade {
 
     private final WalletService walletService;
     private final OwnedItemService ownedItemService;
+    private final ShopCatalogService shopCatalogService;
 
     /**
      * 탈퇴하는 회원의 상점 데이터를 지운다: 보유 아이템(user_items)과 지갑. 재화 내역(currency_ledger)은 추가만 하는 기록이라 남긴다.
@@ -29,6 +31,8 @@ public class ShopFacade {
      * @param userId 탈퇴하는 회원의 id
      */
     public void deleteUserData(Long userId) {
+        // 지갑을 먼저 잠가, 진행 중인 구매(지갑을 잠그고 아이템을 넣음)가 끝난 뒤에 지운다.
+        walletService.lockWallet(userId);
         ownedItemService.deleteOwnedItems(userId);
         walletService.deleteWallet(userId);
     }
@@ -51,5 +55,24 @@ public class ShopFacade {
             return true;
         }
         return ownedItemService.ownsTheme(userId, themeItemId);
+    }
+
+    /**
+     * 섬 테마 아이템의 이름. 3D 화면이 하늘·바다·조명 색 묶음을 고르는 이름(items.asset_key, 예: {@code sunset})이다. 섬 조회 응답, 섬 입장
+     * 스냅샷, 테마가 바뀔 때 보내는 {@code THEME}에 넣는다 (specs/shop.md "아이템 구매"의 섬 테마 적용).
+     *
+     * <ul>
+     *   <li>{@code themeItemId}가 {@code null}(기본 테마)이면 null.
+     *   <li>판매를 끝낸 테마도 이름을 준다 (이미 적용한 섬이 있을 수 있음).
+     *   <li>없는 아이템이나 테마가 아닌 아이템이면 예외 없이 null. 화면은 null을 기본 테마로 그린다.
+     * </ul>
+     *
+     * @param themeItemId 섬에 적용한 테마 아이템의 id ({@code islands.theme_item_id})
+     */
+    public String themeName(Long themeItemId) {
+        if (themeItemId == null) {
+            return null;
+        }
+        return shopCatalogService.themeName(themeItemId);
     }
 }

@@ -64,12 +64,15 @@ function Prop({ model, x, z, rotation = 0 }: (typeof PROPS)[number]) {
   )
 }
 
-/** 섬을 둘러싼 바다. 땅 블록(높이 TILE_HEIGHT)의 아래쪽 절반이 잠긴다. */
-export function Sea() {
+/**
+ * 섬을 둘러싼 바다. 땅 블록(높이 TILE_HEIGHT)의 아래쪽 절반이 잠긴다.
+ * @param color 바다 색 (섬 테마)
+ */
+export function Sea({ color }: { color: string }) {
   return (
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -TILE_HEIGHT / 2, 0]} receiveShadow>
       <planeGeometry args={[400, 400]} />
-      <meshStandardMaterial color="#4fb3d9" roughness={0.6} />
+      <meshStandardMaterial color={color} roughness={0.6} />
     </mesh>
   )
 }

@@ -171,9 +171,17 @@ class StompConnectTest {
                 "/topic/island/1/mov?",
                 "/queue/**",
                 "/queue/island/snapshot-userabc",
-                "/user/queue/**"
+                "/user/queue/**",
+                // 빈 칸·끝의 /·공백·점·퍼센트가 든 주소: 섬 채널 확인이 주소를 기능과 다르게 읽을 여지가 있어 모양에서 막는다
+                "/topic//island/1/move",
+                "/topic/island/1/move/",
+                "/topic/island/1/move ",
+                "/topic/island/1/../2/move",
+                "/topic/island/%31/move",
+                "/topic",
+                "/user/queue"
             })
-    @DisplayName("패턴 주소와 /queue 직접 구독은 ACCESS_DENIED로 끊긴다 (브로커가 Ant 패턴으로 해석해 남의 섬·개인 큐를 받게 됨)")
+    @DisplayName("패턴 주소, /queue 직접 구독, 모양이 이상한 주소는 ACCESS_DENIED로 끊긴다 (브로커가 Ant 패턴으로 해석해 남의 섬·개인 큐를 받게 됨)")
     void rejectsPatternAndRawQueueSubscriptions(String destination) throws Exception {
         given(verifier.verify("good-token")).willReturn(new VerifiedToken(new AuthUser(7L, Role.USER), EXPIRES_AT));
 
@@ -308,6 +316,13 @@ class StompConnectTest {
                 session.sendMessage(new TextMessage(frame));
                 String reply = replies.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
                 collected.add(reply == null ? "(응답 없음)" : reply);
+                if (reply != null && reply.startsWith("CONNECTED")) {
+                    // Spring은 거부할 때 ERROR 프레임을 보내고 바로 연결을 닫는다. 그 순간 다른 스레드가 아직 CONNECTED를 보내는 중이면
+                    // ERROR는 보내지지 않고 대기열에 들어가는데, 닫기는 대기열을 비우지 않아 ERROR가 사라진다 (Spring의
+                    // ConcurrentWebSocketSessionDecorator). 이 테스트는 우리 거부 규칙을 보려는 것이라, CONNECTED 전송이 끝날 틈을 둔다.
+                    // 실제로도 드물게 생길 수 있어 프론트는 사유 없이 닫히는 경우를 따로 처리한다 (specs/world.md).
+                    Thread.sleep(200);
+                }
             }
             return collected;
         } finally {

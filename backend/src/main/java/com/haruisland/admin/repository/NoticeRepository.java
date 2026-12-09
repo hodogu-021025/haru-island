@@ -33,7 +33,7 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
     /** 보이는 고정 안 된 공지 중 {@code beforeId}보다 오래된 것, 최근 것부터 (다음 쪽). */
     List<Notice> findByPinnedFalseAndDeletedAtIsNullAndIdLessThanOrderByIdDesc(Long beforeId, Limit limit);
 
-    /** 고정된 공지 수. 지운 공지는 고정이 풀려 있어(DB 제약) 결과는 같지만, 조건을 넣어야 보이는 공지 부분 인덱스(idx_notices_visible)를 탄다. */
+    /** 고정된 공지 수. 지운 공지는 DB 제약으로 고정이 풀려 있지만, 보이는 공지만 세는 뜻을 드러내고 보이는 공지 인덱스를 쓰도록 함께 거른다. */
     long countByPinnedTrueAndDeletedAtIsNull();
 
     /**

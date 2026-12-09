@@ -5,6 +5,7 @@ import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -14,4 +15,11 @@ public interface IslandRepository extends JpaRepository<Island, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select i from Island i where i.id = :islandId")
     Optional<Island> findByIdForUpdate(@Param("islandId") Long islandId);
+
+    Optional<Island> findByOwnerId(Long ownerId);
+
+    /** 섬 행을 지운다. 소속·초대·링크·일정·여행·채팅은 DB의 ON DELETE CASCADE로 함께 지워진다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from Island i where i.id = :islandId")
+    int deleteByIdInBulk(@Param("islandId") Long islandId);
 }

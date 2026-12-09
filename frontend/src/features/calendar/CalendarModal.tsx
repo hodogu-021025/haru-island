@@ -8,12 +8,14 @@ import {
   DailyRecordPanel,
   isWritableDate,
   moodInfo,
+  MoodSummary,
   useDailyRecords,
   type DailyRecord,
 } from '@/features/record'
 import { getApiError } from '@/shared/api'
-import { toDateString } from '@/shared/lib'
+import { toDateString, useDialogFocus } from '@/shared/lib'
 import type { Schedule } from './api'
+import { useCalendarLiveUpdates } from './liveUpdates'
 import { useSchedules } from './queries'
 import type { Trip } from './tripApi'
 import { useTrips } from './tripQueries'
@@ -131,8 +133,12 @@ function CalendarPanel({
   initialDate,
 }: Omit<CalendarModalProps, 'open'>) {
   const headingId = useId()
+  const panelRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(panelRef)
   const sideRef = useRef<HTMLDivElement>(null)
   const [range, setRange] = useState<{ from: string; to: string } | null>(null)
+  // 달력이 보여 주는 달 (range는 앞뒤 달 날짜까지 포함한 6주라 따로 둔다). 기분 모음이 이 달만 센다.
+  const [month, setMonth] = useState<{ from: string; to: string } | null>(null)
   const [editorState, setEditorState] = useState<Editor | null>(() => {
     if (newScheduleTitle === undefined) return null
     const today = toDateString(new Date())
@@ -143,9 +149,11 @@ function CalendarPanel({
   const [showRecords, setShowRecords] = useState(loadShowRecords)
   const [tab, setTab] = useState<'calendar' | 'trip'>('calendar')
   const [tripView, setTripViewState] = useState<TripView>({ mode: 'list' })
+  const calendarRef = useRef<FullCalendar>(null)
   const schedules = useSchedules(islandId, range)
   const records = useDailyRecords(range, showRecords)
   const trips = useTrips(islandId, range)
+  useCalendarLiveUpdates(islandId)
 
   const events = useMemo(
     () => [...(trips.data ?? []).map(tripToEvent), ...(schedules.data ?? []).map(toEvent)],
@@ -183,7 +191,8 @@ function CalendarPanel({
   // Esc는 입력 화면(여행 탭에서는 목록이 아닌 화면)이 열려 있으면 그것부터 닫고, 아니면 모달을 닫는다.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      // 여행 화면의 메뉴·검색 결과가 먼저 Esc를 받아 닫았으면(preventDefault) 모달은 그대로 둔다.
+      if (event.key !== 'Escape' || event.defaultPrevented) return
       if (!canDiscard()) return
       if (tab === 'trip' && tripView.mode !== 'list') {
         setTripViewState({ mode: 'list' })
@@ -210,11 +219,19 @@ function CalendarPanel({
     setTab(next)
   }
 
-  // 좁은 화면에서는 입력 화면이 달력 아래에 열리므로, 열리면 그 화면이 보이게 내린다.
+  // 창을 어디로 스크롤할지 정한다.
+  // - 좁은 화면에서는 입력 화면이 달력 아래에 열리므로, 달력 탭에서 입력 화면이 열리거나 입력 화면이 열린 채 달력 탭으로 오면 그 화면이 보이게 내린다.
+  // - 그 밖에 탭을 바꾸면 맨 위로 올린다. 앞 탭에서 내려 둔 만큼 내려간 채 열리면 제목·탭이 가려진다 (세로가 낮은 화면).
+  const shownTab = useRef(tab)
   useEffect(() => {
-    if (!openedKey || !window.matchMedia(NARROW_QUERY).matches) return
-    sideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [openedKey])
+    const tabChanged = shownTab.current !== tab
+    shownTab.current = tab
+    if (tab === 'calendar' && openedKey && window.matchMedia(NARROW_QUERY).matches) {
+      sideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    } else if (tabChanged) {
+      panelRef.current?.scrollTo({ top: 0 })
+    }
+  }, [openedKey, tab])
 
   const close = () => {
     if (canDiscard()) onClose()
@@ -224,6 +241,11 @@ function CalendarPanel({
     const from = toDateString(info.start)
     const to = toDateString(info.end)
     setRange((prev) => (prev?.from === from && prev.to === to ? prev : { from, to }))
+    const monthFrom = toDateString(info.view.currentStart)
+    const monthTo = toDateString(info.view.currentEnd)
+    setMonth((prev) =>
+      prev?.from === monthFrom && prev.to === monthTo ? prev : { from: monthFrom, to: monthTo },
+    )
     // 다른 달로 넘기면 보던 일정 화면을 닫는다. 닫지 않으면 그 달로 돌아왔을 때 닫혔던 화면이 저절로 다시 열린다.
     // 보기 화면에는 쓰던 내용이 없으므로 setEditor(쓰던 내용 표시도 지움)를 거치지 않고 상태만 바꾼다.
     setEditorState((prev) => (prev?.mode === 'view' ? null : prev))
@@ -291,7 +313,14 @@ function CalendarPanel({
         if (event.target === event.currentTarget) close()
       }}
     >
-      <div className={styles.panel} role="dialog" aria-modal="true" aria-labelledby={headingId}>
+      <div
+        ref={panelRef}
+        className={styles.panel}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={headingId}
+        tabIndex={-1}
+      >
         <header className={styles.header}>
           <h2 id={headingId} className={styles.title}>
             섬 캘린더
@@ -365,6 +394,14 @@ function CalendarPanel({
               onViewChange={setTripView}
               canDiscard={canDiscard}
               onDirtyChange={setDirty}
+              onMakeSchedule={(title, date) => {
+                // 메모를 쓰던 중이면 묻는다. 여행 탭을 떠나면 그 화면이 닫히기 때문이다.
+                if (!canDiscard()) return
+                setEditor({ mode: 'create', form: newScheduleForm(date, addDays(date, 1), title) })
+                setTab('calendar')
+                // 달력도 그 날짜가 있는 달로 넘긴다. 보던 여행은 그대로라 여행 탭으로 돌아오면 이어서 본다.
+                calendarRef.current?.getApi().gotoDate(date)
+              }}
             />
           </div>
         )}
@@ -377,6 +414,7 @@ function CalendarPanel({
               </p>
             )}
             <FullCalendar
+              ref={calendarRef}
               plugins={CALENDAR_PLUGINS}
               initialView="dayGridMonth"
               initialDate={initialDate}
@@ -395,6 +433,10 @@ function CalendarPanel({
               dateClick={onDateClick}
               eventClick={onEventClick}
             />
+            {/* 달을 넘긴 직후 받는 동안에는 앞 달 기록(keepPreviousData)이라, 새 달을 받을 때까지 그리지 않는다. */}
+            {showRecords && month && records.data && !records.isPlaceholderData && (
+              <MoodSummary records={records.data} month={month} />
+            )}
             <p className={styles.hint}>
               {showRecords
                 ? '날짜를 누르면 하루 기록과 새 일정, 일정을 누르면 자세히 볼 수 있어요.'

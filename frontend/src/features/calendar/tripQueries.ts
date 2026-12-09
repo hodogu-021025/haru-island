@@ -9,10 +9,12 @@ import {
   reorderTripDay,
   updateTrip,
   updateTripPlace,
+  type TripDetail,
   type TripInput,
   type TripPlaceInput,
   type TripPlaceUpdate,
 } from './tripApi'
+import { calendarMutationKey } from './queries'
 
 /**
  * 여행 쿼리 키. 실시간 갱신 알림({ type: 'UPDATED', tripId })을 받으면 tripKeys.island(islandId)로
@@ -45,6 +47,7 @@ export function useTrip(islandId: number, tripId: number) {
 export function useCreateTrip(islandId: number) {
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: calendarMutationKey(islandId),
     mutationFn: (input: TripInput) => createTrip(islandId, input),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: tripKeys.island(islandId) }),
   })
@@ -54,6 +57,7 @@ export function useCreateTrip(islandId: number) {
 export function useUpdateTrip(islandId: number) {
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: calendarMutationKey(islandId),
     mutationFn: ({ tripId, input }: { tripId: number; input: TripInput }) =>
       updateTrip(islandId, tripId, input),
     onSettled: () => queryClient.invalidateQueries({ queryKey: tripKeys.island(islandId) }),
@@ -63,6 +67,7 @@ export function useUpdateTrip(islandId: number) {
 export function useDeleteTrip(islandId: number) {
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: calendarMutationKey(islandId),
     mutationFn: (tripId: number) => deleteTrip(islandId, tripId),
     // 지운 여행의 상세는 다시 불러오지 않고 캐시에서 뺀다. tripKeys.island로 무효화하면 열려 있는 상세가 404를 받아
     // 지운 사람에게 "이 여행은 지워졌어요" 화면이 잠깐 보이고, 화면 전환(onDeleted)도 그 요청이 끝날 때까지 늦어진다.
@@ -83,21 +88,50 @@ export function useTripPlaceMutations(islandId: number, tripId: number) {
     queryClient.invalidateQueries({ queryKey: tripKeys.detail(islandId, tripId) })
   return {
     add: useMutation({
+      mutationKey: calendarMutationKey(islandId),
       mutationFn: (input: TripPlaceInput) => addTripPlace(islandId, tripId, input),
       onSettled: refresh,
     }),
     update: useMutation({
+      mutationKey: calendarMutationKey(islandId),
       mutationFn: ({ placeId, update }: { placeId: number; update: TripPlaceUpdate }) =>
         updateTripPlace(islandId, tripId, placeId, update),
       onSettled: refresh,
     }),
     remove: useMutation({
+      mutationKey: calendarMutationKey(islandId),
       mutationFn: (placeId: number) => deleteTripPlace(islandId, tripId, placeId),
       onSettled: refresh,
     }),
+    // 순서는 바로 화면에 반영한다: 끌어다 놓은 줄이 서버 응답을 기다리는 동안 원래 자리로 튀지 않게.
+    // 실패하면 이전 모습으로 되돌리고, 성공·실패 모두 서버 값으로 다시 맞춘다.
     reorder: useMutation({
+      mutationKey: calendarMutationKey(islandId),
       mutationFn: ({ dayNumber, placeIds }: { dayNumber: number; placeIds: number[] }) =>
         reorderTripDay(islandId, tripId, dayNumber, placeIds),
+      onMutate: async ({ dayNumber, placeIds }) => {
+        const key = tripKeys.detail(islandId, tripId)
+        await queryClient.cancelQueries({ queryKey: key })
+        const previous = queryClient.getQueryData<TripDetail>(key)
+        if (previous) {
+          queryClient.setQueryData<TripDetail>(key, {
+            ...previous,
+            days: previous.days.map((day) => {
+              if (day.dayNumber !== dayNumber) return day
+              const byId = new Map(day.places.map((place) => [place.id, place]))
+              const ordered = placeIds.flatMap((id) => byId.get(id) ?? [])
+              // 그사이 장소가 바뀌어 맞지 않으면 그대로 두고 서버 응답(409)을 따른다.
+              return ordered.length === day.places.length ? { ...day, places: ordered } : day
+            }),
+          })
+        }
+        return { previous }
+      },
+      onError: (_error, _input, context) => {
+        if (context?.previous) {
+          queryClient.setQueryData(tripKeys.detail(islandId, tripId), context.previous)
+        }
+      },
       onSettled: refresh,
     }),
   }

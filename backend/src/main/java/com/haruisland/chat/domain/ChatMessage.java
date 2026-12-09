@@ -21,6 +21,8 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ChatMessage {
 
+    public static final int CONTENT_MAX_LENGTH = 200;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -32,7 +34,7 @@ public class ChatMessage {
     @JoinColumn(name = "sender_id", nullable = false, updatable = false)
     private User sender;
 
-    @Column(nullable = false, length = 200)
+    @Column(nullable = false, length = CONTENT_MAX_LENGTH)
     private String content;
 
     @Column(nullable = false)
@@ -44,8 +46,13 @@ public class ChatMessage {
     public ChatMessage(Long islandId, User sender, String content, Instant sentAt) {
         this.islandId = islandId;
         this.sender = sender;
-        this.content = content;
+        this.content = normalizeContent(content);
         this.sentAt = sentAt;
+    }
+
+    /** 저장하고 길이를 셀 때 쓰는 모양. 앞뒤 공백은 떼고 저장한다. */
+    public static String normalizeContent(String content) {
+        return content.strip();
     }
 
     public boolean isWrittenBy(Long userId) {

@@ -25,9 +25,9 @@ public interface IslandInviteRepository extends JpaRepository<IslandInvite, Long
             + " and i.expiresAt > :now order by i.id")
     List<InviteWithUser> findValidSentWithInvitee(@Param("islandId") Long islandId, @Param("now") Instant now);
 
-    /** 내가 받은, 아직 유효한 초대와 보낸 사람. 받은 순서대로. */
+    /** 내가 받은, 아직 유효한 초대와 보낸 사람. 받은 순서대로. 섬 이름을 쓰므로 섬도 함께 읽는다 (초대마다 따로 읽지 않게). */
     @Query("select new com.haruisland.island.repository.InviteWithUser(i, u)"
-            + " from IslandInvite i join User u on u.id = i.inviterId"
+            + " from IslandInvite i join fetch i.island join User u on u.id = i.inviterId"
             + " where i.inviteeId = :inviteeId and i.status = com.haruisland.island.domain.InviteStatus.PENDING"
             + " and i.expiresAt > :now order by i.id")
     List<InviteWithUser> findValidReceivedWithInviter(@Param("inviteeId") Long inviteeId, @Param("now") Instant now);
@@ -47,4 +47,10 @@ public interface IslandInviteRepository extends JpaRepository<IslandInvite, Long
     @Query("update IslandInvite i set i.status = com.haruisland.island.domain.InviteStatus.CANCELED, i.updatedAt = :now"
             + " where i.inviterId = :inviterId and i.status = com.haruisland.island.domain.InviteStatus.PENDING")
     int cancelPendingSentBy(@Param("inviterId") Long inviterId, @Param("now") Instant now);
+
+    /** 그 사람이 받은 대기 중 초대를 모두 취소한다. 탈퇴하면 받을 사람이 없으므로. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update IslandInvite i set i.status = com.haruisland.island.domain.InviteStatus.CANCELED, i.updatedAt = :now"
+            + " where i.inviteeId = :inviteeId and i.status = com.haruisland.island.domain.InviteStatus.PENDING")
+    int cancelPendingReceivedBy(@Param("inviteeId") Long inviteeId, @Param("now") Instant now);
 }

@@ -117,14 +117,14 @@ class TossPaymentsClientTest {
                 .andRespond(withTooManyRequests()
                         .contentType(MediaType.APPLICATION_JSON)
                         .body("{\"code\":\"TOO_MANY_REQUESTS\",\"message\":\"요청이 너무 많습니다\"}"));
-        assertThat(client.lookup("pk_1")).isInstanceOf(TossResult.Unknown.class);
+        assertThat(client.lookup("pk_1", "o")).isInstanceOf(TossResult.Unknown.class);
 
         server.reset();
         server.expect(requestTo(BASE_URL + "/v1/payments/pk_1"))
                 .andRespond(withBadRequest()
                         .contentType(MediaType.APPLICATION_JSON)
                         .body("{\"code\":\"NOT_FOUND_PAYMENT\",\"message\":\"존재하지 않는 결제 입니다\"}"));
-        assertThat(client.lookup("pk_1")).isInstanceOf(TossResult.Unknown.class);
+        assertThat(client.lookup("pk_1", "o")).isInstanceOf(TossResult.Unknown.class);
     }
 
     @Test
@@ -136,17 +136,34 @@ class TossPaymentsClientTest {
                         "{\"paymentKey\":\"pk_1\",\"orderId\":\"o\",\"status\":\"DONE\",\"totalAmount\":1000,"
                                 + "\"approvedAt\":\"2026-12-04T17:00:00+09:00\"}",
                         MediaType.APPLICATION_JSON));
-        assertThat(client.lookup("pk_1")).isInstanceOf(TossResult.Approved.class);
+        assertThat(client.lookup("pk_1", "o")).isInstanceOf(TossResult.Approved.class);
 
         server.reset();
         server.expect(requestTo(BASE_URL + "/v1/payments/pk_1"))
-                .andRespond(withSuccess("{\"status\":\"IN_PROGRESS\"}", MediaType.APPLICATION_JSON));
-        assertThat(client.lookup("pk_1")).isEqualTo(new TossResult.Unknown("IN_PROGRESS"));
+                .andRespond(withSuccess("{\"orderId\":\"o\",\"status\":\"IN_PROGRESS\"}", MediaType.APPLICATION_JSON));
+        assertThat(client.lookup("pk_1", "o")).isEqualTo(new TossResult.Unknown("IN_PROGRESS"));
+
+        server.reset();
+        server.expect(requestTo(BASE_URL + "/v1/payments/pk_1"))
+                .andRespond(withSuccess("{\"orderId\":\"o\",\"status\":\"ABORTED\"}", MediaType.APPLICATION_JSON));
+        assertThat(client.lookup("pk_1", "o")).isEqualTo(new TossResult.Rejected("ABORTED", "결제가 완료되지 않았습니다"));
+    }
+
+    @Test
+    @DisplayName("조회한 결제가 다른 주문의 것이면 거절돼 있어도 결과를 모르는 것이다 (이 주문을 실패로 바꾸지 않게)")
+    void lookupOtherOrderIsUnknown() {
+        server.expect(requestTo(BASE_URL + "/v1/payments/pk_1"))
+                .andRespond(withSuccess(
+                        "{\"paymentKey\":\"pk_1\",\"orderId\":\"other\",\"status\":\"ABORTED\"}",
+                        MediaType.APPLICATION_JSON));
+        assertThat(client.lookup("pk_1", "o"))
+                .isEqualTo(new TossResult.Unknown(TossPaymentsClient.ORDER_MISMATCH_CODE));
 
         server.reset();
         server.expect(requestTo(BASE_URL + "/v1/payments/pk_1"))
                 .andRespond(withSuccess("{\"status\":\"ABORTED\"}", MediaType.APPLICATION_JSON));
-        assertThat(client.lookup("pk_1")).isEqualTo(new TossResult.Rejected("ABORTED", "결제가 완료되지 않았습니다"));
+        assertThat(client.lookup("pk_1", "o"))
+                .isEqualTo(new TossResult.Unknown(TossPaymentsClient.ORDER_MISMATCH_CODE));
     }
 
     @Test
@@ -240,7 +257,7 @@ class TossPaymentsClientTest {
 
         server.reset();
         server.expect(requestTo(BASE_URL + "/v1/payments/pk_1"))
-                .andRespond(withSuccess("{\"status\":\"IN_PROGRESS\"}", MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess("{\"orderId\":\"o\",\"status\":\"IN_PROGRESS\"}", MediaType.APPLICATION_JSON));
         assertThat(client.cancelStatus("pk_1")).isEqualTo(new TossCancelResult.Unknown("IN_PROGRESS"));
 
         server.reset();

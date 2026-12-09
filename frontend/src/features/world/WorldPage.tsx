@@ -1,0 +1,270 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
+import { IslandModal, islandKeys, useIsland } from '@/features/island'
+import { AvatarPicker } from './AvatarPicker'
+import { useServerLook } from './avatar/useServerLook'
+import { useLookStore, type LookChange } from './avatar/lookStore'
+import { useCurrentIsland } from './currentIsland'
+import { setMovementBlocked } from './input/inputStore'
+import { TouchJoystick } from './input/TouchJoystick'
+import { useInteractionStore, type InteractionId } from './interaction/interactionStore'
+import { InteractionPrompt, type InteractionAction } from './InteractionPrompt'
+import { IslandAi } from './IslandAi'
+import { IslandCalendar, type CalendarRequest } from './IslandCalendar'
+import { IslandScene } from './IslandScene'
+import { IslandSwitchButton } from './IslandSwitchButton'
+import { useMemberNames } from './memberNames'
+import { useSpawnPoint } from './spawn'
+import { RealtimeNotice } from './RealtimeNotice'
+import { useIslandSync } from './sync/useIslandSync'
+import { useNotifications } from './sync/useNotifications'
+import styles from './WorldPage.module.css'
+
+/** 3D 화면 위에 떠 있는 창. 한 번에 하나만 뜬다. */
+type OpenWindow = ({ kind: 'calendar' } & CalendarRequest) | { kind: 'ai' } | { kind: 'island' }
+
+/**
+ * 첫 화면(/): 3D 섬. 화면 전체를 섬이 채우고, 아래에 캐릭터·펫 고르기가 있다. 로그인해야 들어온다 (app/router.tsx).
+ *
+ * 캐릭터·펫은 서버에 저장한 값(GET /api/me)으로 그리고, 고르면 서버에 저장한다. 내 정보를 받는 동안이나 받지 못했을 때는
+ * 이 브라우저(localStorage)에 기억한 값으로 그린다. 내 아바타 머리 위에는 내 닉네임을 띄운다(받기 전에는 띄우지 않음).
+ * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 오른쪽 위에 안내한다 (RealtimeNotice).
+ * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]나 오른쪽 위 [캘린더]로 열고(IslandCalendar),
+ * AI 섬지기는 오른쪽 아래 버튼으로 연다(IslandAi). 섬 관리(멤버, 초대, 받은 초대)는 오른쪽 위 [섬 관리]로 연다(섬 기능의 IslandModal).
+ * 섬이 둘(내 섬, 초대받은 섬)이면 오른쪽 위 [섬 이동]으로 오가고, 그 아래에 지금 섬 이름을 띄운다.
+ * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
+ * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(캐릭터·펫 고르기, 오른쪽 위 줄)은 inert로 막아
+ * Tab이 창 안으로 가게 한다. 닫으면 열 때 누른 버튼으로 초점을 돌려준다.
+ * 같은 섬에 들어온 다른 사람들은 실시간 동기화(world/sync)로 받아 그린다. 들어가는 섬은 초대받은 섬이 있으면 그 섬, 없으면 내 섬이고
+ * (useCurrentIsland, 섬 기능 창들도 같은 섬), 그 섬에서 빠지면(나감·내보내짐) 내가 속한 섬 목록을 다시 받아 내 섬으로 옮긴다.
+ * 이름표의 닉네임은 그 섬의 멤버 목록에서 찾는다.
+ * 나에게 오는 알림(받은 초대, 접속만 한 섬에서 빠짐)을 받아 섬 목록과 받은 초대를 다시 불러온다 (useNotifications).
+ */
+export function WorldPage() {
+  useRealtimeConnection()
+  const server = useServerLook(true)
+  // useServerLook과 같은 내 정보 캐시를 읽는다 (요청은 한 번).
+  const me = useMe().data
+  const nickname = me?.nickname ?? null
+  const character = useLookStore((state) => state.character)
+  const pet = useLookStore((state) => state.pet)
+  const changeLocal = useLookStore((state) => state.change)
+  const [leaving, setLeaving] = useState(false)
+  const [logoutError, setLogoutError] = useState<string | null>(null)
+  const island = useCurrentIsland()
+  const queryClient = useQueryClient()
+  const loseIsland = useCallback(
+    () => void queryClient.invalidateQueries({ queryKey: islandKeys.all }),
+    [queryClient],
+  )
+  useIslandSync(island.islandId, loseIsland)
+  useNotifications()
+  const memberNames = useMemberNames(island.islandId)
+  const spawn = useSpawnPoint(island.islandId, me?.id ?? null)
+  // 섬이 둘이면 다른 섬의 멤버 목록도 미리 받아 둔다. [섬 이동] 뒤 사람들은 실시간으로 바로 오는데 목록을 그때 받으면, 받는 동안
+  // 이름표 없이 보이고 처음 자리도 늦게 정해진다. 같은 캐시라 옮긴 뒤 useMemberNames·useSpawnPoint가 바로 쓴다.
+  useIsland(island.other?.islandId ?? null)
+  const [openWindow, setOpenWindow] = useState<OpenWindow | null>(null)
+  const openCalendar = useCallback(
+    (request: CalendarRequest = {}) => setOpenWindow({ kind: 'calendar', ...request }),
+    [],
+  )
+  // 창을 열 때 초점이 있던 곳(누른 버튼). 닫으면 거기로 돌려준다: 키보드로 쓰는 사람이 자리를 잃지 않게.
+  // AI 창에서 캘린더로 넘어갈 때는 바꾸지 않아서, 캘린더를 닫으면 처음 누른 AI 버튼으로 돌아간다.
+  const openerRef = useRef<HTMLElement | null>(null)
+  const rememberOpener = useCallback(() => {
+    const active = document.activeElement
+    openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null
+  }, [])
+  // 제목 없이 처음 화면으로 연다: [캘린더] 바로가기와 게시판 앞 [F]
+  const showCalendar = useCallback(() => {
+    rememberOpener()
+    openCalendar()
+  }, [rememberOpener, openCalendar])
+  const openAi = useCallback(() => {
+    rememberOpener()
+    setOpenWindow({ kind: 'ai' })
+  }, [rememberOpener])
+  // 닫기는 그 창이 아직 떠 있을 때만 닫는다: AI 창은 캘린더로 넘기면서(onOpenCalendar) 곧바로 자기 onClose도 부른다.
+  const closeCalendar = useCallback(
+    () => setOpenWindow((w) => (w?.kind === 'calendar' ? null : w)),
+    [],
+  )
+  const closeAi = useCallback(() => setOpenWindow((w) => (w?.kind === 'ai' ? null : w)), [])
+  const openIsland = useCallback(() => {
+    rememberOpener()
+    setOpenWindow({ kind: 'island' })
+  }, [rememberOpener])
+  const closeIsland = useCallback(() => setOpenWindow((w) => (w?.kind === 'island' ? null : w)), [])
+  const windowOpen = openWindow !== null
+
+  useEffect(() => {
+    setMovementBlocked(windowOpen)
+    return () => setMovementBlocked(false)
+  }, [windowOpen])
+
+  // 창이 닫히면 연 버튼으로 초점을 돌려준다. 그 버튼이 사라졌으면(게시판에서 멀어진 [F] 안내) 그냥 둔다.
+  useEffect(() => {
+    if (windowOpen) return
+    const opener = openerRef.current
+    openerRef.current = null
+    if (opener?.isConnected) opener.focus()
+  }, [windowOpen])
+
+  // 센서마다 할 수 있는 것. 섬지기·텐트 센서를 붙이면 여기에 한 줄씩 더한다.
+  const interactions = useMemo<Record<InteractionId, InteractionAction>>(
+    () => ({
+      calendar: {
+        label: '캘린더 열기',
+        available: island.islandId !== null,
+        onActivate: showCalendar,
+      },
+    }),
+    [island.islandId, showCalendar],
+  )
+  const nearSensor = useInteractionStore((state) => state.nearby !== null)
+  const [joystickUsed, setJoystickUsed] = useState(readJoystickUsed)
+  const markJoystickUsed = useCallback(() => {
+    setJoystickUsed(true)
+    rememberJoystickUsed()
+  }, [])
+
+  const look = server.look ?? { character, pet }
+  // 내 정보를 받는 동안 고른 것. 받은 뒤 서버에 저장한다: 그냥 두면 받자마자 서버 값으로 되돌아가 고른 것이 사라진다.
+  const pendingRef = useRef<LookChange | null>(null)
+  // 서버 값이 있으면 서버에 저장하고, 다음에 받는 동안 보일 값도 같게 이 브라우저에 기억한다.
+  const change: typeof changeLocal = (next) => {
+    changeLocal(next)
+    if (server.look) server.change(next)
+    else if (server.loading) pendingRef.current = { ...pendingRef.current, ...next }
+  }
+  const serverReady = server.look !== null
+  const saveServerLook = server.change
+  useEffect(() => {
+    if (!serverReady || !pendingRef.current) return
+    saveServerLook(pendingRef.current)
+    pendingRef.current = null
+  }, [serverReady, saveServerLook])
+
+  const logout = async () => {
+    setLeaving(true)
+    setLogoutError(null)
+    try {
+      // 끝나면 로그인 상태가 풀려 RequireAuth가 /login으로 보낸다.
+      await signOutNow()
+    } catch {
+      // 서버가 쿠키를 지우지 못했을 수 있어 로그인 상태를 그대로 둔다 (signOutNow). 다시 누르게 한다.
+      setLeaving(false)
+      setLogoutError('로그아웃하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.')
+    }
+  }
+  const islandError = island.failed
+    ? '섬 정보를 불러오지 못해 캘린더, 섬 관리, AI 섬지기를 열 수 없어요. 새로고침해 주세요.'
+    : null
+  const error = logoutError ?? server.error ?? islandError
+
+  return (
+    <main className={styles.page}>
+      <IslandScene look={look} nickname={nickname} memberNames={memberNames} spawn={spawn} />
+      <TouchJoystick onStart={joystickUsed ? undefined : markJoystickUsed} />
+      {/*
+        창이 떠 있는 동안 뒤에서 아직 누를 수 있는 것(캐릭터·펫 고르기, 오른쪽 위 줄)은 inert로 막는다. 창들은 초점을 창 안으로
+        옮기지 않아서, 막지 않으면 Tab이 여기로 간다. 실시간 연결 안내와 오류는 막지 않는다: 창이 떠 있어도 읽어 줘야 한다.
+      */}
+      <div className={styles.behindWindow} inert={windowOpen}>
+        <AvatarPicker look={look} onChange={change} />
+      </div>
+      <div className={styles.corner}>
+        <div className={styles.topBar} inert={windowOpen}>
+          <p className={styles.hint}>WASD 또는 방향키로 이동</p>
+          <button
+            type="button"
+            className={styles.topButton}
+            onClick={showCalendar}
+            disabled={island.islandId === null || windowOpen}
+          >
+            캘린더
+          </button>
+          <button
+            type="button"
+            className={styles.topButton}
+            onClick={openIsland}
+            disabled={island.islandId === null || windowOpen}
+          >
+            섬 관리
+          </button>
+          {island.other && (
+            <IslandSwitchButton
+              destination={island.other.name}
+              disabled={windowOpen}
+              onMove={island.moveToOther}
+            />
+          )}
+          <button
+            type="button"
+            className={styles.topButton}
+            onClick={() => void logout()}
+            disabled={leaving}
+          >
+            {leaving ? '로그아웃 중…' : '로그아웃'}
+          </button>
+        </div>
+        {/* 섬이 둘일 때만 지금 섬을 알려 준다. [섬 이동]을 눌러도 초점은 버튼에 남아서, 바뀐 섬을 화면 낭독기가 읽게 한다. */}
+        {island.other && island.current && (
+          <p className={styles.islandName} aria-live="polite">
+            {island.current.name}에 있어요
+          </p>
+        )}
+        <RealtimeNotice />
+        {error && (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <InteractionPrompt actions={interactions} canOpen={!windowOpen} />
+      {!joystickUsed && !nearSensor && !windowOpen && (
+        <p className={styles.touchHint}>화면을 끌어서 움직여요</p>
+      )}
+      <IslandCalendar
+        calendar={openWindow?.kind === 'calendar' ? openWindow : null}
+        islandId={island.islandId}
+        onClose={closeCalendar}
+      />
+      <IslandModal
+        open={openWindow?.kind === 'island'}
+        islandId={island.islandId ?? undefined}
+        onClose={closeIsland}
+      />
+      <IslandAi
+        open={openWindow?.kind === 'ai'}
+        islandId={island.islandId}
+        canOpen={!windowOpen}
+        onOpen={openAi}
+        onClose={closeAi}
+        onOpenCalendar={openCalendar}
+      />
+    </main>
+  )
+}
+
+/** 터치 조이스틱을 한 번이라도 썼는지 이 브라우저에 기억하는 키. 쓰고 나면 "화면을 끌어서 움직여요"를 다시 띄우지 않는다. */
+const JOYSTICK_USED_KEY = 'haru.world.joystick-used.v1'
+
+function readJoystickUsed(): boolean {
+  try {
+    return localStorage.getItem(JOYSTICK_USED_KEY) === 'true'
+  } catch {
+    // 저장소를 막은 브라우저(사생활 보호 모드 등)는 매번 안내한다.
+    return false
+  }
+}
+
+function rememberJoystickUsed(): void {
+  try {
+    localStorage.setItem(JOYSTICK_USED_KEY, 'true')
+  } catch {
+    // 기억하지 못해도 이번 접속에서는 안내를 지운다.
+  }
+}

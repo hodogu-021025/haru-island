@@ -2,6 +2,9 @@ import type { ReactElement } from 'react'
 import { AdminActions } from './AdminActions'
 import { AdminAiUsage } from './AdminAiUsage'
 import { AdminDashboard } from './AdminDashboard'
+import { AdminInquiries } from './AdminInquiries'
+import { AdminMembers } from './AdminMembers'
+import { AdminNotices } from './AdminNotices'
 import { SectionPlaceholder } from './SectionPlaceholder'
 
 /**
@@ -40,7 +43,7 @@ export const adminSections: AdminSection[] = [
     group: '운영',
     owner: 'DOHYEON0330',
     priority: 1,
-    element: placeholder('회원', 'DOHYEON0330', '회원 검색·목록·상세, 정지·해제'),
+    element: <AdminMembers />,
   },
   {
     key: 'actions',
@@ -76,7 +79,7 @@ export const adminSections: AdminSection[] = [
     group: '문의·공지',
     owner: 'Leedong77',
     priority: 1,
-    element: placeholder('문의', 'Leedong77', '문의 목록, 답변, 처리 상태'),
+    element: <AdminInquiries />,
   },
   {
     key: 'notices',
@@ -84,7 +87,7 @@ export const adminSections: AdminSection[] = [
     group: '문의·공지',
     owner: 'Leedong77',
     priority: 1,
-    element: placeholder('공지사항', 'Leedong77', '공지 작성·수정·삭제, 상단 고정'),
+    element: <AdminNotices />,
   },
   {
     key: 'payments',

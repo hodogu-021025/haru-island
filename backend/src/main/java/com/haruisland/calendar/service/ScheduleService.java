@@ -8,6 +8,7 @@ import com.haruisland.calendar.dto.ScheduleListResponse;
 import com.haruisland.calendar.dto.ScheduleRequest;
 import com.haruisland.calendar.dto.ScheduleResponse;
 import com.haruisland.calendar.repository.ScheduleRepository;
+import com.haruisland.calendar.service.CalendarChangePublisher.CalendarChangedEvent;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
 import com.haruisland.common.time.AppTime;
@@ -20,6 +21,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +45,7 @@ public class ScheduleService {
     private final IslandFacade islandFacade;
     private final AppTime appTime;
     private final EntityManager entityManager;
+    private final ApplicationEventPublisher events;
 
     @Transactional(readOnly = true)
     public ScheduleListResponse list(Long islandId, Long userId, LocalDate from, LocalDate to) {
@@ -80,6 +83,7 @@ public class ScheduleService {
                 ? Schedule.allDay(islandId, author, request.title(), request.startDate(), request.endDate())
                 : Schedule.timed(islandId, author, request.title(), request.startAt(), request.endAt());
         scheduleRepository.saveAndFlush(schedule);
+        events.publishEvent(CalendarChangedEvent.schedule(islandId, schedule.getId()));
         return toAuthorResponse(schedule, userId);
     }
 
@@ -97,6 +101,7 @@ public class ScheduleService {
             schedule.changeToTimed(request.title(), request.startAt(), request.endAt());
         }
         scheduleRepository.flush();
+        events.publishEvent(CalendarChangedEvent.schedule(islandId, scheduleId));
         return toAuthorResponse(schedule, userId);
     }
 
@@ -109,6 +114,7 @@ public class ScheduleService {
         }
         scheduleRepository.delete(schedule);
         scheduleRepository.flush();
+        events.publishEvent(CalendarChangedEvent.schedule(islandId, scheduleId));
     }
 
     private List<Schedule> findInRange(Long islandId, LocalDate from, LocalDate to) {

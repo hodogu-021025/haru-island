@@ -75,6 +75,20 @@ public class CurrencyLedger extends BaseTimeEntity {
         return ledger;
     }
 
+    /** 관리자가 사유를 적고 재화를 넣어 준 기록. 어떤 조치였는지 조치 이력 id로 잇는다. */
+    public static CurrencyLedger adminGrant(Long userId, long amount, Long adminActionId) {
+        CurrencyLedger ledger = new CurrencyLedger(userId, amount, LedgerReason.ADMIN_GRANT);
+        ledger.adminActionId = Objects.requireNonNull(adminActionId, "adminActionId");
+        return ledger;
+    }
+
+    /** 관리자가 사유를 적고 재화를 거둬 간 기록. 어떤 조치였는지 조치 이력 id로 잇는다. */
+    public static CurrencyLedger adminRevoke(Long userId, long amount, Long adminActionId) {
+        CurrencyLedger ledger = new CurrencyLedger(userId, -amount, LedgerReason.ADMIN_REVOKE);
+        ledger.adminActionId = Objects.requireNonNull(adminActionId, "adminActionId");
+        return ledger;
+    }
+
     /** 아이템을 사서 재화가 빠져나간 기록. */
     public static CurrencyLedger purchase(Long userId, Item item) {
         CurrencyLedger ledger = new CurrencyLedger(userId, -item.getPrice(), LedgerReason.PURCHASE);

@@ -10,7 +10,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 섬 테마 적용 전에 섬 기능이 부르는 {@link ShopFacade#ownsTheme}. 테스트마다 롤백한다. */
+/**
+ * 섬 기능이 부르는 테마 확인: 적용 전에 가진 테마인지({@link ShopFacade#ownsTheme}), 섬을 보여 줄 때 테마 이름({@link ShopFacade#themeName}).
+ * 테스트마다 롤백한다.
+ */
 @IntegrationTest
 @Transactional
 class ThemeOwnershipTest {
@@ -75,6 +78,27 @@ class ThemeOwnershipTest {
         long missingId = jdbcTemplate.queryForObject("SELECT COALESCE(MAX(id), 0) + 1000 FROM items", Long.class);
 
         assertThat(shopFacade.ownsTheme(insertUser(), missingId)).isFalse();
+    }
+
+    @Test
+    @DisplayName("테마 이름은 asset_key이고, 판매를 끝낸 테마도 이름을 준다")
+    void themeNameIsAssetKey() {
+        long retiredId = insertItem("THEME", "retired", false);
+
+        assertThat(shopFacade.themeName(themeId("sunset"))).isEqualTo("sunset");
+        assertThat(shopFacade.themeName(themeId("night"))).isEqualTo("night");
+        assertThat(shopFacade.themeName(retiredId)).isEqualTo("retired");
+    }
+
+    @Test
+    @DisplayName("기본 테마(null), 테마가 아닌 아이템, 없는 아이템은 테마 이름이 null이다")
+    void themeNameIsNullOtherwise() {
+        long hatId = insertItem("AVATAR", "hat", true);
+        long missingId = jdbcTemplate.queryForObject("SELECT COALESCE(MAX(id), 0) + 1000 FROM items", Long.class);
+
+        assertThat(shopFacade.themeName(null)).isNull();
+        assertThat(shopFacade.themeName(hatId)).isNull();
+        assertThat(shopFacade.themeName(missingId)).isNull();
     }
 
     private long themeId(String assetKey) {

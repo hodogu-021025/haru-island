@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { clampInput, type MoveInput } from '../movement'
-import { STOPPED, useInputStore } from './inputStore'
+import { isWindowOpen, STOPPED, useInputStore } from './inputStore'
 
 /**
  * 키 위치(event.code)로 본다. event.key는 한글 입력 상태에서 'ㅈ'처럼 바뀌지만 code는 자판 언어와 상관없이 'KeyW'다.
@@ -16,18 +16,22 @@ const DIRECTION_BY_CODE: Record<string, MoveInput> = {
   ArrowRight: { x: 1, y: 0 },
 }
 
-/**
- * 입력칸에 글을 쓰는 중이거나 창(캘린더·AI 등 role="dialog") 안에 있으면 이동하지 않는다.
- * 창 안의 버튼·라디오에서 누른 방향키는 그 창의 키보드 조작이고, 창이 열려 있는 동안 3D는 입력을 받지 않는다 (specs/trip.md).
- */
-function isTyping(target: EventTarget | null) {
+/** 입력칸에 글을 쓰는 중이면 이동하지 않는다 (나중의 채팅 입력과 부딪히지 않게). */
+export function isTyping(target: EventTarget | null) {
   return (
     target instanceof HTMLElement &&
     (target.isContentEditable ||
       target.tagName === 'INPUT' ||
       target.tagName === 'TEXTAREA' ||
-      target.tagName === 'SELECT' ||
-      target.closest('[role="dialog"]') !== null)
+      target.tagName === 'SELECT')
+  )
+}
+
+/** 창 안이나 입력칸에 초점이 있는지. 거기로 초점이 옮겨 가면 걷던 아바타를 멈춘다. */
+function isInWindowOrTyping(target: EventTarget | null) {
+  return (
+    isTyping(target) ||
+    (target instanceof Element && target.closest('[aria-modal="true"]') !== null)
   )
 }
 
@@ -51,7 +55,13 @@ export function useKeyboardInput() {
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.code in DIRECTION_BY_CODE) || isTyping(event.target)) return
+      if (!(event.code in DIRECTION_BY_CODE)) return
+      // 글을 쓰는 중이거나 창이 떠 있으면 방향키를 그쪽(입력칸, 달력 이동 등)에 맡긴다.
+      // 누르고 있으면 같은 키가 계속 다시 오므로(event.repeat), 걷는 중에 창이 떠도 다음 반복에서 멈춘다.
+      if (isTyping(event.target) || isWindowOpen()) {
+        if (pressed.size > 0) stop()
+        return
+      }
       // Ctrl·Cmd·Alt 조합(Ctrl+S, Cmd+A 등)은 브라우저 단축키로 둔다. macOS는 Cmd를 누른 채 뗀 키의 keyup을 보내지 않아서,
       // 이동으로 받으면 아바타가 창을 벗어날 때까지 혼자 걷는다.
       if (event.ctrlKey || event.metaKey || event.altKey) return
@@ -78,16 +88,28 @@ export function useKeyboardInput() {
     const onVisibilityChange = () => {
       if (document.hidden) stop()
     }
+    // W를 누른 채 입력칸이나 창을 누르면, 키를 뗄 때까지 걷지 않게 바로 멈춘다.
+    const onFocusIn = (event: FocusEvent) => {
+      if (pressed.size > 0 && isInWindowOrTyping(event.target)) stop()
+    }
+
+    // 창이 열리면 누르고 있던 키도 잊는다. 그대로 두면 창을 닫았을 때, 그사이 뗀 키 때문에 아바타가 혼자 걷는다.
+    const unsubscribe = useInputStore.subscribe((state, previous) => {
+      if (state.blocked && !previous.blocked) stop()
+    })
 
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
     window.addEventListener('blur', stop)
     document.addEventListener('visibilitychange', onVisibilityChange)
+    document.addEventListener('focusin', onFocusIn)
     return () => {
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', stop)
       document.removeEventListener('visibilitychange', onVisibilityChange)
+      document.removeEventListener('focusin', onFocusIn)
+      unsubscribe()
       stop()
     }
   }, [])

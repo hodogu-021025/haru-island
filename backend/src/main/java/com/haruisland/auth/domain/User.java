@@ -17,6 +17,7 @@ import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 /**
@@ -27,8 +28,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
  *
  * <p>회원은 지우지 않는다. 탈퇴하면 상태를 WITHDRAWN으로 바꾸고 이메일·비밀번호·닉네임을 비워서, 이 행을 가리키는 다른 기록(결제, 신고,
  * 다른 섬에 남긴 일정·채팅)을 그대로 둔다.
+ *
+ * <p>고칠 때는 바뀐 컬럼만 UPDATE한다 ({@code @DynamicUpdate}). 이 행은 아바타 바꾸기, 정지, 탈퇴처럼 여러 곳에서 고치는데, 전체 컬럼을
+ * 쓰면 한쪽이 읽어 둔 옛 값으로 다른 쪽의 변경(예: 아바타를 바꾸는 사이 커밋된 정지)을 되돌린다.
  */
 @Entity
+@DynamicUpdate
 @Table(name = "users")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -73,12 +78,21 @@ public class User extends BaseTimeEntity {
     @Column(name = "withdrawn_at")
     private Instant withdrawnAt;
 
+    /** 3D 섬의 내 아바타 캐릭터 모델 이름 ({@link AvatarCatalog#CHARACTERS}). */
+    @Column(name = "avatar_character", nullable = false, length = 40)
+    private String avatarCharacter;
+
+    /** 아바타를 따라다니는 펫 모델 이름 ({@link AvatarCatalog#PETS}). 펫이 없으면 null. */
+    @Column(name = "avatar_pet", length = 40)
+    private String avatarPet;
+
     private User(String email, String passwordHash, String nickname) {
         this.email = email;
         this.passwordHash = passwordHash;
         this.nickname = normalizeNickname(Objects.requireNonNull(nickname, "nickname"));
         this.role = Role.USER;
         this.status = UserStatus.ACTIVE;
+        this.avatarCharacter = AvatarCatalog.DEFAULT_CHARACTER;
     }
 
     /**
@@ -140,6 +154,25 @@ public class User extends BaseTimeEntity {
 
     public boolean isWithdrawn() {
         return status == UserStatus.WITHDRAWN;
+    }
+
+    /**
+     * 아바타 캐릭터와 펫을 바꾼다. 이름은 요청에서 이미 확인했지만, 다른 길로 잘못된 값이 들어오지 않게 여기서도 막는다.
+     *
+     * @param pet 펫을 두지 않으려면 null
+     * @return 실제로 바뀌었으면 true. 같은 값이면 false (바뀜 알림을 보내지 않으려고 쓴다)
+     * @throws IllegalArgumentException 고를 수 없는 이름
+     */
+    public boolean changeAvatar(String character, String pet) {
+        if (!AvatarCatalog.isCharacter(character) || !AvatarCatalog.isPetOrNone(pet)) {
+            throw new IllegalArgumentException("고를 수 없는 아바타: " + character + ", " + pet);
+        }
+        if (character.equals(avatarCharacter) && Objects.equals(pet, avatarPet)) {
+            return false;
+        }
+        this.avatarCharacter = character;
+        this.avatarPet = pet;
+        return true;
     }
 
     /**

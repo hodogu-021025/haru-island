@@ -51,4 +51,9 @@ public class Island extends BaseTimeEntity {
     public boolean isOwnedBy(Long userId) {
         return ownerId.equals(userId);
     }
+
+    /** 섬 테마를 바꾼다. null이면 기본 테마. 가진 테마인지는 부르는 쪽이 확인한다. */
+    public void applyTheme(Long themeItemId) {
+        this.themeItemId = themeItemId;
+    }
 }

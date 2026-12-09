@@ -45,6 +45,9 @@ public class TossPaymentsClient {
     private static final String NOT_CONFIGURED_CODE = "TOSS_NOT_CONFIGURED";
     private static final String NOT_CONFIGURED_MESSAGE = "결제 설정이 아직 되어 있지 않습니다";
 
+    /** 조회한 결제가 이 주문의 것이 아니다. 결과를 모르는 것으로 보고 주문을 그대로 둔다. */
+    static final String ORDER_MISMATCH_CODE = "ORDER_MISMATCH";
+
     private final TossProperties properties;
     private final RestClient restClient;
 
@@ -106,13 +109,21 @@ public class TossPaymentsClient {
      *
      * <p>조회 요청 자체가 실패하면(4xx 포함) 거절이 아니라 {@code Unknown}이다. 조회가 안 된 것이지 결제가 안 된 것은 아니라서, 이때 주문을
      * 실패로 바꾸면 토스에서는 돈이 나갔는데 재화를 넣지 못하게 된다. 거절은 토스가 결제 상태(ABORTED 등)로 분명히 알려 줄 때만이다.
+     *
+     * <p>조회한 결제의 주문 번호가 {@code orderId}와 다르면 {@code Unknown}이다. 다른 주문의 결제 키를 보낸 경우라서, 그 결제가 거절됐다고
+     * 이 주문을 실패로 바꾸면 안 된다 (이 주문의 결제는 아직 진행 중일 수 있다).
      */
-    public TossResult lookup(String paymentKey) {
+    public TossResult lookup(String paymentKey, String orderId) {
         if (!properties.hasSecretKey()) {
             return notConfigured();
         }
         try {
-            return toResult(fetch(paymentKey));
+            TossPayment payment = fetch(paymentKey);
+            if (payment != null && !orderId.equals(payment.orderId())) {
+                log.warn("토스 결제 조회 결과의 주문 번호가 다름: orderId={}, tossOrderId={}", orderId, payment.orderId());
+                return new TossResult.Unknown(ORDER_MISMATCH_CODE);
+            }
+            return toResult(payment);
         } catch (RestClientException e) {
             log.warn("토스 결제 조회 실패: {}", e.getClass().getSimpleName()); // 예외 메시지에는 요청 주소(결제 키)가 들어 있어 남기지 않는다
             return new TossResult.Unknown(e.getClass().getSimpleName());

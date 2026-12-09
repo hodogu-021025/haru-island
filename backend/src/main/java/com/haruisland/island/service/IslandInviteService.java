@@ -8,8 +8,8 @@ import com.haruisland.common.time.AppTime;
 import com.haruisland.island.domain.Island;
 import com.haruisland.island.domain.IslandErrorCode;
 import com.haruisland.island.domain.IslandInvite;
-import com.haruisland.island.domain.IslandMember;
 import com.haruisland.island.domain.IslandRole;
+import com.haruisland.island.dto.InviteLinkSummary;
 import com.haruisland.island.dto.MyIslandResponse;
 import com.haruisland.island.dto.ReceivedInviteListResponse;
 import com.haruisland.island.dto.ReceivedInviteResponse;
@@ -17,17 +17,19 @@ import com.haruisland.island.dto.SentInviteListResponse;
 import com.haruisland.island.dto.SentInviteResponse;
 import com.haruisland.island.repository.InviteRef;
 import com.haruisland.island.repository.InviteWithUser;
+import com.haruisland.island.repository.IslandInviteLinkRepository;
 import com.haruisland.island.repository.IslandInviteRepository;
-import com.haruisland.island.repository.IslandMemberCount;
 import com.haruisland.island.repository.IslandMemberRepository;
 import com.haruisland.island.repository.IslandRepository;
 import com.haruisland.island.repository.IslandUserRepository;
+import com.haruisland.shop.ShopFacade;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -46,9 +48,12 @@ public class IslandInviteService {
     private final IslandRepository islandRepository;
     private final IslandMemberRepository memberRepository;
     private final IslandInviteRepository inviteRepository;
+    private final IslandInviteLinkRepository linkRepository;
     private final IslandUserRepository userRepository;
+    private final InviteRules rules;
     private final ApplicationEventPublisher events;
     private final AppTime appTime;
+    private final ShopFacade shopFacade;
 
     // ---------------------------------------------------------------- 보내는 쪽 (섬장)
 
@@ -60,19 +65,17 @@ public class IslandInviteService {
      */
     @Transactional
     public SentInviteResponse invite(Long islandId, Long userId, String nickname) {
-        Island island = lockOwnedIsland(islandId, userId);
+        Island island = rules.lockOwnedIsland(islandId, userId);
         User invitee = userRepository
                 .findByNicknameIgnoreCase(Nicknames.normalize(nickname))
                 .orElseThrow(() -> new BusinessException(IslandErrorCode.USER_NOT_FOUND));
         userRepository.lockAll(List.of(userId, invitee.getId()));
 
-        if (belongsToOtherIsland(userId)) {
-            throw new BusinessException(IslandErrorCode.INVITE_NOT_ALLOWED);
-        }
+        rules.checkCanSend(userId);
         if (memberRepository.countByIslandId(islandId) >= Island.MAX_MEMBERS) {
             throw new BusinessException(IslandErrorCode.ISLAND_FULL);
         }
-        if (invitee.getId().equals(userId) || !canJoinAnotherIsland(invitee.getId())) {
+        if (invitee.getId().equals(userId) || !rules.canJoinAnotherIsland(invitee.getId())) {
             // 나 자신, 이미 이 섬의 섬원(다른 섬 소속으로 걸림), 내 섬에 섬원이 있는 사람 모두 여기서 걸린다.
             throw new BusinessException(IslandErrorCode.INVITEE_UNAVAILABLE);
         }
@@ -100,20 +103,26 @@ public class IslandInviteService {
         return new SentInviteResponse(invite.getId(), invitee.getId(), invitee.displayName(), invite.getExpiresAt());
     }
 
-    /** 섬이 보낸 대기 중 초대 (만료된 것 제외). 섬장만. */
+    /** 섬이 보낸 대기 중 초대 (만료된 것 제외)와 지금 유효한 초대 링크. 섬장만. */
     @Transactional(readOnly = true)
     public SentInviteListResponse sentInvites(Long islandId, Long userId) {
-        requireOwner(islandId, userId);
-        List<SentInviteResponse> items = inviteRepository.findValidSentWithInvitee(islandId, appTime.now()).stream()
+        rules.requireOwner(islandId, userId);
+        Instant now = appTime.now();
+        List<SentInviteResponse> items = inviteRepository.findValidSentWithInvitee(islandId, now).stream()
                 .map(SentInviteResponse::from)
                 .toList();
-        return new SentInviteListResponse(items);
+        InviteLinkSummary link = linkRepository
+                .findActive(islandId)
+                .filter(found -> found.isValidAt(now))
+                .map(InviteLinkSummary::from)
+                .orElse(null);
+        return new SentInviteListResponse(items, link);
     }
 
     /** 대기 중 초대를 취소한다. 섬장만. 이미 처리됐거나 만료된 초대면 410 INVITE_EXPIRED. */
     @Transactional
     public void cancel(Long islandId, Long inviteId, Long userId) {
-        requireOwner(islandId, userId);
+        rules.requireOwner(islandId, userId);
         IslandInvite invite = inviteRepository
                 .findByIdForUpdate(inviteId)
                 .filter(found -> found.getIsland().getId().equals(islandId))
@@ -131,20 +140,28 @@ public class IslandInviteService {
     @Transactional(readOnly = true)
     public ReceivedInviteListResponse receivedInvites(Long userId) {
         List<InviteWithUser> rows = inviteRepository.findValidReceivedWithInviter(userId, appTime.now());
-        // 섬 인원은 섬마다 세지 않고 한 번에 센다 (초대 N개면 쿼리 N개가 더 나가지 않게).
-        Map<Long, Long> memberCounts = memberCountsOf(
-                rows.stream().map(row -> row.invite().getIsland().getId()).collect(Collectors.toSet()));
-        List<ReceivedInviteResponse> items =
-                rows.stream().map(row -> toReceived(row, memberCounts)).toList();
+        if (rows.isEmpty()) {
+            return new ReceivedInviteListResponse(List.of());
+        }
+        // 섬마다 인원을 따로 세지 않고 한 번에 센다 (초대 수만큼 쿼리가 늘지 않게).
+        Map<Long, Long> memberCounts = new HashMap<>();
+        Set<Long> islandIds = new HashSet<>();
+        for (InviteWithUser row : rows) islandIds.add(row.invite().getIsland().getId());
+        for (Object[] count : memberRepository.countByIslandIds(islandIds)) {
+            memberCounts.put((Long) count[0], (Long) count[1]);
+        }
+        List<ReceivedInviteResponse> items = rows.stream()
+                .map(row -> toReceived(
+                        row, memberCounts.getOrDefault(row.invite().getIsland().getId(), 0L)))
+                .toList();
         return new ReceivedInviteListResponse(items);
     }
 
     /**
-     * 초대를 수락해 그 섬의 섬원이 된다. 수락하면 내가 보낸 대기 중 초대는 모두 취소된다 (섬원은 초대를 보낼 수 없으므로).
+     * 초대를 수락해 그 섬의 섬원이 된다. 수락하면 내가 보낸 대기 중 초대와 내 섬의 링크는 모두 무효가 된다 (섬원은 초대를 보낼 수 없으므로).
      *
-     * <p>검사 순서 (specs/island.md "수락할 때 검사"): 초대가 유효한지(410 INVITE_EXPIRED), 섬 인원이 6명 미만인지(409 ISLAND_FULL),
-     * 내가 다른 섬에 속하지 않았는지(409 ISLAND_LIMIT_EXCEEDED), 내 섬에 섬원이 없는지(409 OWNER_HAS_MEMBERS), 초대한 사람이 아직 섬장이고
-     * 다른 섬에 속하지 않았는지(410 INVITE_EXPIRED).
+     * <p>검사 순서는 specs/island.md "수락할 때 검사": 초대가 유효한지(410 INVITE_EXPIRED), 이어서 {@link
+     * InviteRules#checkCanJoin}.
      */
     @Transactional
     public MyIslandResponse accept(Long inviteId, Long userId) {
@@ -161,24 +178,12 @@ public class IslandInviteService {
         if (!invite.isValidAt(now)) {
             throw new BusinessException(IslandErrorCode.INVITE_EXPIRED);
         }
-        if (memberRepository.countByIslandId(island.getId()) >= Island.MAX_MEMBERS) {
-            throw new BusinessException(IslandErrorCode.ISLAND_FULL);
-        }
-        if (belongsToOtherIsland(userId)) {
-            throw new BusinessException(IslandErrorCode.ISLAND_LIMIT_EXCEEDED);
-        }
-        if (memberRepository.ownIslandHasMembers(userId)) {
-            throw new BusinessException(IslandErrorCode.OWNER_HAS_MEMBERS);
-        }
-        if (!island.isOwnedBy(invite.getInviterId()) || belongsToOtherIsland(invite.getInviterId())) {
-            throw new BusinessException(IslandErrorCode.INVITE_EXPIRED);
-        }
+        rules.checkCanJoin(island, invite.getInviterId(), userId);
 
-        memberRepository.save(IslandMember.memberOf(island, userId));
         invite.accept();
-        MyIslandResponse joined = new MyIslandResponse(island.getId(), island.getName(), IslandRole.MEMBER);
-        // 일괄 변경이라 영속성 컨텍스트를 비운다. 위의 변경을 먼저 반영한 뒤 마지막에 부른다.
-        inviteRepository.cancelPendingSentBy(userId, now);
+        MyIslandResponse joined = new MyIslandResponse(
+                island.getId(), island.getName(), IslandRole.MEMBER, shopFacade.themeName(island.getThemeItemId()));
+        rules.join(island, userId, now);
         return joined;
     }
 
@@ -198,24 +203,6 @@ public class IslandInviteService {
 
     // ---------------------------------------------------------------- 내부
 
-    /** 섬장이 아니거나 없는 섬이면 403 NOT_ISLAND_OWNER (섬 번호의 존재 여부를 숨긴다). */
-    private void requireOwner(Long islandId, Long userId) {
-        boolean owner = islandRepository
-                .findById(islandId)
-                .map(island -> island.isOwnedBy(userId))
-                .orElse(false);
-        if (!owner) {
-            throw new BusinessException(IslandErrorCode.NOT_ISLAND_OWNER);
-        }
-    }
-
-    private Island lockOwnedIsland(Long islandId, Long userId) {
-        requireOwner(islandId, userId);
-        return islandRepository
-                .findByIdForUpdate(islandId)
-                .orElseThrow(() -> new BusinessException(IslandErrorCode.NOT_ISLAND_OWNER));
-    }
-
     /** 받는 사람이 나인 초대. 남의 초대거나 없으면 404 (초대 번호의 존재 여부를 숨긴다). */
     private InviteRef findMyInvite(Long inviteId, Long userId) {
         return inviteRepository
@@ -224,25 +211,7 @@ public class IslandInviteService {
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
     }
 
-    /** 다른 사람의 섬에 섬원으로 속해 있는지. */
-    private boolean belongsToOtherIsland(Long userId) {
-        return memberRepository.existsByUserIdAndRole(userId, IslandRole.MEMBER);
-    }
-
-    /** "혼자" 상태인지: 다른 섬 소속이 없고 내 섬에 섬원도 없다. */
-    private boolean canJoinAnotherIsland(Long userId) {
-        return !belongsToOtherIsland(userId) && !memberRepository.ownIslandHasMembers(userId);
-    }
-
-    private Map<Long, Long> memberCountsOf(Set<Long> islandIds) {
-        if (islandIds.isEmpty()) {
-            return Map.of();
-        }
-        return memberRepository.countByIslandIds(islandIds).stream()
-                .collect(Collectors.toMap(IslandMemberCount::islandId, IslandMemberCount::count));
-    }
-
-    private ReceivedInviteResponse toReceived(InviteWithUser row, Map<Long, Long> memberCounts) {
+    private ReceivedInviteResponse toReceived(InviteWithUser row, long memberCount) {
         IslandInvite invite = row.invite();
         Island island = invite.getIsland();
         return new ReceivedInviteResponse(
@@ -250,7 +219,7 @@ public class IslandInviteService {
                 island.getId(),
                 island.getName(),
                 row.user().displayName(),
-                memberCounts.getOrDefault(island.getId(), 0L),
+                memberCount,
                 invite.getExpiresAt());
     }
 }

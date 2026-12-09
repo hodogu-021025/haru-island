@@ -35,6 +35,9 @@ public class Inquiry extends BaseTimeEntity {
     /** 한 사람이 답변을 기다리는(OPEN) 문의를 몇 개까지 둘 수 있는지. 관리자 화면 도배를 막는다. */
     public static final int MAX_OPEN_PER_USER = 5;
 
+    /** 종료 사유 최대 길이. DB 컬럼(VARCHAR(200))과 맞춘다. */
+    public static final int CLOSE_REASON_MAX_LENGTH = 200;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -64,6 +67,10 @@ public class Inquiry extends BaseTimeEntity {
 
     @Column(name = "answered_at")
     private Instant answeredAt;
+
+    /** 관리자가 닫을 때 남긴 사유. 관리자만 본다. 닫힌 문의에만 있고, 비워 두고 닫았거나 닫히지 않았으면 null. */
+    @Column(name = "close_reason", length = CLOSE_REASON_MAX_LENGTH)
+    private String closeReason;
 
     private Inquiry(Long userId, InquiryCategory category, String title, String content) {
         this.userId = Objects.requireNonNull(userId, "userId");
@@ -97,15 +104,18 @@ public class Inquiry extends BaseTimeEntity {
         this.answeredBy = Objects.requireNonNull(adminId, "adminId");
         this.answeredAt = Objects.requireNonNull(now, "now");
         this.status = InquiryStatus.ANSWERED;
+        this.closeReason = null;
     }
 
     /**
      * 처리 상태를 바꾼다. 닫기({@code CLOSED})는 언제나 되고, 다시 열기는 답변이 없으면 {@code OPEN}, 있으면 {@code ANSWERED}로만 된다
      * (DB CHECK와 같은 규칙). 답변을 다는 것은 {@link #answer}로 한다.
      *
+     * <p>닫을 때는 {@code closeReason}(없으면 null)을 앞뒤 공백을 빼고 남기고, 다시 열면 지운다. 닫지 않을 때 넘긴 사유는 쓰지 않는다.
+     *
      * @return 바꿀 수 있으면 true. 지금 상태와 맞지 않으면 false이고 아무것도 바꾸지 않는다
      */
-    public boolean changeStatus(InquiryStatus next) {
+    public boolean changeStatus(InquiryStatus next, String closeReason) {
         boolean allowed = switch (Objects.requireNonNull(next, "next")) {
             case CLOSED -> true;
             case OPEN -> !isAnswered();
@@ -113,6 +123,7 @@ public class Inquiry extends BaseTimeEntity {
         };
         if (allowed) {
             this.status = next;
+            this.closeReason = next == InquiryStatus.CLOSED && closeReason != null ? closeReason.strip() : null;
         }
         return allowed;
     }

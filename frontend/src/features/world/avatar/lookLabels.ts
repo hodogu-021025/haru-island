@@ -1,0 +1,53 @@
+import type { CharacterName, PetName } from '../assets'
+
+/** 고르기 버튼에 보여 줄 캐릭터 이름. */
+export const CHARACTER_LABELS: Record<CharacterName, string> = {
+  'character-male-a': '남자 A',
+  'character-male-b': '남자 B',
+  'character-male-c': '남자 C',
+  'character-male-d': '남자 D',
+  'character-male-e': '남자 E',
+  'character-male-f': '남자 F',
+  'character-male-g': '남자 G',
+  'character-female-a': '여자 A',
+  'character-female-b': '여자 B',
+  'character-female-c': '여자 C',
+  'character-female-d': '여자 D',
+  'character-female-e': '여자 E',
+  'character-female-f': '여자 F',
+  'character-alien': '외계인',
+  'character-knight': '기사',
+  'character-raider': '약탈자',
+  'character-robot': '로봇',
+  'character-soldier': '군인',
+  'character-worker': '일꾼',
+  'character-zombie': '좀비',
+}
+
+/** 고르기 버튼에 보여 줄 펫 이름. */
+export const PET_LABELS: Record<PetName, string> = {
+  'animal-dog': '강아지',
+  'animal-cat': '고양이',
+  'animal-bunny': '토끼',
+  'animal-panda': '판다',
+  'animal-penguin': '펭귄',
+  'animal-fox': '여우',
+  'animal-bee': '꿀벌',
+  'animal-chick': '병아리',
+  'animal-pig': '돼지',
+  'animal-cow': '소',
+  'animal-koala': '코알라',
+  'animal-polar': '북극곰',
+  'animal-lion': '사자',
+  'animal-tiger': '호랑이',
+  'animal-monkey': '원숭이',
+  'animal-elephant': '코끼리',
+  'animal-giraffe': '기린',
+  'animal-deer': '사슴',
+  'animal-beaver': '비버',
+  'animal-hog': '멧돼지',
+  'animal-parrot': '앵무새',
+  'animal-crab': '게',
+  'animal-fish': '물고기',
+  'animal-caterpillar': '애벌레',
+}

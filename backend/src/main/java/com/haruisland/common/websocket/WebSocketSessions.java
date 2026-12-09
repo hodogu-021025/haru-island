@@ -48,6 +48,12 @@ public class WebSocketSessions implements WebSocketHandlerDecoratorFactory {
         }
     }
 
+    /** 그 연결이 아직 열려 있는지. 닫힘 처리가 끝났거나 모르는 연결이면 false. */
+    public boolean isOpen(String sessionId) {
+        WebSocketSession session = open.get(sessionId);
+        return session != null && session.isOpen();
+    }
+
     @Override
     public WebSocketHandler decorate(WebSocketHandler handler) {
         return new WebSocketHandlerDecorator(handler) {
