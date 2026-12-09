@@ -47,6 +47,21 @@ final class PromptCalendar {
         return table.toString();
     }
 
+    /**
+     * 이번 달과 다음 달의 첫날·말일. 날짜표(몇 주)보다 먼 "다음 달 15일", "이번 달 말"을 LLM이 달력 없이 계산하다 틀리지 않게 한다.
+     *
+     * <p>예: {@code 이번 달: 2026년 12월 (2026-12-01 ~ 2026-12-31), 다음 달: 2027년 1월 (2027-01-01 ~ 2027-01-31)}
+     */
+    static String months(LocalDate today) {
+        return "이번 달: " + month(today) + ", 다음 달: " + month(today.plusMonths(1));
+    }
+
+    private static String month(LocalDate day) {
+        LocalDate first = day.withDayOfMonth(1);
+        LocalDate last = day.with(TemporalAdjusters.lastDayOfMonth());
+        return first.getYear() + "년 " + first.getMonthValue() + "월 (" + first + " ~ " + last + ")";
+    }
+
     static String dayOfWeek(LocalDate day) {
         return day.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.KOREAN);
     }
