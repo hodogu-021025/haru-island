@@ -82,7 +82,9 @@ public class NoticeService {
             noticeRepository.lockPinChanges(PIN_LOCK_NAMESPACE);
         }
         Notice notice = findVisibleForUpdate(noticeId);
-        if (request.pinned() && !notice.isPinned() && noticeRepository.countByPinnedTrue() >= Notice.MAX_PINNED) {
+        if (request.pinned()
+                && !notice.isPinned()
+                && noticeRepository.countByPinnedTrueAndDeletedAtIsNull() >= Notice.MAX_PINNED) {
             throw new BusinessException(AdminErrorCode.TOO_MANY_PINNED_NOTICES);
         }
         String previousTitle = notice.getTitle();
@@ -107,7 +109,7 @@ public class NoticeService {
 
     private void checkCanPin() {
         noticeRepository.lockPinChanges(PIN_LOCK_NAMESPACE);
-        if (noticeRepository.countByPinnedTrue() >= Notice.MAX_PINNED) {
+        if (noticeRepository.countByPinnedTrueAndDeletedAtIsNull() >= Notice.MAX_PINNED) {
             throw new BusinessException(AdminErrorCode.TOO_MANY_PINNED_NOTICES);
         }
     }

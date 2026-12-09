@@ -52,7 +52,7 @@
   - 유형은 `ACCOUNT`(계정), `PAYMENT`(결제·재화), `BUG`(오류 신고), `SUGGESTION`(제안), `ETC`(기타)로 고정합니다. 유형 관리(3순위)가 생기기 전까지 바꾸려면 enum과 마이그레이션의 CHECK 제약을 함께 고칩니다.
   - 제목은 줄바꿈 없이 1~100자, 내용은 1~2000자입니다 (앞뒤 공백을 뺀 뒤 셈, 이모지도 한 글자). 공백만 있거나 제어 문자가 있으면 `400 INVALID_INPUT`입니다 (내용의 줄바꿈·탭은 됨. NUL은 DB가 저장하지 못함). 줄바꿈 없는 공백(U+00A0)·폭 없는 공백(U+200B)·BOM·한글 채움 문자처럼 보이지 않는 글자로만 된 글도 공백만 있는 것으로 봅니다.
   - 사용자는 문의를 **고치거나 지울 수 없습니다.** 관리자가 읽는 중에 내용이 바뀌거나 답변한 문의가 사라지지 않게 하기 위해서입니다. 덧붙일 내용은 새 문의로 씁니다.
-  - 쓰기 제한은 두 가지입니다: 1시간에 10건(`429`), 그리고 **답변을 기다리는(`OPEN`) 문의는 한 사람당 5개까지**(`409 TOO_MANY_OPEN_INQUIRIES`). 시간 제한만으로는 하루 240건까지 쌓일 수 있어서 둘 다 둡니다. 동시에 온 요청이 함께 한도를 넘지 않게, 문의를 쓸 때 그 회원의 쓰기를 트랜잭션 동안 한 줄로 세웁니다 (PostgreSQL advisory lock).
+  - 쓰기 제한은 두 가지입니다: 1시간에 10건(`429`), 그리고 **답변을 기다리는(`OPEN`) 문의는 한 사람당 5개까지**(`409 TOO_MANY_OPEN_INQUIRIES`). 시간 제한만으로는 하루 240건까지 쌓일 수 있어서 둘 다 둡니다. 시간당 횟수는 실제로 써진 문의만 셉니다 (열린 문의가 꽉 차 `409`를 받은 시도는 세지 않음). 동시에 온 요청이 함께 한도를 넘지 않게, 문의를 쓸 때 그 회원의 쓰기를 트랜잭션 동안 한 줄로 세웁니다 (PostgreSQL advisory lock).
   - 상태 규칙(DB CHECK): `OPEN`은 답변이 없고, `ANSWERED`는 답변이 있습니다. `CLOSED`는 답변 없이도 닫을 수 있습니다 (스팸 등). 답변·답변 관리자·답변 시각은 함께 있거나 함께 없습니다.
   - 사용자에게 답변한 관리자는 보여 주지 않습니다 (관리자 화면에서만 보임). 제목·내용·답변은 공지처럼 **일반 텍스트로만** 보여 주고 HTML로 그리지 않습니다.
   - 미처리 문의 수(대시보드)는 `status = 'OPEN'`인 문의 수입니다.
@@ -138,7 +138,7 @@
 - **공지 상세**: `{id, title, content, pinned, createdAt, updatedAt}`.
 - **문의 상세**: `{id, category, title, content, status, answer, createdAt, answeredAt}`. 답변 전이면 `answer`·`answeredAt`은 `null`입니다.
 - **관리자 문의 목록**: `{items: [{id, category, title, status, authorId, authorName, createdAt, answeredAt}], hasMore}`. `authorName`은 탈퇴했으면 "탈퇴한 사용자"입니다.
-- **관리자 문의 상세**: `{id, category, title, content, status, authorId, authorName, answer, answeredById, answeredByName, createdAt, answeredAt}`. 답변 전이면 답변 값은 모두 `null`입니다.
+- **관리자 문의 상세**: `{id, category, title, content, status, authorId, authorName, answer, answeredById, answeredByName, closeReason, createdAt, answeredAt}`. 답변 전이면 답변 값은 모두 `null`입니다. `closeReason`은 닫힌 문의에 남긴 종료 사유이고, 없거나 닫히지 않았으면 `null`입니다 (관리자만 봄).
 - **내 문의 목록**: 최근 것부터 `{items: [{id, category, title, status, createdAt, answeredAt}], hasMore}`. 내용과 답변은 상세에서만 줍니다. 다음 쪽은 마지막 항목의 id를 `before`로 넘기고, `size`는 1~100(기본 20)입니다.
 
 관리자 (`/api/admin/**`, `ADMIN`만)
