@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
+import { IslandModal } from '@/features/island'
 import { AvatarPicker } from './AvatarPicker'
 import { useServerLook } from './avatar/useServerLook'
 import { useLookStore } from './avatar/lookStore'
@@ -15,7 +16,7 @@ import { RealtimeNotice } from './RealtimeNotice'
 import styles from './WorldPage.module.css'
 
 /** 3D 화면 위에 떠 있는 창. 한 번에 하나만 뜬다. */
-type OpenWindow = ({ kind: 'calendar' } & CalendarRequest) | { kind: 'ai' }
+type OpenWindow = ({ kind: 'calendar' } & CalendarRequest) | { kind: 'ai' } | { kind: 'island' }
 
 /**
  * 첫 화면(/): 3D 섬. 화면 전체를 섬이 채우고, 아래에 캐릭터·펫 고르기가 있다. 로그인해야 들어온다 (app/router.tsx).
@@ -24,9 +25,10 @@ type OpenWindow = ({ kind: 'calendar' } & CalendarRequest) | { kind: 'ai' }
  * 이 브라우저(localStorage)에 기억한 값으로 그린다. 내 아바타 머리 위에는 내 닉네임을 띄운다(받기 전에는 띄우지 않음).
  * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 오른쪽 위에 안내한다 (RealtimeNotice).
  * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]나 오른쪽 위 [캘린더]로 열고(IslandCalendar),
- * AI 섬지기는 오른쪽 아래 버튼으로 연다(IslandAi).
+ * AI 섬지기는 오른쪽 아래 버튼으로 연다(IslandAi). 섬 관리(멤버, 초대, 받은 초대)는 오른쪽 위 [섬 관리]로 연다(섬 기능의 IslandModal).
  * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
- * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 닫으면 열 때 누른 버튼으로 초점을 돌려준다.
+ * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(캐릭터·펫 고르기, 오른쪽 위 줄)은 inert로 막아
+ * Tab이 창 안으로 가게 한다. 닫으면 열 때 누른 버튼으로 초점을 돌려준다.
  * 다른 사람 아바타(실시간 동기화)는 world/sync가 붙으면 그린다.
  */
 export function WorldPage() {
@@ -67,6 +69,11 @@ export function WorldPage() {
     [],
   )
   const closeAi = useCallback(() => setOpenWindow((w) => (w?.kind === 'ai' ? null : w)), [])
+  const openIsland = useCallback(() => {
+    rememberOpener()
+    setOpenWindow({ kind: 'island' })
+  }, [rememberOpener])
+  const closeIsland = useCallback(() => setOpenWindow((w) => (w?.kind === 'island' ? null : w)), [])
   const windowOpen = openWindow !== null
 
   useEffect(() => {
@@ -120,7 +127,7 @@ export function WorldPage() {
     }
   }
   const islandError = island.failed
-    ? '섬 정보를 불러오지 못해 캘린더와 AI 섬지기를 열 수 없어요. 새로고침해 주세요.'
+    ? '섬 정보를 불러오지 못해 캘린더, 섬 관리, AI 섬지기를 열 수 없어요. 새로고침해 주세요.'
     : null
   const error = logoutError ?? server.error ?? islandError
 
@@ -128,9 +135,15 @@ export function WorldPage() {
     <main className={styles.page}>
       <IslandScene look={look} nickname={nickname} />
       <TouchJoystick onStart={joystickUsed ? undefined : markJoystickUsed} />
-      <AvatarPicker look={look} onChange={change} />
+      {/*
+        창이 떠 있는 동안 뒤에서 아직 누를 수 있는 것(캐릭터·펫 고르기, 오른쪽 위 줄)은 inert로 막는다. 창들은 초점을 창 안으로
+        옮기지 않아서, 막지 않으면 Tab이 여기로 간다. 실시간 연결 안내와 오류는 막지 않는다: 창이 떠 있어도 읽어 줘야 한다.
+      */}
+      <div className={styles.behindWindow} inert={windowOpen}>
+        <AvatarPicker look={look} onChange={change} />
+      </div>
       <div className={styles.corner}>
-        <div className={styles.topBar}>
+        <div className={styles.topBar} inert={windowOpen}>
           <p className={styles.hint}>WASD 또는 방향키로 이동</p>
           <button
             type="button"
@@ -139,6 +152,14 @@ export function WorldPage() {
             disabled={island.islandId === null || windowOpen}
           >
             캘린더
+          </button>
+          <button
+            type="button"
+            className={styles.topButton}
+            onClick={openIsland}
+            disabled={island.islandId === null || windowOpen}
+          >
+            섬 관리
           </button>
           <button
             type="button"
@@ -164,6 +185,11 @@ export function WorldPage() {
         calendar={openWindow?.kind === 'calendar' ? openWindow : null}
         islandId={island.islandId}
         onClose={closeCalendar}
+      />
+      <IslandModal
+        open={openWindow?.kind === 'island'}
+        islandId={island.islandId ?? undefined}
+        onClose={closeIsland}
       />
       <IslandAi
         open={openWindow?.kind === 'ai'}
