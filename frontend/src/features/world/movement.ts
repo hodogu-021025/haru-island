@@ -42,8 +42,20 @@ export function stepPosition(
   delta: number,
   canStandAt: (x: number, z: number) => boolean,
 ): Position {
-  const nextX = from.x + input.x * WALK_SPEED * delta
-  const nextZ = from.z - input.y * WALK_SPEED * delta
+  return slideStep(from, input.x * WALK_SPEED * delta, -input.y * WALK_SPEED * delta, canStandAt)
+}
+
+/**
+ * from에서 (dx, dz)만큼 움직인 위치. 설 수 없는 곳이면 축마다 따로 막아서 가장자리를 따라 미끄러진다. 아바타와 펫이 함께 쓴다.
+ */
+export function slideStep(
+  from: Position,
+  dx: number,
+  dz: number,
+  canStandAt: (x: number, z: number) => boolean,
+): Position {
+  const nextX = from.x + dx
+  const nextZ = from.z + dz
   const x = canStandAt(nextX, from.z) ? nextX : from.x
   const z = canStandAt(x, nextZ) ? nextZ : from.z
   return { x, z }
@@ -52,6 +64,11 @@ export function stepPosition(
 /** 입력 방향을 바라보는 y축 회전 (라디안). 모델의 정면이 +z라는 기준이다. */
 export function facingAngle(input: MoveInput) {
   return Math.atan2(input.x, -input.y)
+}
+
+/** 땅 위의 방향 (dx, dz)를 바라보는 y축 회전 (라디안). facingAngle과 같은 기준(정면 +z)이다. */
+export function facingToward(dx: number, dz: number) {
+  return Math.atan2(dx, dz)
 }
 
 /** current에서 target으로 부드럽게 다가간 값 (프레임 간격과 무관하게 같은 빠르기). */

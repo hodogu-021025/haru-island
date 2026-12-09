@@ -82,7 +82,7 @@ public class PaymentService {
 
         TossResult result = tossPaymentsClient.confirm(request.paymentKey(), payment.getOrderId(), payment.getAmount());
         if (result instanceof TossResult.Unknown) {
-            result = tossPaymentsClient.lookup(request.paymentKey());
+            result = tossPaymentsClient.lookup(request.paymentKey(), payment.getOrderId());
         }
 
         return switch (result) {

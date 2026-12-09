@@ -12,3 +12,6 @@ spring:
 app:
   allowed-origins: ${APP_ALLOWED_ORIGINS}
   front-base-url: ${APP_FRONT_BASE_URL}
+  # ORIGIN_SECRET이 빠지거나 형식이 틀리면 서버가 뜨지 않는다. 검사 없이 뜨면 모든 사용자가 CloudFront IP 하나로 세어진다.
+  origin-secret:
+    required: true

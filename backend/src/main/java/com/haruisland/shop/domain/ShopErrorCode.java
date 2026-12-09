@@ -15,7 +15,8 @@ public enum ShopErrorCode implements ErrorCode {
     ITEM_ALREADY_OWNED(HttpStatus.CONFLICT, "이미 가진 아이템입니다"),
     PAYMENT_AMOUNT_MISMATCH(HttpStatus.BAD_REQUEST, "결제 금액이 주문 금액과 다릅니다"),
     PAYMENT_ALREADY_PROCESSED(HttpStatus.CONFLICT, "이미 처리된 결제입니다"),
-    PAYMENT_CONFIRM_FAILED(HttpStatus.BAD_GATEWAY, "결제를 승인하지 못했습니다");
+    PAYMENT_CONFIRM_FAILED(HttpStatus.BAD_GATEWAY, "결제를 승인하지 못했습니다"),
+    REFUND_NOT_ALLOWED(HttpStatus.CONFLICT, "환불할 수 없는 결제입니다");
 
     private final HttpStatus status;
     private final String message;

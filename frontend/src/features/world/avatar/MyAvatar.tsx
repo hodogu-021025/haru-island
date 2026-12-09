@@ -1,10 +1,12 @@
 import { useFrame } from '@react-three/fiber'
-import type { RefObject } from 'react'
+import { useDeferredValue, useMemo, type RefObject } from 'react'
 import type { Group } from 'three'
-import { CHARACTER_SCALE } from '../assets'
+import { CHARACTER_SCALE, type CharacterName } from '../assets'
 import { useInputStore } from '../input/inputStore'
 import { dampAngle, facingAngle, frameDelta, stepPosition } from '../movement'
 import { canStandAt } from '../terrain/islandLayout'
+import { headTopOf } from './headTop'
+import { Nameplate } from './Nameplate'
 import { useCharacter } from './useCharacter'
 
 /** 몸을 이동 방향으로 돌리는 빠르기. 클수록 빨리 돈다. */
@@ -17,10 +19,27 @@ const MOVED_EPSILON = 0.0001
  * 내 아바타. 이동 입력(moveInput)을 매 프레임 읽어 움직인다.
  *
  * 좌표는 React 상태가 아니라 three.js 객체(ref)에 바로 쓴다. 매 프레임 상태를 바꾸면 초당 60번 다시 그리게 된다 (CONVENTIONS 4장).
- * 카메라도 같은 ref로 아바타 위치를 읽는다.
+ * 카메라와 펫도 같은 ref로 아바타 위치를 읽는다.
+ *
+ * 캐릭터를 바꾸면 새 모델을 받는 동안 이전 캐릭터를 그대로 보여 준다 (useDeferredValue: 새 값으로 그리다 멈추면 이전 값을 유지).
+ * Canvas 안(R3F 트리)에서 늦춰야 효과가 있다: 밖에서 늦춘 값은 Canvas가 R3F 트리로 넘길 때 다시 급한 업데이트가 된다.
+ * 이 컴포넌트와 group은 그대로라 서 있던 자리도 유지된다.
+ *
+ * 닉네임이 있으면 머리 위에 이름표를 띄운다. 이름표 높이는 캐릭터마다 키가 달라서 모델에서 잰다.
  */
-export function MyAvatar({ avatarRef }: { avatarRef: RefObject<Group | null> }) {
-  const { model, play } = useCharacter()
+export function MyAvatar({
+  avatarRef,
+  character: chosen,
+  nickname,
+}: {
+  avatarRef: RefObject<Group | null>
+  character: CharacterName
+  /** 머리 위에 띄울 닉네임. null이면 이름표를 그리지 않는다 (로그인 전) */
+  nickname: string | null
+}) {
+  const character = useDeferredValue(chosen)
+  const { model, play } = useCharacter(character)
+  const headTop = useMemo(() => headTopOf(model, CHARACTER_SCALE), [model])
 
   // 우선순위 -1: 카메라(0)보다 먼저 움직여서 카메라가 이번 프레임 위치를 따라가게 한다. 같은 우선순위면 먼저 붙은 순서대로 도는데,
   // 아바타는 모델을 받은 뒤에 붙어서 카메라가 한 프레임 전 위치를 쫓게 된다. 음수는 R3F의 자동 렌더를 끄지 않는다.
@@ -45,6 +64,7 @@ export function MyAvatar({ avatarRef }: { avatarRef: RefObject<Group | null> }) 
   return (
     <group ref={avatarRef}>
       <primitive object={model} scale={CHARACTER_SCALE} />
+      {nickname && <Nameplate nickname={nickname} headTop={headTop} />}
     </group>
   )
 }

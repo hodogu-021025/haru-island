@@ -12,26 +12,17 @@ import com.haruisland.common.websocket.WsCloseReason;
 import com.haruisland.support.IntegrationTest;
 import com.haruisland.support.MutableClock;
 import com.haruisland.world.WorldFacade;
-import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.web.socket.CloseStatus;
-import org.springframework.web.socket.TextMessage;
-import org.springframework.web.socket.WebSocketHttpHeaders;
-import org.springframework.web.socket.WebSocketSession;
-import org.springframework.web.socket.client.standard.StandardWebSocketClient;
-import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 /**
  * 실제 서버에 WebSocket으로 붙어서 세션 규칙과 close 코드를 확인한다 (specs/world.md의 서버 세션 관리 규칙, 연결 종료 사유 코드).
@@ -41,9 +32,6 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
  */
 @IntegrationTest
 class StompSessionRulesTest {
-
-    private static final String ALLOWED_ORIGIN = "http://localhost:5173";
-    private static final long TIMEOUT_SECONDS = 5;
 
     @LocalServerPort
     int port;
@@ -167,60 +155,8 @@ class StompSessionRulesTest {
     private RawStompClient connect(long userId, Instant expiresAt) throws Exception {
         String token = "token-" + userId + "-" + clients.size();
         given(verifier.verify(token)).willReturn(new VerifiedToken(new AuthUser(userId, Role.USER), expiresAt));
-
-        RawStompClient client = new RawStompClient();
+        RawStompClient client = RawStompClient.connect(port, token);
         clients.add(client);
-        WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
-        headers.setOrigin(ALLOWED_ORIGIN);
-        new StandardWebSocketClient()
-                .execute(client, headers, URI.create("ws://localhost:" + port + "/ws"))
-                .get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
-        client.send("CONNECT\naccept-version:1.2\nhost:localhost\nheart-beat:0,0\nAuthorization:Bearer " + token
-                + "\n\n\u0000");
-        client.connected.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
         return client;
-    }
-
-    /** STOMP 프레임을 직접 주고받고, 서버가 닫은 close 코드를 기록한다. */
-    private static class RawStompClient extends TextWebSocketHandler {
-
-        final CompletableFuture<Void> connected = new CompletableFuture<>();
-        final CompletableFuture<CloseStatus> closed = new CompletableFuture<>();
-        private volatile WebSocketSession session;
-
-        @Override
-        public void afterConnectionEstablished(WebSocketSession session) {
-            this.session = session;
-        }
-
-        @Override
-        protected void handleTextMessage(WebSocketSession session, TextMessage message) {
-            if (message.getPayload().startsWith("CONNECTED")) {
-                connected.complete(null);
-            }
-        }
-
-        @Override
-        public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
-            closed.complete(status);
-        }
-
-        void send(String frame) throws Exception {
-            session.sendMessage(new TextMessage(frame));
-        }
-
-        CloseStatus closeStatus() throws Exception {
-            return closed.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
-        }
-
-        boolean isOpen() {
-            return !closed.isDone() && session.isOpen();
-        }
-
-        void closeQuietly() throws Exception {
-            if (session != null && session.isOpen()) {
-                session.close();
-            }
-        }
     }
 }

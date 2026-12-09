@@ -6,7 +6,7 @@ import {
   type StopReason,
   type WsReason,
 } from './closeReason'
-import { setStompNotice, setStompStatus, setStompStopped } from './stompStatus'
+import { setStompConnected, setStompNotice, setStompStatus, setStompStopped } from './stompStatus'
 
 /** 로그인 기능이 주는 Access Token. expiresAt은 로그인 응답의 accessTokenExpiresAt (UTC ISO-8601). */
 export type AccessToken = { token: string; expiresAt: string }
@@ -30,6 +30,17 @@ const HEARTBEAT_MS = 10_000
 const ROTATE_BEFORE_EXPIRY_MS = 90_000
 const RETRY_BASE_MS = 1_000
 const RETRY_MAX_MS = 30_000
+/**
+ * 이만큼 유지된 연결만 "정상"으로 보고 재연결 간격을 처음으로 돌린다.
+ * 연결되자마자 돌리면, 연결 → 구독 거부 → 끊김이 1초 간격으로 끝없이 반복된다 (이슈 #94).
+ */
+const STABLE_MS = 30_000
+/** 정상이 되기 전에 서버가 사유 없이(모르는 코드로) 닫는 일이 이만큼 연달아 생기면 멈춘다 (specs/world.md의 구독 거부). */
+const MAX_SERVER_REJECTS = 3
+/** Spring이 ERROR 프레임 뒤에 연결을 닫을 때 쓰는 close 코드 (PROTOCOL_ERROR). 네트워크 끊김(1006)과 구분한다. */
+const CLOSE_PROTOCOL_ERROR = 1002
+/** 섬 채널. 섬 접근이 없어지면(4006) 다시 구독하지 않는다. */
+const ISLAND_TOPIC_PREFIX = '/topic/island/'
 
 /** WebSocket 연결 하나. 재연결할 때마다 새로 만들고, "교체 예정" 표시도 연결마다 따로 둔다. */
 type Connection = {
@@ -41,6 +52,12 @@ type Connection = {
   socketOpened: boolean
   /** CONNECT가 받아들여졌는지. */
   connected: boolean
+  /** STABLE_MS 넘게 유지됐는지. */
+  stable: boolean
+  /** 서버가 ERROR 프레임을 보냈는지 (message 헤더의 코드를 몰라도). */
+  errorFrame: boolean
+  /** close 이벤트의 코드. 아직 닫히지 않았거나 ERROR 프레임으로 먼저 정리했으면 undefined. */
+  closeCode: number | undefined
   /** ERROR 프레임과 close 이벤트 중 먼저 받은 사유. */
   reason: WsReason | undefined
   /** 끊김을 이미 처리했는지. ERROR 프레임 뒤에 close 이벤트가 또 오므로 한 번만 처리한다. */
@@ -76,12 +93,15 @@ export class StompConnectionManager {
   /** 선제 재연결로 맺는 중인 새 연결. 성공하면 current가 된다. */
   private candidate: Connection | null = null
   private retryCount = 0
+  /** 정상이 되기 전에 서버가 사유 없이 닫은 횟수 (연달아). */
+  private serverRejectCount = 0
   /** CONNECT가 사유 없이 거부돼 재발급을 한 번 해 봤는지. */
   private silentRejectRetried = false
   /** 방금 재발급한 토큰으로 연결하는 중인지. 이 연결도 TOKEN_EXPIRED면 재발급을 반복하지 않고 멈춘다 (errors.md: 재발급 후 재시도는 한 번만). */
   private afterRefresh = false
   private retryTimer: ReturnType<typeof setTimeout> | undefined
   private rotateTimer: ReturnType<typeof setTimeout> | undefined
+  private stableTimer: ReturnType<typeof setTimeout> | undefined
   private nextSubscriptionId = 1
   private readonly subscriptions = new Map<
     number,
@@ -93,15 +113,20 @@ export class StompConnectionManager {
     if (this.auth) return
     this.auth = auth
     this.retryCount = 0
+    this.serverRejectCount = 0
     this.silentRejectRetried = false
     this.afterRefresh = false
     setStompStatus('connecting')
     this.open(auth.getToken())
   }
 
-  /** 로그아웃할 때 부른다. 다시 연결하지 않는다. 구독 목록은 남겨 두어 다시 start하면 이어서 받는다. */
+  /**
+   * 로그아웃할 때 부른다. 다시 연결하지 않고 기억한 구독도 비운다. 같은 탭에서 다른 사람이 로그인했을 때 앞 사람의 구독이 다시 가지 않게 한다.
+   * (다른 탭에서 접속 중 등으로 스스로 멈춘 경우는 구독을 남겨 두어 다시 start하면 이어서 받는다.)
+   */
   stop(): void {
     this.auth = null
+    this.subscriptions.clear()
     this.clearTimers()
     this.discard(this.candidate)
     this.discard(this.current)
@@ -148,6 +173,9 @@ export class StompConnectionManager {
       replacing: false,
       socketOpened: false,
       connected: false,
+      stable: false,
+      errorFrame: false,
+      closeCode: undefined,
       reason: undefined,
       closed: false,
       subscriptions: new Map(),
@@ -167,11 +195,13 @@ export class StompConnectionManager {
     client.reconnectDelay = 0
     client.onConnect = () => this.handleConnected(connection)
     client.onStompError = (frame: IFrame) => {
+      connection.errorFrame = true
       connection.reason ??= reasonFromErrorMessage(frame.headers['message'])
       // ERROR 프레임을 받으면 서버가 닫기를 기다리지 않고 스스로 정리한다.
       this.handleClosed(connection)
     }
     client.onWebSocketClose = (event: CloseEvent) => {
+      connection.closeCode ??= event.code
       connection.reason ??= reasonFromCloseCode(event.code)
       this.handleClosed(connection)
     }
@@ -191,11 +221,12 @@ export class StompConnectionManager {
       this.discard(connection)
       return
     }
-    this.retryCount = 0
     this.silentRejectRetried = false
     this.afterRefresh = false
+    this.watchStable(connection)
     for (const id of this.subscriptions.keys()) this.subscribeOn(connection, id)
-    setStompStatus('connected')
+    // 구독을 다시 건 뒤에 번호를 올린다. 쓰는 쪽은 번호가 바뀌면 바로 섬 입장을 보내도 된다.
+    setStompConnected()
     this.scheduleRotation(connection.token)
   }
 
@@ -242,6 +273,9 @@ export class StompConnectionManager {
       if (action.type === 'STOP') this.stopWith(action.stopReason)
       else if (action.type === 'REFRESH_AND_RECONNECT') void this.refreshAndReconnect()
       else {
+        // 섬 접근이 없어짐(4006): 어느 섬인지는 오지 않아서 섬 채널 구독을 모두 지운다. 다시 보내면 NOT_ISLAND_MEMBER로 멈춘다.
+        // 화면은 내 섬으로 이동해 새로 구독한다.
+        if (reason === 'ISLAND_ACCESS_REVOKED') this.forgetIslandSubscriptions()
         setStompNotice(action.notice)
         setStompStatus('reconnecting')
         this.open(this.auth.getToken())
@@ -259,7 +293,16 @@ export class StompConnectionManager {
       void this.refreshAndReconnect()
       return
     }
-    // 네트워크 문제(1006 등): 잠시 뒤 다시 연결한다.
+    if (connection.connected && !connection.stable && this.closedByServer(connection)) {
+      // 연결 직후 서버가 사유 없이 닫음: 구독 거부의 ERROR 프레임이 사라졌거나 모르는 코드(INTERNAL_ERROR 등)다.
+      // 같은 구독을 계속 보내면 계속 닫히므로 몇 번 뒤 멈춘다.
+      this.serverRejectCount++
+      if (this.serverRejectCount >= MAX_SERVER_REJECTS) {
+        this.stopWith('CONNECT_FAILED')
+        return
+      }
+    }
+    // 네트워크 문제(1006 등): 잠시 뒤 다시 연결한다. 간격은 정상 연결(STABLE_MS) 전까지 계속 는다.
     this.retryLater(connection.token)
   }
 
@@ -318,6 +361,28 @@ export class StompConnectionManager {
     this.candidate = this.connect(token)
   }
 
+  /** STABLE_MS 넘게 유지되면 정상 연결로 보고 재연결 간격과 거부 횟수를 처음으로 돌린다. */
+  private watchStable(connection: Connection): void {
+    clearTimeout(this.stableTimer)
+    this.stableTimer = setTimeout(() => {
+      if (connection !== this.current || connection.closed) return
+      connection.stable = true
+      this.retryCount = 0
+      this.serverRejectCount = 0
+    }, STABLE_MS)
+  }
+
+  /** 서버가 닫았는지 (ERROR 프레임을 받았거나 PROTOCOL_ERROR로 닫힘). 네트워크 끊김은 아니다. */
+  private closedByServer(connection: Connection): boolean {
+    return connection.errorFrame || connection.closeCode === CLOSE_PROTOCOL_ERROR
+  }
+
+  private forgetIslandSubscriptions(): void {
+    for (const [id, entry] of this.subscriptions) {
+      if (entry.destination.startsWith(ISLAND_TOPIC_PREFIX)) this.subscriptions.delete(id)
+    }
+  }
+
   private subscribeOn(connection: Connection, id: number): void {
     const entry = this.subscriptions.get(id)
     if (!entry || connection.subscriptions.has(id)) return
@@ -347,7 +412,9 @@ export class StompConnectionManager {
   private clearTimers(): void {
     clearTimeout(this.retryTimer)
     clearTimeout(this.rotateTimer)
+    clearTimeout(this.stableTimer)
     this.retryTimer = undefined
     this.rotateTimer = undefined
+    this.stableTimer = undefined
   }
 }

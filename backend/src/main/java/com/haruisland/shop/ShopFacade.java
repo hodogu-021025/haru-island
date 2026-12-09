@@ -29,6 +29,8 @@ public class ShopFacade {
      * @param userId 탈퇴하는 회원의 id
      */
     public void deleteUserData(Long userId) {
+        // 지갑을 먼저 잠가, 진행 중인 구매(지갑을 잠그고 아이템을 넣음)가 끝난 뒤에 지운다.
+        walletService.lockWallet(userId);
         ownedItemService.deleteOwnedItems(userId);
         walletService.deleteWallet(userId);
     }

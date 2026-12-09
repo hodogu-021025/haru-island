@@ -59,6 +59,36 @@ public class CurrencyLedger extends BaseTimeEntity {
         return ledger;
     }
 
+    /** 환불하면서 그 결제로 충전한 재화를 회수한 기록. */
+    public static CurrencyLedger refund(Payment payment) {
+        CurrencyLedger ledger =
+                new CurrencyLedger(payment.getUserId(), -payment.getCurrencyAmount(), LedgerReason.REFUND);
+        ledger.paymentId = payment.getId();
+        return ledger;
+    }
+
+    /** 토스가 취소를 거절해서, 환불 때 회수한 재화를 되돌린 기록. */
+    public static CurrencyLedger refundRollback(Payment payment) {
+        CurrencyLedger ledger =
+                new CurrencyLedger(payment.getUserId(), payment.getCurrencyAmount(), LedgerReason.REFUND_ROLLBACK);
+        ledger.paymentId = payment.getId();
+        return ledger;
+    }
+
+    /** 관리자가 사유를 적고 재화를 넣어 준 기록. 어떤 조치였는지 조치 이력 id로 잇는다. */
+    public static CurrencyLedger adminGrant(Long userId, long amount, Long adminActionId) {
+        CurrencyLedger ledger = new CurrencyLedger(userId, amount, LedgerReason.ADMIN_GRANT);
+        ledger.adminActionId = Objects.requireNonNull(adminActionId, "adminActionId");
+        return ledger;
+    }
+
+    /** 관리자가 사유를 적고 재화를 거둬 간 기록. 어떤 조치였는지 조치 이력 id로 잇는다. */
+    public static CurrencyLedger adminRevoke(Long userId, long amount, Long adminActionId) {
+        CurrencyLedger ledger = new CurrencyLedger(userId, -amount, LedgerReason.ADMIN_REVOKE);
+        ledger.adminActionId = Objects.requireNonNull(adminActionId, "adminActionId");
+        return ledger;
+    }
+
     /** 아이템을 사서 재화가 빠져나간 기록. */
     public static CurrencyLedger purchase(Long userId, Item item) {
         CurrencyLedger ledger = new CurrencyLedger(userId, -item.getPrice(), LedgerReason.PURCHASE);
