@@ -43,6 +43,11 @@ export function reportMyPose(pose: MyPose, now = performance.now()): void {
   lastSentAt = now
 }
 
+/** 내 아바타를 옮겼다 (섬에 들어와 처음 자리로). 멈춰 있어도 다음 프레임에 지금 자리를 한 번 보낸다. */
+export function resendMyPose(): void {
+  lastAnimState = null
+}
+
 /** 섬에 들어갔다 (스냅샷을 받음). 다음 프레임에 지금 자리를 한 번 보낸다. null이면 섬을 떠나 보내지 않는다. */
 export function setReportIsland(next: number | null): void {
   islandId = next

@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
-import { IslandModal, islandKeys } from '@/features/island'
+import { IslandModal, islandKeys, useIsland } from '@/features/island'
 import { AvatarPicker } from './AvatarPicker'
 import { useServerLook } from './avatar/useServerLook'
 import { useLookStore, type LookChange } from './avatar/lookStore'
@@ -15,8 +15,10 @@ import { IslandCalendar, type CalendarRequest } from './IslandCalendar'
 import { IslandScene } from './IslandScene'
 import { IslandSwitchButton } from './IslandSwitchButton'
 import { useMemberNames } from './memberNames'
+import { useSpawnPoint } from './spawn'
 import { RealtimeNotice } from './RealtimeNotice'
 import { useIslandSync } from './sync/useIslandSync'
+import { useNotifications } from './sync/useNotifications'
 import styles from './WorldPage.module.css'
 
 /** 3D 화면 위에 떠 있는 창. 한 번에 하나만 뜬다. */
@@ -37,12 +39,14 @@ type OpenWindow = ({ kind: 'calendar' } & CalendarRequest) | { kind: 'ai' } | { 
  * 같은 섬에 들어온 다른 사람들은 실시간 동기화(world/sync)로 받아 그린다. 들어가는 섬은 초대받은 섬이 있으면 그 섬, 없으면 내 섬이고
  * (useCurrentIsland, 섬 기능 창들도 같은 섬), 그 섬에서 빠지면(나감·내보내짐) 내가 속한 섬 목록을 다시 받아 내 섬으로 옮긴다.
  * 이름표의 닉네임은 그 섬의 멤버 목록에서 찾는다.
+ * 나에게 오는 알림(받은 초대, 접속만 한 섬에서 빠짐)을 받아 섬 목록과 받은 초대를 다시 불러온다 (useNotifications).
  */
 export function WorldPage() {
   useRealtimeConnection()
   const server = useServerLook(true)
   // useServerLook과 같은 내 정보 캐시를 읽는다 (요청은 한 번).
-  const nickname = useMe().data?.nickname ?? null
+  const me = useMe().data
+  const nickname = me?.nickname ?? null
   const character = useLookStore((state) => state.character)
   const pet = useLookStore((state) => state.pet)
   const changeLocal = useLookStore((state) => state.change)
@@ -55,7 +59,12 @@ export function WorldPage() {
     [queryClient],
   )
   useIslandSync(island.islandId, loseIsland)
+  useNotifications()
   const memberNames = useMemberNames(island.islandId)
+  const spawn = useSpawnPoint(island.islandId, me?.id ?? null)
+  // 섬이 둘이면 다른 섬의 멤버 목록도 미리 받아 둔다. [섬 이동] 뒤 사람들은 실시간으로 바로 오는데 목록을 그때 받으면, 받는 동안
+  // 이름표 없이 보이고 처음 자리도 늦게 정해진다. 같은 캐시라 옮긴 뒤 useMemberNames·useSpawnPoint가 바로 쓴다.
+  useIsland(island.other?.islandId ?? null)
   const [openWindow, setOpenWindow] = useState<OpenWindow | null>(null)
   const openCalendar = useCallback(
     (newScheduleTitle?: string) => setOpenWindow({ kind: 'calendar', newScheduleTitle }),
@@ -157,7 +166,7 @@ export function WorldPage() {
 
   return (
     <main className={styles.page}>
-      <IslandScene look={look} nickname={nickname} memberNames={memberNames} />
+      <IslandScene look={look} nickname={nickname} memberNames={memberNames} spawn={spawn} />
       <TouchJoystick onStart={joystickUsed ? undefined : markJoystickUsed} />
       {/*
         창이 떠 있는 동안 뒤에서 아직 누를 수 있는 것(캐릭터·펫 고르기, 오른쪽 위 줄)은 inert로 막는다. 창들은 초점을 창 안으로

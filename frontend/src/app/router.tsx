@@ -54,6 +54,13 @@ export const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import('@/features/world')).WorldPage }),
         HydrateFallback: IslandLoading,
       },
+      // 섬장이 보낸 초대 링크. 로그인하지 않았으면 로그인 화면으로 갔다가 이 주소로 돌아온다 (specs/island.md "초대 링크").
+      // 링크를 받은 사람만 여는 화면이라 따로 나눠 받는다.
+      {
+        path: '/invite/:token',
+        lazy: async () => ({ Component: (await import('@/features/island')).InviteLinkPage }),
+        HydrateFallback: IslandLoading,
+      },
       // 메뉴는 하위 경로가 아니라 ?menu= 로 바꾼다 (features/admin/sections.tsx). 권한 판단은 서버가 한다.
       // 관리자만 쓰는 화면이라 따로 나눠 받는다: 모든 사람이 처음 받는 로그인 화면 번들에 들어가지 않게 한다.
       {

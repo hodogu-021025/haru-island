@@ -1,10 +1,11 @@
 import { useFrame } from '@react-three/fiber'
-import { useDeferredValue, useMemo, type RefObject } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, type RefObject } from 'react'
 import type { Group } from 'three'
 import { CHARACTER_SCALE, type CharacterName } from '../assets'
 import { isWindowOpen, STOPPED, useInputStore } from '../input/inputStore'
 import { dampAngle, facingAngle, frameDelta, stepPosition } from '../movement'
-import { reportMyPose } from '../sync/reportMyPose'
+import type { SpawnPoint } from '../spawn'
+import { reportMyPose, resendMyPose } from '../sync/reportMyPose'
 import { canStandAt } from '../terrain/islandLayout'
 import { headTopOf } from './headTop'
 import { Nameplate } from './Nameplate'
@@ -30,18 +31,34 @@ const MOVED_EPSILON = 0.0001
  * 이 컴포넌트와 group은 그대로라 서 있던 자리도 유지된다.
  *
  * 닉네임이 있으면 머리 위에 이름표를 띄운다. 이름표 높이는 캐릭터마다 키가 달라서 모델에서 잰다.
+ *
+ * 섬에 들어오면(spawn.key가 바뀌면) 그 섬에서 내 자리(spawn)로 옮긴다. 같은 섬에서는 다시 옮기지 않는다 (멤버 목록을 다시 받아도
+ * 걷던 자리 그대로). 옮긴 자리는 멈춰 있어도 한 번 보내서 다른 사람 화면에도 그 자리에 보인다.
  */
 export function MyAvatar({
   avatarRef,
   character: chosen,
   nickname,
+  spawn = null,
 }: {
   avatarRef: RefObject<Group | null>
   character: CharacterName
   /** 머리 위에 띄울 닉네임. null이면 이름표를 그리지 않는다 (로그인 전) */
   nickname: string | null
+  /** 이 섬에서 처음 설 자리. null이면 서 있던 자리 그대로 */
+  spawn?: SpawnPoint | null
 }) {
   const character = useDeferredValue(chosen)
+  // 마지막으로 처음 자리에 세운 섬. 같은 섬이면 다시 옮기지 않는다.
+  const placedKeyRef = useRef<number | null>(null)
+  useEffect(() => {
+    const avatar = avatarRef.current
+    if (!spawn || !avatar || placedKeyRef.current === spawn.key) return
+    placedKeyRef.current = spawn.key
+    avatar.position.x = spawn.x
+    avatar.position.z = spawn.z
+    resendMyPose()
+  }, [spawn, avatarRef])
   const { model, play } = useCharacter(character)
   const headTop = useMemo(() => headTopOf(model, CHARACTER_SCALE), [model])
 
