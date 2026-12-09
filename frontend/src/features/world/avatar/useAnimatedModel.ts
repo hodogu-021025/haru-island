@@ -62,17 +62,22 @@ export function useAnimatedModel<State extends string>(
 
   const playingRef = useRef<State | null>(null)
 
-  /** 동작을 바꾼다. 같은 동작이면 아무것도 하지 않으므로 매 프레임 불러도 된다. */
+  /**
+   * 동작을 바꾼다. 같은 동작이면 재생 속도만 맞추므로 매 프레임 불러도 된다.
+   * @param speed 재생 속도 (1이 원래 빠르기). 조이스틱으로 천천히 걸을 때 다리도 천천히 움직이게 한다
+   */
   const play = useMemo(
-    () => (state: State) => {
-      const playing = playingRef.current
-      if (playing === state) return
-      const next = actions.get(animationByState[state])
-      const previous = playing ? actions.get(animationByState[playing]) : undefined
-      next?.reset().fadeIn(CROSSFADE_SECONDS).play()
-      previous?.fadeOut(CROSSFADE_SECONDS)
-      playingRef.current = state
-    },
+    () =>
+      (state: State, speed = 1) => {
+        const next = actions.get(animationByState[state])
+        if (next) next.timeScale = speed
+        const playing = playingRef.current
+        if (playing === state) return
+        const previous = playing ? actions.get(animationByState[playing]) : undefined
+        next?.reset().fadeIn(CROSSFADE_SECONDS).play()
+        previous?.fadeOut(CROSSFADE_SECONDS)
+        playingRef.current = state
+      },
     [actions, animationByState],
   )
 

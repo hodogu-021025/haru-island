@@ -5,6 +5,7 @@ import { preloadModels } from './assets'
 import type { AvatarLook } from './avatar/lookStore'
 import { MyAvatar } from './avatar/MyAvatar'
 import { Pet } from './avatar/Pet'
+import { RemoteAvatars } from './avatar/RemoteAvatars'
 import { CAMERA_OFFSET } from './camera/cameraOffset'
 import { FollowCamera } from './camera/FollowCamera'
 import { useKeyboardInput } from './input/useKeyboardInput'
@@ -12,29 +13,41 @@ import { ProximitySensor } from './interaction/ProximitySensor'
 import { NOTICE_BOARD_SENSOR } from './terrain/islandLayout'
 import { NoticeBoard } from './terrain/NoticeBoard'
 import { Ground, Props, Sea } from './terrain/Terrain'
+import { resolveIslandTheme } from './theme/islandThemes'
 
-const SKY_COLOR = '#9fdcf7'
+/** memberNames를 넘기지 않았을 때. 매 렌더 새 객체를 만들지 않게 하나를 둔다. */
+const NO_NAMES: Record<number, string> = {}
 
 /**
  * 3D 섬 장면. 부모 요소의 크기를 가득 채운다.
  *
  * 캘린더 게시판 앞에는 센서가 있어서, 아바타가 들어가면 interactionStore의 nearby가 'calendar'가 된다 (안내와 열기는 부르는 화면이 함).
  *
+ * 하늘·바다·조명은 섬 테마의 색 묶음으로 칠한다 (theme/islandThemes.ts). 이름이 바뀌면 바로 바뀐다.
+ *
  * dpr은 1~1.5로 제한한다: 고해상도 화면(dpr 3)에서 그대로 그리면 픽셀 수가 4배가 되어 모바일에서 느려진다.
  *
  * @param look 내 아바타의 캐릭터와 펫. 로그인했으면 서버 값, 아니면 이 브라우저에 기억한 값이다 (부르는 쪽이 정함)
  * @param nickname 내 아바타 머리 위에 띄울 닉네임. 없으면(로그인 전) 이름표를 그리지 않는다
+ * @param theme 섬 테마 이름 (예: 'sunset'). 없거나 모르는 이름이면 기본 테마
+ * @param memberNames 다른 사람 아바타의 이름표에 쓸 userId → 닉네임. 다른 사람은 world/sync의 접속자 목록대로 그리고, 목록이
+ *   비어 있으면(동기화를 붙이지 않은 개발 화면) 아무도 그리지 않는다
  */
 export function IslandScene({
   look,
   nickname = null,
+  theme = null,
+  memberNames = NO_NAMES,
 }: {
   look: AvatarLook
   nickname?: string | null
+  theme?: string | null
+  memberNames?: Record<number, string>
 }) {
   preloadModels(look)
   const avatarRef = useRef<Group>(null)
   useKeyboardInput()
+  const colors = resolveIslandTheme(theme)
 
   return (
     <Canvas
@@ -48,12 +61,15 @@ export function IslandScene({
         far: 300,
       }}
     >
-      <color attach="background" args={[SKY_COLOR]} />
-      <fog attach="fog" args={[SKY_COLOR, 40, 120]} />
-      <hemisphereLight args={['#ffffff', '#6b8f4e', 1.2]} />
+      <color attach="background" args={[colors.sky]} />
+      <fog attach="fog" args={[colors.sky, 40, 120]} />
+      <hemisphereLight
+        args={[colors.ambient.sky, colors.ambient.ground, colors.ambient.intensity]}
+      />
       <directionalLight
         position={[12, 24, 8]}
-        intensity={2.4}
+        color={colors.sun.color}
+        intensity={colors.sun.intensity}
         castShadow
         // 그림자 범위(±18m)에 1024면 한 칸이 약 3.5cm라 로우폴리에는 충분하다. 2048은 GPU 메모리만 4배(16MB) 쓴다.
         shadow-mapSize={[1024, 1024]}
@@ -73,7 +89,9 @@ export function IslandScene({
       <Suspense fallback={null}>
         {look.pet && <Pet name={look.pet} ownerRef={avatarRef} />}
       </Suspense>
-      <Sea />
+      {/* 다른 사람들은 사람마다 따로 기다린다 (RemoteAvatars). */}
+      <RemoteAvatars nicknames={memberNames} />
+      <Sea color={colors.sea} />
       <ProximitySensor
         id="calendar"
         x={NOTICE_BOARD_SENSOR.x}

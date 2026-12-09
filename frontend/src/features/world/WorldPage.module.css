@@ -1,8 +1,27 @@
+/*
+ * 섬 화면 위의 자리표. 무엇을 새로 띄우면 여기서 자리를 정하고 이 표도 고친다.
+ *
+ *   오른쪽 위      이동 안내, [캘린더], [섬 관리], [섬 이동](섬이 둘일 때), [로그아웃] 한 줄 (나중의 상점·설정·알림 버튼도 이 줄,
+ *                  좁으면 다음 줄로 내림). 그 아래 지금 섬 이름(섬이 둘일 때), 실시간 연결 안내, 오류
+ *   왼쪽 아래      캐릭터·펫 고르기 (AvatarPicker, 16~216px)
+ *   가운데 아래    센서 안내 `[F] …`, 처음 한 번 "화면을 끌어서 움직여요" (bottom 96px). 나중의 채팅창은 그 아래 맨 아래 줄
+ *   오른쪽 아래    AI 섬지기 버튼
+ *   가운데        창(캘린더, 섬 관리, AI 섬지기, 받는 중 안내)
+ *   어디든        터치 조이스틱 (누른 자리에 생김)
+ *
+ * 겹치는 순서: 3D 장면 < 터치 조이스틱 층 < 화면 버튼·안내 (DOM 순서) < 창 (각 창의 z-index 100).
+ */
+
 .page {
   position: fixed;
   inset: 0;
-  /* 나중에 모바일 조이스틱을 붙일 때 끌기가 스크롤·확대로 새지 않게 한다. */
+  /* 터치 조이스틱의 끌기가 스크롤·확대로 새지 않게 한다. */
   touch-action: none;
+}
+
+/* 창이 떠 있는 동안 캐릭터·펫 고르기를 inert로 막는 감싸개. 자리는 안의 요소가 정하므로 상자를 만들지 않는다. */
+.behindWindow {
+  display: contents;
 }
 
 /*
@@ -27,8 +46,10 @@
 
 .topBar {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+  justify-content: flex-end;
 }
 
 .hint,
@@ -58,7 +79,8 @@
   background: rgb(255 255 255 / 95%);
 }
 
-.topButton:disabled {
+.topButton:disabled,
+.topButton[aria-disabled='true'] {
   cursor: default;
   opacity: 0.7;
 }
@@ -72,6 +94,20 @@
   background: rgb(255 240 240 / 92%);
   color: #b42318;
   font-size: 14px;
+}
+
+/* 지금 섬 이름 (섬이 둘일 때). 이름이 길면 줄임표로 줄인다. */
+.islandName {
+  max-width: 240px;
+  margin: 0;
+  overflow: hidden;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 80%);
+  color: #52606d;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 실시간 연결: 다시 연결하는 중 (작게, 누를 것 없음) */
@@ -129,7 +165,7 @@
 }
 
 /*
- * 센서 안내 `[F] 캘린더 열기`: 화면 아래 가운데. 왼쪽 아래의 캐릭터·펫 고르기(높이 약 60px)와 375px 화면에서도 겹치지 않게
+ * 센서 안내 `[F] 캘린더 열기` (InteractionPrompt): 화면 아래 가운데. 왼쪽 아래의 캐릭터·펫 고르기(높이 약 60px)와 375px 화면에서도 겹치지 않게
  * 그 위에 띄운다. 모바일에서는 이 버튼을 누른다.
  */
 .prompt {
@@ -179,8 +215,73 @@
   color: #fff;
 }
 
-/* 캘린더 창을 받는 중이거나 받지 못했을 때: 화면 가운데 작은 안내 */
-.calendarStatus {
+/*
+ * AI 섬지기 버튼: 오른쪽 아래. 왼쪽 아래는 캐릭터·펫 고르기, 가운데 아래는 센서 안내 자리라 겹치지 않는다.
+ * 터치하기 쉽게 높이 52px 이상으로 둔다.
+ */
+.aiButton {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 52px;
+  padding: 8px 16px 8px 8px;
+  border: 1px solid rgb(0 0 0 / 10%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 92%);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 12%);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1f2933;
+  cursor: pointer;
+}
+
+.aiButton:hover:not(:disabled) {
+  background: #fff;
+}
+
+.aiButton:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.aiButton:focus-visible {
+  outline: 2px solid #2f5d9e;
+  outline-offset: 2px;
+}
+
+.aiButtonMark {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #3d7a52;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.aiButtonLabel {
+  white-space: nowrap;
+}
+
+/* 360px보다 좁으면(작은 휴대폰) 왼쪽 아래 캐릭터·펫 고르기(16~216px)와 겹치지 않게 글자를 빼고 동그란 표시만 둔다. */
+@media (width < 360px) {
+  .aiButton {
+    padding: 7px;
+  }
+
+  .aiButtonLabel {
+    display: none;
+  }
+}
+
+/* 창(캘린더, AI 섬지기)을 받는 중이거나 받지 못했을 때: 화면 가운데 작은 안내 */
+.windowStatus {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -198,14 +299,34 @@
   transform: translate(-50%, -50%);
 }
 
-/* 좁은 창에서는 키 안내를 숨겨 [캘린더]·[로그아웃]이 한 줄에 들어가게 한다. */
+/*
+ * 처음 들어온 터치 기기에서 한 번 띄우는 이동 안내. 센서 안내와 같은 자리라 센서 안내가 뜨면 숨긴다 (WorldPage).
+ * 키보드가 있는 화면에서는 오른쪽 위 "WASD 또는 방향키로 이동"이 그 역할을 하므로 숨긴다 (아래 터치 기기 규칙에서만 보임).
+ */
+.touchHint {
+  position: absolute;
+  bottom: 96px;
+  left: 50%;
+  display: none;
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgb(15 23 42 / 60%);
+  font-size: 14px;
+  color: #fff;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+/* 좁은 창에서는 키 안내를 숨겨 [캘린더]·[섬 관리]·[로그아웃]이 한 줄에 들어가게 한다. */
 @media (width < 480px) {
   .hint {
     display: none;
   }
 }
 
-/* 키보드가 없는 터치 기기(휴대폰·태블릿)에서는 키 안내를 숨긴다. */
+/* 키보드가 없는 터치 기기(휴대폰·태블릿)에서는 키 안내를 숨기고, 손가락으로 누르기 쉽게 안내 버튼을 48px 이상으로 키운다. */
 @media (hover: none) and (pointer: coarse) {
   .hint,
   .promptKey {
@@ -213,6 +334,11 @@
   }
 
   .prompt {
-    padding-left: 16px;
+    min-height: 48px;
+    padding-left: 18px;
+  }
+
+  .touchHint {
+    display: block;
   }
 }
