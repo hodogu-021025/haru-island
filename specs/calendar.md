@@ -79,7 +79,7 @@
    { "type": "UPDATED", "scheduleId": 42 }
    ```
 3. 구독 중인 다른 사람의 프론트는 `queryClient.invalidateQueries({ queryKey: ['schedules', islandId] })`로 다시 불러옵니다.
-   - 여행도 같은 방식입니다: `/topic/island/{islandId}/trips` → `['trips', islandId]` ([trip.md](trip.md)). 캘린더 모달이 열려 있는 동안 두 주소를 구독합니다.
+   - 여행도 같은 방식입니다: `/topic/island/{islandId}/trips` → `['trips', islandId]` ([trip.md](trip.md)). 캘린더 모달이 열려 있는 동안 두 주소를 구독합니다. 닫혀 있는 동안 온 알림은 받지 못하므로, 모달을 열 때 일정·여행을 한 번 다시 불러옵니다.
    - 내 수정 요청이 끝나기 전에 온 알림은 끝난 뒤로 미룹니다. 먼저 다시 불러오면 저장 전 서버 값이 화면에 먼저 그린 내 변경(순서 바꾸기)을 잠깐 덮기 때문입니다.
    - 끊겼다 다시 연결되면 그사이 알림을 놓쳤을 수 있으니 한 번 다시 불러옵니다.
 
