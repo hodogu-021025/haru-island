@@ -208,11 +208,19 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
     setTab(next)
   }
 
-  // 좁은 화면에서는 입력 화면이 달력 아래에 열리므로, 열리면 그 화면이 보이게 내린다.
+  // 창을 어디로 스크롤할지 정한다.
+  // - 좁은 화면에서는 입력 화면이 달력 아래에 열리므로, 달력 탭에서 입력 화면이 열리거나 입력 화면이 열린 채 달력 탭으로 오면 그 화면이 보이게 내린다.
+  // - 그 밖에 탭을 바꾸면 맨 위로 올린다. 앞 탭에서 내려 둔 만큼 내려간 채 열리면 제목·탭이 가려진다 (세로가 낮은 화면).
+  const shownTab = useRef(tab)
   useEffect(() => {
-    if (!openedKey || !window.matchMedia(NARROW_QUERY).matches) return
-    sideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [openedKey])
+    const tabChanged = shownTab.current !== tab
+    shownTab.current = tab
+    if (tab === 'calendar' && openedKey && window.matchMedia(NARROW_QUERY).matches) {
+      sideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    } else if (tabChanged) {
+      panelRef.current?.scrollTo({ top: 0 })
+    }
+  }, [openedKey, tab])
 
   const close = () => {
     if (canDiscard()) onClose()
