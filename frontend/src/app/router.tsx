@@ -1,5 +1,4 @@
 import { createBrowserRouter, Outlet, type RouteObject } from 'react-router'
-import { AdminPage } from '@/features/admin'
 import {
   LoginPage,
   OAuthCallbackPage,
@@ -7,6 +6,7 @@ import {
   RequireAuth,
   SignupPage,
 } from '@/features/auth'
+import { AdminLoading } from './AdminLoading'
 import { IslandLoading } from './IslandLoading'
 import { NotFoundPage } from './NotFoundPage'
 
@@ -55,7 +55,12 @@ export const router = createBrowserRouter([
         HydrateFallback: IslandLoading,
       },
       // 메뉴는 하위 경로가 아니라 ?menu= 로 바꾼다 (features/admin/sections.tsx). 권한 판단은 서버가 한다.
-      { path: '/admin', element: <AdminPage /> },
+      // 관리자만 쓰는 화면이라 따로 나눠 받는다: 모든 사람이 처음 받는 로그인 화면 번들에 들어가지 않게 한다.
+      {
+        path: '/admin',
+        lazy: async () => ({ Component: (await import('@/features/admin')).AdminPage }),
+        HydrateFallback: AdminLoading,
+      },
     ],
   },
   ...devRoutes,

@@ -17,6 +17,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 중복 확인과 저장 사이에 다른 가입이 끼어든 경우. 실제 DB로는 순서를 맞춰 재현하기 어려워서, 저장할 때 DB가 제약 위반을 알린 상황을 만들어 확인한다.
@@ -26,8 +28,11 @@ class SignupServiceTest {
 
     private final UserRepository userRepository = mock(UserRepository.class);
     private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
-    private final SignupService signupService =
-            new SignupService(userRepository, passwordEncoder, mock(ApplicationEventPublisher.class));
+    private final SignupService signupService = new SignupService(
+            userRepository,
+            passwordEncoder,
+            mock(ApplicationEventPublisher.class),
+            new TransactionTemplate(mock(PlatformTransactionManager.class)));
 
     private final SignupRequest request = new SignupRequest("a@b.com", "password1!", "하루");
 

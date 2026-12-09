@@ -135,6 +135,9 @@ function TripList({
   const from = toDateString(month)
   const to = toDateString(new Date(month.getFullYear(), month.getMonth() + 1, 1))
   const trips = useTrips(islandId, { from, to })
+  // 달을 넘긴 직후에는 새 달을 받는 동안 앞 달 목록(keepPreviousData)이 온다. 새 달 제목 아래 보이지 않게 받는 중으로 둔다.
+  const loading = trips.isPending || trips.isPlaceholderData
+  const list = loading ? undefined : trips.data
   const moveMonth = (delta: number) =>
     setMonth(new Date(month.getFullYear(), month.getMonth() + delta, 1))
 
@@ -170,14 +173,14 @@ function TripList({
           {errorMessage(trips.error, '여행을 불러오지 못했어요. 연결을 확인해 주세요.')}
         </p>
       )}
-      {trips.isPending && <p className={calendarStyles.hint}>불러오는 중…</p>}
-      {trips.data?.length === 0 && (
+      {loading && !trips.isError && <p className={calendarStyles.hint}>불러오는 중…</p>}
+      {list?.length === 0 && (
         <p className={calendarStyles.hint}>
           이 달에 잡힌 여행이 없어요. [+ 여행]으로 계획을 시작해 보세요.
         </p>
       )}
       <ul className={styles.tripCards}>
-        {trips.data?.map((trip) => (
+        {list?.map((trip) => (
           <li key={trip.id}>
             <button type="button" className={styles.tripCard} onClick={() => onOpen(trip.id)}>
               <span className={styles.tripTitle}>{trip.title}</span>

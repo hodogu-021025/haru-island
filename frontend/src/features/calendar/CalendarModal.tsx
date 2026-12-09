@@ -12,7 +12,7 @@ import {
   type DailyRecord,
 } from '@/features/record'
 import { getApiError } from '@/shared/api'
-import { toDateString } from '@/shared/lib'
+import { toDateString, useDialogFocus } from '@/shared/lib'
 import type { Schedule } from './api'
 import { useCalendarLiveUpdates } from './liveUpdates'
 import { useSchedules } from './queries'
@@ -121,6 +121,8 @@ function editorKey(editor: Editor | null): string {
 
 function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarModalProps, 'open'>) {
   const headingId = useId()
+  const panelRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(panelRef)
   const sideRef = useRef<HTMLDivElement>(null)
   const [range, setRange] = useState<{ from: string; to: string } | null>(null)
   const [editorState, setEditorState] = useState<Editor | null>(() => {
@@ -283,7 +285,14 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
         if (event.target === event.currentTarget) close()
       }}
     >
-      <div className={styles.panel} role="dialog" aria-modal="true" aria-labelledby={headingId}>
+      <div
+        ref={panelRef}
+        className={styles.panel}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={headingId}
+        tabIndex={-1}
+      >
         <header className={styles.header}>
           <h2 id={headingId} className={styles.title}>
             섬 캘린더

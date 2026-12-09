@@ -241,6 +241,7 @@ DISCONNECT 발생 (프론트 종료, 네트워크 끊김, 서버가 닫음)
 
 - 다른 기능이 연결을 끊을 때는 **`WorldFacade.disconnect(userId, 사유)`만** 부릅니다. 쓸 수 있는 사유는 `OTHER_DEVICE_LOGIN`·`LOGGED_OUT`(로그인), `ACCOUNT_SUSPENDED`·`FORCE_DISCONNECTED`(관리자)입니다. 만료·교체·토큰 오류는 world가 스스로 판단하고, 섬 접근이 없어진 경우(`ISLAND_ACCESS_REVOKED`)는 아래 `revokeIslandAccess`로만 끊으므로 넘기면 거부합니다. 섬에 들어가 있었으면 퇴장 대기 없이 바로 `LEAVE`가 갑니다 (연결이 이미 끊겨 퇴장 대기 중이어도). 연결도 섬도 없으면 아무 일도 하지 않습니다.
 - 섬에서 나감·내보내짐·섬 삭제(섬장 탈퇴, 남은 섬원마다)는 **`WorldFacade.revokeIslandAccess(userId, islandId)`**를 부릅니다. 그 섬에 들어가 있거나 **그 섬 채널(`/topic/island/{islandId}/...`)을 구독 중이면** 4006으로 닫고 바로 `LEAVE`, 연결이 끊겨 퇴장 대기 중인데 그 섬에 있었으면 바로 `LEAVE`이고 `true`를 돌려줍니다. 다른 섬에 들어가 있으면서 이 섬 채널을 구독 중일 수 있어서(입장 전 구독, 화면 전환 중) 구독도 봅니다. 둘 다 아니면 아무것도 하지 않고 `false` → 부르는 쪽이 알림을 보냅니다 ([섬 나가기·내보내기](island.md)). 확인과 끊기는 세션 매핑 잠금 안에서 한 번에 합니다.
+- 구독 검사를 통과한 직후 구독이 등록되기 전에 나감·내보내짐이 커밋되면 위 확인이 그 구독을 보지 못합니다. 그래서 섬 채널 구독이 브로커에 올라간 뒤(`SessionSubscribeEvent`) 한 번 더 멤버인지 보고, 아니면 그 연결을 4006으로 닫습니다 (`world/service/IslandSubscribeRecheck`).
   - 섬 입장은 멤버 확인과 섬에 넣기 사이에 틈이 있어, 그 사이에 내보내기가 커밋되면 `revokeIslandAccess`가 아직 섬에 없는 사람으로 보고 지나갑니다. 그래서 입장은 넣은 뒤 멤버인지 한 번 더 보고, 아니면 스스로 `revokeIslandAccess`를 부릅니다.
 - 이것을 부르는 곳은 world의 `IslandRemovalListener`입니다. 섬 기능이 소속을 지운 트랜잭션에서 낸 `IslandMemberRemovedEvent`를 **커밋 뒤에**(`AFTER_COMMIT`) 받아 `revokeIslandAccess`를 부르고, `false`면 그 사람에게 `/user/queue/notifications`로 아래 알림을 보냅니다. 접속 중이 아니면 아무 일도 일어나지 않고, 다음에 섬 목록을 불러올 때 반영됩니다. 보내기에 실패해도 로그만 남깁니다 (섬장 탈퇴 때 남은 섬원마다 오므로 한 사람의 실패가 나머지를 막지 않게).
 
@@ -254,6 +255,7 @@ DISCONNECT 발생 (프론트 종료, 네트워크 끊김, 서버가 닫음)
 - 채팅·말풍선처럼 `/app/island/{islandId}/...`로 온 메시지가 **보낸 사람이 지금 들어가 있는 섬**으로 온 것인지는 `WorldFacade.isIn(userId, islandId)`로 확인합니다. 아닐 때 버릴지 에러로 알릴지는 부르는 쪽 명세를 따릅니다 (이동은 버림, 채팅은 [chat.md 공통 규칙](chat.md)). 메모리만 보므로 메시지마다 불러도 됩니다. 연결이 끊겨 퇴장 대기 중(5초 안)이어도 `true`입니다 (이동 중계와 같은 기준).
 - DB를 바꾸는 일과 함께라면 [커밋 뒤에](../CONVENTIONS.md#after-commit) `@TransactionalEventListener(phase = AFTER_COMMIT)`에서 부릅니다.
 - 서버가 일부러 끊을 때(`disconnect`)는 매핑을 먼저 지우고 닫으므로, 뒤따르는 끊김은 "이미 정리된 연결"로 보고 퇴장 대기 없이 처리합니다. 토큰 만료(4001)는 매핑을 남긴 채 닫아서 일반 끊김처럼 5초 퇴장 대기를 거칩니다 (재발급 뒤 곧 다시 붙으므로).
+- 1분 만료 확인은 **이미 닫힌 연결이 매핑에 남아 있으면** 지우고 퇴장 대기를 시작합니다. 연결 직후 끊기면 끊김 처리가 CONNECTED 처리보다 먼저 돌아(다른 스레드) 죽은 연결이 매핑될 수 있고, 그대로 두면 앞 연결로 섬에 있던 사람이 퇴장하지 않습니다.
 - 코드: 매핑·`REPLACED`·1분 만료 확인은 `world/service/StompSessionRegistry`, 메시지마다 만료 확인은 `common/websocket/StompAuthChannelInterceptor`, 사유 코드로 닫기는 `common/websocket/WebSocketSessions`.
 - 코드: 접속자·마지막 좌표·5초 퇴장 대기는 `world/service/IslandPresence`(지우는 곳은 여기 한 곳), 섬 입장과 스냅샷은 `world/service/IslandEnterService`, 메시지 받는 곳은 `world/controller/IslandStompController`, 섬 채널 구독 확인은 `world/service/IslandSubscriptionGuard`(common의 `StompSubscriptionGuard` 구현).
 - **오늘 접속자**: 섬 입장에서 멤버를 다시 확인한 뒤 스냅샷을 보내기 전에 Redis HyperLogLog `dau:{yyyyMMdd}`(한국 날짜, `AppTime.today()`)에 회원 번호를 넣습니다. 넣기와 처음 한 번의 8일 만료를 한 스크립트로 합니다. 다시 연결해 입장을 다시 보내도 같은 사람은 한 번만 셉니다. Redis에 문제가 생기면 세지 않고 입장은 그대로 합니다 (WARN 로그). 관리자 대시보드는 `WorldFacade.countTodayVisitors()`로 세고, 읽지 못하면 `null`입니다 ([admin.md](admin.md)). 코드는 `world/service/DailyVisitors`.

@@ -52,7 +52,7 @@ public class StompSessionRegistry {
 
     private final Map<Long, CurrentSession> current = new ConcurrentHashMap<>();
 
-    /** 만료 확인은 STOMP heartbeat에 쓰는 스케줄러를 같이 쓴다. 앱 전체의 @EnableScheduling을 켜지 않아도 된다. */
+    /** 만료 확인은 STOMP heartbeat에 쓰는 스케줄러를 같이 쓴다. {@code @Scheduled} 작업은 따로 있는 taskScheduler에서 돈다 (SchedulingConfig). */
     public StompSessionRegistry(
             WebSocketSessions sessions,
             AppTime appTime,
@@ -167,6 +167,21 @@ public class StompSessionRegistry {
     }
 
     /**
+     * 섬 채널 구독을 받은 직후 다시 확인해 보니 그 섬 멤버가 아니다 ({@link IslandSubscribeRecheck}). 그 연결을
+     * {@code ISLAND_ACCESS_REVOKED}(4006)로 닫고, 지금 연결이면 바로 퇴장시킨다.
+     */
+    void revokeSession(Long userId, String sessionId) {
+        current.computeIfPresent(userId, (id, mapped) -> {
+            if (!mapped.sessionId().equals(sessionId)) {
+                return mapped;
+            }
+            presence.leaveNow(userId);
+            return null;
+        });
+        sessions.close(sessionId, WsCloseReason.ISLAND_ACCESS_REVOKED);
+    }
+
+    /**
      * 그 연결이 그 섬 채널({@code /topic/island/{islandId}/...})을 하나라도 구독 중인지. 구독은 인터셉터의 멤버 확인을 통과한 뒤에
      * 여기에 올라온다.
      */
@@ -205,12 +220,26 @@ public class StompSessionRegistry {
     /**
      * 만료된 연결을 닫는다. 매핑은 여기서 지우지 않고 끊김 처리({@link #onDisconnect})에 맡긴다. 재발급 뒤 곧 다시 붙는 연결이라
      * 일반 끊김처럼 다뤄야 섬 퇴장·입장 알림이 깜빡이지 않는다.
+     *
+     * <p>이미 닫힌 연결이 매핑에 남아 있으면 지우고 퇴장 대기를 시작한다. 연결 직후 끊기면 끊김 처리가 CONNECTED 처리보다 먼저 돌 수 있는데(다른
+     * 스레드), 그러면 끊김 처리는 매핑이 없어 아무것도 하지 않고 CONNECTED 처리가 죽은 연결을 매핑한다. 그대로 두면 앞 연결로 섬에 있던 사람이
+     * 퇴장하지 않고 남는다 (다른 사람 화면에 서 있는 아바타).
      */
     void closeExpiredSessions() {
         Instant now = appTime.now();
-        current.values().stream()
-                .filter(session -> !now.isBefore(session.expiresAt()))
-                .forEach(session -> sessions.close(session.sessionId(), WsCloseReason.TOKEN_EXPIRED));
+        current.forEach((userId, session) -> {
+            if (!sessions.isOpen(session.sessionId())) {
+                current.computeIfPresent(userId, (id, mapped) -> {
+                    if (!mapped.sessionId().equals(session.sessionId())) {
+                        return mapped; // 그 사이 새 연결로 바뀜
+                    }
+                    presence.startLeaveTimer(userId);
+                    return null;
+                });
+            } else if (!now.isBefore(session.expiresAt())) {
+                sessions.close(session.sessionId(), WsCloseReason.TOKEN_EXPIRED);
+            }
+        });
     }
 
     /**

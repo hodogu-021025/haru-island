@@ -58,7 +58,12 @@ function AdminLayout({ nickname }: { nickname: string }) {
   const current = findSection(searchParams.get('menu'))
 
   useEffect(() => {
+    const before = document.title
     document.title = `${current.label} · 하루섬 관리자`
+    // 관리자 화면을 떠나면(뒤로 가기로 섬에 감) 탭 제목을 되돌린다.
+    return () => {
+      document.title = before
+    }
   }, [current.label])
 
   return (

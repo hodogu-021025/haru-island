@@ -8,8 +8,22 @@ import {
 } from './closeReason'
 import { setStompConnected, setStompNotice, setStompStatus, setStompStopped } from './stompStatus'
 
-/** 로그인 기능이 주는 Access Token. expiresAt은 로그인 응답의 accessTokenExpiresAt (UTC ISO-8601). */
-export type AccessToken = { token: string; expiresAt: string }
+/**
+ * 로그인 기능이 주는 Access Token. expiresAt은 로그인 응답의 accessTokenExpiresAt (UTC ISO-8601, 서버 시계).
+ * localExpiresAt은 같은 만료를 이 브라우저 시계로 옮긴 값(ms)이다. PC 시계가 서버와 달라도 교체 시각이 어긋나지 않게 이것을 먼저 쓴다.
+ */
+export type AccessToken = { token: string; expiresAt: string; localExpiresAt?: number }
+
+/** 이 브라우저 시계 기준의 만료 시각(ms). 옮긴 값이 없으면 서버 값을 그대로 읽는다. */
+function expiryOf(token: AccessToken): number {
+  return token.localExpiresAt ?? Date.parse(token.expiresAt)
+}
+
+/** 로그인 기능이 이미 더 늦게 끝나는 토큰을 받아 두었으면 그것. 없으면 null (그때만 재발급한다). */
+function newerToken(auth: StompAuth, than: AccessToken): AccessToken | null {
+  const latest = auth.getToken()
+  return latest && latest.token !== than.token && expiryOf(latest) > expiryOf(than) ? latest : null
+}
 
 /**
  * 토큰을 꺼내고 재발급하는 방법. 토큰 보관과 재발급은 로그인 기능의 일이라 바깥에서 넣어 준다.
@@ -271,7 +285,8 @@ export class StompConnectionManager {
     if (reason) {
       const action = nextActionFor(reason)
       if (action.type === 'STOP') this.stopWith(action.stopReason)
-      else if (action.type === 'REFRESH_AND_RECONNECT') void this.refreshAndReconnect()
+      else if (action.type === 'REFRESH_AND_RECONNECT')
+        void this.refreshAndReconnect(connection.token)
       else {
         // 섬 접근이 없어짐(4006): 어느 섬인지는 오지 않아서 섬 채널 구독을 모두 지운다. 다시 보내면 NOT_ISLAND_MEMBER로 멈춘다.
         // 화면은 내 섬으로 이동해 새로 구독한다.
@@ -290,7 +305,7 @@ export class StompConnectionManager {
         return
       }
       this.silentRejectRetried = true
-      void this.refreshAndReconnect()
+      void this.refreshAndReconnect(connection.token)
       return
     }
     if (connection.connected && !connection.stable && this.closedByServer(connection)) {
@@ -306,13 +321,14 @@ export class StompConnectionManager {
     this.retryLater(connection.token)
   }
 
-  private async refreshAndReconnect(): Promise<void> {
+  /** @param failed 끊긴 연결의 토큰. 로그인 기능이 그새 새 토큰을 받아 두었으면 재발급하지 않고 그것으로 다시 연결한다. */
+  private async refreshAndReconnect(failed: AccessToken): Promise<void> {
     const auth = this.auth
     if (!auth) return
     setStompStatus('reconnecting')
     let token: AccessToken | null
     try {
-      token = await auth.refresh()
+      token = newerToken(auth, failed) ?? (await auth.refresh())
     } catch {
       // 재발급을 기다리는 사이에 stop()됐으면(로그아웃) 다시 연결하지 않는다. 아래 성공 경로와 같은 확인이다.
       if (this.auth !== auth) return
@@ -338,20 +354,23 @@ export class StompConnectionManager {
 
   private scheduleRotation(token: AccessToken): void {
     clearTimeout(this.rotateTimer)
-    const delay = Date.parse(token.expiresAt) - ROTATE_BEFORE_EXPIRY_MS - Date.now()
+    const delay = expiryOf(token) - ROTATE_BEFORE_EXPIRY_MS - Date.now()
     // 이미 지났으면 하지 않는다. 만료되면 서버가 TOKEN_EXPIRED로 끊어서 재발급한다.
     if (Number.isNaN(delay) || delay <= 0) return
     this.rotateTimer = setTimeout(() => void this.rotate(), delay)
   }
 
-  /** 만료 전에 새 토큰으로 새 연결을 먼저 맺는다. 성공하면 handleConnected가 옛 연결을 닫는다. */
+  /**
+   * 만료 전에 새 토큰으로 새 연결을 먼저 맺는다. 성공하면 handleConnected가 옛 연결을 닫는다.
+   * 로그인 기능도 같은 때쯤 미리 재발급하므로, 그 토큰이 이미 있으면 재발급을 한 번 더 하지 않고 그것을 쓴다.
+   */
   private async rotate(): Promise<void> {
     const auth = this.auth
     const current = this.current
     if (!auth || !current || this.candidate) return
     let token: AccessToken | null
     try {
-      token = await auth.refresh()
+      token = newerToken(auth, current.token) ?? (await auth.refresh())
     } catch {
       return
     }
