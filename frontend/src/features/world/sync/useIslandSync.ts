@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { stompAuth, useMe } from '@/features/auth'
+import { apiClient } from '@/shared/api'
 import { clearStompNotice, publish, startStomp, subscribe, useStompStatus } from '@/shared/ws'
 import { parseErrorCode, parseMove, parsePresence, parseSnapshot } from './messages'
 import {
@@ -20,14 +21,29 @@ const SNAPSHOT_QUEUE = '/user/queue/island/snapshot'
 const ERROR_QUEUE = '/user/queue/errors'
 
 /**
+ * 지금도 그 섬의 멤버인지 내 섬 목록(GET /api/islands/me)으로 확인한다. 요청이 실패하면 멤버로 본다.
+ * 에러 큐의 NOT_ISLAND_MEMBER는 입장 거부와 채팅 보내기 거부가 같은 모양이라, 섬을 잃었는지는 이것으로 정한다.
+ */
+async function isStillMember(islandId: number): Promise<boolean> {
+  try {
+    const { data } = await apiClient.get<{ items: { islandId: number }[] }>('/islands/me')
+    return data.items.some((island) => island.islandId === islandId)
+  } catch {
+    return true
+  }
+}
+
+/**
  * 이 섬의 실시간 접속자와 좌표를 맞춘다 (specs/world.md, specs/island.md 섬 입장). 섬 화면에 하나만 붙인다.
  *
  * - 실시간 연결을 켠다 (이미 켜져 있으면 그대로). 끄는 것은 로그인 기능이 로그아웃 때 한다.
  * - 연결이 새로 맺어질 때마다(재연결, 만료 전 교체 포함) 섬 채널을 다시 구독하고 입장을 보낸다. 끊긴 사이의 변화는 스냅샷으로 메운다.
  *   섬에서 내보내져(4006) 다시 연결할 때는 연결 관리가 섬 채널 구독을 지우므로 여기서 다시 건다.
  * - 스냅샷을 3초 안에 받지 못하면 입장을 한 번 더 보낸다 (입장이 구독보다 먼저 처리되는 드문 경우).
- * - 이 섬에 들어갈 수 없게 되면(에러 큐의 NOT_ISLAND_MEMBER, 연결 알림 ISLAND_ACCESS_REVOKED) onAccessLost를 부른다.
- *   부르는 쪽은 내 섬 목록을 다시 받아 내 섬으로 옮긴다.
+ * - 이 섬에 들어갈 수 없게 되면 onAccessLost를 부른다. 부르는 쪽은 내 섬 목록을 다시 받아 내 섬으로 옮긴다.
+ *   - 연결 알림 ISLAND_ACCESS_REVOKED(4006): 바로 부른다.
+ *   - 에러 큐의 NOT_ISLAND_MEMBER: 채팅 보내기 거부도 같은 코드로 오므로(specs/chat.md), 스냅샷을 기다리는 동안 온 것만 보고
+ *     내 섬 목록에 그 섬이 없을 때만 부른다. 스냅샷을 받은 뒤 내보내지면 4006이 온다.
  *
  * @param islandId 들어갈 섬. null이면 아무 섬에도 들어가지 않는다 (섬 번호를 받는 중)
  */
@@ -75,6 +91,8 @@ export function useIslandSync(islandId: number | null, onAccessLost: () => void)
   useEffect(() => {
     if (islandId === null || myUserId === null || connectionId === 0) return
     if (lostIslandRef.current === islandId) return
+    let active = true
+    let checking = false
     const offs = [
       subscribe(SNAPSHOT_QUEUE, (body) => {
         const snapshot = parseSnapshot(body)
@@ -83,7 +101,14 @@ export function useIslandSync(islandId: number | null, onAccessLost: () => void)
         setReportIsland(islandId)
       }),
       subscribe(ERROR_QUEUE, (body) => {
-        if (parseErrorCode(body) === 'NOT_ISLAND_MEMBER') loseAccessRef.current()
+        // 입장이 받아들여진 뒤의 NOT_ISLAND_MEMBER는 채팅 같은 다른 요청의 거부라 섬을 잃은 것이 아니다.
+        if (parseErrorCode(body) !== 'NOT_ISLAND_MEMBER' || hasSnapshot() || checking) return
+        checking = true
+        void isStillMember(islandId).then((member) => {
+          checking = false
+          // 확인하는 사이 섬을 옮겼거나 다시 연결됐으면 이 결과는 쓰지 않는다.
+          if (active && !member && !hasSnapshot()) loseAccessRef.current()
+        })
       }),
       subscribe(`/topic/island/${islandId}/presence`, (body) => {
         const message = parsePresence(body)
@@ -102,6 +127,7 @@ export function useIslandSync(islandId: number | null, onAccessLost: () => void)
       if (!hasSnapshot()) enter()
     }, SNAPSHOT_RETRY_MS)
     return () => {
+      active = false
       clearTimeout(retry)
       for (const off of offs) off()
     }
