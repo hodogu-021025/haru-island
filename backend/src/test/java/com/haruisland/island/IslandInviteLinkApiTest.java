@@ -190,13 +190,14 @@ class IslandInviteLinkApiTest {
     // ---------------------------------------------------------------- 수락 검사
 
     @Test
-    @DisplayName("섬장이나 이미 들어온 섬원이 링크를 열어 수락하면 409 INVITEE_UNAVAILABLE")
+    @DisplayName("섬장이나 이미 들어온 섬원이 링크를 열어 수락하면 409 INVITEE_UNAVAILABLE, 문구는 \"이미 이 섬의 멤버입니다\"")
     void alreadyInIsland() throws Exception {
         String token = token(as(OWNER, post("/api/islands/" + ownersIsland + "/invite-link")));
         as(ALONE, post("/api/invite-links/" + token + "/accept")).andExpect(status().isOk());
 
         expectError(as(OWNER, post("/api/invite-links/" + token + "/accept")), 409, "INVITEE_UNAVAILABLE");
-        expectError(as(ALONE, post("/api/invite-links/" + token + "/accept")), 409, "INVITEE_UNAVAILABLE");
+        expectError(as(ALONE, post("/api/invite-links/" + token + "/accept")), 409, "INVITEE_UNAVAILABLE")
+                .andExpect(jsonPath("$.message").value("이미 이 섬의 멤버입니다"));
     }
 
     @Test
@@ -355,8 +356,9 @@ class IslandInviteLinkApiTest {
         return id.longValue();
     }
 
-    private static void expectError(ResultActions result, int status, String code) throws Exception {
-        result.andExpect(status().is(status)).andExpect(jsonPath("$.code").value(code));
+    private static ResultActions expectError(ResultActions result, int status, String code) throws Exception {
+        return result.andExpect(status().is(status))
+                .andExpect(jsonPath("$.code").value(code));
     }
 
     /** 회원과 그 회원의 내 섬을 넣고 섬 id를 돌려준다. */

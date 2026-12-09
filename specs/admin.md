@@ -146,7 +146,7 @@
 | 메서드 | 경로 | 하는 일 | 순위 |
 |---|---|---|---|
 | GET | `/api/admin/stats` | 대시보드 통계 `{members, todaySignups, todayVisitors, islands, openReports, openInquiries, ai: {calls, providerRequests, dailyLimit, usagePercent}}`. 가입자 수는 탈퇴 회원 제외, 아직 셀 수 없는 값은 `null` | 1 |
-| GET | `/api/admin/members?query=&status=` · `/api/admin/members/{id}` | 회원 검색·목록 · 상세 | 1 |
+| GET | `/api/admin/members?query=&status=&before=&size=` · `/api/admin/members/{id}` | 회원 검색·목록(최근 가입 순, `query`는 닉네임 일부·대소문자 무시 또는 숫자면 회원 번호, 30자까지, 응답 `{items, hasMore}`) · 상세(없으면 404 `NOT_FOUND`) | 1 |
 | POST | `/api/admin/members/{id}/suspension` | 정지 (기간·사유) | 1 |
 | DELETE | `/api/admin/members/{id}/suspension` | 정지 해제 | 1 |
 | GET | `/api/admin/reports?status=` | 신고 목록 | 1 |
@@ -172,4 +172,5 @@
 | DELETE | `/api/admin/sessions/{userId}` | 강제 접속 종료 (4008) | 3 |
 | PUT | `/api/admin/members/{id}/role` | 권한 부여·회수 (회수면 강제 로그아웃) | 3 |
 
+- 회원 상세의 **속한 섬 수(`islandCount`)는 `IslandFacade.countIslandsOf`**로 셉니다 (섬장인 내 섬 포함, 나간 섬 제외). **경고 수(`warningCount`)는 지금 `null`**이고, `warnings` 테이블(신고 기능)이 생기면 채웁니다. 이메일은 목록·상세에 보여 주지 않습니다.
 - 정지·해제는 `suspend` / `unsuspend` 동사 대신 **정지라는 자원을 만들고 지우는** 형태로 둬서, 다른 관리자 API와 모양을 맞췄습니다.

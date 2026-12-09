@@ -416,10 +416,17 @@ function ReceivedInvites() {
   const received = useReceivedInvites()
   const accept = useAcceptInvite()
   const decline = useDeclineInvite()
+  const myIslands = useMyIslands()
   const invites = received.data ?? []
   const busy = accept.isPending || decline.isPending
+  // 수락한 섬에서 그 뒤 나가거나 내보내지면 "들어갔어요"를 지운다.
+  const joined =
+    accept.isSuccess &&
+    (myIslands.data ?? []).some((island) => island.islandId === accept.data.islandId)
+      ? accept.data
+      : null
 
-  if (invites.length === 0 && !accept.isSuccess && !accept.isError && !decline.isError) {
+  if (invites.length === 0 && !joined && !accept.isError && !decline.isError) {
     return null
   }
 
@@ -461,7 +468,7 @@ function ReceivedInvites() {
           </ul>
         </>
       )}
-      {accept.isSuccess && <p className={styles.success}>{accept.data.name}에 들어갔어요.</p>}
+      {joined && <p className={styles.success}>{joined.name}에 들어갔어요.</p>}
       {accept.isError && <p className={styles.error}>{errorMessage(accept.error)}</p>}
       {decline.isError && <p className={styles.error}>{errorMessage(decline.error)}</p>}
     </section>

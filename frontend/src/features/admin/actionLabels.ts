@@ -1,4 +1,4 @@
-import type { AdminActionType, AdminTargetType } from './api'
+import type { AdminActionType, AdminTargetType, Role, UserStatus } from './api'
 
 /** 조치 종류의 화면 이름. 선택 목록도 이 순서로 보여 준다. */
 export const ACTION_LABELS: Record<AdminActionType, string> = {
@@ -29,4 +29,16 @@ export const TARGET_LABELS: Record<AdminTargetType, string> = {
   NOTICE: '공지',
   INQUIRY: '문의',
   PAYMENT: '결제',
+}
+
+/** 회원 상태의 화면 이름. 선택 목록도 이 순서로 보여 준다. */
+export const STATUS_LABELS: Record<UserStatus, string> = {
+  ACTIVE: '정상',
+  SUSPENDED: '정지',
+  WITHDRAWN: '탈퇴',
+}
+
+export const ROLE_LABELS: Record<Role, string> = {
+  USER: '일반',
+  ADMIN: '관리자',
 }

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -16,6 +17,7 @@ import com.haruisland.common.error.CommonErrorCode;
 import com.haruisland.common.ratelimit.RateLimitProperties;
 import com.haruisland.island.domain.IslandErrorCode;
 import com.haruisland.support.IntegrationTest;
+import com.haruisland.world.WorldFacade;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +27,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -33,6 +36,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>커밋된 뒤에만 뿌리는지 봐야 하므로 이 테스트는 트랜잭션으로 감싸지 않는다. 넣은 행은 {@code @AfterEach}에서 지운다
  * (CONVENTIONS.md 백엔드 테스트).
+ *
+ * <p>보내기는 멤버인지가 아니라 <b>지금 그 섬에 들어가 있는지</b>를 본다 (specs/chat.md "보내는 것도 확인합니다"). 들어가 있는지는
+ * {@link WorldFacade#isIn}이 메모리로만 답하고 실제로 들어가려면 STOMP 세션이 있어야 해서, 여기서는 {@code WorldFacade}를 가짜로 두고
+ * 누가 들어가 있는지만 정해 준다. 주소로 보내는 흐름은 {@link ChatStompTest}에서 실제 연결로 본다.
  *
  * <p>호출 횟수는 사용자별로 세므로 테스트마다 다른 회원을 쓴다. 회원 번호는 이 클래스 전용 대역(87xx)이다.
  */
@@ -48,6 +55,8 @@ class ChatSendTest {
     static final long ROLLBACK = 8704;
     static final long FLOODER = 8705;
     static final long TRIMMER = 8706;
+    /** 섬원이지만 지금은 다른 섬에 있다 (isIn이 false). */
+    static final long ELSEWHERE = 8707;
 
     @Autowired
     ChatMessageService chatMessageService;
@@ -64,6 +73,9 @@ class ChatSendTest {
     @MockitoSpyBean
     SimpMessagingTemplate messagingTemplate;
 
+    @MockitoBean
+    WorldFacade worldFacade;
+
     Long islandId;
     String topic;
 
@@ -76,10 +88,15 @@ class ChatSendTest {
                 Long.class,
                 OWNER);
         insertMember(OWNER, "OWNER");
+        // 보내는 사람들: 섬원이면서 지금 이 섬에 들어가 있다.
         for (long id : List.of(SENDER, ROLLBACK, FLOODER, TRIMMER)) {
             insertUser(id, "섬원" + id);
             insertMember(id, "MEMBER");
+            given(worldFacade.isIn(id, islandId)).willReturn(true);
         }
+        // 섬원이지만 들어가 있지 않다. 정하지 않은 isIn은 Mockito가 false로 답한다.
+        insertUser(ELSEWHERE, "섬원" + ELSEWHERE);
+        insertMember(ELSEWHERE, "MEMBER");
         insertUser(OUTSIDER, "보내기외부인");
         topic = "/topic/island/" + islandId + "/chat";
     }
@@ -125,6 +142,18 @@ class ChatSendTest {
     @DisplayName("섬원이 아니면 NOT_ISLAND_MEMBER 이고 저장도 발행도 없다")
     void rejectsOutsider() {
         assertThatThrownBy(() -> chatMessageService.send(islandId, OUTSIDER, new ChatSendRequest("끼어들기")))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(IslandErrorCode.NOT_ISLAND_MEMBER);
+
+        assertThat(contents()).isEmpty();
+        verify(messagingTemplate, never()).convertAndSend(any(String.class), any(Object.class));
+    }
+
+    @Test
+    @DisplayName("섬원이어도 그 섬에 들어가 있지 않으면 거부한다 (구독만 막으면 남의 섬에 보낼 수 있다)")
+    void rejectsMemberWhoIsElsewhere() {
+        assertThatThrownBy(() -> chatMessageService.send(islandId, ELSEWHERE, new ChatSendRequest("다른 섬에서 보내기")))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(IslandErrorCode.NOT_ISLAND_MEMBER);

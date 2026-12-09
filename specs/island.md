@@ -32,9 +32,10 @@
 **수락할 때 검사** (두 방식 공통)
 1. 초대·링크가 유효한지 (만료·취소·폐기 여부)
 2. 섬 인원이 6명 미만인지
-3. 받는 사람이 초대를 받을 수 있는 상태인지 (위 "혼자" 상태)
-4. 초대한 사람이 아직 그 섬의 섬장이고 다른 섬에 속하지 않았는지
-5. 통과하면 멤버로 추가하고, 받는 사람이 보낸 **다른 대기 중 초대와 링크는 모두 취소**합니다 (섬원이 되면 초대를 보낼 수 없으므로)
+3. 받는 사람이 이미 이 섬의 멤버가 아닌지 (섬장·섬원이 링크를 열었거나, 링크로 먼저 들어온 뒤 닉네임 초대를 수락한 경우)
+4. 받는 사람이 초대를 받을 수 있는 상태인지 (위 "혼자" 상태)
+5. 초대한 사람이 아직 그 섬의 섬장이고 다른 섬에 속하지 않았는지
+6. 통과하면 멤버로 추가하고, 받는 사람이 보낸 **다른 대기 중 초대와 링크는 모두 취소**합니다 (섬원이 되면 초대를 보낼 수 없으므로)
 
 **초대 링크 주의점**
 - 링크가 퍼질 수 있으므로 **링크만으로 바로 들어오지 않고** 로그인한 사람이 수락해야 들어옵니다. 모르는 사람이 들어오면 섬장이 내보내고 링크를 다시 만들면 됩니다. 인원 상한(6명)도 피해를 제한합니다.
@@ -131,7 +132,7 @@ WebSocket 연결(CONNECT)만으로는 그 사람이 **어느 섬에 있는지** 
   ] }
   ```
 - `POST /api/invites/{inviteId}/accept` → `200` `{ "islandId": 12, "name": "하루의 섬", "role": "MEMBER", "theme": null }`. 거절은 `204`, 취소는 `204`입니다.
-- 오류: 섬장이 아니거나 없는 섬 `403 NOT_ISLAND_OWNER`, 없는 닉네임 `404 USER_NOT_FOUND`, 내가 다른 섬 소속 `409 INVITE_NOT_ALLOWED`, 6명 `409 ISLAND_FULL`, 받는 사람이 나 자신이거나 "혼자"가 아님 `409 INVITEE_UNAVAILABLE`. 수락할 때는 위 "수락할 때 검사" 순서대로 `410 INVITE_EXPIRED` → `409 ISLAND_FULL` → `409 ISLAND_LIMIT_EXCEEDED`(다른 섬 소속) → `409 OWNER_HAS_MEMBERS`(내 섬에 섬원 있음) → `410 INVITE_EXPIRED`(초대한 사람 상태 바뀜). 이미 처리된 초대를 취소·거절하면 `410 INVITE_EXPIRED`, 남의 초대나 없는 초대는 `404 NOT_FOUND`입니다.
+- 오류: 섬장이 아니거나 없는 섬 `403 NOT_ISLAND_OWNER`, 없는 닉네임 `404 USER_NOT_FOUND`, 내가 다른 섬 소속 `409 INVITE_NOT_ALLOWED`, 6명 `409 ISLAND_FULL`, 받는 사람이 나 자신이거나 "혼자"가 아님 `409 INVITEE_UNAVAILABLE`. 수락할 때는 위 "수락할 때 검사" 순서대로 `410 INVITE_EXPIRED` → `409 ISLAND_FULL` → `409 INVITEE_UNAVAILABLE`(이미 이 섬 멤버, "이미 이 섬의 멤버입니다") → `409 ISLAND_LIMIT_EXCEEDED`(다른 섬 소속) → `409 OWNER_HAS_MEMBERS`(내 섬에 섬원 있음) → `410 INVITE_EXPIRED`(초대한 사람 상태 바뀜). 이미 처리된 초대를 취소·거절하면 `410 INVITE_EXPIRED`, 남의 초대나 없는 초대는 `404 NOT_FOUND`입니다.
 
 **섬 테마 적용**: `PUT /api/islands/{islandId}/theme` `{ "itemId": 5 }` (기본 테마는 `{ "itemId": null }`) → `204`. 섬장이 아니거나 없는 섬 `403 NOT_ISLAND_OWNER`, 갖지 않은 테마 `404 NOT_FOUND`(상점의 `ShopFacade.ownsTheme`으로 확인). 바뀌면 커밋 뒤 `IslandThemeChangedEvent(islandId, themeItemId)`를 받아 실시간 기능이 presence 채널로 `THEME`을 보냅니다. 이미 적용한 테마를 다시 보내면 아무것도 하지 않습니다.
 
