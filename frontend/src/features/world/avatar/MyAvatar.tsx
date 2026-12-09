@@ -4,6 +4,7 @@ import type { Group } from 'three'
 import { CHARACTER_SCALE, type CharacterName } from '../assets'
 import { useInputStore } from '../input/inputStore'
 import { dampAngle, facingAngle, frameDelta, stepPosition } from '../movement'
+import { reportMyPose } from '../sync/reportMyPose'
 import { canStandAt } from '../terrain/islandLayout'
 import { headTopOf } from './headTop'
 import { Nameplate } from './Nameplate'
@@ -58,7 +59,10 @@ export function MyAvatar({
     if (input.x !== 0 || input.y !== 0) {
       avatar.rotation.y = dampAngle(avatar.rotation.y, facingAngle(input), TURN_SMOOTHING, delta)
     }
-    play(moved ? 'WALK' : 'IDLE')
+    const animState = moved ? 'WALK' : 'IDLE'
+    play(animState)
+    // 다른 사람 화면에 알린다. 보내는 간격과 멈출 때 바로 보내기는 world/sync가 정한다.
+    reportMyPose({ x: to.x, z: to.z, rotY: avatar.rotation.y, animState })
   }, -1)
 
   return (
