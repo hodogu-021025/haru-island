@@ -10,6 +10,7 @@ import {
 import {
   draftToForm,
   formToSchedule,
+  pastNotice,
   toggleAllDay,
   validateForm,
   type DraftForm,
@@ -404,6 +405,7 @@ function ConfirmStep({
   const startId = useId()
   const endId = useId()
   const problem = validateForm(form)
+  const notice = pastNotice(form)
   const inputType = form.allDay ? 'date' : 'datetime-local'
 
   return (
@@ -454,6 +456,7 @@ function ConfirmStep({
       </div>
 
       {problem && <p className={styles.error}>{problem}</p>}
+      {!problem && notice && <p className={styles.info}>{notice}</p>}
       {submitError && (
         <p className={styles.error} role="alert">
           {submitError}
