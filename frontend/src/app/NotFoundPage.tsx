@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import styles from './HomePage.module.css'
+import styles from './CenteredPage.module.css'
 
 export function NotFoundPage() {
   return (

@@ -45,7 +45,7 @@ class ScheduleDraftApiTest {
     /** 한국 시각 2026-12-04(금) 10:00. */
     private static final Instant NOW = Instant.parse("2026-12-04T01:00:00Z");
 
-    private static final long USER_ID = 9101;
+    private static final long USER_ID = 10201;
     private static final long ISLAND_ID = 1;
 
     @Autowired

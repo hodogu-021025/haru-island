@@ -72,6 +72,12 @@ app:
     secret: ${JWT_SECRET}
     access-token-ttl: 30m
     refresh-token-ttl: 14d
+  # 원본 비밀 헤더 (specs/rate-limit.md "사용자 IP 판별"). CloudFront가 원본 요청에 X-Origin-Secret으로 붙이는 값이다.
+  # 맞는 요청만 CloudFront-Viewer-Address의 IP를 사용자 IP로 믿고, 없거나 틀린 요청은 403. 비밀값이라 환경변수로만 받는다.
+  # 비어 있으면 검사하지 않는다 (로컬, 테스트). 운영은 application-prod.yml에서 꼭 있어야 하게 한다.
+  origin-secret:
+    required: false
+    value: ${ORIGIN_SECRET:}
   # 호출 횟수 제한 한도 (specs/rate-limit.md의 시작값). 코드를 고치지 않고 여기 숫자만 바꾼다.
   rate-limit:
     public-api: { limit: 20, window: 1m }     # 닉네임 확인·가입·구글 가입·로그인, IP당
@@ -82,6 +88,14 @@ app:
     report: { limit: 10, window: 1h }         # 신고 작성, 사용자당
     inquiry: { limit: 10, window: 1h }        # 문의 작성, 사용자당
     payment-order: { limit: 10, window: 1m }  # 재화 충전 주문 만들기, 사용자당
+    chat: { limit: 10, window: 10s }          # 전체 채팅 보내기, 사용자당
+
+  # 구글 로그인 (specs/auth.md "구글 로그인"). Google Cloud Console의 OAuth 클라이언트(웹 애플리케이션)에서 받는다.
+  # 비밀값이라 환경변수로만 받는다. 없거나 비어 있어도 앱은 뜨고, 구글 로그인만 /login?error=OAUTH_FAILED로 돌아간다.
+  # 리디렉션 URI는 front-base-url + /login/oauth2/code/google 이다 (구글에 등록한 값과 글자까지 같아야 함).
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
 
   # 토스페이먼츠 결제 (specs/shop.md "재화 충전"). 테스트 키라 실제 돈은 나가지 않는다.
   toss:
