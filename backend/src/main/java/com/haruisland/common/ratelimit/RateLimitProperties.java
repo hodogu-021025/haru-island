@@ -14,6 +14,7 @@ import org.springframework.validation.annotation.Validated;
  * @param publicApi 닉네임 확인·회원가입·구글 가입·로그인 요청과 구글 로그인 시작, IP 기준
  * @param loginFailure 로그인 실패: {@code window} 안에 {@code limit}번 실패하면 {@code window} 동안 막음, 이메일+IP 기준
  * @param inviteLink 초대 링크 정보 조회, IP 기준
+ * @param invite 닉네임 초대 보내기 (새 초대를 만들 때만 셈), 사용자 기준
  * @param aiPerMinute AI 초안·조회, 사용자 기준
  * @param aiPerDay AI 초안·조회의 하루 횟수, 사용자 기준 (날짜는 한국 날짜)
  * @param report 신고 작성, 사용자 기준
@@ -27,6 +28,7 @@ public record RateLimitProperties(
         @Valid @NotNull RateLimit publicApi,
         @Valid @NotNull RateLimit loginFailure,
         @Valid @NotNull RateLimit inviteLink,
+        @Valid @NotNull RateLimit invite,
         @Valid @NotNull RateLimit aiPerMinute,
         @Positive int aiPerDay,
         @Valid @NotNull RateLimit report,

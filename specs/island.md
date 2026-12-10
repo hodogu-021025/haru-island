@@ -135,7 +135,7 @@ WebSocket 연결(CONNECT)만으로는 그 사람이 **어느 섬에 있는지** 
   ] }
   ```
 - `POST /api/invites/{inviteId}/accept` → `200` `{ "islandId": 12, "name": "하루의 섬", "role": "MEMBER", "theme": null }`. 거절은 `204`, 취소는 `204`입니다.
-- 오류: 섬장이 아니거나 없는 섬 `403 NOT_ISLAND_OWNER`, 없는 닉네임 `404 USER_NOT_FOUND`, 내가 다른 섬 소속 `409 INVITE_NOT_ALLOWED`, 6명 `409 ISLAND_FULL`, 받는 사람이 나 자신이거나 "혼자"가 아님 `409 INVITEE_UNAVAILABLE`. 수락할 때는 위 "수락할 때 검사" 순서대로 `410 INVITE_EXPIRED` → `409 ISLAND_FULL` → `409 INVITEE_UNAVAILABLE`(이미 이 섬 멤버, "이미 이 섬의 멤버입니다") → `409 ISLAND_LIMIT_EXCEEDED`(다른 섬 소속) → `409 OWNER_HAS_MEMBERS`(내 섬에 섬원 있음) → `410 INVITE_EXPIRED`(초대한 사람 상태 바뀜). 이미 처리된 초대를 취소·거절하면 `410 INVITE_EXPIRED`, 남의 초대나 없는 초대는 `404 NOT_FOUND`입니다.
+- 오류: 섬장이 아니거나 없는 섬 `403 NOT_ISLAND_OWNER`, 없는 닉네임 `404 USER_NOT_FOUND`, 내가 다른 섬 소속 `409 INVITE_NOT_ALLOWED`, 6명 `409 ISLAND_FULL`, 받는 사람이 나 자신이거나 "혼자"가 아님 `409 INVITEE_UNAVAILABLE`, 새 초대를 1분에 10번 넘게 보냄 `429 TOO_MANY_REQUESTS`([호출 횟수 제한](rate-limit.md)). 수락할 때는 위 "수락할 때 검사" 순서대로 `410 INVITE_EXPIRED` → `409 ISLAND_FULL` → `409 INVITEE_UNAVAILABLE`(이미 이 섬 멤버, "이미 이 섬의 멤버입니다") → `409 ISLAND_LIMIT_EXCEEDED`(다른 섬 소속) → `409 OWNER_HAS_MEMBERS`(내 섬에 섬원 있음) → `410 INVITE_EXPIRED`(초대한 사람 상태 바뀜). 이미 처리된 초대를 취소·거절하면 `410 INVITE_EXPIRED`, 남의 초대나 없는 초대는 `404 NOT_FOUND`입니다.
 
 **섬 테마 적용**: `PUT /api/islands/{islandId}/theme` `{ "itemId": 5 }` (기본 테마는 `{ "itemId": null }`) → `204`. 섬장이 아니거나 없는 섬 `403 NOT_ISLAND_OWNER`, 갖지 않은 테마 `404 NOT_FOUND`(상점의 `ShopFacade.ownsTheme`으로 확인). 바뀌면 커밋 뒤 `IslandThemeChangedEvent(islandId, themeItemId, themeName)`을 받아 실시간 기능이 presence 채널로 `THEME`을 보냅니다 ([world.md](world.md#presence), `world/service/IslandThemeListener`). 이미 적용한 테마를 다시 보내면 아무것도 하지 않습니다.
 
