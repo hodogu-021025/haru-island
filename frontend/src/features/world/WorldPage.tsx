@@ -19,6 +19,7 @@ import { useSpawnPoint } from './spawn'
 import { RealtimeNotice } from './RealtimeNotice'
 import { useIslandSync } from './sync/useIslandSync'
 import { useNotifications } from './sync/useNotifications'
+import { useRemoteStore } from './sync/remoteStore'
 import styles from './WorldPage.module.css'
 
 /** 3D 화면 위에 떠 있는 창. 한 번에 하나만 뜬다. */
@@ -61,6 +62,12 @@ export function WorldPage() {
   useIslandSync(island.islandId, loseIsland)
   useNotifications()
   const memberNames = useMemberNames(island.islandId)
+  // 섬 테마: 입장 스냅샷을 받은 뒤에는 실시간 값(스냅샷·THEME), 그 전에는 섬 목록의 값. 섬 번호가 다르면 앞 섬의 값이라 쓰지 않는다.
+  const liveTheme = useRemoteStore((state) => state.theme)
+  const theme =
+    liveTheme && liveTheme.islandId === island.islandId
+      ? liveTheme.name
+      : (island.current?.theme ?? null)
   const spawn = useSpawnPoint(island.islandId, me?.id ?? null)
   // 섬이 둘이면 다른 섬의 멤버 목록도 미리 받아 둔다. [섬 이동] 뒤 사람들은 실시간으로 바로 오는데 목록을 그때 받으면, 받는 동안
   // 이름표 없이 보이고 처음 자리도 늦게 정해진다. 같은 캐시라 옮긴 뒤 useMemberNames·useSpawnPoint가 바로 쓴다.
@@ -166,7 +173,13 @@ export function WorldPage() {
 
   return (
     <main className={styles.page}>
-      <IslandScene look={look} nickname={nickname} memberNames={memberNames} spawn={spawn} />
+      <IslandScene
+        look={look}
+        nickname={nickname}
+        memberNames={memberNames}
+        spawn={spawn}
+        theme={theme}
+      />
       <TouchJoystick onStart={joystickUsed ? undefined : markJoystickUsed} />
       {/*
         창이 떠 있는 동안 뒤에서 아직 누를 수 있는 것(캐릭터·펫 고르기, 오른쪽 위 줄)은 inert로 막는다. 창들은 초점을 창 안으로
