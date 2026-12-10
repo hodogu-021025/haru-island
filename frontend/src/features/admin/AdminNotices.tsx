@@ -215,7 +215,7 @@ function NoticeList({
       </p>
     )
   }
-  if (notices.isError) {
+  if (notices.isError && pinned.length === 0 && items.length === 0) {
     return (
       <div className={common.errorRow} role="alert">
         <p className={common.errorText}>공지 목록을 불러오지 못했어요.</p>
@@ -266,15 +266,34 @@ function NoticeList({
           {items.map(row)}
         </ul>
       </section>
-      {notices.hasNextPage && (
+      {notices.isError && (
+        <p className={common.errorText} role="alert">
+          {notices.isFetchNextPageError
+            ? '다음 목록을 불러오지 못했어요.'
+            : '목록을 새로 받지 못했어요.'}
+        </p>
+      )}
+      {notices.isRefetchError && (
+        <button
+          type="button"
+          className={common.button}
+          disabled={notices.isFetching}
+          onClick={() => void notices.refetch()}
+        >
+          목록 다시 불러오기
+        </button>
+      )}
+      {notices.hasNextPage && !notices.isRefetchError && (
         <button
           type="button"
           className={common.button}
           onClick={() => void notices.fetchNextPage()}
-          disabled={notices.isFetchingNextPage}
+          disabled={notices.isFetching}
         >
           {notices.isFetchingNextPage ? (
             <HaruLoader size="inline" label="불러오는 중" />
+          ) : notices.isFetchNextPageError ? (
+            '다음 목록 다시 시도'
           ) : (
             '더 보기'
           )}

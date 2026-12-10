@@ -180,7 +180,7 @@ function InquiryList({ status, selectedId, onSelect }: InquiryListProps) {
       </p>
     )
   }
-  if (inquiries.isError) {
+  if (inquiries.isError && items.length === 0) {
     return (
       <div className={common.errorRow} role="alert">
         <p className={common.errorText}>문의 목록을 불러오지 못했어요.</p>
@@ -224,15 +224,34 @@ function InquiryList({ status, selectedId, onSelect }: InquiryListProps) {
           </li>
         ))}
       </ul>
-      {inquiries.hasNextPage && (
+      {inquiries.isError && (
+        <p className={common.errorText} role="alert">
+          {inquiries.isFetchNextPageError
+            ? '다음 목록을 불러오지 못했어요.'
+            : '목록을 새로 받지 못했어요.'}
+        </p>
+      )}
+      {inquiries.isRefetchError && (
+        <button
+          type="button"
+          className={common.button}
+          disabled={inquiries.isFetching}
+          onClick={() => void inquiries.refetch()}
+        >
+          목록 다시 불러오기
+        </button>
+      )}
+      {inquiries.hasNextPage && !inquiries.isRefetchError && (
         <button
           type="button"
           className={common.button}
           onClick={() => void inquiries.fetchNextPage()}
-          disabled={inquiries.isFetchingNextPage}
+          disabled={inquiries.isFetching}
         >
           {inquiries.isFetchingNextPage ? (
             <HaruLoader size="inline" label="불러오는 중" />
+          ) : inquiries.isFetchNextPageError ? (
+            '다음 목록 다시 시도'
           ) : (
             '더 보기'
           )}
