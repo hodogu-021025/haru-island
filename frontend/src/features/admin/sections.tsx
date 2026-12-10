@@ -5,6 +5,7 @@ import { AdminDashboard } from './AdminDashboard'
 import { AdminInquiries } from './AdminInquiries'
 import { AdminMembers } from './AdminMembers'
 import { AdminNotices } from './AdminNotices'
+import { AdminPayments } from './AdminPayments'
 import { SectionPlaceholder } from './SectionPlaceholder'
 
 /**
@@ -95,11 +96,7 @@ export const adminSections: AdminSection[] = [
     group: '결제',
     owner: 'Leedong77',
     priority: 2,
-    element: placeholder(
-      '결제·재화',
-      'Leedong77',
-      '결제 내역, 환불, 재화 지급·회수, 사용자별 재화 내역',
-    ),
+    element: <AdminPayments />,
   },
   {
     key: 'ai-usage',

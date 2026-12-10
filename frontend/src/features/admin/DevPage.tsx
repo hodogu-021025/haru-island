@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { apiClient } from '@/shared/api'
 import { AdminPage } from './AdminPage'
+import { PaymentPreview } from './PaymentPreview'
 
 /**
  * 개발용 화면 (http://localhost:5173/dev/admin). 3D에 붙기 전까지 이 기능의 화면을 여기서 띄워 보며 개발한다.
@@ -10,6 +12,16 @@ import { AdminPage } from './AdminPage'
  * 목록 화면은 실제 관리자 API를 부르므로, 위 칸에 관리자 계정의 Access Token을 넣어야 한다.
  */
 export function DevPage() {
+  const [params] = useSearchParams()
+  const preview = params.get('preview')
+  if (params.get('menu') === 'payments' && preview !== 'live') {
+    const mode = preview === 'empty' || preview === 'error' ? preview : 'sample'
+    return <PaymentPreview key={mode} mode={mode} />
+  }
+  return <LiveDevPage />
+}
+
+function LiveDevPage() {
   // 로그인 기능이 apiClient에 토큰을 붙이기 전까지 쓰는 임시 칸. 저장하지 않는다.
   const [token, setToken] = useState('')
 
