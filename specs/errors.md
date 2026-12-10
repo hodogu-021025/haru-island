@@ -64,14 +64,14 @@ HTTP 상태 코드만으로는 프론트가 다음 행동을 정할 수 없습�
 | 401 | `OAUTH_SIGNUP_EXPIRED` | 구글 가입 티켓 없음·만료 (닉네임 화면에서 10분 넘게 머무름 등) | "다시 구글로 로그인해 주세요" + 로그인 화면 |
 | 400 | `INVALID_INPUT` | 입력값 검증 실패 | 해당 입력칸에 에러 표시 |
 | 400 | `LAST_LOGIN_METHOD` | 비밀번호가 없는 회원이 구글 연결을 해제하려 함 | "로그인 수단이 하나는 있어야 합니다" 안내 |
-| 400 | `REAUTH_FAILED` | 탈퇴 본인 확인 실패 (비밀번호 틀림, 탈퇴 확인 쿠키 없음·만료). 구글 재로그인에서 다른 구글 계정으로 로그인하면 `/settings?error=REAUTH_FAILED` | 입력칸 또는 설정 화면에 에러 표시 |
+| 400 | `REAUTH_FAILED` | 탈퇴 본인 확인 실패 (비밀번호가 비었거나 틀림. 구글로만 가입한 회원은 구글 재로그인 확인이 없거나 만료됨). 구글 재로그인에서 다른 구글 계정으로 로그인하면 `/settings?error=REAUTH_FAILED` | 입력칸 또는 설정 화면에 에러 표시 |
 | 409 | `ADMIN_WITHDRAWAL_FORBIDDEN` | 관리자 계정이 탈퇴하려 함 | "관리자 권한을 먼저 회수해야 합니다" 안내 |
 | 409 | `MEMBER_WITHDRAWN` | 관리자가 탈퇴한 회원을 정지·정지 해제하려 함 ([정지·해제 입구](auth.md#suspension)) | (관리자 화면) "탈퇴한 회원입니다" |
 | 409 | `DUPLICATE_EMAIL` / `DUPLICATE_NICKNAME` | 중복 | 해당 입력칸에 에러 표시 |
 | 409 | `SOCIAL_ALREADY_LINKED` | 그 구글 계정이 이미 다른 회원에 연결돼 있음 | "이미 다른 계정에 연결된 구글 계정입니다" 안내 |
 | 409 | `SOCIAL_ALREADY_CONNECTED` | 이 회원은 이미 구글 계정이 연결돼 있음 | 연결 버튼 대신 연결 상태 표시 |
 | (쿼리) | `OAUTH_FAILED` | 구글 동의 취소, 구글 쪽 오류, 인가 요청·연결 티켓 없음·만료, 구글 키 없음, Redis 문제 | "구글 로그인에 실패했어요" 안내 (구글 콜백 리다이렉트로만 전달) |
-| 403 | `INVALID_ORIGIN` | 쿠키로 인증하는 API(재발급·로그아웃·구글 가입)에 `Origin` 헤더가 없음. 허용 목록 밖의 Origin은 그 앞의 CORS가 본문 없이 403으로 막음 | (정상 프론트에서는 발생하지 않음) |
+| 403 | `INVALID_ORIGIN` | 쿠키로 인증하는 API(재발급·로그아웃·구글 가입)와 회원 탈퇴에 `Origin` 헤더가 없음. 허용 목록 밖의 Origin은 그 앞의 CORS가 본문 없이 403으로 막음 | (정상 프론트에서는 발생하지 않음) |
 | 403 | `ACCOUNT_SUSPENDED` | 정지된 계정의 로그인·재발급·API 호출 (구글 로그인은 `/login?error=ACCOUNT_SUSPENDED`) | "이용이 정지된 계정입니다 (~까지)" 안내 + 로그인 화면. **재발급하지 않음** |
 | 429 | `TOO_MANY_REQUESTS` | 호출 횟수 초과 (구글 로그인 시작은 `/login?error=TOO_MANY_REQUESTS` 쿼리로) | 잠시 후 다시 시도 안내 |
 | 500 | `INTERNAL_ERROR` | 서버 내부 오류 | "잠시 후 다시 시도해 주세요" 안내 |
