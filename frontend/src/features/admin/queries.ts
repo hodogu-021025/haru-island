@@ -1,11 +1,14 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   fetchAdminActions,
   fetchAdminMe,
   fetchAdminMember,
   fetchAdminMembers,
   fetchAdminStats,
+  suspendAdminMember,
+  unsuspendAdminMember,
   type AdminActionFilter,
+  type AdminMemberDetail,
   type AdminMemberFilter,
 } from './api'
 
@@ -65,5 +68,36 @@ export function useAdminMember(id: number) {
     queryKey: adminKeys.member(id),
     queryFn: () => fetchAdminMember(id),
     retry: false,
+  })
+}
+
+/**
+ * 정지·해제가 끝나면 받은 회원 상세로 바로 바꾸고, 상태가 보이는 회원 목록·조치 이력은 다시 받는다.
+ * 대시보드 숫자는 정지와 상관없어 두지 않는다.
+ */
+function useMemberChanged(id: number) {
+  const client = useQueryClient()
+  return (member: AdminMemberDetail) => {
+    client.setQueryData(adminKeys.member(id), member)
+    void client.invalidateQueries({ queryKey: ['admin', 'members'] })
+    void client.invalidateQueries({ queryKey: ['admin', 'actions'] })
+  }
+}
+
+/** 회원 정지. days가 null이면 기한 없는 정지. */
+export function useSuspendMember(id: number) {
+  const onChanged = useMemberChanged(id)
+  return useMutation({
+    mutationFn: (input: { days: number | null; reason: string }) => suspendAdminMember(id, input),
+    onSuccess: onChanged,
+  })
+}
+
+/** 회원 정지 해제. */
+export function useUnsuspendMember(id: number) {
+  const onChanged = useMemberChanged(id)
+  return useMutation({
+    mutationFn: () => unsuspendAdminMember(id),
+    onSuccess: onChanged,
   })
 }
