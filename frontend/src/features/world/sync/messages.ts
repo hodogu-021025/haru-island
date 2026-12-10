@@ -25,8 +25,8 @@ export type SnapshotUser = {
   avatar: ServerLook
 }
 
-/** 섬 입장 스냅샷 (`/user/queue/island/snapshot`). users에는 나도 있다. */
-export type SnapshotMessage = { islandId: number; users: SnapshotUser[] }
+/** 섬 입장 스냅샷 (`/user/queue/island/snapshot`). users에는 나도 있다. serverTime은 섬지기 위치 계산용 서버 시각(없으면 null). */
+export type SnapshotMessage = { islandId: number; users: SnapshotUser[]; serverTime: string | null }
 
 /** 접속자 알림 (`/topic/island/{islandId}/presence`). */
 export type PresenceMessage =
@@ -85,7 +85,8 @@ export function parseSnapshot(body: unknown): SnapshotMessage | null {
     // 아직 움직이지 않은 사람은 좌표가 모두 null이다. 기본 위치에 그린다.
     users.push({ userId: user.userId, pose: toPose(user), avatar })
   }
-  return { islandId: body.islandId, users }
+  const serverTime = typeof body.serverTime === 'string' ? body.serverTime : null
+  return { islandId: body.islandId, users, serverTime }
 }
 
 export function parsePresence(body: unknown): PresenceMessage | null {
