@@ -203,6 +203,13 @@
   opacity: 0.5;
 }
 
+/* 처리 중인 버튼(aria-busy)은 흐리게 하지 않는다. 흐리면 안의 HARU 로딩 표시까지 흐려져 보이지 않는다. */
+.primaryButton[aria-busy='true'],
+.secondaryButton[aria-busy='true'] {
+  cursor: progress;
+  opacity: 1;
+}
+
 .info {
   margin: 0;
   color: #3e4c59;

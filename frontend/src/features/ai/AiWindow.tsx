@@ -299,6 +299,7 @@ function AiWindowPanel({
                 className={styles.primaryButton}
                 onClick={requestDraft}
                 disabled={!text.trim() || busy || speech.listening}
+                aria-busy={createDraft.isPending}
                 title={speech.listening ? '듣기가 끝나면 누를 수 있어요' : undefined}
               >
                 {createDraft.isPending ? (
@@ -312,6 +313,7 @@ function AiWindowPanel({
                 className={styles.secondaryButton}
                 onClick={requestQuery}
                 disabled={!text.trim() || busy || speech.listening}
+                aria-busy={askSchedules.isPending}
                 title={speech.listening ? '듣기가 끝나면 누를 수 있어요' : undefined}
               >
                 {askSchedules.isPending ? (
@@ -472,6 +474,7 @@ function ConfirmStep({
           className={styles.primaryButton}
           onClick={() => onSubmit(form)}
           disabled={problem !== null || submitting}
+          aria-busy={submitting}
         >
           {submitting ? <HaruLoader size="inline" tone="onColor" label="등록하는 중" /> : '등록'}
         </button>
