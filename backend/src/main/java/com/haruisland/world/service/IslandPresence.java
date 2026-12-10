@@ -41,10 +41,13 @@ public class IslandPresence {
     static final Duration LEAVE_DELAY = Duration.ofSeconds(5);
 
     /**
-     * 한 사람의 이동을 초당 이만큼까지 중계한다. 프론트는 움직이는 동안 초당 10번에 멈출 때·돌기를 멈출 때 한 번씩 더 보내므로 넘지 않는다. 고친
-     * 클라이언트가 더 자주 보내도 섬 사람 모두에게 그대로 퍼지지 않게 한다.
+     * 한 사람의 이동을 초당 이만큼까지 중계한다. 고친 클라이언트가 더 자주 보내도 섬 사람 모두에게 그대로 퍼지지 않게 한다.
+     *
+     * <p>프론트는 걷는 동안 초당 10번에, 걷기·멈춤이 바뀔 때마다 간격을 기다리지 않고 한 번씩 더 보낸다. 그래서 1초에 N번 걷다 멈추면 최대
+     * 2N + 10번이다. 20이면 키를 1초에 6번 넘게 톡톡 누르는 사람도 걸리고, 그때 버려진 마지막 멈춤은 다시 가지 않아 다른 사람 화면에서 걷는 채로
+     * 멈춘다. 30이면 1초에 10번 넘게 눌러야 걸린다.
      */
-    static final int MOVE_PER_SECOND = 20;
+    static final int MOVE_PER_SECOND = 30;
 
     private final SimpMessageSendingOperations messaging;
     private final TaskScheduler scheduler;
