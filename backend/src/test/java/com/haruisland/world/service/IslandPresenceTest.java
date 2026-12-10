@@ -168,6 +168,35 @@ class IslandPresenceTest {
     }
 
     @Test
+    @DisplayName("한 사람의 이동이 한꺼번에 몰려오면 30번까지만 중계하고 나머지는 버리며, 조금 지나면 다시 중계한다")
+    void throttlesMoveBurst() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        enterAndWait(aliceClient, alice, home);
+        RawStompClient bobClient = connect(bob);
+        watch(bobClient, move(home));
+
+        int sent = 90;
+        for (int seq = 1; seq <= sent; seq++) {
+            aliceClient.sendJson(sendMove(home), pose(seq, seq));
+        }
+        int relayed = 0;
+        while (bobClient.nextMessage(move(home), QUIET) != null) {
+            relayed++;
+        }
+
+        // 처음 30번은 받고, 보내는 동안 다시 찬 만큼(초당 30번 꼴)만 더 받는다. 90번을 보내는 데 2초가 걸리지 않으므로 다 받지는 않는다.
+        assertThat(relayed)
+                .isGreaterThanOrEqualTo(IslandPresence.MOVE_PER_SECOND)
+                .isLessThan(sent);
+        assertThat(aliceClient.isOpen()).isTrue();
+
+        Thread.sleep(200); // 6번 꼴로 다시 찬다
+        aliceClient.sendJson(sendMove(home), pose(sent + 1, 99.0));
+        String moved = bobClient.nextMessage(move(home));
+        assertThat(JsonPath.<Number>read(moved, "$.seq").longValue()).isEqualTo(sent + 1);
+    }
+
+    @Test
     @DisplayName("잘못된 이동 본문은 연결을 끊지 않고 /user/queue/errors로 INVALID_INPUT을 보낸다")
     void rejectsInvalidPose() throws Exception {
         RawStompClient aliceClient = connect(alice);
