@@ -15,6 +15,7 @@ import {
   startIsland,
 } from './remoteStore'
 import { setReportIsland } from './reportMyPose'
+import { syncServerClock } from './serverClock'
 
 /** 입장을 보내고 이만큼 지나도 스냅샷이 없으면 한 번 더 보낸다 (specs/world.md 섬 입장 스냅샷). */
 export const SNAPSHOT_RETRY_MS = 3_000
@@ -97,6 +98,7 @@ export function useIslandSync(islandId: number | null, onAccessLost: () => void)
       subscribe(SNAPSHOT_QUEUE, (body) => {
         const snapshot = parseSnapshot(body)
         if (!snapshot || snapshot.islandId !== islandId) return
+        if (snapshot.serverTime) syncServerClock(snapshot.serverTime)
         applySnapshot(snapshot)
         setReportIsland(islandId)
       }),

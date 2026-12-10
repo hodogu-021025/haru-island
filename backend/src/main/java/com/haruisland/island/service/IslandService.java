@@ -44,9 +44,15 @@ public class IslandService {
     @Transactional(readOnly = true)
     public void requireMember(Long islandId, Long userId) {
         // 없는 섬도 같은 403으로 답한다. 섬 번호가 있는지 없는지를 밖에서 알 수 없게 하기 위해서다.
-        if (islandId == null || userId == null || !islandMemberRepository.existsByIslandIdAndUserId(islandId, userId)) {
+        if (!isMember(islandId, userId)) {
             throw new BusinessException(IslandErrorCode.NOT_ISLAND_MEMBER);
         }
+    }
+
+    /** 그 섬의 멤버(섬장 포함)인지. 없는 섬이거나 번호가 null이면 false. */
+    @Transactional(readOnly = true)
+    public boolean isMember(Long islandId, Long userId) {
+        return islandId != null && userId != null && islandMemberRepository.existsByIslandIdAndUserId(islandId, userId);
     }
 
     @Transactional(readOnly = true)
