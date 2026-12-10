@@ -35,6 +35,9 @@ export function MemberInquiryPanel({
   const [leaving, setLeaving] = useState<'list' | 'close'>()
   const [registered, setRegistered] = useState<number>()
   const dialog = useRef<HTMLDialogElement>(null)
+  const detailPanel = useRef<HTMLElement>(null)
+  const listHeading = useRef<HTMLHeadingElement>(null)
+  const previousSelection = useRef<number | undefined>(undefined)
   const prompt = useRef<HTMLDivElement>(null)
   const titleInput = useRef<HTMLInputElement>(null)
   const submitting = useRef(false)
@@ -51,6 +54,22 @@ export function MemberInquiryPanel({
     if (leaving) prompt.current?.focus()
     else if (writing) titleInput.current?.focus()
   }, [leaving, writing])
+
+  useEffect(() => {
+    if (writing) return
+    const previous = previousSelection.current
+    previousSelection.current = selected
+    if (selected === previous) return
+    if (selected !== undefined) {
+      detailPanel.current?.focus()
+    } else if (previous !== undefined) {
+      const row = dialog.current?.querySelector<HTMLButtonElement>(
+        `[data-inquiry-id="${previous}"]`,
+      )
+      const target = row ?? listHeading.current
+      target?.focus()
+    }
+  }, [selected, writing])
 
   const list = useInfiniteQuery({
     queryKey: listKey,
@@ -236,7 +255,9 @@ export function MemberInquiryPanel({
         <div className={styles.layout} data-selected={selected !== undefined}>
           <section className={styles.list} aria-label="문의 목록">
             <div className={styles.actions}>
-              <h3>문의 목록</h3>
+              <h3 ref={listHeading} tabIndex={-1}>
+                문의 목록
+              </h3>
               <button className={styles.primary} type="button" onClick={() => setWriting(true)}>
                 문의하기
               </button>
@@ -257,6 +278,7 @@ export function MemberInquiryPanel({
                   <button
                     type="button"
                     aria-pressed={row.id === selected}
+                    data-inquiry-id={row.id}
                     onClick={() => setSelected(row.id)}
                   >
                     <strong>{row.title}</strong>
@@ -283,7 +305,7 @@ export function MemberInquiryPanel({
             )}
             {list.isFetchNextPageError && <p role="alert">다음 목록을 불러오지 못했어요.</p>}
           </section>
-          <section className={styles.detail} aria-label="문의 상세">
+          <section ref={detailPanel} tabIndex={-1} className={styles.detail} aria-label="문의 상세">
             {selected === undefined ? (
               <p>문의 목록에서 항목을 고르면 내용과 답변을 볼 수 있어요.</p>
             ) : (
