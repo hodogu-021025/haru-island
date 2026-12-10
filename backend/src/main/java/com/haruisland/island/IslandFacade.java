@@ -55,6 +55,16 @@ public class IslandFacade {
         return islandService.countIslandsOf(userId);
     }
 
+    /**
+     * 그 섬에 지금 적용한 테마의 이름 (상점 테마 코드, 예: {@code sunset}). 기본 테마거나 없는 섬이면 null. 멤버 확인은 하지 않으므로
+     * {@link #requireMember}를 먼저 부른 뒤에 쓴다.
+     *
+     * <p>예: 섬 입장 스냅샷의 {@code theme}. 바뀔 때는 {@link IslandThemeChangedEvent}의 {@code themeName}을 쓴다.
+     */
+    public String themeName(Long islandId) {
+        return islandService.themeName(islandId);
+    }
+
     /** 전체 섬 수. 예: 관리자 대시보드 통계. */
     public long countIslands() {
         return islandService.countIslands();

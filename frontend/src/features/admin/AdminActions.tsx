@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { toDateString } from '@/shared/lib'
+import { HaruLoader } from '@/shared/ui'
 import { ACTION_LABELS, TARGET_LABELS } from './actionLabels'
 import type { AdminAction, AdminActionFilter, AdminActionType } from './api'
 import { useAdminActions } from './queries'
@@ -151,7 +152,9 @@ export function ActionHistory({ targetUserId }: ActionHistoryProps) {
       </form>
 
       {actions.isPending ? (
-        <p className={styles.hint}>불러오는 중…</p>
+        <p className={styles.hint}>
+          <HaruLoader label="불러오는 중" />
+        </p>
       ) : actions.isError ? (
         <div className={styles.errorRow} role="alert">
           <p className={styles.errorText}>조치 이력을 불러오지 못했어요.</p>
@@ -205,7 +208,11 @@ export function ActionHistory({ targetUserId }: ActionHistoryProps) {
           onClick={() => void actions.fetchNextPage()}
           disabled={actions.isFetchingNextPage}
         >
-          {actions.isFetchingNextPage ? '불러오는 중…' : '더 보기'}
+          {actions.isFetchingNextPage ? (
+            <HaruLoader size="inline" label="불러오는 중" />
+          ) : (
+            '더 보기'
+          )}
         </button>
       )}
     </>

@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import type { AdminStats } from './api'
 import { useAdminStats } from './queries'
 import styles from './AdminPage.module.css'
+import { HaruLoader } from '@/shared/ui'
 
 const COUNT = new Intl.NumberFormat('ko-KR')
 
@@ -90,7 +91,9 @@ export function AdminDashboard() {
                 )}
               </span>
               {value === null ? (
-                <span className={styles.statValue}>{stats.isPending ? '…' : '—'}</span>
+                <span className={styles.statValue}>
+                  {stats.isPending ? <HaruLoader size="inline" label="불러오는 중" /> : '—'}
+                </span>
               ) : (
                 <span className={styles.statValueReady}>
                   {COUNT.format(value)}

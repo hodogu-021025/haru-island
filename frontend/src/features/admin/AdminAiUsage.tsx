@@ -9,6 +9,7 @@ import {
 } from './aiUsageApi'
 import page from './AdminPage.module.css'
 import styles from './AdminAiUsage.module.css'
+import { HaruLoader } from '@/shared/ui'
 
 const COUNT = new Intl.NumberFormat('ko-KR')
 const TIME = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'short', timeStyle: 'medium' })
@@ -59,7 +60,9 @@ export function AdminAiUsage() {
       </div>
 
       {usage.isPending ? (
-        <p className={page.hint}>불러오는 중…</p>
+        <p className={page.hint}>
+          <HaruLoader label="불러오는 중" />
+        </p>
       ) : usage.isError ? (
         <ErrorRow message="AI 사용량을 불러오지 못했어요." onRetry={() => void usage.refetch()} />
       ) : (
@@ -218,7 +221,12 @@ function FailureList() {
   const failures = useAiFailures()
   const items = failures.data?.pages.flatMap((p) => p.items) ?? []
 
-  if (failures.isPending) return <p className={page.hint}>불러오는 중…</p>
+  if (failures.isPending)
+    return (
+      <p className={page.hint}>
+        <HaruLoader label="불러오는 중" />
+      </p>
+    )
   if (failures.isError) {
     return (
       <ErrorRow message="실패 기록을 불러오지 못했어요." onRetry={() => void failures.refetch()} />
@@ -263,7 +271,11 @@ function FailureList() {
           onClick={() => void failures.fetchNextPage()}
           disabled={failures.isFetchingNextPage}
         >
-          {failures.isFetchingNextPage ? '불러오는 중…' : '더 보기'}
+          {failures.isFetchingNextPage ? (
+            <HaruLoader size="inline" label="불러오는 중" />
+          ) : (
+            '더 보기'
+          )}
         </button>
       )}
     </>

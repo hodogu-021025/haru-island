@@ -8,8 +8,8 @@ import java.util.List;
  *
  * @param islandId 들어온 섬
  * @param users 지금 그 섬에 있는 사람 모두 (들어온 사람 자신 포함). 마지막 위치와 아바타 캐릭터·펫
- * @param theme 섬 테마 이름 (상점 테마 코드, 예: sunset. {@code ShopFacade.themeName}으로 꺼냄). null이면 기본 테마. 입장할 때
- *     채우는 일은 실시간 기능이 THEME 발행과 함께 붙이며, 그 전까지는 null
+ * @param theme 섬 테마 이름 (상점 테마 코드, 예: sunset. {@code IslandFacade.themeName}으로 꺼냄). null이면 기본 테마. 들어온 뒤
+ *     바뀌면 presence 채널의 {@code THEME}으로 알린다
  * @param serverTime 서버 시각. 섬지기 위치 계산에 쓴다 (specs/ai.md)
  */
 public record IslandSnapshot(Long islandId, List<PresentUser> users, String theme, Instant serverTime) {}

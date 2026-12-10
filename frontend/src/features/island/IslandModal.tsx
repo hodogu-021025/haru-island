@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useDialogFocus } from '@/shared/lib'
+import { HaruLoader } from '@/shared/ui'
 import {
   MAX_MEMBERS,
   inviteLinkUrl,
@@ -108,7 +109,11 @@ function IslandPanel({ islandId, onClose }: Omit<IslandModalProps, 'open'>) {
 
         <div className={styles.body}>
           <ReceivedInvites />
-          {myIslands.isPending && <p className={styles.muted}>불러오는 중…</p>}
+          {myIslands.isPending && (
+            <p className={styles.muted}>
+              <HaruLoader label="불러오는 중" />
+            </p>
+          )}
           {myIslands.isError && <p className={styles.error}>{errorMessage(myIslands.error)}</p>}
           {selected && (
             <div className={styles.columns}>
@@ -166,7 +171,11 @@ function MembersSection({ island }: { island: MyIsland }) {
           </span>
         )}
       </div>
-      {detail.isPending && <p className={styles.muted}>불러오는 중…</p>}
+      {detail.isPending && (
+        <p className={styles.muted}>
+          <HaruLoader label="불러오는 중" />
+        </p>
+      )}
       {detail.isError && <p className={styles.error}>{errorMessage(detail.error)}</p>}
       {detail.data && (
         <ul className={styles.seats}>

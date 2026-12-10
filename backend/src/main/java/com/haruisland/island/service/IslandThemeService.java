@@ -34,6 +34,6 @@ public class IslandThemeService {
             return;
         }
         island.applyTheme(themeItemId);
-        events.publishEvent(new IslandThemeChangedEvent(islandId, themeItemId));
+        events.publishEvent(new IslandThemeChangedEvent(islandId, themeItemId, shopFacade.themeName(themeItemId)));
     }
 }

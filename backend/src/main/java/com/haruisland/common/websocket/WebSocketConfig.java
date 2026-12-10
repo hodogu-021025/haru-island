@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.core.Ordered;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.scheduling.TaskScheduler;
@@ -75,6 +76,9 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         registry.setUserDestinationPrefix("/user");
         // 한 연결로 보내는 메시지를 발행한 순서대로 보낸다 (같은 사람의 LEAVE → JOIN이 거꾸로 도착하지 않게).
         registry.setPreservePublishOrder(true);
+        // 구독 기록(SimpUserRegistry)을 구독 이벤트의 다른 리스너보다 먼저 남긴다. 기본값은 순서가 정해지지 않아서, 구독 직후 멤버를 다시
+        // 확인하는 world의 IslandSubscribeRecheck가 먼저 돌면 그 사이 커밋된 내보내기가 아직 기록되지 않은 구독을 못 보고 넘어간다.
+        registry.setUserRegistryOrder(Ordered.HIGHEST_PRECEDENCE);
     }
 
     @Override

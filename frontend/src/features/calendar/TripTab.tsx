@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { getApiError, getHttpStatus } from '@/shared/api'
 import { toDateString } from '@/shared/lib'
+import { HaruLoader } from '@/shared/ui'
 import { useKakaoMap } from './kakaoMap'
 import { PlaceSearch } from './PlaceSearch'
 import { addDays, formatDate, titleLength } from './scheduleForm'
@@ -191,7 +192,11 @@ function TripList({
           {errorMessage(trips.error, '여행을 불러오지 못했어요. 연결을 확인해 주세요.')}
         </p>
       )}
-      {loading && !trips.isError && <p className={calendarStyles.hint}>불러오는 중…</p>}
+      {loading && !trips.isError && (
+        <p className={calendarStyles.hint}>
+          <HaruLoader label="불러오는 중" />
+        </p>
+      )}
       {list?.length === 0 && (
         <p className={calendarStyles.hint}>
           이 달에 잡힌 여행이 없어요. [+ 여행]으로 계획을 시작해 보세요.
@@ -356,7 +361,7 @@ function TripFormPanel({
 
       <div className={calendarStyles.actions}>
         <button type="submit" className={calendarStyles.primaryButton} disabled={saving}>
-          {saving ? '저장 중' : '저장'}
+          {saving ? <HaruLoader size="inline" tone="onColor" label="저장하는 중" /> : '저장'}
         </button>
         <button
           type="button"
@@ -439,7 +444,12 @@ function TripDetailView({
     }
   }
 
-  if (detail.isPending) return <p className={calendarStyles.hint}>불러오는 중…</p>
+  if (detail.isPending)
+    return (
+      <p className={calendarStyles.hint}>
+        <HaruLoader label="불러오는 중" />
+      </p>
+    )
   if (detail.isError) {
     const gone = getHttpStatus(detail.error) === 404
     return (

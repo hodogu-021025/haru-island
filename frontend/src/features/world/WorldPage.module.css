@@ -299,6 +299,14 @@
   transform: translate(-50%, -50%);
 }
 
+/* 창(캘린더, AI 섬지기)을 받는 동안 화면 가운데에 HARU만 띄운다 (판 없이). */
+.windowLoading {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
 /*
  * 처음 들어온 터치 기기에서 한 번 띄우는 이동 안내. 센서 안내와 같은 자리라 센서 안내가 뜨면 숨긴다 (WorldPage).
  * 키보드가 있는 화면에서는 오른쪽 위 "WASD 또는 방향키로 이동"이 그 역할을 하므로 숨긴다 (아래 터치 기기 규칙에서만 보임).

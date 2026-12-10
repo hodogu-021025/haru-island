@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { islandKeys } from '@/features/island'
 import { subscribe, useStompStatus } from '@/shared/ws'
 
@@ -37,12 +37,27 @@ export function parseNotification(body: unknown): Notification | null {
  * - 모르는 type은 에러 없이 무시한다. 서버가 알림 종류를 먼저 늘려도 화면이 깨지지 않게 (specs/world.md).
  *
  * 받은 값은 들고 있지 않고 TanStack Query 캐시만 다시 불러온다 (CONVENTIONS "WebSocket으로 받은 서버 데이터는 Query 캐시에").
- * 구독은 다시 연결되어도 이어진다. 끊긴 동안 온 알림은 놓치지만, 화면을 열 때 목록을 새로 불러오므로 맞춰진다.
+ * 구독은 다시 연결되어도 이어진다. 끊긴 동안 온 알림은 놓치므로, **다시 연결되면** 섬 관련 쿼리를 모두 다시 불러온다. 그사이 초대를
+ * 받았거나 다른 섬에서 빠졌어도 받은 초대·[섬 이동]이 낡은 채 남지 않는다. 처음 연결 때는 화면이 막 불러왔으므로 부르지 않는다.
  * 로그아웃(stopStomp)하면 연결 관리가 구독을 모두 지우므로, 연결이 다시 시작되면(idle을 벗어나면) 다시 구독한다.
  */
 export function useNotifications(): void {
   const queryClient = useQueryClient()
   const started = useStompStatus((state) => state.status !== 'idle')
+  // 연결된 동안만 값이 있다 (끊기면 0). 연결이 새로 맺어질 때마다 바뀐다.
+  const connectionId = useStompStatus((state) =>
+    state.status === 'connected' ? state.connectionId : 0,
+  )
+  // 마지막으로 맺어졌던 연결. 0이면 이 화면에서 아직 연결된 적이 없다.
+  const lastConnectionRef = useRef(0)
+
+  useEffect(() => {
+    if (connectionId === 0) return
+    const reconnected =
+      lastConnectionRef.current !== 0 && lastConnectionRef.current !== connectionId
+    lastConnectionRef.current = connectionId
+    if (reconnected) void queryClient.invalidateQueries({ queryKey: islandKeys.all })
+  }, [connectionId, queryClient])
 
   useEffect(() => {
     if (!started) return

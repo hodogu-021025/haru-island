@@ -1,8 +1,10 @@
 package com.haruisland.world.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willDoNothing;
 import static org.mockito.BDDMockito.willThrow;
@@ -15,10 +17,12 @@ import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
 import com.haruisland.common.time.AppTime;
 import com.haruisland.island.IslandFacade;
+import com.haruisland.world.dto.IslandSnapshot;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
 
 /**
@@ -63,6 +67,22 @@ class IslandEnterServiceTest {
         verify(registry, never()).revokeIslandAccess(any(), any());
         verify(dailyVisitors).record(USER);
         verify(messaging).convertAndSendToUser(anyString(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("스냅샷에 그 섬에 적용한 테마 이름을 넣는다")
+    void snapshotCarriesTheme() {
+        given(islandFacade.themeName(ISLAND)).willReturn("sunset");
+        given(registry.enterIfCurrent(any(), anyString(), any(), any())).willReturn(Optional.of(List.of()));
+
+        service.enter(USER, SESSION, ISLAND);
+
+        ArgumentCaptor<Object> sent = ArgumentCaptor.forClass(Object.class);
+        verify(messaging).convertAndSendToUser(eq(String.valueOf(USER)), anyString(), sent.capture());
+        assertThat(sent.getValue())
+                .isInstanceOfSatisfying(
+                        IslandSnapshot.class,
+                        snapshot -> assertThat(snapshot.theme()).isEqualTo("sunset"));
     }
 
     @Test

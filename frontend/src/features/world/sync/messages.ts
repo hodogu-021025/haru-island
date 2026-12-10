@@ -25,14 +25,19 @@ export type SnapshotUser = {
   avatar: ServerLook
 }
 
-/** 섬 입장 스냅샷 (`/user/queue/island/snapshot`). users에는 나도 있다. */
-export type SnapshotMessage = { islandId: number; users: SnapshotUser[] }
+/**
+ * 섬 입장 스냅샷 (`/user/queue/island/snapshot`). users에는 나도 있다.
+ * theme은 그 섬의 테마 이름(상점 테마 코드, 예: 'sunset'), null이면 기본 테마.
+ */
+export type SnapshotMessage = { islandId: number; users: SnapshotUser[]; theme: string | null }
 
 /** 접속자 알림 (`/topic/island/{islandId}/presence`). */
 export type PresenceMessage =
   | { type: 'JOIN'; userId: number; avatar: ServerLook }
   | { type: 'LEAVE'; userId: number }
   | { type: 'LOOK'; userId: number; avatar: ServerLook }
+  /** 섬장이 섬 테마를 바꿈. 사람과 상관없어서 userId가 없다. theme이 null이면 기본 테마 */
+  | { type: 'THEME'; theme: string | null }
 
 type Fields = Record<string, unknown>
 
@@ -46,6 +51,11 @@ function isNumber(value: unknown): value is number {
 
 function isAnimState(value: unknown): value is AnimState {
   return value === 'IDLE' || value === 'WALK'
+}
+
+/** 테마 이름. 문자열이 아니면(null, 빠짐) 기본 테마로 본다. */
+function toTheme(value: unknown): string | null {
+  return typeof value === 'string' ? value : null
 }
 
 function toLook(value: unknown): ServerLook | null {
@@ -85,11 +95,14 @@ export function parseSnapshot(body: unknown): SnapshotMessage | null {
     // 아직 움직이지 않은 사람은 좌표가 모두 null이다. 기본 위치에 그린다.
     users.push({ userId: user.userId, pose: toPose(user), avatar })
   }
-  return { islandId: body.islandId, users }
+  return { islandId: body.islandId, users, theme: toTheme(body.theme) }
 }
 
 export function parsePresence(body: unknown): PresenceMessage | null {
-  if (!isFields(body) || !isNumber(body.userId)) return null
+  if (!isFields(body)) return null
+  // THEME에는 userId가 없어서 userId 검사보다 먼저 본다.
+  if (body.type === 'THEME') return { type: 'THEME', theme: toTheme(body.theme) }
+  if (!isNumber(body.userId)) return null
   const { type, userId } = body
   if (type === 'LEAVE') return { type, userId }
   if (type !== 'JOIN' && type !== 'LOOK') return null

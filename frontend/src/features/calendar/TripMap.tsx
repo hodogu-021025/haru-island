@@ -9,6 +9,7 @@ import type {
 } from './kakaoMap'
 import type { TripPlace } from './tripApi'
 import styles from './TripTab.module.css'
+import { HaruLoader } from '@/shared/ui'
 
 /** 장소가 없을 때 보여 줄 범위: 대한민국 전체 */
 const KOREA_CENTER = { latitude: 36.4, longitude: 127.8 }
@@ -193,7 +194,11 @@ export function TripMap({
           전체 보기
         </button>
       )}
-      {kakao.status === 'loading' && <p className={styles.mapNote}>지도를 불러오는 중…</p>}
+      {kakao.status === 'loading' && (
+        <p className={styles.mapLoading}>
+          <HaruLoader label="지도를 불러오는 중" />
+        </p>
+      )}
       {kakao.status === 'ready' && places.length === 0 && (
         <p className={styles.mapNote}>{dayNumber}일째에 담은 장소가 없어요</p>
       )}

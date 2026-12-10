@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useCreateSchedule } from '@/features/calendar'
+import { HaruLoader } from '@/shared/ui'
 import {
   MAX_INPUT_LENGTH,
   toDraftFailure,
@@ -300,7 +301,11 @@ function AiWindowPanel({
                 disabled={!text.trim() || busy || speech.listening}
                 title={speech.listening ? '듣기가 끝나면 누를 수 있어요' : undefined}
               >
-                {createDraft.isPending ? '정리하는 중…' : '일정 만들기'}
+                {createDraft.isPending ? (
+                  <HaruLoader size="inline" tone="onColor" label="정리하는 중" />
+                ) : (
+                  '일정 만들기'
+                )}
               </button>
               <button
                 type="button"
@@ -309,7 +314,11 @@ function AiWindowPanel({
                 disabled={!text.trim() || busy || speech.listening}
                 title={speech.listening ? '듣기가 끝나면 누를 수 있어요' : undefined}
               >
-                {askSchedules.isPending ? '찾아보는 중…' : '일정 물어보기'}
+                {askSchedules.isPending ? (
+                  <HaruLoader size="inline" label="찾아보는 중" />
+                ) : (
+                  '일정 물어보기'
+                )}
               </button>
             </div>
           </div>
@@ -464,7 +473,7 @@ function ConfirmStep({
           onClick={() => onSubmit(form)}
           disabled={problem !== null || submitting}
         >
-          {submitting ? '등록하는 중…' : '등록'}
+          {submitting ? <HaruLoader size="inline" tone="onColor" label="등록하는 중" /> : '등록'}
         </button>
         <button
           type="button"

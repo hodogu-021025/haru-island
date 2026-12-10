@@ -8,4 +8,7 @@ import org.springframework.data.repository.Repository;
 public interface ChatUserRepository extends Repository<User, Long> {
 
     Optional<User> findById(Long id);
+
+    /** 신고 대상 회원이 있는지. 행을 읽어 올 필요가 없어 exists로 본다. */
+    boolean existsById(Long id);
 }

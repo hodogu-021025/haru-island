@@ -807,6 +807,7 @@ export function MemoList({ islandId }: { islandId: number }) {
 - WebSocket으로 받은 서버 데이터는 TanStack Query 캐시에 반영합니다. 채팅은 새 메시지를 같은 쿼리 캐시에 붙이고(`setQueryData`), 일정은 알림을 받으면 다시 불러옵니다(`invalidateQueries`).
 - **3D 화면에서 매 프레임 바뀌는 값은 React 상태로 다루지 않습니다.** `useFrame` 안에서 `setState`나 Zustand `set`을 부르면 초당 60번 다시 그립니다. 좌표는 ref에 두고, 스토어 값은 구독하지 않고 `useStore.getState()`로 읽습니다.
 - 컴포넌트 파일은 PascalCase(`CalendarModal.tsx`), 훅은 `use`로 시작합니다.
+- 받는 중·처리 중 표시는 `@/shared/ui`의 `HaruLoader` 하나로 합니다 ("불러오는 중…"·"저장하는 중…" 같은 문구를 따로 쓰지 않음). 무엇을 기다리는지는 `label`로 화면 낭독기에 알리고, 버튼 안에서는 `size="inline"`, 색이 칠해진 버튼이면 `tone="onColor"`를 씁니다.
 
 ---
 

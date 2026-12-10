@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
 import { IslandModal, islandKeys, useIsland } from '@/features/island'
+import { HaruLoader } from '@/shared/ui'
 import { AvatarPicker } from './AvatarPicker'
 import { useServerLook } from './avatar/useServerLook'
 import { useLookStore, type LookChange } from './avatar/lookStore'
@@ -19,6 +20,7 @@ import { useSpawnPoint } from './spawn'
 import { RealtimeNotice } from './RealtimeNotice'
 import { useIslandSync } from './sync/useIslandSync'
 import { useNotifications } from './sync/useNotifications'
+import { useRemoteStore } from './sync/remoteStore'
 import styles from './WorldPage.module.css'
 
 /** 3D 화면 위에 떠 있는 창. 한 번에 하나만 뜬다. */
@@ -62,6 +64,12 @@ export function WorldPage() {
   useIslandSync(island.islandId, loseIsland)
   useNotifications()
   const memberNames = useMemberNames(island.islandId)
+  // 섬 테마: 입장 스냅샷을 받은 뒤에는 실시간 값(스냅샷·THEME), 그 전에는 섬 목록의 값. 섬 번호가 다르면 앞 섬의 값이라 쓰지 않는다.
+  const liveTheme = useRemoteStore((state) => state.theme)
+  const theme =
+    liveTheme && liveTheme.islandId === island.islandId
+      ? liveTheme.name
+      : (island.current?.theme ?? null)
   // 내 정보를 받는 중이면 undefined: 그동안은 처음 자리를 정하지 않고 좌표도 보내지 않는다.
   const spawn = useSpawnPoint(island.islandId, meQuery.isPending ? undefined : (me?.id ?? null))
   // 섬이 둘이면 다른 섬의 멤버 목록도 미리 받아 둔다. [섬 이동] 뒤 사람들은 실시간으로 바로 오는데 목록을 그때 받으면, 받는 동안
@@ -168,7 +176,13 @@ export function WorldPage() {
 
   return (
     <main className={styles.page}>
-      <IslandScene look={look} nickname={nickname} memberNames={memberNames} spawn={spawn} />
+      <IslandScene
+        look={look}
+        nickname={nickname}
+        memberNames={memberNames}
+        spawn={spawn}
+        theme={theme}
+      />
       <TouchJoystick onStart={joystickUsed ? undefined : markJoystickUsed} />
       {/*
         창이 떠 있는 동안 뒤에서 아직 누를 수 있는 것(캐릭터·펫 고르기, 오른쪽 위 줄)은 inert로 막는다. 창들은 초점을 창 안으로
@@ -209,7 +223,7 @@ export function WorldPage() {
             onClick={() => void logout()}
             disabled={leaving}
           >
-            {leaving ? '로그아웃 중…' : '로그아웃'}
+            {leaving ? <HaruLoader size="inline" label="로그아웃하는 중" /> : '로그아웃'}
           </button>
         </div>
         {/* 섬이 둘일 때만 지금 섬을 알려 준다. [섬 이동]을 눌러도 초점은 버튼에 남아서, 바뀐 섬을 화면 낭독기가 읽게 한다. */}

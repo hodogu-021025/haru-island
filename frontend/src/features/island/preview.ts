@@ -11,7 +11,7 @@ export const PREVIEW_LINK_TOKEN = 'preview'
 const DAY = 24 * 60 * 60 * 1000
 const inDays = (days: number) => new Date(Date.now() + days * DAY).toISOString()
 
-const MY_ISLANDS: MyIsland[] = [{ islandId: 1, name: '하루의 섬', role: 'OWNER' }]
+const MY_ISLANDS: MyIsland[] = [{ islandId: 1, name: '하루의 섬', role: 'OWNER', theme: null }]
 
 const DETAIL: IslandDetail = {
   islandId: 1,

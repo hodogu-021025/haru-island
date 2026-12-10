@@ -62,6 +62,15 @@ public class IslandService {
         return Set.copyOf(islandMemberRepository.findUserIdsByIslandId(islandId));
     }
 
+    /** 그 섬에 적용한 테마의 이름. 기본 테마거나 없는 섬이면 null. */
+    @Transactional(readOnly = true)
+    public String themeName(Long islandId) {
+        return islandRepository
+                .findById(islandId)
+                .map(island -> shopFacade.themeName(island.getThemeItemId()))
+                .orElse(null);
+    }
+
     /** 섬 정보와 멤버 목록. 섬 멤버만 볼 수 있다 (아니거나 없는 섬이면 403 NOT_ISLAND_MEMBER). */
     @Transactional(readOnly = true)
     public IslandDetailResponse getIsland(Long islandId, Long userId) {
