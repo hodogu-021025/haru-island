@@ -164,4 +164,4 @@ WebSocket 연결(CONNECT)만으로는 그 사람이 **어느 섬에 있는지** 
 - `POST /api/invite-links/{token}/accept` → `200` `{ "islandId": 12, "name": "하루의 섬", "role": "MEMBER", "theme": null }`. 닉네임 초대 수락과 같은 순서로 검사하고, 이미 그 섬에 있는 사람(섬장 포함)이 수락하면 `409 INVITEE_UNAVAILABLE`입니다. 링크는 여러 사람이 쓸 수 있어서 수락해도 그대로 남습니다.
 - 닉네임 초대든 링크든 다른 섬에 들어가면, 그 사람이 보낸 대기 중 초대는 취소되고 그 사람 섬의 링크는 폐기됩니다.
 
-**다른 기능이 쓰는 `IslandFacade` 메서드**: `requireMember(islandId, userId)`, `isOwner(islandId, userId)`, `memberIds(islandId)`, `countIslandsOf(userId)`(지금 속한 섬 수, 0~2), `countIslands()`(전체 섬 수), `themeName(islandId)`(지금 적용한 테마 이름, 기본 테마면 `null`. 섬 입장 스냅샷), `deleteUserData(userId)`(탈퇴 때, 탈퇴 트랜잭션 안에서).
+**다른 기능이 쓰는 `IslandFacade` 메서드**: `requireMember(islandId, userId)`(멤버가 아니거나 없는 섬이면 `403 NOT_ISLAND_MEMBER`), `isMember(islandId, userId)`(멤버인지 true/false. 멤버가 아닐 때 403이 아닌 다른 응답이 필요한 곳에서만 씀. 예: 다른 섬 메시지 신고는 `404 NOT_FOUND`), `isOwner(islandId, userId)`, `memberIds(islandId)`, `countIslandsOf(userId)`(지금 속한 섬 수, 0~2), `countIslands()`(전체 섬 수), `themeName(islandId)`(지금 적용한 테마 이름, 기본 테마면 `null`. 섬 입장 스냅샷), `deleteUserData(userId)`(탈퇴 때, 탈퇴 트랜잭션 안에서).

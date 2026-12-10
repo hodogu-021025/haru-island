@@ -156,6 +156,25 @@ class IslandFacadeTest {
     }
 
     @Test
+    @DisplayName("멤버인지 예외 없이 true/false로 알려 준다 (섬장·섬원은 true, 남·없는 섬·null은 false)")
+    void isMember() {
+        long ownerId = insertUser();
+        long memberId = insertUser();
+        long strangerId = insertUser();
+        Long islandId = createIsland(ownerId);
+        Long strangersIslandId = createIsland(strangerId);
+        insertMember(islandId, memberId, "MEMBER");
+
+        assertThat(islandFacade.isMember(islandId, ownerId)).isTrue();
+        assertThat(islandFacade.isMember(islandId, memberId)).isTrue();
+        assertThat(islandFacade.isMember(islandId, strangerId)).isFalse();
+        assertThat(islandFacade.isMember(strangersIslandId, ownerId)).isFalse();
+        assertThat(islandFacade.isMember(Long.MAX_VALUE, ownerId)).isFalse();
+        assertThat(islandFacade.isMember(null, ownerId)).isFalse();
+        assertThat(islandFacade.isMember(islandId, null)).isFalse();
+    }
+
+    @Test
     @DisplayName("DB가 초대받은 섬을 한 사람당 1개까지만 허용한다")
     void oneInvitedIslandPerUser() {
         Long firstIslandId = createIsland(insertUser());
