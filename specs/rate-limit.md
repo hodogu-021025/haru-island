@@ -11,6 +11,7 @@
 | 닉네임 중복 확인, 회원가입, 구글 가입, 로그인, 구글 로그인 시작 (팀장) | IP | API마다 1분에 20회 (따로 셈) | `429 TOO_MANY_REQUESTS` (구글 로그인 시작은 페이지 이동이라 `/login?error=TOO_MANY_REQUESTS`) |
 | 로그인 실패 (팀장) | 이메일 + IP | 5회 실패하면 15분 차단. 비밀번호를 비교하기 전에 시도를 먼저 세므로, 동시에 여러 건을 보내도 비교는 5번까지만 합니다. 성공하면 횟수를 지움 | `429 TOO_MANY_REQUESTS` |
 | 초대 링크 조회 (donggu1121) | IP | 1분에 20회 | `429 TOO_MANY_REQUESTS` |
+| 닉네임 초대 보내기 (donggu1121) | 사용자 | 1분에 10회. 새 초대를 만들 때만 셉니다 (받는 사람에게 알림이 가는 것만). 같은 사람에게 다시 보내 기존 초대를 돌려받거나 404·409로 거절되면 세지 않습니다 | `429 TOO_MANY_REQUESTS` |
 | AI 초안·조회 (DOHYEON0330) | 사용자 | 1분에 5회, 하루 50회 | `429 TOO_MANY_REQUESTS` |
 | 신고·문의 작성 (weenybeeny03, Leedong77) | 사용자 | 1시간에 10건 | `429 TOO_MANY_REQUESTS` |
 | 재화 충전 주문 만들기 (Leedong77) | 사용자 | 1분에 10회 | `429 TOO_MANY_REQUESTS` |

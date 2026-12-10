@@ -83,6 +83,18 @@ export function AdminNotices() {
   const [leaveRequest, setLeaveRequest] = useState<{ from: string | null; value: string | null }>()
   const dirty = dirtyAt !== null && dirtyAt === selected
   const leaveTo = leaveRequest && leaveRequest.from === selected ? leaveRequest : undefined
+  const leaveConfirmRef = useRef<HTMLDivElement>(null)
+
+  // 좁은 화면에서는 확인 바가 목록 아래에 뜨므로, 보이지 않으면 그 자리까지 내려 준다.
+  useEffect(() => {
+    if (!leaveTo || !window.matchMedia('(max-width: 960px)').matches) return
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    leaveConfirmRef.current?.scrollIntoView({
+      block: 'nearest',
+      behavior: reduceMotion ? 'instant' : 'smooth',
+    })
+  }, [leaveTo])
+
   const setLeaveTo = (value: { value: string | null } | undefined) =>
     setLeaveRequest(value && { from: selected, value: value.value })
 
@@ -129,7 +141,7 @@ export function AdminNotices() {
         />
         <div className={styles.side}>
           {leaveTo && (
-            <div className={styles.leaveConfirm} role="alert">
+            <div ref={leaveConfirmRef} className={styles.leaveConfirm} role="alert">
               <p className={styles.confirmText}>저장하지 않은 내용이 있어요.</p>
               <div className={styles.buttons}>
                 <button

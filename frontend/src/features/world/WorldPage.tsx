@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
-import { IslandModal, islandKeys, useIsland } from '@/features/island'
+import { InviteCountBadge, IslandModal, islandKeys, useIsland } from '@/features/island'
 import { HaruLoader } from '@/shared/ui'
 import { AvatarPicker } from './AvatarPicker'
 import { useServerLook } from './avatar/useServerLook'
@@ -34,7 +34,7 @@ type OpenWindow = ({ kind: 'calendar' } & CalendarRequest) | { kind: 'ai' } | { 
  * 이 브라우저(localStorage)에 기억한 값으로 그린다. 내 아바타 머리 위에는 내 닉네임을 띄운다(받기 전에는 띄우지 않음).
  * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 오른쪽 위에 안내한다 (RealtimeNotice).
  * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]나 오른쪽 위 [캘린더]로 열고(IslandCalendar),
- * AI 섬지기는 오른쪽 아래 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 오른쪽 위 [섬 관리]로 연다(섬 기능의 IslandModal).
+ * AI 섬지기는 오른쪽 아래 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 오른쪽 위 [섬 관리]로 연다(섬 기능의 IslandModal). 받은 초대가 있으면 그 버튼에 개수를 띄운다(InviteCountBadge).
  * 섬이 둘(내 섬, 초대받은 섬)이면 오른쪽 위 [섬 이동]으로 오가고, 그 아래에 지금 섬 이름을 띄운다.
  * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
  * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(캐릭터·펫 고르기, 오른쪽 위 줄)은 inert로 막아
@@ -227,6 +227,7 @@ export function WorldPage() {
             disabled={island.islandId === null || windowOpen}
           >
             섬 관리
+            <InviteCountBadge />
           </button>
           {island.other && (
             <IslandSwitchButton

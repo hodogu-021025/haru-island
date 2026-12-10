@@ -83,6 +83,7 @@ app:
     public-api: { limit: 20, window: 1m }     # 닉네임 확인·가입·구글 가입·로그인, IP당
     login-failure: { limit: 5, window: 15m }  # 5번 실패하면 15분 차단, 이메일+IP당
     invite-link: { limit: 20, window: 1m }    # 초대 링크 조회, IP당
+    invite: { limit: 10, window: 1m }         # 닉네임 초대 보내기 (새 초대만), 사용자당
     ai-per-minute: { limit: 5, window: 1m }   # AI 초안·조회, 사용자당
     ai-per-day: 50                            # AI 초안·조회, 사용자당 하루 (한국 날짜)
     report: { limit: 10, window: 1h }         # 신고 작성, 사용자당
