@@ -3,6 +3,7 @@ package com.haruisland.chat.service;
 import com.haruisland.chat.domain.ChatErrorCode;
 import com.haruisland.chat.domain.ChatMessage;
 import com.haruisland.chat.domain.Report;
+import com.haruisland.chat.domain.ReportStatus;
 import com.haruisland.chat.dto.ReportCreateRequest;
 import com.haruisland.chat.dto.ReportResponse;
 import com.haruisland.chat.repository.ChatMessageRepository;
@@ -65,6 +66,15 @@ public class ReportService {
         // 신고할 수 있는 대상이 생겨도 한동안 429를 받는다 (InquiryService와 같은 이유).
         rateLimiter.checkUser(RATE_LIMIT_NAME, reporterId, rateLimits.report());
         return ReportResponse.from(reportRepository.save(report));
+    }
+
+    /**
+     * 아직 처리하지 않은({@link ReportStatus#OPEN}) 신고 수. 관리자 대시보드의 "미처리 신고"가 {@code ChatFacade}로 읽는다
+     * (specs/admin.md "대시보드").
+     */
+    @Transactional(readOnly = true)
+    public long countOpen() {
+        return reportRepository.countByStatus(ReportStatus.OPEN);
     }
 
     /** 없는 회원이면 404. 탈퇴한 회원은 행이 익명화로 남으므로 신고할 수 있다. */
