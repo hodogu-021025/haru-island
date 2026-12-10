@@ -10,6 +10,7 @@ import { useCurrentIsland } from './currentIsland'
 import { setMovementBlocked } from './input/inputStore'
 import { TouchJoystick } from './input/TouchJoystick'
 import { useInteractionStore, type InteractionId } from './interaction/interactionStore'
+import { endKeeperTalk, startKeeperTalk } from './keeper/keeperTalk'
 import { InteractionPrompt, type InteractionAction } from './InteractionPrompt'
 import { IslandAi } from './IslandAi'
 import { IslandCalendar, type CalendarRequest } from './IslandCalendar'
@@ -33,7 +34,7 @@ type OpenWindow = ({ kind: 'calendar' } & CalendarRequest) | { kind: 'ai' } | { 
  * 이 브라우저(localStorage)에 기억한 값으로 그린다. 내 아바타 머리 위에는 내 닉네임을 띄운다(받기 전에는 띄우지 않음).
  * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 오른쪽 위에 안내한다 (RealtimeNotice).
  * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]나 오른쪽 위 [캘린더]로 열고(IslandCalendar),
- * AI 섬지기는 오른쪽 아래 버튼으로 연다(IslandAi). 섬 관리(멤버, 초대, 받은 초대)는 오른쪽 위 [섬 관리]로 연다(섬 기능의 IslandModal).
+ * AI 섬지기는 오른쪽 아래 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 오른쪽 위 [섬 관리]로 연다(섬 기능의 IslandModal).
  * 섬이 둘(내 섬, 초대받은 섬)이면 오른쪽 위 [섬 이동]으로 오가고, 그 아래에 지금 섬 이름을 띄운다.
  * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
  * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(캐릭터·펫 고르기, 오른쪽 위 줄)은 inert로 막아
@@ -122,7 +123,19 @@ export function WorldPage() {
     if (opener?.isConnected) opener.focus()
   }, [windowOpen])
 
-  // 센서마다 할 수 있는 것. 섬지기·텐트 센서를 붙이면 여기에 한 줄씩 더한다.
+  // 섬지기에게 말을 걸면 오른쪽 아래 버튼과 같은 AI 창을 연다. 창이 떠 있는 동안 섬지기는 내 화면에서 멈춰 나를 바라본다.
+  const talkToKeeper = useCallback(() => {
+    startKeeperTalk()
+    openAi()
+  }, [openAi])
+  // AI 창이 닫히면(캘린더로 넘길 때 포함) 대화를 끝내 섬지기가 다시 걷게 한다.
+  const aiOpen = openWindow?.kind === 'ai'
+  useEffect(() => {
+    if (!aiOpen) endKeeperTalk()
+  }, [aiOpen])
+  useEffect(() => endKeeperTalk, [])
+
+  // 센서마다 할 수 있는 것. 텐트 같은 센서를 붙이면 여기에 한 줄씩 더한다.
   const interactions = useMemo<Record<InteractionId, InteractionAction>>(
     () => ({
       calendar: {
@@ -130,8 +143,13 @@ export function WorldPage() {
         available: island.islandId !== null,
         onActivate: showCalendar,
       },
+      keeper: {
+        label: '섬지기와 대화',
+        available: island.islandId !== null,
+        onActivate: talkToKeeper,
+      },
     }),
-    [island.islandId, showCalendar],
+    [island.islandId, showCalendar, talkToKeeper],
   )
   const nearSensor = useInteractionStore((state) => state.nearby !== null)
   const [joystickUsed, setJoystickUsed] = useState(readJoystickUsed)

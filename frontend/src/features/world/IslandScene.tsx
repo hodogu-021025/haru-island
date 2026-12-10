@@ -9,6 +9,7 @@ import { RemoteAvatars } from './avatar/RemoteAvatars'
 import { CAMERA_OFFSET } from './camera/cameraOffset'
 import { FollowCamera } from './camera/FollowCamera'
 import { useKeyboardInput } from './input/useKeyboardInput'
+import { IslandKeeper } from './keeper/IslandKeeper'
 import { ProximitySensor } from './interaction/ProximitySensor'
 import { NOTICE_BOARD_SENSOR } from './terrain/islandLayout'
 import { NoticeBoard } from './terrain/NoticeBoard'
@@ -23,6 +24,7 @@ const NO_NAMES: Record<number, string> = {}
  * 3D 섬 장면. 부모 요소의 크기를 가득 채운다.
  *
  * 캘린더 게시판 앞에는 센서가 있어서, 아바타가 들어가면 interactionStore의 nearby가 'calendar'가 된다 (안내와 열기는 부르는 화면이 함).
+ * AI 섬지기(keeper/IslandKeeper)는 산책 경로를 돌아다니고, 둘레의 센서에 들어가면 nearby가 'keeper'가 된다.
  *
  * 하늘·바다·조명은 섬 테마의 색 묶음으로 칠한다 (theme/islandThemes.ts). 이름이 바뀌면 바로 바뀐다.
  *
@@ -101,10 +103,13 @@ export function IslandScene({
       {/* 다른 사람들은 사람마다 따로 기다린다 (RemoteAvatars). */}
       <RemoteAvatars nicknames={memberNames} />
       <Sea color={colors.sea} />
+      {/* 섬지기 모델은 따로 기다린다. 받는 동안 섬과 아바타가 사라지지 않게 한다. */}
+      <Suspense fallback={null}>
+        <IslandKeeper avatarRef={avatarRef} />
+      </Suspense>
       <ProximitySensor
         id="calendar"
-        x={NOTICE_BOARD_SENSOR.x}
-        z={NOTICE_BOARD_SENSOR.z}
+        center={NOTICE_BOARD_SENSOR}
         enterRadius={NOTICE_BOARD_SENSOR.enterRadius}
         leaveRadius={NOTICE_BOARD_SENSOR.leaveRadius}
         targetRef={avatarRef}

@@ -97,6 +97,20 @@ export const NOTICE_BOARD_SENSOR = {
   leaveRadius: 2.4,
 } as const
 
+/**
+ * AI 섬지기의 산책 경로 (specs/ai.md "섬지기 NPC"). 게시판 왼쪽(화면 왼쪽, -x)을 도는 고리이고, 마지막 점에서 첫 점으로 돌아온다.
+ * 나무·꽃·풀과 처음 서는 자리(SPAWN_POINTS)에서 1m 넘게 떨어지게 찍었다. 섬지기는 충돌이 없어 아바타와 겹쳐도 지나간다.
+ */
+export const KEEPER_PATH: readonly { x: number; z: number }[] = [
+  { x: -3, z: -5 },
+  { x: -7, z: -5 },
+  { x: -7, z: -1 },
+  { x: -4.5, z: -0.5 },
+]
+
+/** 섬지기 센서: 섬지기를 따라다니며, 이 반지름 안에 들어오면 `[F] 섬지기와 대화`를 띄운다 (나가는 기준은 NOTICE_BOARD_SENSOR와 같은 방식). */
+export const KEEPER_SENSOR = { enterRadius: 1.8, leaveRadius: 2.2 } as const
+
 /** 처음 서는 자리가 섬 가운데에서 떨어진 거리 (m). */
 const SPAWN_RADIUS = 3
 
