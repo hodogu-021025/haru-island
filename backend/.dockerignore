@@ -1,0 +1,9 @@
+# 이미지 빌드에 보내지 않는 것. 빌드 결과물과 IDE 파일이 들어가면 빌드가 느려지고 캐시가 자주 깨진다.
+.gradle/
+build/
+bin/
+out/
+.idea/
+*.iml
+Dockerfile
+.dockerignore
