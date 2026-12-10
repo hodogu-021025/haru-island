@@ -10,6 +10,7 @@ import { useSearchParams } from 'react-router'
 import { getApiError, getHttpStatus } from '@/shared/api'
 import { HaruLoader } from '@/shared/ui'
 import { adminKeys, useAdminMe } from './queries'
+import { isWalletAdjustmentUncertain } from './walletAdjustmentRequest'
 import {
   LEDGER_LABELS,
   PAYMENT_STATUS_LABELS,
@@ -421,7 +422,7 @@ function WalletDetail({ api, memberId }: { api: PaymentApi; memberId: number }) 
   const pending = useIsMutating({ mutationKey, exact: true }) > 0
   const adjust = useMutation({
     mutationKey,
-    mutationFn: (input: WalletAdjustment) => api.adjust(memberId, input),
+    mutationFn: (input: WalletAdjustment) => api.adjust(memberId, input, me.data?.id),
     onSuccess: (result) => {
       client.setQueryData<typeof wallet.data>(
         [...walletKey, memberId],
@@ -444,7 +445,13 @@ function WalletDetail({ api, memberId }: { api: PaymentApi; memberId: number }) 
   const entries = wallet.data?.pages.flatMap((page) => page.entries) ?? []
   const quantity = Number(amount)
   const quantityValid = /^\d+$/.test(amount) && quantity >= 1 && quantity <= 1_000_000
-  const tooMuch = kind === 'revoke' && first !== undefined && quantity > first.balance
+  const uncertain = adjust.isError && isWalletAdjustmentUncertain(adjust.error)
+  const retrying =
+    uncertain &&
+    adjust.variables?.kind === kind &&
+    adjust.variables?.amount === quantity &&
+    adjust.variables?.reason === reason.trim()
+  const tooMuch = kind === 'revoke' && first !== undefined && quantity > first.balance && !retrying
   const ownWallet = me.data?.id === memberId
   const unavailable = getHttpStatus(wallet.error) === 404
 
@@ -507,7 +514,12 @@ function WalletDetail({ api, memberId }: { api: PaymentApi; memberId: number }) 
           )}
           {adjust.isError && (
             <p className={common.errorText} role="alert">
-              {errorMessage(adjust.error, '재화를 변경하지 못했어요. 잔액과 내역을 확인해 주세요.')}
+              {uncertain
+                ? '결과를 확인하지 못했어요. 수량과 사유를 그대로 두고 다시 실행하면 같은 요청을 확인합니다.'
+                : errorMessage(
+                    adjust.error,
+                    '재화를 변경하지 못했어요. 잔액과 내역을 확인해 주세요.',
+                  )}
             </p>
           )}
           {adjust.isSuccess && <p role="status">재화 내역을 반영했어요.</p>}

@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.util.UUID;
 
 /**
  * 관리자 재화 지급·회수. 사유는 조치 이력에 남는다.
@@ -22,7 +23,9 @@ public record WalletAdjustRequest(
         BigDecimal amount,
 
         @NotBlank(message = "사유를 적어 주세요") @Size(max = 200, message = "사유는 200자 이하로 적어 주세요")
-        String reason) {
+        String reason,
+
+        UUID requestId) {
 
     /** 검사를 통과한 수량 (1~1,000,000 정수). */
     public long amountValue() {
