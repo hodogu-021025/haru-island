@@ -22,9 +22,14 @@ type RemoteState = {
   poses: Record<number, RemotePose>
   /** userId → 캐릭터와 펫. JOIN·LOOK·스냅샷 때 바뀐다 */
   looks: Record<number, AvatarLook>
+  /**
+   * 그 섬의 테마 (스냅샷·THEME 때 바뀐다). 아직 스냅샷을 받지 않았으면 null이다: 그때 화면은 섬 목록의 테마를 쓴다.
+   * 섬 번호와 함께 둬서, 섬을 옮긴 직후(스토어를 비우기 전 한 프레임) 앞 섬의 테마를 새 섬에 칠하지 않게 한다.
+   */
+  theme: { islandId: number; name: string | null } | null
 }
 
-const EMPTY: RemoteState = { userIds: [], poses: {}, looks: {} }
+const EMPTY: RemoteState = { userIds: [], poses: {}, looks: {}, theme: null }
 
 /**
  * 같은 섬에 있는 다른 사람들 (specs/world.md 받는 쪽, 입장·퇴장과 좌표 정리). 쓰기는 world/sync만 하고, 그리는 쪽은 읽기만 한다.
@@ -88,7 +93,12 @@ export function hasSnapshot(): boolean {
 export function applySnapshot(snapshot: SnapshotMessage): void {
   if (!current || snapshot.islandId !== current.islandId) return
   const now = performance.now()
-  const next: RemoteState = { userIds: [], poses: {}, looks: {} }
+  const next: RemoteState = {
+    userIds: [],
+    poses: {},
+    looks: {},
+    theme: { islandId: current.islandId, name: snapshot.theme },
+  }
   for (const user of snapshot.users) {
     if (user.userId === current.myUserId) continue
     next.userIds.push(user.userId)
@@ -105,11 +115,19 @@ export function applySnapshot(snapshot: SnapshotMessage): void {
   }
 }
 
-/** JOIN·LEAVE·LOOK. 스냅샷 전이면 모아 둔다. 목록에 없는 사람의 LOOK은 버린다. */
+/**
+ * JOIN·LEAVE·LOOK·THEME. 스냅샷 전이면 모아 둔다: 스냅샷 전에 온 THEME도 스냅샷 뒤에 적용해서, 입장하는 사이 바뀐 테마가 스냅샷의 옛
+ * 값으로 덮이지 않는다. 목록에 없는 사람의 LOOK은 버린다.
+ */
 export function applyPresence(message: PresenceMessage): void {
-  if (!current || message.userId === current.myUserId) return
+  if (!current) return
+  if (message.type !== 'THEME' && message.userId === current.myUserId) return
   if (!ready) {
     queue({ kind: 'presence', message })
+    return
+  }
+  if (message.type === 'THEME') {
+    useRemoteStore.setState({ theme: { islandId: current.islandId, name: message.theme } })
     return
   }
   const { userId } = message

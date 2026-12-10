@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { getApiError, getHttpStatus } from '@/shared/api'
+import { HaruLoader } from '@/shared/ui'
 import { signup } from './api'
 import { AuthHeader } from './AuthHeader'
 import { GoogleButton } from './GoogleButton'
@@ -155,7 +156,11 @@ export function SignupPage() {
               </p>
             )}
             <button type="submit" className={styles.submit} disabled={submitting}>
-              {submitting ? '가입하는 중…' : '가입하기'}
+              {submitting ? (
+                <HaruLoader size="inline" tone="onColor" label="가입하는 중" />
+              ) : (
+                '가입하기'
+              )}
             </button>
           </form>
 

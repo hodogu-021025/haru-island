@@ -1,5 +1,7 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { useMe } from '@/features/auth'
+import { islandKeys } from '@/features/island'
 import { apiClient } from '@/shared/api'
 import { clearStompNotice, publish, subscribe, useStompStatus } from '@/shared/ws'
 import { parseErrorCode, parseMove, parsePresence, parseSnapshot } from './messages'
@@ -56,6 +58,7 @@ export function useIslandSync(islandId: number | null, onAccessLost: () => void)
     state.status === 'connected' ? state.connectionId : 0,
   )
   const notice = useStompStatus((state) => state.notice)
+  const queryClient = useQueryClient()
 
   // 매 렌더 새 함수가 와도 구독을 다시 걸지 않게 최신 값만 기억한다.
   const onAccessLostRef = useRef(onAccessLost)
@@ -111,7 +114,11 @@ export function useIslandSync(islandId: number | null, onAccessLost: () => void)
       }),
       subscribe(`/topic/island/${islandId}/presence`, (body) => {
         const message = parsePresence(body)
-        if (message) applyPresence(message)
+        if (!message) return
+        applyPresence(message)
+        // 섬 목록의 theme도 새로 받는다. 섬을 옮기거나 다시 연결할 때 스냅샷 전까지 그 값으로 그리므로, 옛 테마가 잠깐 보이지 않게 한다.
+        if (message.type === 'THEME')
+          void queryClient.invalidateQueries({ queryKey: islandKeys.mine() })
       }),
       subscribe(`/topic/island/${islandId}/move`, (body) => {
         const message = parseMove(body)
@@ -130,7 +137,7 @@ export function useIslandSync(islandId: number | null, onAccessLost: () => void)
       clearTimeout(retry)
       for (const off of offs) off()
     }
-  }, [islandId, myUserId, connectionId])
+  }, [islandId, myUserId, connectionId, queryClient])
 
   // 알림을 지워 둬야 다음에 또 내보내졌을 때 값이 바뀌어 다시 알아챈다.
   useEffect(() => {

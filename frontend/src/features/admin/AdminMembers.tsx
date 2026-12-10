@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { getHttpStatus } from '@/shared/api'
+import { HaruLoader } from '@/shared/ui'
 import { ActionHistory } from './AdminActions'
 import { ROLE_LABELS, STATUS_LABELS } from './actionLabels'
 import type { AdminMember, AdminMemberFilter, UserStatus } from './api'
@@ -132,7 +133,9 @@ function MemberList({ filter, onSearch, onSelect }: MemberListProps) {
       </form>
 
       {members.isPending ? (
-        <p className={styles.hint}>불러오는 중…</p>
+        <p className={styles.hint}>
+          <HaruLoader label="불러오는 중" />
+        </p>
       ) : members.isError ? (
         <div className={styles.errorRow} role="alert">
           <p className={styles.errorText}>회원 목록을 불러오지 못했어요.</p>
@@ -184,7 +187,11 @@ function MemberList({ filter, onSearch, onSelect }: MemberListProps) {
           onClick={() => void members.fetchNextPage()}
           disabled={members.isFetchingNextPage}
         >
-          {members.isFetchingNextPage ? '불러오는 중…' : '더 보기'}
+          {members.isFetchingNextPage ? (
+            <HaruLoader size="inline" label="불러오는 중" />
+          ) : (
+            '더 보기'
+          )}
         </button>
       )}
     </>
@@ -207,7 +214,9 @@ function MemberDetail({ memberId, onBack }: MemberDetailProps) {
       </button>
 
       {member.isPending ? (
-        <p className={styles.hint}>불러오는 중…</p>
+        <p className={styles.hint}>
+          <HaruLoader label="불러오는 중" />
+        </p>
       ) : member.isError ? (
         getHttpStatus(member.error) === 404 ? (
           <p className={styles.hint}>#{memberId} 회원을 찾을 수 없어요.</p>

@@ -39,6 +39,8 @@ public class IslandEnterService {
         // 생김새(캐릭터·펫)는 들어올 때 한 번 읽어 접속자 정보에 둔다. 바뀌면 AvatarChangedEvent로 받아 고친다 (AvatarChangeListener).
         // 잠금 안에서 DB를 읽지 않으려고 넣기 전에 읽는다.
         AvatarLook avatar = authFacade.findAvatar(userId);
+        // 섬 테마도 넣기 전에 읽는다. 읽은 뒤 바뀌면 THEME이 따로 가고, 프론트는 스냅샷 전에 온 THEME을 모아 두었다가 스냅샷 뒤에 적용한다.
+        String theme = islandFacade.themeName(islandId);
         // 확인 뒤 그 사이에 섬에서 내보내져 연결이 끊겼으면 넣지 않는다. 연결이 닫히는 중이라 스냅샷도 보내지 않는다.
         Optional<List<PresentUser>> entered = registry.enterIfCurrent(userId, sessionId, islandId, avatar);
         if (entered.isEmpty()) {
@@ -53,8 +55,7 @@ public class IslandEnterService {
         // 관리자 대시보드의 오늘 접속자. 섬에 실제로 들어간 사람만 센다.
         dailyVisitors.record(userId);
         List<PresentUser> users = entered.get();
-        // 테마는 상점의 아이템이 생기면 채운다.
-        IslandSnapshot snapshot = new IslandSnapshot(islandId, users, null, appTime.now());
+        IslandSnapshot snapshot = new IslandSnapshot(islandId, users, theme, appTime.now());
         messaging.convertAndSendToUser(String.valueOf(userId), SNAPSHOT_QUEUE, snapshot);
     }
 

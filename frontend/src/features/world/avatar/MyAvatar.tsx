@@ -1,10 +1,10 @@
 import { useFrame } from '@react-three/fiber'
-import { useDeferredValue, useEffect, useMemo, useRef, type RefObject } from 'react'
+import { useDeferredValue, useMemo, useRef, type RefObject } from 'react'
 import type { Group } from 'three'
 import { CHARACTER_SCALE, type CharacterName } from '../assets'
 import { isWindowOpen, STOPPED, useInputStore } from '../input/inputStore'
 import { dampAngle, facingAngle, frameDelta, stepPosition } from '../movement'
-import type { SpawnPoint } from '../spawn'
+import type { SpawnPlan } from '../spawn'
 import { reportMyPose, resendMyPose } from '../sync/reportMyPose'
 import { canStandAt } from '../terrain/islandLayout'
 import { headTopOf } from './headTop'
@@ -34,6 +34,8 @@ const MOVED_EPSILON = 0.0001
  *
  * 섬에 들어오면(spawn.key가 바뀌면) 그 섬에서 내 자리(spawn)로 옮긴다. 같은 섬에서는 다시 옮기지 않는다 (멤버 목록을 다시 받아도
  * 걷던 자리 그대로). 옮긴 자리는 멈춰 있어도 한 번 보내서 다른 사람 화면에도 그 자리에 보인다.
+ * 자리를 정하기 전(멤버 목록이나 내 정보를 받는 중)에는 좌표를 보내지 않는다. 보내면 다른 사람 화면에서 서 있던 자리(처음엔 가운데)에 잠깐
+ * 나타났다가 자리로 미끄러진다. 옮기기는 매 프레임 처리 안에서, 보내기 바로 앞에 한다 (effect에서 하면 그 사이 한 프레임이 먼저 보냄).
  */
 export function MyAvatar({
   avatarRef,
@@ -45,20 +47,12 @@ export function MyAvatar({
   character: CharacterName
   /** 머리 위에 띄울 닉네임. null이면 이름표를 그리지 않는다 (로그인 전) */
   nickname: string | null
-  /** 이 섬에서 처음 설 자리. null이면 서 있던 자리 그대로 */
-  spawn?: SpawnPoint | null
+  /** 이 섬에서 처음 설 자리 (spawn.ts). null이면(섬 없음) 옮기지도 기다리지도 않는다 */
+  spawn?: SpawnPlan | null
 }) {
   const character = useDeferredValue(chosen)
-  // 마지막으로 처음 자리에 세운 섬. 같은 섬이면 다시 옮기지 않는다.
+  // 마지막으로 처음 자리를 정한 섬. 같은 섬이면 다시 옮기지 않는다.
   const placedKeyRef = useRef<number | null>(null)
-  useEffect(() => {
-    const avatar = avatarRef.current
-    if (!spawn || !avatar || placedKeyRef.current === spawn.key) return
-    placedKeyRef.current = spawn.key
-    avatar.position.x = spawn.x
-    avatar.position.z = spawn.z
-    resendMyPose()
-  }, [spawn, avatarRef])
   const { model, play } = useCharacter(character)
   const headTop = useMemo(() => headTopOf(model, CHARACTER_SCALE), [model])
 
@@ -67,6 +61,16 @@ export function MyAvatar({
   useFrame((_, rawDelta) => {
     const avatar = avatarRef.current
     if (!avatar) return
+    // 새 섬이면 자리를 정할 수 있을 때 처음 자리로 옮긴다. 정하기 전에는 아래에서 보내지 않는다.
+    const placing = spawn !== null && placedKeyRef.current !== spawn.key
+    if (placing && spawn.ready) {
+      placedKeyRef.current = spawn.key
+      if (spawn.point) {
+        avatar.position.x = spawn.point.x
+        avatar.position.z = spawn.point.z
+      }
+      resendMyPose()
+    }
     const delta = frameDelta(rawDelta)
     const input = isWindowOpen() ? STOPPED : useInputStore.getState().moveInput
 
@@ -82,7 +86,8 @@ export function MyAvatar({
     const animState = moved ? 'WALK' : 'IDLE'
     // 조이스틱을 조금만 기울이면 천천히 걷는다. 걷기 애니메이션도 그만큼 느리게 틀어 발이 미끄러져 보이지 않게 한다.
     play(animState, moved ? Math.hypot(input.x, input.y) : 1)
-    // 다른 사람 화면에 알린다. 보내는 간격과 멈출 때 바로 보내기는 world/sync가 정한다.
+    // 다른 사람 화면에 알린다. 보내는 간격과 멈출 때 바로 보내기는 world/sync가 정한다. 처음 자리를 정하기 전이면 미룬다.
+    if (placing && !spawn.ready) return
     reportMyPose({ x: to.x, z: to.z, rotY: avatar.rotation.y, animState })
   }, -1)
 

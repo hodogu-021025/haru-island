@@ -49,7 +49,7 @@ export function IslandAi({
         <span className={styles.aiButtonLabel}>섬지기</span>
       </button>
       {open && islandId !== null && (
-        <WindowLoading label="AI 섬지기를 여는 중…">
+        <WindowLoading label="AI 섬지기를 여는 중">
           <AiWindow
             open
             islandId={islandId}

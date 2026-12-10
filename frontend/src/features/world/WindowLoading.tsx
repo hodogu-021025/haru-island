@@ -1,14 +1,15 @@
 import { Suspense, type ReactNode } from 'react'
 import styles from './WorldPage.module.css'
+import { HaruLoader } from '@/shared/ui'
 
 /** 창(캘린더, AI 섬지기)을 받는 동안 화면 가운데에 띄우는 안내. 창은 lazyWindow로 만든다. */
 export function WindowLoading({ label, children }: { label: string; children: ReactNode }) {
   return (
     <Suspense
       fallback={
-        <p className={styles.windowStatus} role="status">
-          {label}
-        </p>
+        <div className={styles.windowLoading}>
+          <HaruLoader label={label} />
+        </div>
       }
     >
       {children}

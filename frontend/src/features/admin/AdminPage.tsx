@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { getApiError, getHttpStatus } from '@/shared/api'
+import { HaruLoader } from '@/shared/ui'
 import { useAdminMe } from './queries'
 import { adminSections, findSection, type AdminSection } from './sections'
 import styles from './AdminPage.module.css'
@@ -24,7 +25,11 @@ export function AdminPage({ skipAuthCheck = false }: Props) {
     return <AdminLayout nickname="개발 화면 (권한 확인 생략)" />
   }
   if (me.isPending) {
-    return <Notice title="권한을 확인하는 중이에요" />
+    return (
+      <main className={styles.notice}>
+        <HaruLoader size="page" label="권한을 확인하는 중" />
+      </main>
+    )
   }
   if (me.isError) {
     const status = getHttpStatus(me.error)

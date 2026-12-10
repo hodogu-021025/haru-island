@@ -1,5 +1,6 @@
 import { Link, useNavigate, useParams } from 'react-router'
 import { getHttpStatus } from '@/shared/api'
+import { HaruLoader } from '@/shared/ui'
 import { MAX_MEMBERS } from './api'
 import { errorMessage, formatDate } from './format'
 import { useAcceptInviteLink, useInviteLink } from './queries'
@@ -60,7 +61,11 @@ export function InviteLinkView({ token }: { token: string }) {
 
   return (
     <main className={styles.page}>
-      {info.isPending && <p className={styles.muted}>초대를 확인하는 중…</p>}
+      {info.isPending && (
+        <p className={styles.muted}>
+          <HaruLoader label="초대를 확인하는 중" />
+        </p>
+      )}
       {info.isError && (
         <>
           <div className={styles.pageMarkQuiet} aria-hidden="true">

@@ -4,6 +4,7 @@ import { AuthHeader } from './AuthHeader'
 import { takeOAuthNext } from './oauthNext'
 import { useSession } from './session'
 import styles from './AuthPage.module.css'
+import { HaruLoader } from '@/shared/ui'
 
 /**
  * 구글 로그인 성공 뒤 서버가 보내는 화면 (/oauth/callback).
@@ -30,8 +31,8 @@ export function OAuthCallbackPage() {
       <section className={styles.card} aria-labelledby="oauth-callback-title">
         <AuthHeader />
         <div className={styles.body}>
-          <h1 id="oauth-callback-title" className={styles.lead} role="status">
-            로그인하는 중…
+          <h1 id="oauth-callback-title" className={styles.lead}>
+            <HaruLoader label="로그인하는 중" />
           </h1>
         </div>
       </section>
