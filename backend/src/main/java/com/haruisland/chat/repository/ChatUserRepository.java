@@ -1,6 +1,8 @@
 package com.haruisland.chat.repository;
 
 import com.haruisland.auth.domain.User;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.repository.Repository;
 
@@ -11,4 +13,7 @@ public interface ChatUserRepository extends Repository<User, Long> {
 
     /** 신고 대상 회원이 있는지. 행을 읽어 올 필요가 없어 exists로 본다. */
     boolean existsById(Long id);
+
+    /** 관리자 신고 목록에 이름을 붙일 때, 한 쪽에 나오는 회원을 한 번에 읽는다 (행마다 조회하지 않게). */
+    List<User> findAllByIdIn(Collection<Long> ids);
 }
