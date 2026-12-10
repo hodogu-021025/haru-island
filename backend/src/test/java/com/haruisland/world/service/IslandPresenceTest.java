@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 
 import com.haruisland.auth.AvatarChangedEvent;
+import com.haruisland.common.ratelimit.RateLimitProperties;
 import com.haruisland.common.security.AuthUser;
 import com.haruisland.common.security.Role;
 import com.haruisland.common.websocket.StompTokenVerifier;
@@ -69,6 +70,9 @@ class IslandPresenceTest {
 
     @Autowired
     ApplicationEventPublisher events;
+
+    @Autowired
+    RateLimitProperties rateLimits;
 
     private final List<RawStompClient> clients = new ArrayList<>();
     private final List<Long> userIds = new ArrayList<>();
@@ -194,6 +198,59 @@ class IslandPresenceTest {
         aliceClient.sendJson(sendMove(home), pose(sent + 1, 99.0));
         String moved = bobClient.nextMessage(move(home));
         assertThat(JsonPath.<Number>read(moved, "$.seq").longValue()).isEqualTo(sent + 1);
+    }
+
+    @Test
+    @DisplayName("다른 섬으로 옮겨 들어가도 이동 남은 횟수는 가득 차지 않는다 (섬을 번갈아 들어가 제한을 피하지 못함)")
+    void switchingIslandsKeepsMoveBudget() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        enterAndWait(aliceClient, alice, home);
+        RawStompClient bobClient = connect(bob);
+        watch(bobClient, move(home));
+        RawStompClient carolClient = connect(carol);
+        watch(carolClient, move(other));
+        for (int seq = 1; seq <= 90; seq++) {
+            aliceClient.sendJson(sendMove(home), pose(seq, seq));
+        }
+        // 앞 섬 이동이 다 처리된 뒤에 옮기도록 마지막 중계 뒤 잠깐만 기다린다. 기다리는 동안 다시 차는 것은 몇 번뿐이다.
+        while (bobClient.nextMessage(move(home), Duration.ofMillis(150)) != null) {
+            // 비우기만 한다
+        }
+        enterAndWait(aliceClient, alice, other);
+
+        int sent = IslandPresence.MOVE_PER_SECOND;
+        for (int seq = 1; seq <= sent; seq++) {
+            aliceClient.sendJson(sendMove(other), pose(100 + seq, seq));
+        }
+        int relayed = 0;
+        while (carolClient.nextMessage(move(other), QUIET) != null) {
+            relayed++;
+        }
+
+        // 옮기며 남은 횟수가 다시 가득 찼다면 30번이 모두 갔을 것이다. 앞 섬에서 거의 다 써서, 그 뒤 다시 찬 만큼만 간다.
+        assertThat(relayed).isLessThan(sent);
+    }
+
+    @Test
+    @DisplayName("한 사람의 입장이 10초에 10번을 넘으면 연결을 끊지 않고 /user/queue/errors로 TOO_MANY_REQUESTS를 보내고 스냅샷은 보내지 않는다")
+    void limitsEnterBurst() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        watchSnapshot(aliceClient, alice);
+        watch(aliceClient, ERRORS, alice);
+        int limit = rateLimits.islandEnter().limit();
+
+        for (int i = 0; i <= limit; i++) {
+            aliceClient.sendJson(enter(i % 2 == 0 ? home : other), "{}");
+        }
+
+        String error = aliceClient.nextMessage(ERRORS);
+        assertThat(JsonPath.<String>read(error, "$.code")).isEqualTo("TOO_MANY_REQUESTS");
+        int snapshots = 0;
+        while (aliceClient.nextMessage(SNAPSHOT, QUIET) != null) {
+            snapshots++;
+        }
+        assertThat(snapshots).isEqualTo(limit);
+        assertThat(aliceClient.isOpen()).isTrue();
     }
 
     @Test
