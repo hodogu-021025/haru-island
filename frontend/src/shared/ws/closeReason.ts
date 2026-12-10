@@ -60,6 +60,15 @@ const KNOWN_REASONS: ReadonlySet<string> = new Set<WsReason>([
   'ACCESS_DENIED',
 ])
 
+/**
+ * close reason의 `:` 뒤 대상 번호. 4006은 `ISLAND_ACCESS_REVOKED:42`처럼 어느 섬에서 빠졌는지 담는다 (specs/world.md 연결 종료 사유 코드).
+ * 대상이 없거나(옛 서버) 숫자가 아니면 undefined.
+ */
+export function closeTargetOf(reason: string | undefined): number | undefined {
+  const target = reason?.split(':')[1]
+  return target !== undefined && /^\d+$/.test(target) ? Number(target) : undefined
+}
+
 /** close 코드에서 사유를 찾는다. 1006(네트워크 끊김)처럼 사유가 없는 코드는 undefined. */
 export function reasonFromCloseCode(code: number): WsReason | undefined {
   return CLOSE_CODES[code]
