@@ -16,7 +16,7 @@ const listKey = ['member-inquiries', 'list'] as const
 const detailKey = (id: number) => ['member-inquiries', 'detail', id] as const
 const date = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium' })
 const blankDraft: InquiryInput = { category: 'ETC', title: '', content: '' }
-const blank = /^[\p{White_Space}\p{Cf}\u115F\u1160\u3164\uFFA0]*$/u
+const blank = /^[\p{White_Space}\p{Cf}\u115F\u1160\u2800\u3164\uFFA0]*$/u
 
 export function MemberInquiryModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   return open ? <MemberInquiryPanel onClose={onClose} api={memberInquiryApi} /> : null
@@ -125,6 +125,11 @@ export function MemberInquiryPanel({
     }
   }
 
+  function dismiss() {
+    if (leaving) setLeaving(undefined)
+    else leave('close')
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (invalid || leaving || submitting.current || create.isPending) return
@@ -153,10 +158,19 @@ export function MemberInquiryPanel({
       aria-modal="true"
       aria-labelledby={headingId}
       className={styles.dialog}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+        // A second native cancel event can be non-cancelable in Chromium.
+        event.preventDefault()
+        event.stopPropagation()
+        if (!event.repeat) dismiss()
+      }}
       onCancel={(event) => {
         event.preventDefault()
-        if (leaving) setLeaving(undefined)
-        else leave('close')
+        dismiss()
+      }}
+      onClose={(event) => {
+        if (!event.currentTarget.open) onClose()
       }}
     >
       <header className={styles.header}>
@@ -296,11 +310,13 @@ export function MemberInquiryPanel({
                 disabled={list.isFetching}
                 onClick={() => void list.fetchNextPage()}
               >
-                {list.isFetchingNextPage
-                  ? '불러오는 중…'
-                  : list.isFetchNextPageError
-                    ? '다음 목록 다시 시도'
-                    : '더 보기'}
+                {list.isFetchingNextPage ? (
+                  <HaruLoader size="inline" label="다음 문의를 불러오는 중" />
+                ) : list.isFetchNextPageError ? (
+                  '다음 목록 다시 시도'
+                ) : (
+                  '더 보기'
+                )}
               </button>
             )}
             {list.isFetchNextPageError && <p role="alert">다음 목록을 불러오지 못했어요.</p>}
