@@ -39,10 +39,12 @@ class SubscribeListenerOrderTest {
 
     /**
      * 재확인 리스너가 실제로 받는 순서. {@code @EventListener} 메서드는 Spring이 이 어댑터로 감싸 등록하고 순서도 여기서 정하므로, 같은 방법으로
-     * 구한다 (메서드에 {@code @Order}가 붙으면 그 값, 없으면 LOWEST_PRECEDENCE).
+     * 구한다 (메서드에 {@code @Order}가 붙으면 그 값, 없으면 LOWEST_PRECEDENCE). 메서드는 {@code getDeclaredMethod}로 찾아, 다른
+     * 리스너처럼 패키지 전용으로 좁혀도 "메서드가 없다"로 깨지지 않게 한다.
      */
     private static int recheckOrder() throws NoSuchMethodException {
-        Method listener = IslandSubscribeRecheck.class.getMethod("recheckAfterSubscribe", SessionSubscribeEvent.class);
+        Method listener =
+                IslandSubscribeRecheck.class.getDeclaredMethod("recheckAfterSubscribe", SessionSubscribeEvent.class);
         return new ApplicationListenerMethodAdapter("islandSubscribeRecheck", IslandSubscribeRecheck.class, listener)
                 .getOrder();
     }
