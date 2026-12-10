@@ -186,7 +186,7 @@
 | 4003 | `REPLACED` | 같은 사용자의 새 연결이 들어옴 | 직접 교체 중인 연결이면 무시, 아니면 "다른 탭에서 접속 중입니다" 표시 (재연결 안 함) |
 | 4004 | `OTHER_DEVICE_LOGIN` | 다른 기기에서 로그인함 | "다른 기기에서 로그인되었습니다" + 로그인 화면 |
 | 4005 | `LOGGED_OUT` | 로그아웃, 재사용 감지, 강제 로그아웃(권한 회수·탈퇴) | 로그인 화면 |
-| 4006 | `ISLAND_ACCESS_REVOKED` | 섬에서 나감, 섬장이 내보냄, 또는 섬장 탈퇴로 섬이 지워짐 ([섬과 멤버](island.md#island)) | 내 섬으로 이동해 다시 연결. 섬 채널(`/topic/island/...`) 구독은 다시 걸지 않음 (어느 섬인지 오지 않아 모두 지움, 다시 보내면 `NOT_ISLAND_MEMBER`로 멈춤) |
+| 4006 | `ISLAND_ACCESS_REVOKED` | 섬에서 나감, 섬장이 내보냄, 또는 섬장 탈퇴로 섬이 지워짐 ([섬과 멤버](island.md#island)). reason은 `ISLAND_ACCESS_REVOKED:{islandId}`로 어느 섬인지 담음 | 다시 연결. 그 섬 채널(`/topic/island/{islandId}/...`) 구독만 다시 걸지 않음 (다시 보내면 `NOT_ISLAND_MEMBER`로 멈춤). 그 섬을 보고 있었으면 내 섬으로 이동하고, 다른 섬을 보고 있었으면(옮기는 중 남은 구독) 그 섬에 그대로 있으면서 내 섬 목록만 다시 받음. reason에 섬 번호가 없으면 섬 채널 구독을 모두 지우고 지금 섬을 잃은 것으로 봄 |
 | 4007 | `ACCOUNT_SUSPENDED` | 관리자가 계정을 정지함 ([관리자](admin.md#admin)) | 정지 안내 + 로그인 화면 (재연결 안 함) |
 | 4008 | `FORCE_DISCONNECTED` | 관리자가 접속을 강제로 종료함 ([강제 접속 종료](admin.md#force-logout)). 로그인은 유지 | "관리자에 의해 접속이 종료되었습니다" 표시 (재연결 안 함, 새로고침하면 다시 접속) |
 
@@ -198,7 +198,7 @@ STOMP ERROR 프레임을 보낸 직후 서버가 바로 세션을 닫으면, ERR
 
 | 상황 | 전달 방식 |
 |---|---|
-| 연결 중에 서버가 끊음 (`TOKEN_EXPIRED`, `REPLACED`, `OTHER_DEVICE_LOGIN`, `LOGGED_OUT`, `ISLAND_ACCESS_REVOKED`, `ACCOUNT_SUSPENDED`, `FORCE_DISCONNECTED`) | **WebSocket close 프레임의 코드(4001~4008)와 reason**에 담아 `session.close(new CloseStatus(4003, "REPLACED"))`처럼 닫습니다. close 프레임은 연결의 마지막 프레임이라 앞의 메시지보다 먼저 사라지지 않고, 프론트는 `onWebSocketClose(event)`의 `event.code`로 바로 읽습니다 |
+| 연결 중에 서버가 끊음 (`TOKEN_EXPIRED`, `REPLACED`, `OTHER_DEVICE_LOGIN`, `LOGGED_OUT`, `ISLAND_ACCESS_REVOKED`, `ACCOUNT_SUSPENDED`, `FORCE_DISCONNECTED`) | **WebSocket close 프레임의 코드(4001~4008)와 reason**에 담아 `session.close(new CloseStatus(4003, "REPLACED"))`처럼 닫습니다. close 프레임은 연결의 마지막 프레임이라 앞의 메시지보다 먼저 사라지지 않고, 프론트는 `onWebSocketClose(event)`의 `event.code`로 바로 읽습니다. 대상이 필요한 사유(4006의 섬)는 reason에 `사유:대상`으로 붙이고 프론트는 `event.reason`의 `:` 뒤를 읽습니다 (close reason은 123바이트까지) |
 | CONNECT 거부 (`TOKEN_EXPIRED`, `TOKEN_INVALID`, `ACCOUNT_SUSPENDED`) | `ChannelInterceptor`에서 예외를 던지면 Spring이 ERROR 프레임을 보내고 연결을 닫습니다. `StompSubProtocolErrorHandler`를 커스텀해서 ERROR 프레임의 `message` 헤더에 사유 코드를 넣습니다 |
 
 프론트는 ERROR 프레임(`onStompError`)과 close 이벤트(`onWebSocketClose`) **둘 다** 처리하고, 먼저 받은 사유 코드를 씁니다. ERROR 프레임을 받으면 서버가 닫기를 기다리지 않고 스스로 연결을 정리합니다.
@@ -258,7 +258,7 @@ DISCONNECT 발생 (프론트 종료, 네트워크 끊김, 서버가 닫음)
 
 - 다른 기능이 연결을 끊을 때는 **`WorldFacade.disconnect(userId, 사유)`만** 부릅니다. 쓸 수 있는 사유는 `OTHER_DEVICE_LOGIN`·`LOGGED_OUT`(로그인), `ACCOUNT_SUSPENDED`·`FORCE_DISCONNECTED`(관리자)입니다. 만료·교체·토큰 오류는 world가 스스로 판단하고, 섬 접근이 없어진 경우(`ISLAND_ACCESS_REVOKED`)는 아래 `revokeIslandAccess`로만 끊으므로 넘기면 거부합니다. 섬에 들어가 있었으면 퇴장 대기 없이 바로 `LEAVE`가 갑니다 (연결이 이미 끊겨 퇴장 대기 중이어도). 연결도 섬도 없으면 아무 일도 하지 않습니다.
 - 섬에서 나감·내보내짐·섬 삭제(섬장 탈퇴, 남은 섬원마다)는 **`WorldFacade.revokeIslandAccess(userId, islandId)`**를 부릅니다. 그 섬에 들어가 있거나 **그 섬 채널(`/topic/island/{islandId}/...`)을 구독 중이면** 4006으로 닫고 바로 `LEAVE`, 연결이 끊겨 퇴장 대기 중인데 그 섬에 있었으면 바로 `LEAVE`이고 `true`를 돌려줍니다. 다른 섬에 들어가 있으면서 이 섬 채널을 구독 중일 수 있어서(입장 전 구독, 화면 전환 중) 구독도 봅니다. 둘 다 아니면 아무것도 하지 않고 `false` → 부르는 쪽이 알림을 보냅니다 ([섬 나가기·내보내기](island.md)). 확인과 끊기는 세션 매핑 잠금 안에서 한 번에 합니다.
-- 구독 검사를 통과한 직후 구독이 등록되기 전에 나감·내보내짐이 커밋되면 위 확인이 그 구독을 보지 못합니다. 그래서 섬 채널 구독이 브로커에 올라간 뒤(`SessionSubscribeEvent`) 한 번 더 멤버인지 보고, 아니면 그 연결을 4006으로 닫습니다 (`world/service/IslandSubscribeRecheck`).
+- 구독 검사를 통과한 직후 구독이 등록되기 전에 나감·내보내짐이 커밋되면 위 확인이 그 구독을 보지 못합니다. 그래서 섬 채널 구독이 브로커에 올라간 뒤(`SessionSubscribeEvent`) 한 번 더 멤버인지 보고, 아니면 그 연결을 4006(구독한 섬 번호를 붙여)으로 닫습니다 (`world/service/IslandSubscribeRecheck`).
   - 섬 입장은 멤버 확인과 섬에 넣기 사이에 틈이 있어, 그 사이에 내보내기가 커밋되면 `revokeIslandAccess`가 아직 섬에 없는 사람으로 보고 지나갑니다. 그래서 입장은 넣은 뒤 멤버인지 한 번 더 보고, 아니면 스스로 `revokeIslandAccess`를 부릅니다.
 - 이것을 부르는 곳은 world의 `IslandRemovalListener`입니다. 섬 기능이 소속을 지운 트랜잭션에서 낸 `IslandMemberRemovedEvent`를 **커밋 뒤에**(`AFTER_COMMIT`) 받아 `revokeIslandAccess`를 부르고, `false`면 그 사람에게 `/user/queue/notifications`로 아래 알림을 보냅니다. 접속 중이 아니면 아무 일도 일어나지 않고, 다음에 섬 목록을 불러올 때 반영됩니다. 보내기에 실패해도 로그만 남깁니다 (섬장 탈퇴 때 남은 섬원마다 오므로 한 사람의 실패가 나머지를 막지 않게).
 
