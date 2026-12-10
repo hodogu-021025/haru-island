@@ -122,6 +122,30 @@ class ReportApiTest {
     }
 
     @Test
+    @DisplayName("다른 섬 메시지는 없는 메시지와 같은 404다 (그 섬 멤버만 신고할 수 있다)")
+    void cannotReportOtherIslandMessage() throws Exception {
+        long outsider = insertUser();
+        long messageId = insertMessage(target, "남의 섬 대화", false);
+
+        report(outsider, "CHAT_MESSAGE", messageId, "ABUSE", null)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+
+        assertThat(countOf(outsider)).isZero();
+    }
+
+    @Test
+    @DisplayName("섬을 나가면 그 섬 메시지도 신고할 수 없다 (404)")
+    void cannotReportAfterLeavingIsland() throws Exception {
+        long messageId = insertMessage(target, "있을 때 오간 말", false);
+        jdbcTemplate.update("DELETE FROM island_members WHERE island_id = ? AND user_id = ?", islandId, reporter);
+
+        report(reporter, "CHAT_MESSAGE", messageId, "ABUSE", null)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    }
+
+    @Test
     @DisplayName("없는 회원·메시지를 신고하면 404 NOT_FOUND")
     void missingTarget() throws Exception {
         report(reporter, "USER", MISSING, "ABUSE", null)

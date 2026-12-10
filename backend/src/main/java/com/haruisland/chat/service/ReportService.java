@@ -13,6 +13,7 @@ import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
 import com.haruisland.common.ratelimit.RateLimitProperties;
 import com.haruisland.common.ratelimit.RateLimiter;
+import com.haruisland.island.IslandFacade;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,15 +29,16 @@ public class ReportService {
     private final ReportRepository reportRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final ChatUserRepository chatUserRepository;
+    private final IslandFacade islandFacade;
     private final RateLimiter rateLimiter;
     private final RateLimitProperties rateLimits;
 
     /**
      * 신고를 넣는다. 메시지 신고면 그때 원문을 복사해 둔다 (specs/admin.md "메시지 신고면 서버가 원문을 복사").
      *
-     * @throws BusinessException 자기 자신이나 자기가 쓴 메시지를 신고하면 {@code 400 INVALID_INPUT}, 없는 회원·메시지면
-     *     {@code 404 NOT_FOUND}, 같은 대상을 다시 신고하면 {@code 409 ALREADY_REPORTED}, 1시간 10건을 넘으면
-     *     {@code 429 TOO_MANY_REQUESTS}
+     * @throws BusinessException 자기 자신이나 자기가 쓴 메시지를 신고하면 {@code 400 INVALID_INPUT}, 없는 회원·메시지이거나
+     *     그 메시지가 있는 섬의 멤버가 아니면 {@code 404 NOT_FOUND}, 같은 대상을 다시 신고하면 {@code 409
+     *     ALREADY_REPORTED}, 1시간 10건을 넘으면 {@code 429 TOO_MANY_REQUESTS}
      */
     @Transactional
     public ReportResponse create(Long reporterId, ReportCreateRequest request) {
@@ -48,10 +50,11 @@ public class ReportService {
                 yield Report.ofUser(reporterId, targetId, request.reason(), request.description());
             }
             case CHAT_MESSAGE -> {
-                // 내용도 쓰고 작성자도 봐야 해서 행을 한 번만 읽어 둘 다 쓴다.
+                // 내용도 쓰고 작성자와 섬도 봐야 해서 행을 한 번만 읽어 셋 다 쓴다.
                 ChatMessage message = chatMessageRepository
                         .findById(targetId)
                         .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+                requireIslandMember(message.getIslandId(), reporterId);
                 requireNotSelf(message.isWrittenBy(reporterId));
                 // 가린 메시지도 원문을 복사한다 — 관리자가 가릴 만했는지 판단할 근거이기 때문이다.
                 yield Report.ofChatMessage(
@@ -80,6 +83,19 @@ public class ReportService {
     /** 없는 회원이면 404. 탈퇴한 회원은 행이 익명화로 남으므로 신고할 수 있다. */
     private void requireUser(Long userId) {
         if (!chatUserRepository.existsById(userId)) {
+            throw new BusinessException(CommonErrorCode.NOT_FOUND);
+        }
+    }
+
+    /**
+     * 그 메시지가 있는 섬의 멤버만 신고할 수 있다 (specs/admin.md "신고 대상은 저장되는 것만").
+     *
+     * <p>멤버가 아닐 때 <b>없는 메시지와 같은 404</b>를 주는 것이 핵심이다. 403으로 나누면 번호를 바꿔 가며 다른 섬에 그 메시지가 있는지
+     * 알아낼 수 있고, 신고하면 원문이 관리자 화면으로 복사되므로 남의 섬 대화가 새어 나간다. 그래서 {@code requireMember}(403)가 아니라
+     * {@code isMember}를 쓴다.
+     */
+    private void requireIslandMember(Long islandId, Long reporterId) {
+        if (!islandFacade.isMember(islandId, reporterId)) {
             throw new BusinessException(CommonErrorCode.NOT_FOUND);
         }
     }
