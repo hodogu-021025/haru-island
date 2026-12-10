@@ -215,13 +215,38 @@ public class User extends BaseTimeEntity {
     }
 
     /**
+     * 탈퇴한다. 행은 남기고 개인 정보(이메일·비밀번호·닉네임)만 비운다. 이 행을 가리키는 결제·신고·다른 섬의 일정과 채팅이 깨지지 않고,
+     * 화면에는 {@link #displayName()}이 "탈퇴한 사용자"로 보인다. 아바타 캐릭터·펫은 개인 정보가 아니라 그대로 둔다.
+     *
+     * <p>탈퇴한 회원은 정지 기한이 비어 있어야 하므로(DB 제약) 함께 비운다.
+     *
+     * @throws IllegalStateException 이미 탈퇴한 회원 (부르는 쪽이 먼저 확인한다)
+     */
+    public void withdraw(Instant now) {
+        if (isWithdrawn()) {
+            throw new IllegalStateException("이미 탈퇴한 회원: " + id);
+        }
+        this.email = null;
+        this.passwordHash = null;
+        this.nickname = null;
+        this.status = UserStatus.WITHDRAWN;
+        this.suspendedUntil = null;
+        this.withdrawnAt = Objects.requireNonNull(now, "now");
+    }
+
+    /** 지금 정지 중인지. 기한이 지난 정지는 로그인할 때 풀리므로({@link #liftSuspensionIfExpired}) 정지로 보지 않는다. */
+    public boolean isSuspendedAt(Instant now) {
+        return isSuspended() && (suspendedUntil == null || suspendedUntil.isAfter(now));
+    }
+
+    /**
      * 정지 기한이 지났으면 정지를 푼다. 기한 없는 정지는 풀지 않는다.
      *
      * <p>정지를 풀어 주는 예약 작업이 따로 없어서, 로그인할 때 확인한다. 정지가 아닌 회원은 정지 기한이 비어 있어야 하므로(DB 제약) 함께
      * 비운다.
      */
     public void liftSuspensionIfExpired(Instant now) {
-        if (isSuspended() && suspendedUntil != null && !suspendedUntil.isAfter(now)) {
+        if (isSuspended() && !isSuspendedAt(now)) {
             this.status = UserStatus.ACTIVE;
             this.suspendedUntil = null;
         }
