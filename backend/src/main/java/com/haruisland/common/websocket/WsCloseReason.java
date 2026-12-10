@@ -33,4 +33,12 @@ public enum WsCloseReason {
     public CloseStatus toCloseStatus() {
         return new CloseStatus(code, name());
     }
+
+    /**
+     * 사유 이름 뒤에 {@code :}와 대상을 붙인다. 예: {@code ISLAND_ACCESS_REVOKED:42}(어느 섬에서 빠졌는지). 프론트는 close 코드로 사유를,
+     * reason의 {@code :} 뒤로 대상을 읽는다. close reason은 123바이트까지라 짧은 값만 붙인다.
+     */
+    public CloseStatus toCloseStatus(Object target) {
+        return new CloseStatus(code, name() + ":" + target);
+    }
 }
