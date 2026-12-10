@@ -29,6 +29,16 @@ public class IslandFacade {
     }
 
     /**
+     * 그 섬의 멤버(섬장 포함)인지 true/false로 알려 준다. 없는 섬이거나 번호가 null이면 false이고, 예외를 던지지 않는다.
+     *
+     * <p>섬 데이터를 막는 확인은 {@link #requireMember}(403)로 한다. 이것은 멤버가 아닐 때 403이 아닌 다른 응답을 줘야 하는 곳에서만
+     * 쓴다. 예: 채팅 메시지 신고는 다른 섬 메시지를 신고하면 그 메시지가 있는지 알 수 없게 {@code 404 NOT_FOUND}로 답한다.
+     */
+    public boolean isMember(Long islandId, Long userId) {
+        return islandService.isMember(islandId, userId);
+    }
+
+    /**
      * 그 섬의 섬장인지. 멤버 확인은 하지 않으므로 {@link #requireMember}를 먼저 부른 뒤에 쓴다. 없는 섬이면 false.
      *
      * <p>예: 일정·여행은 작성자 말고 섬장도 지울 수 있다.
