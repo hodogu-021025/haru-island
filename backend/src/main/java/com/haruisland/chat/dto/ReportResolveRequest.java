@@ -15,6 +15,6 @@ import jakarta.validation.constraints.Positive;
 public record ReportResolveRequest(
         @NotNull(message = "처리 방법을 선택해 주세요") ReportResolveAction action,
         @ReportDescription(message = "사유를 입력해 주세요") String reason,
-        @Positive(message = "정지 기간은 1일 이상이어야 합니다")
-                @Max(value = 365, message = "정지 기간은 365일을 넘을 수 없습니다")
-                Integer suspendDays) {}
+
+        @Positive(message = "정지 기간은 1일 이상이어야 합니다") @Max(value = 365, message = "정지 기간은 365일을 넘을 수 없습니다")
+        Integer suspendDays) {}

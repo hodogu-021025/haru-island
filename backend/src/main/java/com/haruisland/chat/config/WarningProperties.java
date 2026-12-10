@@ -16,4 +16,5 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties(prefix = "app.warning")
-public record WarningProperties(@Positive int suspendAfter, @NotNull Duration suspendFor) {}
+public record WarningProperties(
+        @Positive int suspendAfter, @NotNull Duration suspendFor) {}
