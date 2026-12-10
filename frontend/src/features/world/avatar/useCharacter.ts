@@ -4,12 +4,13 @@ import { useAnimatedModel } from './useAnimatedModel'
 /**
  * 아바타의 동작. 이동 동기화 메시지의 animState와 같은 값이다 (specs/world.md). 동작을 늘리면 여기와 ANIMATION_BY_STATE에 함께 추가한다.
  */
-export type AnimState = 'IDLE' | 'WALK'
+export type AnimState = 'IDLE' | 'WALK' | 'JUMP'
 
 /** animState → Kenney Mini Characters에 들어 있는 애니메이션 이름. 20종 모두 같은 이름을 쓴다. */
 const ANIMATION_BY_STATE = {
   IDLE: 'idle',
   WALK: 'walk',
+  JUMP: 'jump',
 } as const satisfies Record<AnimState, string>
 
 /**

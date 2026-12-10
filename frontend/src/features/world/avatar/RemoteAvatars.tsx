@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { Suspense, useDeferredValue, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Group } from 'three'
 import { CHARACTER_SCALE, type CharacterName } from '../assets'
-import { damp, dampAngle, frameDelta } from '../movement'
+import { damp, dampAngle, frameDelta, JUMP_SECONDS, jumpHeight } from '../movement'
 import { useRemoteStore, type RemotePose } from '../sync/remoteStore'
 import { headTopOf } from './headTop'
 import { Nameplate } from './Nameplate'
@@ -28,6 +28,14 @@ const STALE_WALK_MS = 1000
 
 /** 그리는 쪽이 매 프레임 이어 쓰는 값. three 객체의 위치와 달리 마지막으로 본 메시지를 기억한다. */
 type Follow = { receivedAt: number }
+
+/**
+ * 다른 사람의 점프. 높이는 보내지 않으므로, JUMP를 처음 받은 때부터 내 아바타와 같은 식(jumpHeight)으로 그린다.
+ *
+ * @param startedAt JUMP를 처음 받은 때 (performance.now 기준 ms). null이면 땅에 서 있다
+ * @param lastState 마지막으로 본 동작. JUMP가 아니었다가 JUMP가 되면 새로 뛴 것이다
+ */
+type Jump = { startedAt: number | null; lastState: AnimState }
 
 /**
  * 같은 섬에 있는 다른 사람들의 아바타 (specs/world.md 받는 쪽). 누가 있는지(userIds)만 구독해서, 사람이 들어오고 나갈 때만
@@ -57,6 +65,7 @@ function RemoteAvatar({ userId, nickname }: { userId: number; nickname: string |
   const groupRef = useRef<Group>(null)
   const animRef = useRef<AnimState>('IDLE')
   const followRef = useRef<Follow | null>(null)
+  const jumpRef = useRef<Jump>({ startedAt: null, lastState: 'IDLE' })
   // 처음 붙을 때 받은 자리에 둔다. 펫이 처음 자리를 주인 위치로 잡으므로(Pet의 layout effect) 그 전에 정해져 있어야 한다.
   const [initial] = useState(() => {
     const pose = useRemoteStore.getState().poses[userId]
@@ -70,8 +79,13 @@ function RemoteAvatar({ userId, nickname }: { userId: number; nickname: string |
     if (!group || !pose) return
     const now = performance.now()
     followRef.current = followPose(group, pose, followRef.current, frameDelta(rawDelta))
-    animRef.current =
-      pose.animState === 'WALK' && now - pose.receivedAt > STALE_WALK_MS ? 'IDLE' : pose.animState
+    const jumping = followJump(group, pose, jumpRef.current, now)
+    animRef.current = jumping
+      ? 'JUMP'
+      : pose.animState === 'JUMP' ||
+          (pose.animState === 'WALK' && now - pose.receivedAt > STALE_WALK_MS)
+        ? 'IDLE'
+        : pose.animState
   }, -1)
 
   return (
@@ -110,6 +124,19 @@ function followPose(
     group.rotation.y = dampAngle(group.rotation.y, pose.rotY, TURN_SMOOTHING, delta)
   }
   return { receivedAt: pose.receivedAt }
+}
+
+/**
+ * 받은 동작이 JUMP로 바뀌면 그때부터 높이를 그린다. 땅에 닿는 시간(JUMP_SECONDS)이 지나면 내려놓는다. 땅에 닿기 전에 다음 동작이
+ * 먼저 와도(메시지 간격이 들쑥날쑥) 하늘에서 뚝 떨어지지 않게 끝까지 그린다. 뛰는 중이면 true.
+ */
+function followJump(group: Group, pose: RemotePose, jump: Jump, now: number): boolean {
+  if (pose.animState === 'JUMP' && jump.lastState !== 'JUMP') jump.startedAt = pose.receivedAt
+  jump.lastState = pose.animState
+  if (jump.startedAt !== null && (now - jump.startedAt) / 1000 >= JUMP_SECONDS)
+    jump.startedAt = null
+  group.position.y = jump.startedAt === null ? 0 : jumpHeight((now - jump.startedAt) / 1000)
+  return jump.startedAt !== null
 }
 
 /**

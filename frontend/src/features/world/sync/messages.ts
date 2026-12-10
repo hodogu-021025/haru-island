@@ -50,7 +50,7 @@ function isNumber(value: unknown): value is number {
 }
 
 function isAnimState(value: unknown): value is AnimState {
-  return value === 'IDLE' || value === 'WALK'
+  return value === 'IDLE' || value === 'WALK' || value === 'JUMP'
 }
 
 /** 테마 이름. 문자열이 아니면(null, 빠짐) 기본 테마로 본다. */

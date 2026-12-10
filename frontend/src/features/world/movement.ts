@@ -89,3 +89,21 @@ export function dampAngle(current: number, target: number, smoothing: number, de
   const diff = wrapAngle(target - current)
   return wrapAngle(damp(current, current + diff, smoothing, delta))
 }
+
+/** 뛰어오르는 처음 빠르기 (m/s). 중력과 함께 높이와 체공 시간을 정한다. */
+export const JUMP_SPEED = 5.5
+
+/** 점프에 쓰는 중력 (m/s²). 실제(9.8)보다 크게 해서 둥실 뜨지 않고 통통 튀는 느낌을 낸다. */
+export const JUMP_GRAVITY = 18
+
+/** 한 번 뛰어서 땅에 닿기까지 걸리는 시간 (초). 약 0.61초, 가장 높이 약 0.84m. */
+export const JUMP_SECONDS = (2 * JUMP_SPEED) / JUMP_GRAVITY
+
+/**
+ * 뛰어오른 뒤 elapsed초가 지났을 때의 높이 (m). 땅에 닿은 뒤나 뛰기 전이면 0. 내 아바타와 다른 사람 아바타가 같은 식을 써서
+ * 좌표를 보내지 않아도 다른 사람 화면에서 같은 높이로 뛴다 (specs/world.md "점프").
+ */
+export function jumpHeight(elapsed: number) {
+  if (elapsed <= 0 || elapsed >= JUMP_SECONDS) return 0
+  return JUMP_SPEED * elapsed - (JUMP_GRAVITY * elapsed * elapsed) / 2
+}

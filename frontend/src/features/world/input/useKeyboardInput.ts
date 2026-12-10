@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { clampInput, type MoveInput } from '../movement'
-import { isWindowOpen, STOPPED, useInputStore } from './inputStore'
+import { isWindowOpen, requestJump, STOPPED, useInputStore } from './inputStore'
 
 /**
  * 키 위치(event.code)로 본다. event.key는 한글 입력 상태에서 'ㅈ'처럼 바뀌지만 code는 자판 언어와 상관없이 'KeyW'다.
@@ -35,7 +35,10 @@ function isInWindowOrTyping(target: EventTarget | null) {
   )
 }
 
-/** WASD·방향키를 이동 입력(moveInput)으로 바꾼다. 키를 누르고 뗄 때만 값을 쓴다 (매 프레임 쓰지 않음). */
+/**
+ * WASD·방향키를 이동 입력(moveInput)으로 바꾼다. 키를 누르고 뗄 때만 값을 쓴다 (매 프레임 쓰지 않음).
+ * 스페이스는 점프를 요청한다 (requestJump, specs/world.md "점프").
+ */
 export function useKeyboardInput() {
   useEffect(() => {
     const pressed = new Set<string>()
@@ -55,6 +58,24 @@ export function useKeyboardInput() {
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
+      // 스페이스는 점프. 누르고 있어도 한 번만 뛴다(event.repeat). 글을 쓰는 중, 창이 떠 있을 때, 버튼·링크에 초점이 있을 때는
+      // 그쪽(띄어쓰기, 버튼 누르기)에 맡긴다.
+      if (event.code === 'Space') {
+        if (
+          event.repeat ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.altKey ||
+          isTyping(event.target) ||
+          isWindowOpen() ||
+          (event.target instanceof Element && event.target.closest('button, a') !== null)
+        )
+          return
+        // 스페이스로 화면이 스크롤되지 않게 한다.
+        event.preventDefault()
+        requestJump()
+        return
+      }
       if (!(event.code in DIRECTION_BY_CODE)) return
       // 글을 쓰는 중이거나 창이 떠 있으면 방향키를 그쪽(입력칸, 달력 이동 등)에 맡긴다.
       // 누르고 있으면 같은 키가 계속 다시 오므로(event.repeat), 걷는 중에 창이 떠도 다음 반복에서 멈춘다.

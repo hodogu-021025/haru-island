@@ -33,7 +33,8 @@ export function FollowCamera({ targetRef }: { targetRef: RefObject<Object3D | nu
     const to = target.position
     from.set(
       damp(from.x, to.x + CAMERA_OFFSET.x, FOLLOW_SMOOTHING, delta),
-      damp(from.y, to.y + CAMERA_OFFSET.y, FOLLOW_SMOOTHING, delta),
+      // 높이는 따라가지 않는다: 점프할 때 카메라가 같이 들썩이지 않게 한다 (땅은 평평해서 아바타는 늘 y=0에 선다).
+      damp(from.y, CAMERA_OFFSET.y, FOLLOW_SMOOTHING, delta),
       damp(from.z, to.z + CAMERA_OFFSET.z, FOLLOW_SMOOTHING, delta),
     )
   })

@@ -2,8 +2,15 @@ import { useFrame } from '@react-three/fiber'
 import { useDeferredValue, useMemo, useRef, type RefObject } from 'react'
 import type { Group } from 'three'
 import { CHARACTER_SCALE, type CharacterName } from '../assets'
-import { isWindowOpen, STOPPED, useInputStore } from '../input/inputStore'
-import { dampAngle, facingAngle, frameDelta, stepPosition } from '../movement'
+import { isWindowOpen, STOPPED, takeJumpRequest, useInputStore } from '../input/inputStore'
+import {
+  dampAngle,
+  facingAngle,
+  frameDelta,
+  JUMP_SECONDS,
+  jumpHeight,
+  stepPosition,
+} from '../movement'
 import type { SpawnPlan } from '../spawn'
 import { reportMyPose, resendMyPose } from '../sync/reportMyPose'
 import { canStandAt } from '../terrain/islandLayout'
@@ -30,6 +37,9 @@ const MOVED_EPSILON = 0.0001
  * Canvas 안(R3F 트리)에서 늦춰야 효과가 있다: 밖에서 늦춘 값은 Canvas가 R3F 트리로 넘길 때 다시 급한 업데이트가 된다.
  * 이 컴포넌트와 group은 그대로라 서 있던 자리도 유지된다.
  *
+ * 스페이스를 누르면(takeJumpRequest) 제자리에서든 걷는 중이든 한 번 뛴다. 뛰는 동안에도 방향키로 움직일 수 있고, 땅에 닿기 전에는
+ * 다시 뛰지 않는다. 높이는 jumpHeight로 계산하고 동작 JUMP만 보낸다: 다른 사람 화면도 같은 식으로 높이를 그린다 (specs/world.md "점프").
+ *
  * 닉네임이 있으면 머리 위에 이름표를 띄운다. 이름표 높이는 캐릭터마다 키가 달라서 모델에서 잰다.
  *
  * 섬에 들어오면(spawn.key가 바뀌면) 그 섬에서 내 자리(spawn)로 옮긴다. 같은 섬에서는 다시 옮기지 않는다 (멤버 목록을 다시 받아도
@@ -53,6 +63,8 @@ export function MyAvatar({
   const character = useDeferredValue(chosen)
   // 마지막으로 처음 자리를 정한 섬. 같은 섬이면 다시 옮기지 않는다.
   const placedKeyRef = useRef<number | null>(null)
+  // 뛰어오른 뒤 지난 시간 (초). null이면 땅에 서 있다.
+  const jumpElapsedRef = useRef<number | null>(null)
   const { model, play } = useCharacter(character)
   const headTop = useMemo(() => headTopOf(model, CHARACTER_SCALE), [model])
 
@@ -80,12 +92,22 @@ export function MyAvatar({
     avatar.position.x = to.x
     avatar.position.z = to.z
 
+    // 점프: 땅에 있을 때만 새로 뛴다. 창이 떠 있는 동안 눌린 것은 requestJump가 이미 버린다.
+    const jumpPressed = takeJumpRequest()
+    if (jumpPressed && jumpElapsedRef.current === null) jumpElapsedRef.current = 0
+    if (jumpElapsedRef.current !== null) {
+      jumpElapsedRef.current += delta
+      if (jumpElapsedRef.current >= JUMP_SECONDS) jumpElapsedRef.current = null
+    }
+    const airborne = jumpElapsedRef.current !== null
+    avatar.position.y = airborne ? jumpHeight(jumpElapsedRef.current ?? 0) : 0
+
     if (input.x !== 0 || input.y !== 0) {
       avatar.rotation.y = dampAngle(avatar.rotation.y, facingAngle(input), TURN_SMOOTHING, delta)
     }
-    const animState = moved ? 'WALK' : 'IDLE'
+    const animState = airborne ? 'JUMP' : moved ? 'WALK' : 'IDLE'
     // 조이스틱을 조금만 기울이면 천천히 걷는다. 걷기 애니메이션도 그만큼 느리게 틀어 발이 미끄러져 보이지 않게 한다.
-    play(animState, moved ? Math.hypot(input.x, input.y) : 1)
+    play(animState, animState === 'WALK' ? Math.hypot(input.x, input.y) : 1)
     // 다른 사람 화면에 알린다. 보내는 간격과 멈출 때 바로 보내기는 world/sync가 정한다. 처음 자리를 정하기 전이면 미룬다.
     if (placing && !spawn.ready) return
     reportMyPose({ x: to.x, z: to.z, rotY: avatar.rotation.y, animState })

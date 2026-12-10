@@ -12,6 +12,24 @@ interface InputState {
   blocked: boolean
 }
 
+/**
+ * 점프를 눌렀는지. 키보드(스페이스)가 켜고, 내 아바타가 다음 프레임에 꺼내 쓰며 끈다 (takeJumpRequest).
+ * 매 프레임 읽기만 하는 값이라 스토어가 아니라 모듈 변수로 둔다 (CONVENTIONS: 매 프레임 읽는 값은 구독하지 않음).
+ */
+let jumpRequested = false
+
+/** 점프를 누름. 창이 떠 있으면 무시한다. */
+export function requestJump(): void {
+  if (!isWindowOpen()) jumpRequested = true
+}
+
+/** 눌린 점프가 있으면 true를 돌려주고 지운다. 내 아바타가 매 프레임 부른다. */
+export function takeJumpRequest(): boolean {
+  const requested = jumpRequested
+  jumpRequested = false
+  return requested
+}
+
 export const STOPPED: MoveInput = { x: 0, y: 0 }
 
 // 아래 PURE 표시는 쓰이지 않으면 지워도 되는 호출이라고 번들러에 알린다. 개발 화면에서만 쓰는 동안 운영 빌드에서 빠진다.
