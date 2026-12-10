@@ -23,9 +23,15 @@ import org.springframework.stereotype.Component;
  *   <li>서버가 일부러 끊은 경우(로그아웃, 섬에서 내보냄 등)는 기다리지 않고 바로 퇴장시킨다.
  *   <li>접속자를 지우는 곳은 {@link #remove} 하나뿐이다. 여러 곳에서 지우면 빠뜨리기 쉽고, 빠진 항목은 새로 들어온 사람에게 유령 아바타로
  *       보인다.
+ *   <li>이동은 한 사람당 초당 {@value #MOVE_PER_SECOND}번까지만 중계한다 ({@link #move}).
  * </ul>
  *
- * <p>상태 변경은 이 객체 하나로 잠근다. 친구끼리 쓰는 섬이라 접속자가 많지 않다. 알림 발행은 잠금 밖에서 한다.
+ * <p>상태 변경은 이 객체 하나로 잠근다. 친구끼리 쓰는 섬이라 접속자가 많지 않다.
+ *
+ * <p>입장·퇴장·생김새 알림({@code JOIN}·{@code LEAVE}·{@code LOOK})은 상태를 바꾼 잠금 안에서 보낸다. 잠금 밖에서 보내면 퇴장 대기가 끝나는
+ * 순간 그 사람이 다시 들어올 때, 먼저 지운 쪽의 {@code LEAVE}가 뒤에 넣은 쪽의 {@code JOIN}보다 늦게 나갈 수 있다. 그러면 다른 사람 화면에서
+ * 그 사람이 사라진 채로 남는다. 보내기는 브로커의 내보내기 큐에 넣는 것까지라 잠금을 오래 잡지 않는다. 이동은 순서가 어긋나도 받는 쪽이
+ * {@code seq}로 거르고 목록에 없는 사람의 이동은 버리므로 잠금 밖에서 보낸다.
  *
  * <p>서버 1대 기준이라 메모리에 둔다. 서버를 여러 대로 늘리면 Redis로 옮겨야 한다.
  */
@@ -33,6 +39,12 @@ import org.springframework.stereotype.Component;
 public class IslandPresence {
 
     static final Duration LEAVE_DELAY = Duration.ofSeconds(5);
+
+    /**
+     * 한 사람의 이동을 초당 이만큼까지 중계한다. 프론트는 움직이는 동안 초당 10번에 멈출 때·돌기를 멈출 때 한 번씩 더 보내므로 넘지 않는다. 고친
+     * 클라이언트가 더 자주 보내도 섬 사람 모두에게 그대로 퍼지지 않게 한다.
+     */
+    static final int MOVE_PER_SECOND = 20;
 
     private final SimpMessageSendingOperations messaging;
     private final TaskScheduler scheduler;
@@ -42,6 +54,9 @@ public class IslandPresence {
 
     /** userId → 퇴장 대기 타이머. 이 객체로 잠그고 쓴다. */
     private final Map<Long, LeaveTimer> leaveTimers = new HashMap<>();
+
+    /** userId → 이동 중계에 남은 횟수. 섬에서 지울 때 함께 지운다. 이 객체로 잠그고 쓴다. */
+    private final Map<Long, MoveBudget> moveBudgets = new HashMap<>();
 
     /** 퇴장 대기는 STOMP heartbeat에 쓰는 스케줄러를 같이 쓴다. */
     public IslandPresence(
@@ -63,24 +78,20 @@ public class IslandPresence {
      * @return 들어간 뒤 그 섬에 있는 사람 모두의 위치와 생김새 (자신 포함)
      */
     public List<PresentUser> enter(Long userId, Long islandId, AvatarLook avatar) {
-        Present left = null;
-        boolean joined = false;
-        boolean lookChanged = false;
-        List<PresentUser> users;
         synchronized (this) {
             cancelLeaveTimerLocked(userId);
             Present before = present.get(userId);
             if (before == null || !before.islandId().equals(islandId)) {
                 if (before != null) {
-                    left = remove(userId);
+                    publishLeave(userId, remove(userId));
                 }
                 present.put(userId, new Present(islandId, null, avatar));
-                joined = true;
+                messaging.convertAndSend(presenceTopic(islandId), PresenceEvent.join(userId, avatar));
             } else if (!avatar.equals(before.avatar())) {
                 present.put(userId, new Present(islandId, before.pose(), avatar));
-                lookChanged = true;
+                messaging.convertAndSend(presenceTopic(islandId), PresenceEvent.look(userId, avatar));
             }
-            users = present.entrySet().stream()
+            return present.entrySet().stream()
                     .filter(entry -> entry.getValue().islandId().equals(islandId))
                     .map(entry -> PresentUser.of(
                             entry.getKey(),
@@ -88,13 +99,6 @@ public class IslandPresence {
                             entry.getValue().avatar()))
                     .toList();
         }
-        publishLeave(userId, left);
-        if (joined) {
-            messaging.convertAndSend(presenceTopic(islandId), PresenceEvent.join(userId, avatar));
-        } else if (lookChanged) {
-            messaging.convertAndSend(presenceTopic(islandId), PresenceEvent.look(userId, avatar));
-        }
-        return users;
     }
 
     /**
@@ -105,17 +109,15 @@ public class IslandPresence {
      * @return 알렸으면 true
      */
     public boolean changeLook(Long userId, AvatarLook avatar) {
-        Long islandId;
         synchronized (this) {
             Present now = present.get(userId);
             if (now == null || avatar.equals(now.avatar())) {
                 return false;
             }
             present.put(userId, new Present(now.islandId(), now.pose(), avatar));
-            islandId = now.islandId();
+            messaging.convertAndSend(presenceTopic(now.islandId()), PresenceEvent.look(userId, avatar));
+            return true;
         }
-        messaging.convertAndSend(presenceTopic(islandId), PresenceEvent.look(userId, avatar));
-        return true;
     }
 
     /**
@@ -126,12 +128,15 @@ public class IslandPresence {
      * <p>{@code seq}로 거르지 않고 마지막에 받은 것을 저장한다. 새로고침하면 프론트의 {@code seq}가 처음부터 다시 시작할 수 있어서, 서버가
      * 거르면 그 사람의 이동이 한동안 막힌다. 늦게 온 옛 위치는 받는 쪽이 {@code seq}로 거른다.
      *
+     * <p>한 사람당 초당 {@value #MOVE_PER_SECOND}번을 넘으면 저장도 중계도 하지 않고 버린다. 한 번에 몰려와도 {@value #MOVE_PER_SECOND}번까지는
+     * 받고, 그 뒤로는 1초에 {@value #MOVE_PER_SECOND}번 꼴로 다시 받는다. 정상 프론트는 넘지 않아서 멈출 때 보내는 마지막 위치를 잃지 않는다.
+     *
      * @return 중계했으면 true
      */
     public boolean move(Long userId, Long islandId, Pose pose) {
         synchronized (this) {
             Present now = present.get(userId);
-            if (now == null || !now.islandId().equals(islandId)) {
+            if (now == null || !now.islandId().equals(islandId) || !takeMoveLocked(userId)) {
                 return false;
             }
             present.put(userId, new Present(islandId, pose, now.avatar()));
@@ -177,29 +182,44 @@ public class IslandPresence {
 
     /** 서버가 연결을 일부러 끊었다. 기다리지 않고 바로 퇴장시킨다. 섬에 없으면 아무것도 하지 않는다. */
     public void leaveNow(Long userId) {
-        Present removed;
         synchronized (this) {
             cancelLeaveTimerLocked(userId);
-            removed = remove(userId);
+            publishLeave(userId, remove(userId));
         }
-        publishLeave(userId, removed);
     }
 
     /** 5초가 지났다. 그동안 취소되거나 새 타이머로 바뀌지 않았을 때만 퇴장시킨다. */
     private void leaveAfterWait(Long userId, LeaveTimer timer) {
-        Present removed;
         synchronized (this) {
             if (!leaveTimers.remove(userId, timer)) {
                 return;
             }
-            removed = remove(userId);
+            publishLeave(userId, remove(userId));
         }
-        publishLeave(userId, removed);
     }
 
     /** 섬을 떠나는 사람을 지운다. 접속자를 지우는 유일한 곳이다. 잠금 안에서 부른다. */
     private Present remove(Long userId) {
+        moveBudgets.remove(userId);
         return present.remove(userId);
+    }
+
+    /**
+     * 이동 한 번을 쓴다. 남은 횟수는 지난 시간만큼 초당 {@value #MOVE_PER_SECOND}번 꼴로 다시 차고 {@value #MOVE_PER_SECOND}번을 넘지
+     * 않는다. 남은 것이 없으면 false. 잠금 안에서 부른다.
+     */
+    private boolean takeMoveLocked(Long userId) {
+        // 퇴장 대기와 같은 스케줄러 시계를 쓴다 (AppTime 시계는 테스트에서 고정될 수 있음).
+        long nowMillis = scheduler.getClock().millis();
+        MoveBudget budget = moveBudgets.computeIfAbsent(userId, id -> new MoveBudget(MOVE_PER_SECOND, nowMillis));
+        double refilled = (nowMillis - budget.atMillis) * MOVE_PER_SECOND / 1000.0;
+        budget.tokens = Math.min(MOVE_PER_SECOND, budget.tokens + Math.max(0, refilled));
+        budget.atMillis = nowMillis;
+        if (budget.tokens < 1) {
+            return false;
+        }
+        budget.tokens -= 1;
+        return true;
     }
 
     private void cancelLeaveTimerLocked(Long userId) {
@@ -209,6 +229,7 @@ public class IslandPresence {
         }
     }
 
+    /** 지운 사람이 있으면 그 섬에 {@code LEAVE}를 보낸다. 잠금 안에서 부른다. */
     private void publishLeave(Long userId, Present removed) {
         if (removed != null) {
             messaging.convertAndSend(presenceTopic(removed.islandId()), PresenceEvent.leave(userId));
@@ -233,5 +254,16 @@ public class IslandPresence {
     /** 타이머마다 다른 객체라서, 끝난 타이머가 그 뒤에 새로 건 타이머를 지우지 않는다. */
     private static final class LeaveTimer {
         private ScheduledFuture<?> future;
+    }
+
+    /** 이동 중계에 남은 횟수와 마지막으로 센 시각. */
+    private static final class MoveBudget {
+        private double tokens;
+        private long atMillis;
+
+        private MoveBudget(double tokens, long atMillis) {
+            this.tokens = tokens;
+            this.atMillis = atMillis;
+        }
     }
 }
