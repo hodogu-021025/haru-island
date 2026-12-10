@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
 import { IslandModal, islandKeys, useIsland } from '@/features/island'
+import { HaruLoader } from '@/shared/ui'
 import { AvatarPicker } from './AvatarPicker'
 import { useServerLook } from './avatar/useServerLook'
 import { useLookStore, type LookChange } from './avatar/lookStore'
@@ -220,7 +221,7 @@ export function WorldPage() {
             onClick={() => void logout()}
             disabled={leaving}
           >
-            {leaving ? '로그아웃 중…' : '로그아웃'}
+            {leaving ? <HaruLoader size="inline" label="로그아웃하는 중" /> : '로그아웃'}
           </button>
         </div>
         {/* 섬이 둘일 때만 지금 섬을 알려 준다. [섬 이동]을 눌러도 초점은 버튼에 남아서, 바뀐 섬을 화면 낭독기가 읽게 한다. */}

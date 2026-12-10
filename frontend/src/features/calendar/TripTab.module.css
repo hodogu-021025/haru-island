@@ -922,6 +922,17 @@
   pointer-events: none;
 }
 
+/* 지도를 받는 동안 지도 가운데에 HARU만 띄운다 (판 없이). */
+.mapLoading {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 2;
+  margin: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
 /*
  * 지도 핀: 번호가 적힌 동전, 색은 그날의 색 (--day-color, TripMap pinElement).
  * 겹친 장소는 동전을 살짝 겹쳐 쌓고, 마우스를 올리면 펼쳐서 번호를 다 보여 준다.

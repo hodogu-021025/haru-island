@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { getApiError, getHttpStatus } from '@/shared/api'
+import { HaruLoader } from '@/shared/ui'
 import {
   ANSWER_MAX_LENGTH,
   CATEGORY_LABELS,
@@ -173,7 +174,11 @@ function InquiryList({ status, selectedId, onSelect }: InquiryListProps) {
   const items = inquiries.data?.pages.flatMap((page) => page.items) ?? []
 
   if (inquiries.isPending) {
-    return <p className={common.hint}>불러오는 중…</p>
+    return (
+      <p className={common.hint}>
+        <HaruLoader label="불러오는 중" />
+      </p>
+    )
   }
   if (inquiries.isError) {
     return (
@@ -226,7 +231,11 @@ function InquiryList({ status, selectedId, onSelect }: InquiryListProps) {
           onClick={() => void inquiries.fetchNextPage()}
           disabled={inquiries.isFetchingNextPage}
         >
-          {inquiries.isFetchingNextPage ? '불러오는 중…' : '더 보기'}
+          {inquiries.isFetchingNextPage ? (
+            <HaruLoader size="inline" label="불러오는 중" />
+          ) : (
+            '더 보기'
+          )}
         </button>
       )}
     </div>
@@ -256,7 +265,11 @@ function InquiryDetail({ id, onDirtyChange }: InquiryDetailProps) {
   const inquiry = useAdminInquiry(id)
 
   if (inquiry.isPending) {
-    return <p className={`${styles.panel} ${common.hint}`}>불러오는 중…</p>
+    return (
+      <p className={`${styles.panel} ${common.hint}`}>
+        <HaruLoader label="불러오는 중" />
+      </p>
+    )
   }
   if (inquiry.isError) {
     const notFound = getHttpStatus(inquiry.error) === 404
@@ -472,7 +485,11 @@ function AnswerForm({ answer, draft, onDraftChange, onAnswered }: AnswerFormProp
           {length} / {ANSWER_MAX_LENGTH}
         </span>
         <button type="submit" className={styles.primaryButton} disabled={answer.isPending}>
-          {answer.isPending ? '등록하는 중…' : '답변 등록'}
+          {answer.isPending ? (
+            <HaruLoader size="inline" tone="onColor" label="등록하는 중" />
+          ) : (
+            '답변 등록'
+          )}
         </button>
       </div>
       {inputError && (
@@ -529,7 +546,7 @@ function CloseForm({ label, pending, onSubmit, onCancel }: CloseFormProps) {
             취소
           </button>
           <button type="submit" className={styles.primaryButton} disabled={pending || tooLong}>
-            {pending ? '종료하는 중…' : label}
+            {pending ? <HaruLoader size="inline" tone="onColor" label="종료하는 중" /> : label}
           </button>
         </span>
       </div>

@@ -3,6 +3,7 @@ import type { KakaoMapState, KakaoPlaceResult } from './kakaoMap'
 import type { TripPlaceInput } from './tripApi'
 import calendarStyles from './CalendarModal.module.css'
 import styles from './TripTab.module.css'
+import { HaruLoader } from '@/shared/ui'
 
 /** 검색 결과는 한 번에 이만큼만 보여 준다. 더 찾으려면 검색어를 좁힌다. */
 const RESULT_SIZE = 8
@@ -129,7 +130,7 @@ export function PlaceSearch({
     kakao.status === 'error'
       ? '카카오맵을 불러오지 못해 지금은 장소를 찾을 수 없어요.'
       : kakao.status === 'loading'
-        ? '장소 찾기를 준비하는 중…'
+        ? '장소 찾기를 준비하는 중'
         : null
 
   return (
@@ -155,13 +156,17 @@ export function PlaceSearch({
       </form>
       {note && (
         <p id={noteId} className={calendarStyles.hint}>
-          {note}
+          {kakao.status === 'loading' ? <HaruLoader label={note} /> : note}
         </p>
       )}
 
       {open && (
         <div className={styles.results} role="region" aria-label="찾은 장소">
-          {search.status === 'searching' && <p className={styles.resultsNote}>찾는 중…</p>}
+          {search.status === 'searching' && (
+            <p className={styles.resultsNote}>
+              <HaruLoader label="찾는 중" />
+            </p>
+          )}
           {search.status === 'failed' && (
             <p className={styles.resultsNote} role="alert">
               찾지 못했어요. 잠시 뒤 다시 해 주세요.
