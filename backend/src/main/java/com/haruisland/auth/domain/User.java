@@ -181,6 +181,40 @@ public class User extends BaseTimeEntity {
     }
 
     /**
+     * 관리자가 정지한다. 이미 정지 중이면 기한을 새 값으로 바꾼다 (늘리기·줄이기·기한 없애기 모두).
+     *
+     * @param until 정지 기한. 기한 없는 정지면 null
+     * @param now 기한이 미래인지 확인하는 기준
+     * @throws IllegalStateException 탈퇴한 회원 (부르는 쪽이 먼저 막는다)
+     * @throws IllegalArgumentException 기한이 지금이거나 지난 시각 (정지하자마자 풀리는 정지)
+     */
+    public void suspend(Instant until, Instant now) {
+        if (isWithdrawn()) {
+            throw new IllegalStateException("탈퇴한 회원은 정지할 수 없음: " + id);
+        }
+        if (until != null && !until.isAfter(now)) {
+            throw new IllegalArgumentException("정지 기한이 지금보다 뒤여야 함: " + until);
+        }
+        this.status = UserStatus.SUSPENDED;
+        this.suspendedUntil = until;
+    }
+
+    /**
+     * 관리자가 정지를 푼다. 정지 중이 아니면 아무것도 바꾸지 않는다.
+     *
+     * @throws IllegalStateException 탈퇴한 회원 (부르는 쪽이 먼저 막는다)
+     */
+    public void unsuspend() {
+        if (isWithdrawn()) {
+            throw new IllegalStateException("탈퇴한 회원은 정지를 풀 수 없음: " + id);
+        }
+        if (isSuspended()) {
+            this.status = UserStatus.ACTIVE;
+            this.suspendedUntil = null;
+        }
+    }
+
+    /**
      * 정지 기한이 지났으면 정지를 푼다. 기한 없는 정지는 풀지 않는다.
      *
      * <p>정지를 풀어 주는 예약 작업이 따로 없어서, 로그인할 때 확인한다. 정지가 아닌 회원은 정지 기한이 비어 있어야 하므로(DB 제약) 함께

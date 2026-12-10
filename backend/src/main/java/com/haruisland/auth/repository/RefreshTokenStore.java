@@ -148,6 +148,11 @@ public class RefreshTokenStore {
         return deleted != null && deleted > 0;
     }
 
+    /** 어느 기기의 로그인이든 기록을 지운다 (관리자 정지). 그 뒤로 그 회원의 Refresh Token은 모두 재발급에 쓸 수 없다. */
+    public void delete(long userId) {
+        redisTemplate.delete(key(userId));
+    }
+
     /** 새 로그인으로 바꾼다. 이 순간 다른 기기의 Refresh Token은 무효가 된다. 수명은 Refresh Token과 같다. */
     public void replace(long userId, String familyId, String jti) {
         long ttlMillis = jwtProperties.refreshTokenTtl().toMillis();

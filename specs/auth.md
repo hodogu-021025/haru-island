@@ -2,7 +2,7 @@
 
 > **담당: 팀장** · 로그인 기능의 설계는 팀장이 관리하고, 이 문서에는 **다른 기능과 프론트가 알아야 할 것**만 적습니다. 회원 테이블과 가입 이벤트는 [users.md](users.md), 에러 코드 전체는 [errors.md](errors.md#errors)에 있습니다.
 >
-> 지금은 회원가입, 닉네임 중복 확인, 로그인, 구글 로그인·구글 가입, Access Token 확인, `GET /api/me`, 아바타 캐릭터·펫 바꾸기, 재발급, 로그아웃, 섬 화면의 [실시간 연결](#realtime)까지 들어와 있습니다. 구글 계정 연결·해제(설정)와 탈퇴는 아직 없습니다.
+> 지금은 회원가입, 닉네임 중복 확인, 로그인, 구글 로그인·구글 가입, Access Token 확인, `GET /api/me`, 아바타 캐릭터·펫 바꾸기, 재발급, 로그아웃, 섬 화면의 [실시간 연결](#realtime), 관리자 기능이 쓰는 [정지·해제 입구](#suspension)까지 들어와 있습니다. 구글 계정 연결·해제(설정)와 탈퇴는 아직 없습니다.
 
 ## API
 
@@ -289,6 +289,33 @@ List<ScheduleResponse> list(@AuthenticationPrincipal AuthUser user, @PathVariabl
 - 로그인한 요청은 모든 로그 줄에 회원 번호가 함께 찍힙니다 (`[요청 ID,회원 번호]`).
 - **로컬에서 실제 토큰으로 불러 보기**: `POST /api/auth/signup`으로 가입하고 `POST /api/auth/login`으로 받은 `accessToken`을 Swagger 화면의 [Authorize] 버튼에 넣습니다 (HTTP 클라이언트라면 `Authorization: Bearer ...` 헤더). 로컬 `.env`에 `JWT_SECRET`(32자 이상 아무 값)이 있어야 서버가 뜹니다 ([.env.example](../.env.example)).
 
+<a id="suspension"></a>
+## 관리자 정지·해제 입구
+
+관리자 기능(회원 정지·해제, 신고 처리의 정지, 경고 3회 자동 정지)은 `users`를 직접 고치지 않고 `AuthFacade`를 부릅니다 ([admin.md "정지"](admin.md#suspension)).
+
+```java
+authFacade.suspend(memberId, appTime.now().plus(Duration.ofDays(7))); // until이 null이면 기한 없는 정지
+authFacade.unsuspend(memberId);
+```
+
+| 메서드 | DB (부르는 쪽 트랜잭션 안) | 커밋 뒤 (로그인 기능이 처리) |
+|---|---|---|
+| `suspend(userId, until)` | `status = SUSPENDED`, `suspended_until = until`. 이미 정지 중이면 기한을 새 값으로 바꿈 | ① Redis `suspended:{userId}` 기록 (값은 기한, TTL은 남은 기간. 기한 없는 정지는 값 `permanent`, TTL 없음) ② Refresh Token(`refresh:{userId}`) 삭제 ③ 접속 중이면 close **4007 `ACCOUNT_SUSPENDED`** |
+| `unsuspend(userId)` | `status = ACTIVE`, `suspended_until = NULL`. 정지 중이 아니면 그대로 (오류 아님) | Redis `suspended:{userId}` 삭제 |
+
+- **부르는 쪽 트랜잭션에 합류합니다.** 메서드는 DB만 바꾸고 `MemberSuspendedEvent`·`MemberUnsuspendedEvent`를 발행하며, Redis 처리와 연결 종료는 그 트랜잭션이 커밋된 뒤에 합니다 ([커밋 뒤에 실행할 일](../CONVENTIONS.md#after-commit)). 그래서 같은 트랜잭션에서 조치 이력을 남기다 롤백되면 정지도, 뒤따르는 처리도 일어나지 않습니다.
+- 표시를 먼저 쓰고 연결을 닫습니다. 연결이 닫히자마자 남은 Access Token으로 다시 CONNECT해도 거부됩니다.
+- 커밋 뒤 처리는 이벤트의 값이 아니라 **DB를 다시 읽어** Redis 표시를 맞춥니다. 정지와 해제가 거의 동시에 커밋돼 처리 순서가 뒤바뀌어도 마지막에 커밋된 상태를 따릅니다 (그사이 해제됐으면 로그인 기록과 연결도 그대로 둠).
+- 커밋 뒤 처리가 실패하면 로그를 남기고 한 번 다시 시도합니다. 그래도 실패하면 DB가 기준이라 피해는 최대 30분(Access Token 수명)입니다. 이 실패는 부르는 쪽에 예외로 전하지 않습니다.
+- 관리자 보호(관리자는 정지할 수 없음, `403 ADMIN_TARGET_FORBIDDEN`)와 사유 확인은 부르는 쪽이 먼저 합니다. 이 입구는 역할을 보지 않습니다.
+
+| 경우 | 던지는 것 | 그대로 두면 |
+|---|---|---|
+| 없는 회원 | `BusinessException(CommonErrorCode.NOT_FOUND)` | `404 NOT_FOUND` |
+| 탈퇴한 회원 (정지·해제 모두) | `BusinessException(AuthErrorCode.MEMBER_WITHDRAWN)` | `409 MEMBER_WITHDRAWN` "탈퇴한 회원입니다" |
+| `until`이 지금이거나 지난 시각 | `IllegalArgumentException` | `500` (부르는 쪽이 요청을 검증해 막습니다) |
+
 ## 토큰
 
 | | Access Token | Refresh Token |
@@ -338,7 +365,7 @@ List<ScheduleResponse> list(@AuthenticationPrincipal AuthUser user, @PathVariabl
 | `suspended:{userId}` | 정지 기한, UTC ISO-8601 (예: `2026-12-11T00:00:00Z`) | 정지 기간 | 있으면 `403 ACCOUNT_SUSPENDED` (문구의 "~까지"에 이 값을 씀) |
 | `token-revoked-before:{userId}` | epoch **초** (예: `1796342400`) | 30분 (Access Token 최대 수명) | 토큰의 발급 시각(`iat`, 초)이 이 값 **이하**면 `401 ACCESS_TOKEN_INVALID` |
 
-- **기한 없는 정지**는 `suspended:{userId}`의 값을 `permanent`로 씁니다 (TTL은 [admin.md](admin.md)를 따름). 값이 시각이 아니면 필터는 기한 없는 정지로 보고 문구에서 기한을 뺍니다.
+- **기한 없는 정지**는 `suspended:{userId}`의 값을 `permanent`로 TTL 없이 씁니다 ([정지·해제 입구](#suspension)). 값이 시각이 아니면 필터는 기한 없는 정지로 보고 문구에서 기한을 뺍니다.
 - 값이 시각이고 **이미 지났으면 필터는 그 키를 무시합니다.** 로그인이 정지를 푸는 기준(기한이 지금과 같거나 이전)과 같아서, TTL이 기한보다 조금 늦게 끝나도 막 풀린 회원이 막히지 않습니다.
 - `token-revoked-before:{userId}`는 **초 단위**라서, 강제 로그아웃과 같은 초에 다시 로그인한 토큰도 한 번 막힙니다 (다시 로그인하면 됩니다). 값이 숫자가 아니면 필터는 그 회원의 토큰을 모두 막습니다.
 - 두 키로 막는 것은 **로그인이 필요한 API뿐**입니다. 로그인 없이 부르는 API(가입, 로그인, 구글 로그인·구글 가입, 재발급, 로그아웃)는 각 API가 DB를 보고 판단합니다.

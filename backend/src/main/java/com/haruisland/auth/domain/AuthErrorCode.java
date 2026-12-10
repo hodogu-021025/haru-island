@@ -28,7 +28,9 @@ public enum AuthErrorCode implements ErrorCode {
     /** 구글 가입 티켓이 없거나 만료됨 (닉네임 화면에서 10분 넘게 머무름 등). 프론트는 구글 로그인부터 다시 하게 한다. */
     OAUTH_SIGNUP_EXPIRED(HttpStatus.UNAUTHORIZED, "다시 구글로 로그인해 주세요"),
     /** 쿠키로 인증하는 API를 허용되지 않은 Origin에서 부름 (CSRF 막기). 정상 프론트에서는 생기지 않는다. */
-    INVALID_ORIGIN(HttpStatus.FORBIDDEN, "허용되지 않은 요청입니다");
+    INVALID_ORIGIN(HttpStatus.FORBIDDEN, "허용되지 않은 요청입니다"),
+    /** 탈퇴한 회원을 정지·정지 해제하려 함 ({@code AuthFacade.suspend}·{@code unsuspend}). 관리자 화면이 사유를 보여 준다. */
+    MEMBER_WITHDRAWN(HttpStatus.CONFLICT, "탈퇴한 회원입니다");
 
     private final HttpStatus status;
     private final String message;
