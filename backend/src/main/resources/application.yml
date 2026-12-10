@@ -117,6 +117,11 @@ app:
     retention-days: 30
     # 오래된 호출 기록을 지우는 시각 (한국 시간 매일 04:30). 사람이 적은 새벽에 돈다.
     cleanup-cron: "0 30 4 * * *"
+  warning:
+    # 경고가 이 수에 닿으면 자동으로 정지한다 (specs/admin.md "경고 3회가 되면 자동으로 7일 정지").
+    suspend-after: 3
+    # 자동 정지 기간. 관리자가 직접 정지할 때는 요청에 담긴 기간을 쓴다.
+    suspend-for: 7d
 
 logging:
   pattern:
