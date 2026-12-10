@@ -14,7 +14,7 @@ import { NOTICE_BOARD_SENSOR } from './terrain/islandLayout'
 import { NoticeBoard } from './terrain/NoticeBoard'
 import { Ground, Props, Sea } from './terrain/Terrain'
 import { resolveIslandTheme } from './theme/islandThemes'
-import type { SpawnPoint } from './spawn'
+import type { SpawnPlan } from './spawn'
 
 /** memberNames를 넘기지 않았을 때. 매 렌더 새 객체를 만들지 않게 하나를 둔다. */
 const NO_NAMES: Record<number, string> = {}
@@ -46,7 +46,7 @@ export function IslandScene({
   nickname?: string | null
   theme?: string | null
   memberNames?: Record<number, string>
-  spawn?: SpawnPoint | null
+  spawn?: SpawnPlan | null
 }) {
   preloadModels(look)
   const avatarRef = useRef<Group>(null)
