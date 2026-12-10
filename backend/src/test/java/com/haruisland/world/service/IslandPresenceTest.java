@@ -16,6 +16,7 @@ import com.haruisland.island.IslandMemberRemovedEvent.Reason;
 import com.haruisland.support.IntegrationTest;
 import com.haruisland.world.WorldFacade;
 import com.jayway.jsonpath.JsonPath;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -26,10 +27,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -73,6 +76,11 @@ class IslandPresenceTest {
 
     @Autowired
     RateLimitProperties rateLimits;
+
+    /** 이동 남은 횟수와 퇴장 대기가 쓰는 시계를 가진 스케줄러. 시간에 따라 결과가 달라지는 테스트에서 시계를 잠깐 고정한다. */
+    @Autowired
+    @Qualifier("messageBrokerTaskScheduler")
+    ThreadPoolTaskScheduler brokerScheduler;
 
     private final List<RawStompClient> clients = new ArrayList<>();
     private final List<Long> userIds = new ArrayList<>();
@@ -209,26 +217,35 @@ class IslandPresenceTest {
         watch(bobClient, move(home));
         RawStompClient carolClient = connect(carol);
         watch(carolClient, move(other));
-        for (int seq = 1; seq <= 90; seq++) {
-            aliceClient.sendJson(sendMove(home), pose(seq, seq));
-        }
-        // 앞 섬 이동이 다 처리된 뒤에 옮기도록 마지막 중계 뒤 잠깐만 기다린다. 기다리는 동안 다시 차는 것은 몇 번뿐이다.
-        while (bobClient.nextMessage(move(home), Duration.ofMillis(150)) != null) {
-            // 비우기만 한다
-        }
-        enterAndWait(aliceClient, alice, other);
+        int perSecond = IslandPresence.MOVE_PER_SECOND;
 
-        int sent = IslandPresence.MOVE_PER_SECOND;
-        for (int seq = 1; seq <= sent; seq++) {
-            aliceClient.sendJson(sendMove(other), pose(100 + seq, seq));
-        }
-        int relayed = 0;
-        while (carolClient.nextMessage(move(other), QUIET) != null) {
-            relayed++;
-        }
+        // 시계를 멈춰 남은 횟수가 시간으로 다시 차지 않게 한다. 그러면 CI가 느려도 결과가 같다.
+        Clock realClock = brokerScheduler.getClock();
+        brokerScheduler.setClock(Clock.fixed(realClock.instant(), realClock.getZone()));
+        try {
+            for (int seq = 1; seq <= perSecond; seq++) {
+                aliceClient.sendJson(sendMove(home), pose(seq, seq));
+            }
+            int relayedHome = 0;
+            while (bobClient.nextMessage(move(home), QUIET) != null) {
+                relayedHome++;
+            }
+            enterAndWait(aliceClient, alice, other);
 
-        // 옮기며 남은 횟수가 다시 가득 찼다면 30번이 모두 갔을 것이다. 앞 섬에서 거의 다 써서, 그 뒤 다시 찬 만큼만 간다.
-        assertThat(relayed).isLessThan(sent);
+            for (int seq = 1; seq <= perSecond; seq++) {
+                aliceClient.sendJson(sendMove(other), pose(100 + seq, seq));
+            }
+            int relayedOther = 0;
+            while (carolClient.nextMessage(move(other), QUIET) != null) {
+                relayedOther++;
+            }
+
+            // 앞 섬에서 1초 몫을 다 썼다. 옮기며 다시 가득 찼다면 다음 섬에서 30번이 모두 갔을 것이다.
+            assertThat(relayedHome).isEqualTo(perSecond);
+            assertThat(relayedOther).isZero();
+        } finally {
+            brokerScheduler.setClock(realClock);
+        }
     }
 
     @Test
