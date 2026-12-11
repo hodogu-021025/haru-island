@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 
 import com.haruisland.auth.AvatarChangedEvent;
+import com.haruisland.common.ratelimit.RateLimitProperties;
 import com.haruisland.common.security.AuthUser;
 import com.haruisland.common.security.Role;
 import com.haruisland.common.websocket.StompTokenVerifier;
@@ -15,6 +16,7 @@ import com.haruisland.island.IslandMemberRemovedEvent.Reason;
 import com.haruisland.support.IntegrationTest;
 import com.haruisland.world.WorldFacade;
 import com.jayway.jsonpath.JsonPath;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -25,10 +27,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -69,6 +73,14 @@ class IslandPresenceTest {
 
     @Autowired
     ApplicationEventPublisher events;
+
+    @Autowired
+    RateLimitProperties rateLimits;
+
+    /** 이동 남은 횟수와 퇴장 대기가 쓰는 시계를 가진 스케줄러. 시간에 따라 결과가 달라지는 테스트에서 시계를 잠깐 고정한다. */
+    @Autowired
+    @Qualifier("messageBrokerTaskScheduler")
+    ThreadPoolTaskScheduler brokerScheduler;
 
     private final List<RawStompClient> clients = new ArrayList<>();
     private final List<Long> userIds = new ArrayList<>();
@@ -194,6 +206,68 @@ class IslandPresenceTest {
         aliceClient.sendJson(sendMove(home), pose(sent + 1, 99.0));
         String moved = bobClient.nextMessage(move(home));
         assertThat(JsonPath.<Number>read(moved, "$.seq").longValue()).isEqualTo(sent + 1);
+    }
+
+    @Test
+    @DisplayName("다른 섬으로 옮겨 들어가도 이동 남은 횟수는 가득 차지 않는다 (섬을 번갈아 들어가 제한을 피하지 못함)")
+    void switchingIslandsKeepsMoveBudget() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        enterAndWait(aliceClient, alice, home);
+        RawStompClient bobClient = connect(bob);
+        watch(bobClient, move(home));
+        RawStompClient carolClient = connect(carol);
+        watch(carolClient, move(other));
+        int perSecond = IslandPresence.MOVE_PER_SECOND;
+
+        // 시계를 멈춰 남은 횟수가 시간으로 다시 차지 않게 한다. 그러면 CI가 느려도 결과가 같다.
+        Clock realClock = brokerScheduler.getClock();
+        brokerScheduler.setClock(Clock.fixed(realClock.instant(), realClock.getZone()));
+        try {
+            for (int seq = 1; seq <= perSecond; seq++) {
+                aliceClient.sendJson(sendMove(home), pose(seq, seq));
+            }
+            int relayedHome = 0;
+            while (bobClient.nextMessage(move(home), QUIET) != null) {
+                relayedHome++;
+            }
+            enterAndWait(aliceClient, alice, other);
+
+            for (int seq = 1; seq <= perSecond; seq++) {
+                aliceClient.sendJson(sendMove(other), pose(100 + seq, seq));
+            }
+            int relayedOther = 0;
+            while (carolClient.nextMessage(move(other), QUIET) != null) {
+                relayedOther++;
+            }
+
+            // 앞 섬에서 1초 몫을 다 썼다. 옮기며 다시 가득 찼다면 다음 섬에서 30번이 모두 갔을 것이다.
+            assertThat(relayedHome).isEqualTo(perSecond);
+            assertThat(relayedOther).isZero();
+        } finally {
+            brokerScheduler.setClock(realClock);
+        }
+    }
+
+    @Test
+    @DisplayName("한 사람의 입장이 10초에 10번을 넘으면 연결을 끊지 않고 /user/queue/errors로 TOO_MANY_REQUESTS를 보내고 스냅샷은 보내지 않는다")
+    void limitsEnterBurst() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        watchSnapshot(aliceClient, alice);
+        watch(aliceClient, ERRORS, alice);
+        int limit = rateLimits.islandEnter().limit();
+
+        for (int i = 0; i <= limit; i++) {
+            aliceClient.sendJson(enter(i % 2 == 0 ? home : other), "{}");
+        }
+
+        String error = aliceClient.nextMessage(ERRORS);
+        assertThat(JsonPath.<String>read(error, "$.code")).isEqualTo("TOO_MANY_REQUESTS");
+        int snapshots = 0;
+        while (aliceClient.nextMessage(SNAPSHOT, QUIET) != null) {
+            snapshots++;
+        }
+        assertThat(snapshots).isEqualTo(limit);
+        assertThat(aliceClient.isOpen()).isTrue();
     }
 
     @Test
