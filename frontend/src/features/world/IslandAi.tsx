@@ -6,7 +6,7 @@ import styles from './WorldPage.module.css'
 /*
  * 3D 화면의 AI 섬지기 입구 (specs/ai.md, CONVENTIONS "3D 연동 지점").
  *
- * - 화면 오른쪽 아래의 [AI 섬지기] 버튼으로 AI 창을 연다. 섬지기 NPC에게 말 걸기(센서)는 섬 입장이 붙은 뒤 같은 창을 연다.
+ * - 화면 오른쪽 아래의 [AI 섬지기] 버튼으로 AI 창을 연다. 섬지기 NPC에게 [F]로 말을 걸어도(keeper/IslandKeeper) 같은 창이 열린다.
  * - AI 창은 캘린더로 넘길 때 스스로 닫히므로, 여기서는 캘린더를 열라고 알리기만 한다:
  *   [일정 만들기]가 422·429·503으로 실패하면 인식한 글자를 제목으로 새 일정 입력 화면을, 조회 답의 [캘린더에서 보기]는 조회한
  *   기간이 든 달을, 조회 실패는 캘린더 처음 화면을 연다.
@@ -50,7 +50,7 @@ export function IslandAi({
         <span className={styles.aiButtonLabel}>섬지기</span>
       </button>
       {open && islandId !== null && (
-        <WindowLoading label="AI 섬지기를 여는 중…">
+        <WindowLoading label="AI 섬지기를 여는 중">
           <AiWindow
             open
             islandId={islandId}

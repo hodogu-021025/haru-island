@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { getApiError, getHttpStatus } from '@/shared/api'
+import { HaruLoader } from '@/shared/ui'
 import { AuthHeader } from './AuthHeader'
 import { GoogleButton } from './GoogleButton'
 import { IconInput } from './IconInput'
@@ -141,7 +142,11 @@ export function LoginPage() {
               className={styles.submit}
               disabled={submitting || status === 'unknown'}
             >
-              {submitting ? '로그인하는 중…' : '로그인'}
+              {submitting ? (
+                <HaruLoader size="inline" tone="onColor" label="로그인하는 중" />
+              ) : (
+                '로그인'
+              )}
             </button>
           </form>
 

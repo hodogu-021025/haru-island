@@ -5,9 +5,12 @@ package com.haruisland.common.security;
  */
 public final class SecurityRedisKeys {
 
+    /** 기한 없는 정지일 때 {@link #suspended}의 값. 시각이 아닌 값은 모두 기한 없는 정지로 본다. */
+    public static final String PERMANENT_SUSPENSION = "permanent";
+
     private SecurityRedisKeys() {}
 
-    /** 값: 정지 기한(UTC ISO-8601). 있으면 그 회원의 요청을 403으로 막는다. */
+    /** 값: 정지 기한(UTC ISO-8601), 기한 없는 정지면 {@link #PERMANENT_SUSPENSION}. 있으면 그 회원의 요청을 403으로 막는다. */
     public static String suspended(long userId) {
         return "suspended:" + userId;
     }

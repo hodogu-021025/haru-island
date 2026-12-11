@@ -2,6 +2,7 @@ package com.haruisland.island;
 
 import com.haruisland.island.service.IslandService;
 import com.haruisland.island.service.IslandWithdrawalService;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -29,6 +30,16 @@ public class IslandFacade {
     }
 
     /**
+     * 그 섬의 멤버(섬장 포함)인지 true/false로 알려 준다. 없는 섬이거나 번호가 null이면 false이고, 예외를 던지지 않는다.
+     *
+     * <p>섬 데이터를 막는 확인은 {@link #requireMember}(403)로 한다. 이것은 멤버가 아닐 때 403이 아닌 다른 응답을 줘야 하는 곳에서만
+     * 쓴다. 예: 채팅 메시지 신고는 다른 섬 메시지를 신고하면 그 메시지가 있는지 알 수 없게 {@code 404 NOT_FOUND}로 답한다.
+     */
+    public boolean isMember(Long islandId, Long userId) {
+        return islandService.isMember(islandId, userId);
+    }
+
+    /**
      * 그 섬의 섬장인지. 멤버 확인은 하지 않으므로 {@link #requireMember}를 먼저 부른 뒤에 쓴다. 없는 섬이면 false.
      *
      * <p>예: 일정·여행은 작성자 말고 섬장도 지울 수 있다.
@@ -53,6 +64,25 @@ public class IslandFacade {
      */
     public long countIslandsOf(Long userId) {
         return islandService.countIslandsOf(userId);
+    }
+
+    /**
+     * 그 섬에 지금 적용한 테마의 이름 (상점 테마 코드, 예: {@code sunset}). 기본 테마거나 없는 섬이면 null. 멤버 확인은 하지 않으므로
+     * {@link #requireMember}를 먼저 부른 뒤에 쓴다.
+     *
+     * <p>예: 섬 입장 스냅샷의 {@code theme}. 바뀔 때는 {@link IslandThemeChangedEvent}의 {@code themeName}을 쓴다.
+     */
+    public String themeName(Long islandId) {
+        return islandService.themeName(islandId);
+    }
+
+    /**
+     * 그 회원이 섬장인 내 섬의 이름과 섬원 수 (섬장 제외). 내 섬이 없으면 비어 있다 (탈퇴한 회원 등).
+     *
+     * <p>예: 회원 탈퇴 경고 화면이 "내 섬 '민수의 섬'이 삭제되고 섬원 2명이 나가게 됩니다"를 실제 값으로 보여 줄 때.
+     */
+    public Optional<OwnedIsland> findOwnedIsland(Long userId) {
+        return islandService.findOwnedIsland(userId);
     }
 
     /** 전체 섬 수. 예: 관리자 대시보드 통계. */

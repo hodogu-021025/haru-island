@@ -2,7 +2,7 @@
 
 > **담당: 팀장** · 로그인 기능의 설계는 팀장이 관리하고, 이 문서에는 **다른 기능과 프론트가 알아야 할 것**만 적습니다. 회원 테이블과 가입 이벤트는 [users.md](users.md), 에러 코드 전체는 [errors.md](errors.md#errors)에 있습니다.
 >
-> 지금은 회원가입, 닉네임 중복 확인, 로그인, 구글 로그인·구글 가입, Access Token 확인, `GET /api/me`, 아바타 캐릭터·펫 바꾸기, 재발급, 로그아웃, 섬 화면의 [실시간 연결](#realtime)까지 들어와 있습니다. 구글 계정 연결·해제(설정)와 탈퇴는 아직 없습니다.
+> 지금은 회원가입, 닉네임 중복 확인, 로그인, 구글 로그인·구글 가입, Access Token 확인, `GET /api/me`, 아바타 캐릭터·펫 바꾸기, 재발급, 로그아웃, 섬 화면의 [실시간 연결](#realtime), 관리자 기능이 쓰는 [정지·해제 입구](#suspension), 비밀번호가 있는 회원의 [회원 탈퇴](#withdrawal)까지 들어와 있습니다. 구글 계정 연결·해제(설정)와 구글로만 가입한 회원의 탈퇴 본인 확인은 아직 없습니다.
 
 ## API
 
@@ -16,6 +16,8 @@
 | POST | `/api/auth/oauth/signup` | 가입 티켓 쿠키 | 구글 첫 로그인 뒤 닉네임으로 가입, 토큰 발급 ([아래](#google-signup)) | 있음 |
 | GET | `/api/me` | Access Token | 내 정보 (회원 번호, 이메일, 닉네임, 권한, 비밀번호 유무, 구글 연결 여부, 아바타) | 있음 |
 | PUT | `/api/me/avatar` | Access Token | 3D 섬의 내 아바타 캐릭터·펫 바꾸기 ([아래](#avatar)) | 있음 |
+| GET | `/api/me/withdrawal-preview` | Access Token | 탈퇴하면 사라지는 것 (내 섬 이름, 섬원 수, 재화 잔액. [아래](#withdrawal)) | 있음 |
+| POST | `/api/me/withdrawal` | Access Token | 회원 탈퇴. 본문에 본인 확인용 비밀번호 ([아래](#withdrawal)) | 있음 |
 | POST | `/api/auth/refresh` | Refresh 쿠키 | Access Token 재발급 ([아래](#refresh)) | 있음 |
 | POST | `/api/auth/logout` | Refresh 쿠키 | 로그아웃 ([아래](#logout)) | 있음 |
 
@@ -240,6 +242,62 @@ Authorization: Bearer <Access Token>
 - 실제로 바뀌면 `AvatarChangedEvent(userId, character, pet)`를 발행합니다 (같은 값이면 발행하지 않음). 받는 기능은 [커밋 뒤에](../CONVENTIONS.md#after-commit) 처리합니다. 다른 기능이 섬 입장 때 읽을 때는 `AuthFacade.findAvatar(userId)`를 씁니다.
 - 상점의 "아바타 꾸미기" 아이템(산 것을 착용)은 이것과 따로, 상점 설계 때 정합니다.
 
+<a id="withdrawal"></a>
+### 회원 탈퇴
+
+탈퇴하면 **내 섬도 함께 삭제**됩니다. 섬은 관리자도 지우지 않고 이때만 사라지므로, 프론트는 탈퇴 전에 무엇이 사라지는지 실제 값으로 보여 주고 확인을 받습니다.
+
+```http
+GET /api/me/withdrawal-preview
+Authorization: Bearer <Access Token>
+
+200 OK
+{ "islandName": "하루섬의 섬", "islandMemberCount": 2, "balance": 120 }
+```
+
+- `islandMemberCount`는 내 섬에서 나가게 되는 섬원 수입니다 (나는 빼고 셈). `islandName`은 내 섬이 없으면 `null`입니다.
+
+```http
+POST /api/me/withdrawal
+Authorization: Bearer <Access Token>
+Origin: https://<프론트 주소>
+{ "password": "password1!" }
+
+204 No Content
+Set-Cookie: refresh_token=; Max-Age=0; ...
+```
+
+- **본인 확인**: 비밀번호를 다시 받습니다. 비어 있거나 틀리면 `400 REAUTH_FAILED`입니다. 실패는 [로그인 실패](rate-limit.md)와 **같은 횟수(이메일 + IP)** 로 세서, 로그인과 합쳐 5번 틀리면 15분 동안 `429 TOO_MANY_REQUESTS`입니다 (맞는 비밀번호도, 로그인도).
+- **구글로만 가입한 회원**(`hasPassword`가 `false`)은 비밀번호가 없어서 구글에 한 번 더 로그인해 확인합니다. 그 확인은 아직 없어서 지금은 `400 REAUTH_FAILED`("구글 계정으로 본인 확인이 필요합니다")입니다.
+- **관리자 계정**은 `409 ADMIN_WITHDRAWAL_FORBIDDEN`입니다. 권한을 먼저 회수한 뒤 탈퇴합니다.
+- **정지된 계정**은 로그인할 수 없어서 탈퇴할 수 없습니다 (`403 ACCOUNT_SUSPENDED`). 정지를 피해 탈퇴하고 다시 가입하는 것을 막습니다.
+- 다른 사이트가 대신 보낸 요청을 막으려고 `Origin`을 확인합니다 (`403 INVALID_ORIGIN`, [재발급](#refresh)과 같은 검사).
+- 성공하면 프론트는 메모리의 Access Token을 버리고 로그인 화면으로 갑니다.
+
+**지우는 것과 남기는 것**
+
+| | 탈퇴하면 |
+|---|---|
+| 회원 행 (`users`) | **지우지 않고 익명화**: `status = WITHDRAWN`, 이메일·비밀번호·닉네임을 비우고 `withdrawn_at`을 남김. 이 행을 가리키는 기록이 깨지지 않고, 화면에는 "탈퇴한 사용자"로 보임 ([users.md](users.md)) |
+| 내 섬과 그 섬의 소속·초대·일정·여행·채팅 | 삭제. 섬원은 "혼자" 상태로 돌아감 ([island.md](island.md#island)) |
+| 섬원으로 들어가 있던 섬 | 나가기와 같음. 그 섬에 남긴 일정·채팅은 "탈퇴한 사용자"로 남음 |
+| 지갑, 보유 아이템 ([shop.md](shop.md)), 하루 기록 ([record.md](record.md)), 구글 계정 연결 | 삭제 |
+| 결제, 재화 내역, 신고·경고, 문의, 관리자 조치 이력, AI 호출 기록 | 남김 (운영 기록. 회원 행이 익명이라 누구의 것인지는 알 수 없음) |
+
+- 이메일·닉네임을 비우므로 **같은 이메일·닉네임·구글 계정으로 다시 가입할 수 있습니다.** 예전 기록은 새 계정과 이어지지 않습니다.
+
+**처리 순서** (한 트랜잭션. 하나라도 실패하면 전부 롤백)
+
+1. `ShopFacade.deleteUserData` → 2. `IslandFacade.deleteUserData` → 3. 회원을 읽어 다시 확인 → 4. `RecordFacade.deleteUserData` → 5. 구글 계정 연결 삭제 → 6. 회원 익명화 → `MemberWithdrawnEvent(userId)` 발행
+
+- **부르는 순서가 잠금 순서입니다: 지갑 → 섬(id 순서) → 회원.** 구매·충전·재화 지급은 지갑을 잠근 뒤 그 회원을 가리키는 행을 넣는데, 이때 DB가 회원 행을 확인합니다. 탈퇴가 회원 행을 먼저 잠그고 지갑을 기다리면 둘이 서로를 기다리다 한쪽이 실패합니다. 탈퇴 때 지울 데이터가 있는 기능을 더할 때는 이 순서를 깨지 않는지 확인합니다.
+- 본인 확인(비밀번호, 관리자 여부)은 트랜잭션 **밖에서** 하고, 회원은 잠금이 끝난 **3번에서 처음** 읽습니다. 먼저 읽어 두면 그사이 커밋된 정지·탈퇴를 보지 못합니다. 3번에서 이미 탈퇴한 회원이면(요청이 겹침) 아무것도 바꾸지 않고 204, 그사이 정지됐으면 롤백하고 403입니다.
+- [커밋 뒤에](../CONVENTIONS.md#after-commit) 로그인 기능이 강제 로그아웃을 합니다: `token-revoked-before:{userId}` 기록([아래](#redis-keys)) → Refresh Token 삭제 → 접속 중이면 close 4005 `LOGGED_OUT`.
+  - 이 처리는 같은 탈퇴에서 나온 **다른 이벤트의 처리보다 먼저** 실행합니다 (`WithdrawalListener`의 `@Order`). 섬 기능은 탈퇴하는 회원이 남의 섬에서 빠진 것도 `IslandMemberRemovedEvent`로 알리는데, 그쪽이 먼저 돌면 탈퇴한 회원의 연결이 토큰을 막기도 전에 4006으로 닫혀 프론트가 내 섬으로 다시 연결하려 듭니다.
+  - 내 섬에 들어가 있던 **섬원**의 연결은 섬 기능이 낸 `IslandMemberRemovedEvent`를 실시간 기능이 정리합니다 (4006, [world.md](world.md)).
+  - `token-revoked-before`의 값은 지금이 아니라 **Access Token 수명(30분) 뒤**로 쓰고 TTL은 그 두 배입니다. 탈퇴와 겹친 로그인·재발급은 커밋 전의 회원을 읽고 커밋 직후에 토큰을 발급할 수 있어서, 그 토큰까지 막습니다. 탈퇴한 회원 번호로는 다시 로그인할 일이 없어 막아도 되는 토큰뿐입니다.
+- 한계: 탈퇴가 커밋되는 순간에 **이미 서버에 들어와 있던 본인의 다른 요청**(다른 탭)은 필터를 지난 뒤라 막히지 않습니다. 예를 들어 하루 기록 저장은 커밋 직후에 저장되어 익명화된 회원의 기록 한 건으로 남을 수 있습니다. 로그인 기능에서는 따로 막지 않고, 회원 행 잠금을 기다렸다가 이어지는 처리(초대 링크 수락 등)는 그 기능이 잠근 뒤 회원 상태를 다시 확인해야 합니다.
+
 ### 에러와 프론트 동작
 
 에러 응답 형식은 [CONVENTIONS.md의 에러 응답 형식](../CONVENTIONS.md#error-format)과 같습니다. 입력값 오류는 `fieldErrors`에 입력칸 이름과 문구가 들어 있으니, 문구를 그대로 그 입력칸 아래에 보여 주면 됩니다.
@@ -252,11 +310,13 @@ Authorization: Bearer <Access Token>
 | 401 | `LOGIN_FAILED` | 이메일 또는 비밀번호가 틀림 | 로그인 폼에 `message` 표시 |
 | 401 | `OAUTH_SIGNUP_EXPIRED` | 구글 가입 티켓 없음·만료 | "다시 구글로 로그인해 주세요" + 로그인 화면 |
 | (쿼리) | `OAUTH_FAILED` | 구글 동의 취소, 구글 쪽 오류, 인가 요청 없음·만료, 구글 키 없음, Redis 문제 | 로그인 화면에 "구글 로그인에 실패했어요" (`/login?error=OAUTH_FAILED`) |
+| 400 | `REAUTH_FAILED` | 탈퇴 본인 확인 실패 (비밀번호가 비었거나 틀림, 구글로만 가입한 회원) | 비밀번호 입력칸에 `message` 표시 |
+| 409 | `ADMIN_WITHDRAWAL_FORBIDDEN` | 관리자 계정이 탈퇴하려 함 | `message`("관리자 권한을 먼저 회수해야 합니다") 안내 |
 | 401 | `ACCESS_TOKEN_EXPIRED` | Access Token 만료 | **재발급 후 원래 요청을 한 번 다시 시도** |
 | 401 | `ACCESS_TOKEN_INVALID` | Access Token 없음, 서명·형식 오류, 강제 로그아웃 전에 발급된 토큰 | 로그인 화면 |
 | 403 | `ACCOUNT_SUSPENDED` | 정지된 계정의 로그인·API 호출 | `message`(정지 기한 포함) 안내 + 로그인 화면. 재발급하지 않음 |
 | 403 | `ACCESS_DENIED` | 관리자가 아닌 회원이 `/api/admin/**` 호출 | (정상 화면에서는 생기지 않음) |
-| 429 | `TOO_MANY_REQUESTS` | IP 호출 한도 초과, 로그인 5번 실패 (구글 로그인 시작은 `/login?error=TOO_MANY_REQUESTS`) | "잠시 후 다시 시도해 주세요" |
+| 429 | `TOO_MANY_REQUESTS` | IP 호출 한도 초과, 로그인·탈퇴 본인 확인 5번 실패 (구글 로그인 시작은 `/login?error=TOO_MANY_REQUESTS`) | "잠시 후 다시 시도해 주세요" |
 | 500 | `INTERNAL_ERROR` | 서버 오류 (가입 이벤트 리스너 실패 포함) | "잠시 후 다시 시도해 주세요" |
 
 재발급 쪽 코드(`REFRESH_TOKEN_INVALID` 등)와 무한 재발급을 막는 규칙은 [errors.md의 인증 쪽 에러 코드](errors.md)에 있습니다. **401 중에 재발급을 시도하는 것은 `ACCESS_TOKEN_EXPIRED` 하나뿐**이고, 나머지 401은 바로 로그인 화면으로 보냅니다.
@@ -288,6 +348,33 @@ List<ScheduleResponse> list(@AuthenticationPrincipal AuthUser user, @PathVariabl
 - `/api/admin/**`는 `ADMIN`만 부를 수 있고, 그 밖의 새 API는 따로 설정하지 않아도 로그인이 필요합니다 ([security.md](security.md)).
 - 로그인한 요청은 모든 로그 줄에 회원 번호가 함께 찍힙니다 (`[요청 ID,회원 번호]`).
 - **로컬에서 실제 토큰으로 불러 보기**: `POST /api/auth/signup`으로 가입하고 `POST /api/auth/login`으로 받은 `accessToken`을 Swagger 화면의 [Authorize] 버튼에 넣습니다 (HTTP 클라이언트라면 `Authorization: Bearer ...` 헤더). 로컬 `.env`에 `JWT_SECRET`(32자 이상 아무 값)이 있어야 서버가 뜹니다 ([.env.example](../.env.example)).
+
+<a id="suspension"></a>
+## 관리자 정지·해제 입구
+
+관리자 기능(회원 정지·해제, 신고 처리의 정지, 경고 3회 자동 정지)은 `users`를 직접 고치지 않고 `AuthFacade`를 부릅니다 ([admin.md "정지"](admin.md#suspension)).
+
+```java
+authFacade.suspend(memberId, appTime.now().plus(Duration.ofDays(7))); // until이 null이면 기한 없는 정지
+authFacade.unsuspend(memberId);
+```
+
+| 메서드 | DB (부르는 쪽 트랜잭션 안) | 커밋 뒤 (로그인 기능이 처리) |
+|---|---|---|
+| `suspend(userId, until)` | `status = SUSPENDED`, `suspended_until = until`. 이미 정지 중이면 기한을 새 값으로 바꿈 | ① Redis `suspended:{userId}` 기록 (값은 기한, TTL은 남은 기간. 기한 없는 정지는 값 `permanent`, TTL 없음) ② Refresh Token(`refresh:{userId}`) 삭제 ③ 접속 중이면 close **4007 `ACCOUNT_SUSPENDED`** |
+| `unsuspend(userId)` | `status = ACTIVE`, `suspended_until = NULL`. 정지 중이 아니면 그대로 (오류 아님) | Redis `suspended:{userId}` 삭제 |
+
+- **부르는 쪽 트랜잭션에 합류합니다.** 메서드는 DB만 바꾸고 `MemberSuspendedEvent`·`MemberUnsuspendedEvent`를 발행하며, Redis 처리와 연결 종료는 그 트랜잭션이 커밋된 뒤에 합니다 ([커밋 뒤에 실행할 일](../CONVENTIONS.md#after-commit)). 그래서 같은 트랜잭션에서 조치 이력을 남기다 롤백되면 정지도, 뒤따르는 처리도 일어나지 않습니다.
+- 표시를 먼저 쓰고 연결을 닫습니다. 연결이 닫히자마자 남은 Access Token으로 다시 CONNECT해도 거부됩니다.
+- 커밋 뒤 처리는 이벤트의 값이 아니라 **DB를 다시 읽어** Redis 표시를 맞춥니다. 정지와 해제가 거의 동시에 커밋돼 처리 순서가 뒤바뀌어도 마지막에 커밋된 상태를 따릅니다 (그사이 해제됐으면 로그인 기록과 연결도 그대로 둠).
+- 커밋 뒤 처리가 실패하면 로그를 남기고 한 번 다시 시도합니다. 그래도 실패하면 DB가 기준이라 피해는 최대 30분(Access Token 수명)입니다. 이 실패는 부르는 쪽에 예외로 전하지 않습니다.
+- 관리자 보호(관리자는 정지할 수 없음, `403 ADMIN_TARGET_FORBIDDEN`)와 사유 확인은 부르는 쪽이 먼저 합니다. 이 입구는 역할을 보지 않습니다.
+
+| 경우 | 던지는 것 | 그대로 두면 |
+|---|---|---|
+| 없는 회원 | `BusinessException(CommonErrorCode.NOT_FOUND)` | `404 NOT_FOUND` |
+| 탈퇴한 회원 (정지·해제 모두) | `BusinessException(AuthErrorCode.MEMBER_WITHDRAWN)` | `409 MEMBER_WITHDRAWN` "탈퇴한 회원입니다" |
+| `until`이 지금이거나 지난 시각 | `IllegalArgumentException` | `500` (부르는 쪽이 요청을 검증해 막습니다) |
 
 ## 토큰
 
@@ -336,10 +423,11 @@ List<ScheduleResponse> list(@AuthenticationPrincipal AuthUser user, @PathVariabl
 | 키 | 값 | TTL | 필터 동작 |
 |---|---|---|---|
 | `suspended:{userId}` | 정지 기한, UTC ISO-8601 (예: `2026-12-11T00:00:00Z`) | 정지 기간 | 있으면 `403 ACCOUNT_SUSPENDED` (문구의 "~까지"에 이 값을 씀) |
-| `token-revoked-before:{userId}` | epoch **초** (예: `1796342400`) | 30분 (Access Token 최대 수명) | 토큰의 발급 시각(`iat`, 초)이 이 값 **이하**면 `401 ACCESS_TOKEN_INVALID` |
+| `token-revoked-before:{userId}` | epoch **초** (예: `1796342400`) | 30분 (Access Token 최대 수명). 탈퇴는 60분 | 토큰의 발급 시각(`iat`, 초)이 이 값 **이하**면 `401 ACCESS_TOKEN_INVALID` |
 
-- **기한 없는 정지**는 `suspended:{userId}`의 값을 `permanent`로 씁니다 (TTL은 [admin.md](admin.md)를 따름). 값이 시각이 아니면 필터는 기한 없는 정지로 보고 문구에서 기한을 뺍니다.
+- **기한 없는 정지**는 `suspended:{userId}`의 값을 `permanent`로 TTL 없이 씁니다 ([정지·해제 입구](#suspension)). 값이 시각이 아니면 필터는 기한 없는 정지로 보고 문구에서 기한을 뺍니다.
 - 값이 시각이고 **이미 지났으면 필터는 그 키를 무시합니다.** 로그인이 정지를 푸는 기준(기한이 지금과 같거나 이전)과 같아서, TTL이 기한보다 조금 늦게 끝나도 막 풀린 회원이 막히지 않습니다.
+- `token-revoked-before:{userId}`를 지금 쓰는 곳은 [회원 탈퇴](#withdrawal) 하나입니다 (`auth.repository.TokenRevocationStore`). 탈퇴는 값을 30분 뒤로 써서 그 회원의 토큰을 다시 로그인한 것까지 모두 막습니다. 다시 로그인할 수 있어야 하는 강제 로그아웃(권한 회수)은 값을 지금으로 씁니다.
 - `token-revoked-before:{userId}`는 **초 단위**라서, 강제 로그아웃과 같은 초에 다시 로그인한 토큰도 한 번 막힙니다 (다시 로그인하면 됩니다). 값이 숫자가 아니면 필터는 그 회원의 토큰을 모두 막습니다.
 - 두 키로 막는 것은 **로그인이 필요한 API뿐**입니다. 로그인 없이 부르는 API(가입, 로그인, 구글 로그인·구글 가입, 재발급, 로그아웃)는 각 API가 DB를 보고 판단합니다.
 - Redis에 문제가 생겨 두 키를 읽지 못하면 필터는 토큰 서명만 확인하고 통과시킵니다 (WARN 로그). 호출 횟수 제한과 같은 방향입니다. 연결이 끊긴 동안에는 기다리지 않고 바로 통과시키고, 응답이 없을 때는 2초까지만 기다립니다.

@@ -1,6 +1,7 @@
 package com.haruisland.island.service;
 
 import com.haruisland.common.error.BusinessException;
+import com.haruisland.island.OwnedIsland;
 import com.haruisland.island.domain.Island;
 import com.haruisland.island.domain.IslandErrorCode;
 import com.haruisland.island.domain.IslandMember;
@@ -14,6 +15,7 @@ import com.haruisland.island.repository.IslandRepository;
 import com.haruisland.shop.ShopFacade;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -44,9 +46,15 @@ public class IslandService {
     @Transactional(readOnly = true)
     public void requireMember(Long islandId, Long userId) {
         // 없는 섬도 같은 403으로 답한다. 섬 번호가 있는지 없는지를 밖에서 알 수 없게 하기 위해서다.
-        if (islandId == null || userId == null || !islandMemberRepository.existsByIslandIdAndUserId(islandId, userId)) {
+        if (!isMember(islandId, userId)) {
             throw new BusinessException(IslandErrorCode.NOT_ISLAND_MEMBER);
         }
+    }
+
+    /** 그 섬의 멤버(섬장 포함)인지. 없는 섬이거나 번호가 null이면 false. */
+    @Transactional(readOnly = true)
+    public boolean isMember(Long islandId, Long userId) {
+        return islandId != null && userId != null && islandMemberRepository.existsByIslandIdAndUserId(islandId, userId);
     }
 
     @Transactional(readOnly = true)
@@ -60,6 +68,15 @@ public class IslandService {
     @Transactional(readOnly = true)
     public Set<Long> memberIds(Long islandId) {
         return Set.copyOf(islandMemberRepository.findUserIdsByIslandId(islandId));
+    }
+
+    /** 그 섬에 적용한 테마의 이름. 기본 테마거나 없는 섬이면 null. */
+    @Transactional(readOnly = true)
+    public String themeName(Long islandId) {
+        return islandRepository
+                .findById(islandId)
+                .map(island -> shopFacade.themeName(island.getThemeItemId()))
+                .orElse(null);
     }
 
     /** 섬 정보와 멤버 목록. 섬 멤버만 볼 수 있다 (아니거나 없는 섬이면 403 NOT_ISLAND_MEMBER). */
@@ -95,6 +112,15 @@ public class IslandService {
     @Transactional(readOnly = true)
     public long countIslandsOf(Long userId) {
         return islandMemberRepository.countByUserId(userId);
+    }
+
+    /** 그 회원이 섬장인 내 섬의 이름과 섬장을 뺀 섬원 수. 내 섬이 없으면 비어 있다. */
+    @Transactional(readOnly = true)
+    public Optional<OwnedIsland> findOwnedIsland(Long userId) {
+        return islandRepository
+                .findByOwnerId(userId)
+                .map(island ->
+                        new OwnedIsland(island.getName(), islandMemberRepository.countByIslandId(island.getId()) - 1));
     }
 
     @Transactional(readOnly = true)

@@ -13,6 +13,11 @@ import org.springframework.data.repository.query.Param;
  */
 public interface UserRepository extends JpaRepository<User, Long> {
 
+    /** 탈퇴하지 않은 회원. 탈퇴한 회원의 행은 남아 있지만, 로그인한 회원으로 다루는 곳에서는 없는 회원과 같게 본다. */
+    default Optional<User> findNotWithdrawnById(Long id) {
+        return findById(id).filter(user -> !user.isWithdrawn());
+    }
+
     default Optional<User> findByEmail(String email) {
         return findByNormalizedEmail(User.normalizeEmail(email));
     }

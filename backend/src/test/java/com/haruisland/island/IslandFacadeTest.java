@@ -156,6 +156,25 @@ class IslandFacadeTest {
     }
 
     @Test
+    @DisplayName("멤버인지 예외 없이 true/false로 알려 준다 (섬장·섬원은 true, 남·없는 섬·null은 false)")
+    void isMember() {
+        long ownerId = insertUser();
+        long memberId = insertUser();
+        long strangerId = insertUser();
+        Long islandId = createIsland(ownerId);
+        Long strangersIslandId = createIsland(strangerId);
+        insertMember(islandId, memberId, "MEMBER");
+
+        assertThat(islandFacade.isMember(islandId, ownerId)).isTrue();
+        assertThat(islandFacade.isMember(islandId, memberId)).isTrue();
+        assertThat(islandFacade.isMember(islandId, strangerId)).isFalse();
+        assertThat(islandFacade.isMember(strangersIslandId, ownerId)).isFalse();
+        assertThat(islandFacade.isMember(Long.MAX_VALUE, ownerId)).isFalse();
+        assertThat(islandFacade.isMember(null, ownerId)).isFalse();
+        assertThat(islandFacade.isMember(islandId, null)).isFalse();
+    }
+
+    @Test
     @DisplayName("DB가 초대받은 섬을 한 사람당 1개까지만 허용한다")
     void oneInvitedIslandPerUser() {
         Long firstIslandId = createIsland(insertUser());
@@ -217,6 +236,24 @@ class IslandFacadeTest {
         createIsland(insertUser());
 
         assertThat(islandFacade.countIslands()).isEqualTo(before + 2);
+    }
+
+    @Test
+    @DisplayName("내 섬 요약은 섬 이름과 섬장을 뺀 섬원 수를 준다. 내 섬이 없으면 비어 있다")
+    void findOwnedIsland() {
+        long owner = insertUser();
+        long member = insertUser();
+        long noIsland = insertUser();
+        Long islandId = createIsland(owner);
+
+        assertThat(islandFacade.findOwnedIsland(owner)).contains(new OwnedIsland("하루의 섬", 0));
+
+        insertMember(islandId, member, "MEMBER");
+
+        assertThat(islandFacade.findOwnedIsland(owner)).contains(new OwnedIsland("하루의 섬", 1));
+        // 섬원으로 들어가 있는 섬은 내 섬이 아니다.
+        assertThat(islandFacade.findOwnedIsland(member)).isEmpty();
+        assertThat(islandFacade.findOwnedIsland(noIsland)).isEmpty();
     }
 
     private Long createIsland(long userId) {

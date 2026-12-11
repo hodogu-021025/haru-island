@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { getApiError, getHttpStatus } from '@/shared/api'
+import { HaruLoader } from '@/shared/ui'
 import { useAdminMe } from './queries'
 import { adminSections, findSection, type AdminSection } from './sections'
 import styles from './AdminPage.module.css'
@@ -11,20 +12,25 @@ type Props = {
    * 건너뛰어도 관리자 API는 서버가 ADMIN만 받는다.
    */
   skipAuthCheck?: boolean
+  paymentsPreview?: ReactNode
 }
 
 /**
  * 관리자 화면 (/admin). 메뉴는 주소의 ?menu= 로 바꾼다: 새로고침·북마크해도 같은 화면이 열리고, 라우터에는 /admin 한 줄만 붙이면 된다.
  * ADMIN이 아니면 메뉴를 그리지 않는다. 메뉴를 숨기는 것은 편의이고 권한 판단은 서버가 한다 (specs/admin.md).
  */
-export function AdminPage({ skipAuthCheck = false }: Props) {
+export function AdminPage({ skipAuthCheck = false, paymentsPreview }: Props) {
   const me = useAdminMe(!skipAuthCheck)
 
   if (skipAuthCheck) {
-    return <AdminLayout nickname="개발 화면 (권한 확인 생략)" />
+    return <AdminLayout nickname="개발 화면 (권한 확인 생략)" paymentsPreview={paymentsPreview} />
   }
   if (me.isPending) {
-    return <Notice title="권한을 확인하는 중이에요" />
+    return (
+      <main className={styles.notice}>
+        <HaruLoader size="page" label="권한을 확인하는 중" />
+      </main>
+    )
   }
   if (me.isError) {
     const status = getHttpStatus(me.error)
@@ -53,7 +59,13 @@ export function AdminPage({ skipAuthCheck = false }: Props) {
 
 const GROUP_ORDER: AdminSection['group'][] = ['운영', '신고·채팅', '문의·공지', '결제', 'AI']
 
-function AdminLayout({ nickname }: { nickname: string }) {
+function AdminLayout({
+  nickname,
+  paymentsPreview,
+}: {
+  nickname: string
+  paymentsPreview?: ReactNode
+}) {
   const [searchParams] = useSearchParams()
   const current = findSection(searchParams.get('menu'))
 
@@ -103,7 +115,9 @@ function AdminLayout({ nickname }: { nickname: string }) {
         })}
       </nav>
 
-      <main className={styles.main}>{current.element}</main>
+      <main className={styles.main}>
+        {current.key === 'payments' && paymentsPreview ? paymentsPreview : current.element}
+      </main>
     </div>
   )
 }
