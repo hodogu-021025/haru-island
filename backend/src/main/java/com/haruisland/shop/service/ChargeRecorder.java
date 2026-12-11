@@ -1,5 +1,6 @@
 package com.haruisland.shop.service;
 
+import com.haruisland.auth.domain.UserStatus;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.time.AppTime;
 import com.haruisland.shop.domain.CurrencyLedger;
@@ -10,6 +11,7 @@ import com.haruisland.shop.domain.Wallet;
 import com.haruisland.shop.dto.ChargeResponse;
 import com.haruisland.shop.repository.CurrencyLedgerRepository;
 import com.haruisland.shop.repository.PaymentRepository;
+import com.haruisland.shop.repository.ShopUserRepository;
 import com.haruisland.shop.repository.WalletRepository;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +31,7 @@ public class ChargeRecorder {
     private final PaymentRepository paymentRepository;
     private final WalletRepository walletRepository;
     private final CurrencyLedgerRepository currencyLedgerRepository;
+    private final ShopUserRepository shopUserRepository;
     private final AppTime appTime;
 
     /**
@@ -57,12 +60,19 @@ public class ChargeRecorder {
         }
         Payment payment = paymentRepository.findById(paymentId).orElseThrow();
         // 가입 때 지갑이 함께 만들어지므로 없으면 데이터가 잘못된 것이다. 이때는 주문 상태도 함께 롤백되어 READY로 남는다.
-        Wallet wallet = walletRepository
-                .findByUserIdForUpdate(payment.getUserId())
-                .orElseThrow(() -> new IllegalStateException("지갑이 없는 회원: " + payment.getUserId()));
+        Wallet wallet =
+                walletRepository.findByUserIdForUpdate(payment.getUserId()).orElseThrow(() -> missingWallet(payment));
         wallet.charge(payment.getCurrencyAmount());
         currencyLedgerRepository.save(CurrencyLedger.charge(payment));
         return new ChargeResponse(payment.getOrderId(), payment.getCurrencyAmount(), wallet.getBalance());
+    }
+
+    private RuntimeException missingWallet(Payment payment) {
+        if (!shopUserRepository.existsByIdAndStatus(payment.getUserId(), UserStatus.WITHDRAWN)) {
+            return new IllegalStateException("지갑이 없는 회원: " + payment.getUserId());
+        }
+        log.error("탈퇴한 회원의 결제 승인, 토스 수동 취소 필요: orderId={}", payment.getOrderId());
+        return new BusinessException(ShopErrorCode.PAYMENT_CONFIRM_FAILED, "결제 승인 중 회원 탈퇴가 처리됐습니다. 결제 취소 확인이 필요합니다");
     }
 
     /** 토스가 승인을 거절한 주문을 FAILED로 남긴다 (READY일 때만). 재화는 넣지 않는다. */
