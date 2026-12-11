@@ -15,6 +15,7 @@ import {
   type InquiryStatus,
 } from './inquiryApi'
 import { useAdminStats } from './queries'
+import { useLeaveConfirmScroll } from './useLeaveConfirmScroll'
 import styles from './AdminInquiries.module.css'
 import common from './AdminPage.module.css'
 
@@ -71,16 +72,7 @@ export function AdminInquiries() {
   const dirty = dirtyAt !== null && dirtyAt === selected
   const leaveTo = leaveRequest && leaveRequest.from === selected ? leaveRequest : undefined
 
-  // 좁은 화면에서는 목록이 상세 위에 있어, 긴 목록의 위쪽 문의를 누르면 확인 바가 화면 밖(목록 아래)에 뜬다. 보이게 내려 준다.
-  const leaveConfirmRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!leaveTo) return
-    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-    leaveConfirmRef.current?.scrollIntoView({
-      block: 'nearest',
-      behavior: reduceMotion ? 'auto' : 'smooth',
-    })
-  }, [leaveTo])
+  const leaveConfirmRef = useLeaveConfirmScroll(leaveTo)
 
   const go = (id: number) => {
     setDirtyAt(null)
