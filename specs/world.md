@@ -28,7 +28,7 @@
 - 받은 좌표를 **접속자별 마지막 좌표**로 메모리에 저장합니다 (DB 저장 없음).
 - `userId`를 붙여 `/topic/island/{islandId}/move`로 전달합니다.
 - 이동 메시지의 `{islandId}`가 보낸 사람이 **지금 들어가 있는 섬**이 아니면 버립니다 ([섬 입장](island.md#island-enter)).
-- **한 사람의 이동은 초당 30번까지만** 저장·중계하고 넘는 것은 버립니다. 한꺼번에 몰려와도 30번까지는 받고, 그 뒤로는 초당 30번 꼴로 다시 받습니다. 프론트는 걷는 동안 초당 10번에 걷기·멈춤이 바뀔 때마다 한 번씩 더 보내서 1초에 N번 걷다 멈추면 최대 2N + 10번이므로, 키를 1초에 10번 넘게 누르지 않는 한 걸리지 않습니다 (20이면 6번에 걸려 버려진 마지막 멈춤 때문에 걷는 채로 멈춰 보일 수 있음). 그러면서 고친 클라이언트가 더 자주 보내도 섬 사람 모두에게 그대로 퍼지지 않습니다 (`IslandPresence.MOVE_PER_SECOND`). 연결은 끊지 않습니다.
+- **한 사람의 이동은 초당 30번까지만** 저장·중계하고 넘는 것은 버립니다. 한꺼번에 몰려와도 30번까지는 받고, 그 뒤로는 초당 30번 꼴로 다시 받습니다. 프론트는 걷는 동안 초당 10번에 걷기·멈춤이 바뀔 때마다 한 번씩 더 보내서 1초에 N번 걷다 멈추면 최대 2N + 10번이므로, 키를 1초에 10번 넘게 누르지 않는 한 걸리지 않습니다 (20이면 6번에 걸려 버려진 마지막 멈춤 때문에 걷는 채로 멈춰 보일 수 있음). 그러면서 고친 클라이언트가 더 자주 보내도 섬 사람 모두에게 그대로 퍼지지 않습니다 (`IslandPresence.MOVE_PER_SECOND`). 연결은 끊지 않습니다. 남은 횟수는 다른 섬으로 옮겨 들어가도 이어지고, 섬을 아주 떠날 때(서버가 끊음, 5초 퇴장 대기 끝)만 지웁니다. 옮길 때 지우면 두 섬을 번갈아 들어가는 것만으로 제한을 피할 수 있기 때문입니다.
 - 섬에 들어온 직후에는 그 섬 접속자 전원의 마지막 좌표를 한 번에 내려줘서, 새로 들어온 사람도 다른 사람 위치를 바로 볼 수 있게 합니다.
 - 서버는 `seq`로 거르지 않고 마지막에 받은 좌표를 저장합니다. 새로고침하면 프론트의 `seq`가 처음부터 다시 시작할 수 있어서, 서버가 거르면 그 사람의 이동이 한동안 막힙니다. 늦게 온 옛 좌표는 받는 쪽이 `seq`로 거릅니다.
 - 본문이 잘못되면(값 빠짐, 무한대 같은 숫자 아닌 좌표, `animState`가 대문자·밑줄 1~20자가 아님) 연결은 유지하고 `/user/queue/errors`로 `INVALID_INPUT`을 보냅니다.
@@ -61,6 +61,7 @@
 - `serverTime`은 서버 시각입니다. 프론트는 내 시계와의 차이를 기억해 AI 섬지기의 산책 위치를 계산합니다 (`world/sync/serverClock.ts`, [ai.md 섬지기 NPC](ai.md#ai-npc)). 스냅샷을 받기 전에는 내 시계를 씁니다.
 - `theme`은 그 섬에 적용한 섬 테마의 이름(상점 테마 코드 `asset_key`, 예: `sunset`)이고, `null`이면 기본 테마입니다. 섬 조회 응답의 `theme`과 같은 값이고, 서버는 들어올 때 `IslandFacade.themeName(islandId)`로 읽습니다. 들어온 뒤 바뀌면 presence 채널의 `THEME`으로 알립니다 ([아래](#presence)). 프론트가 모르는 이름(프론트가 더 오래된 배포)이면 기본 테마로 그립니다. 프론트는 스냅샷을 받기 전에는 섬 목록(`GET /api/islands/me`)의 `theme`으로 그리고, 받은 뒤에는 스냅샷과 `THEME`의 값으로 그립니다. 상점의 착용 아이템(아바타 꾸미기)은 [섬 꾸미기 설계](shop.md) 때 형식을 정해 넣습니다.
 - 멤버가 아닌 섬에 입장하려 하면 연결은 유지하고 `/user/queue/errors`로 `NOT_ISLAND_MEMBER`를 보냅니다. 섬에서 막 내보내져 화면이 아직 바뀌지 않았을 때처럼 정상 사용 중에도 생길 수 있기 때문입니다. 섬 채널(`/topic/island/{islandId}/...`) **구독**은 정상 프론트에서 생기지 않는 위반이라 ERROR로 연결을 닫습니다 ([에러 응답](errors.md#errors)).
+- 한 사람의 입장 메시지는 **10초에 10번**까지만 받습니다 ([호출 횟수 제한](rate-limit.md), `app.rate-limit.island-enter`). 넘으면 연결은 유지하고 `/user/queue/errors`로 `TOO_MANY_REQUESTS`를 보내며, 멤버 확인(DB)보다 먼저 셉니다. 입장마다 DB를 읽고 섬을 바꾸면 두 섬 사람 모두에게 `LEAVE`·`JOIN`이 가기 때문입니다. 정상 프론트는 연결마다 한 번에 스냅샷을 못 받았을 때 3초마다 다시 보내는 것이 전부라 걸리지 않고, 걸려도 다음 재시도가 다시 들어갑니다.
 - **스냅샷보다 먼저 온 `JOIN`·`LEAVE`는 버리지 않고 모아 두었다가, 스냅샷으로 목록을 만든 뒤 받은 순서대로 적용합니다.** 들어오는 사람은 presence 채널을 먼저 구독하고 있어서, 서버가 스냅샷을 만든 직후 다른 사람이 들어오면 그 사람의 `JOIN`이 스냅샷보다 먼저 도착할 수 있습니다. 스냅샷으로 목록을 덮어쓰기만 하면 그 사람이 빠집니다. `JOIN`·`LEAVE`는 같은 것을 두 번 적용해도 결과가 같아서(이미 있으면 그대로, 없으면 그대로) 스냅샷에 이미 반영된 것을 다시 적용해도 됩니다.
 - **다시 연결하면 항상 입장 메시지를 다시 보냅니다.** 5초 안에 다시 붙으면 서버는 그 섬에 있는 것으로 두는데, 입장을 보내지 않으면 스냅샷을 받지 못해 끊긴 사이의 변화를 놓칩니다.
 - 에러 큐의 `NOT_ISLAND_MEMBER`는 입장 거부와 채팅 보내기 거부([채팅](chat.md))가 같은 모양이라, 프론트는 **입장을 보내고 스냅샷을 기다리는 동안** 온 것만 보고 `GET /api/islands/me`에 그 섬이 없을 때만 들어갈 수 없게 된 섬으로 봅니다. 스냅샷을 받은 뒤 온 것은 다른 요청의 거부라 섬은 그대로입니다 (그 사이 내보내지면 close 4006이 옵니다).
@@ -186,7 +187,7 @@
 | 4003 | `REPLACED` | 같은 사용자의 새 연결이 들어옴 | 직접 교체 중인 연결이면 무시, 아니면 "다른 탭에서 접속 중입니다" 표시 (재연결 안 함) |
 | 4004 | `OTHER_DEVICE_LOGIN` | 다른 기기에서 로그인함 | "다른 기기에서 로그인되었습니다" + 로그인 화면 |
 | 4005 | `LOGGED_OUT` | 로그아웃, 재사용 감지, 강제 로그아웃(권한 회수·탈퇴) | 로그인 화면 |
-| 4006 | `ISLAND_ACCESS_REVOKED` | 섬에서 나감, 섬장이 내보냄, 또는 섬장 탈퇴로 섬이 지워짐 ([섬과 멤버](island.md#island)) | 내 섬으로 이동해 다시 연결. 섬 채널(`/topic/island/...`) 구독은 다시 걸지 않음 (어느 섬인지 오지 않아 모두 지움, 다시 보내면 `NOT_ISLAND_MEMBER`로 멈춤) |
+| 4006 | `ISLAND_ACCESS_REVOKED` | 섬에서 나감, 섬장이 내보냄, 또는 섬장 탈퇴로 섬이 지워짐 ([섬과 멤버](island.md#island)). reason은 `ISLAND_ACCESS_REVOKED:{islandId}`로 어느 섬인지 담음 | 다시 연결. 그 섬 채널(`/topic/island/{islandId}/...`) 구독만 다시 걸지 않음 (다시 보내면 `NOT_ISLAND_MEMBER`로 멈춤). 그 섬을 보고 있었으면 내 섬으로 이동하고, 다른 섬을 보고 있었으면(옮기는 중 남은 구독) 그 섬에 그대로 있으면서 내 섬 목록만 다시 받음. reason에 섬 번호가 없으면 섬 채널 구독을 모두 지우고 지금 섬을 잃은 것으로 봄 |
 | 4007 | `ACCOUNT_SUSPENDED` | 관리자가 계정을 정지함 ([관리자](admin.md#admin)) | 정지 안내 + 로그인 화면 (재연결 안 함) |
 | 4008 | `FORCE_DISCONNECTED` | 관리자가 접속을 강제로 종료함 ([강제 접속 종료](admin.md#force-logout)). 로그인은 유지 | "관리자에 의해 접속이 종료되었습니다" 표시 (재연결 안 함, 새로고침하면 다시 접속) |
 
@@ -198,7 +199,7 @@ STOMP ERROR 프레임을 보낸 직후 서버가 바로 세션을 닫으면, ERR
 
 | 상황 | 전달 방식 |
 |---|---|
-| 연결 중에 서버가 끊음 (`TOKEN_EXPIRED`, `REPLACED`, `OTHER_DEVICE_LOGIN`, `LOGGED_OUT`, `ISLAND_ACCESS_REVOKED`, `ACCOUNT_SUSPENDED`, `FORCE_DISCONNECTED`) | **WebSocket close 프레임의 코드(4001~4008)와 reason**에 담아 `session.close(new CloseStatus(4003, "REPLACED"))`처럼 닫습니다. close 프레임은 연결의 마지막 프레임이라 앞의 메시지보다 먼저 사라지지 않고, 프론트는 `onWebSocketClose(event)`의 `event.code`로 바로 읽습니다 |
+| 연결 중에 서버가 끊음 (`TOKEN_EXPIRED`, `REPLACED`, `OTHER_DEVICE_LOGIN`, `LOGGED_OUT`, `ISLAND_ACCESS_REVOKED`, `ACCOUNT_SUSPENDED`, `FORCE_DISCONNECTED`) | **WebSocket close 프레임의 코드(4001~4008)와 reason**에 담아 `session.close(new CloseStatus(4003, "REPLACED"))`처럼 닫습니다. close 프레임은 연결의 마지막 프레임이라 앞의 메시지보다 먼저 사라지지 않고, 프론트는 `onWebSocketClose(event)`의 `event.code`로 바로 읽습니다. 대상이 필요한 사유(4006의 섬)는 reason에 `사유:대상`으로 붙이고 프론트는 `event.reason`의 `:` 뒤를 읽습니다 (close reason은 123바이트까지) |
 | CONNECT 거부 (`TOKEN_EXPIRED`, `TOKEN_INVALID`, `ACCOUNT_SUSPENDED`) | `ChannelInterceptor`에서 예외를 던지면 Spring이 ERROR 프레임을 보내고 연결을 닫습니다. `StompSubProtocolErrorHandler`를 커스텀해서 ERROR 프레임의 `message` 헤더에 사유 코드를 넣습니다 |
 
 프론트는 ERROR 프레임(`onStompError`)과 close 이벤트(`onWebSocketClose`) **둘 다** 처리하고, 먼저 받은 사유 코드를 씁니다. ERROR 프레임을 받으면 서버가 닫기를 기다리지 않고 스스로 연결을 정리합니다.
@@ -258,7 +259,7 @@ DISCONNECT 발생 (프론트 종료, 네트워크 끊김, 서버가 닫음)
 
 - 다른 기능이 연결을 끊을 때는 **`WorldFacade.disconnect(userId, 사유)`만** 부릅니다. 쓸 수 있는 사유는 `OTHER_DEVICE_LOGIN`·`LOGGED_OUT`(로그인), `ACCOUNT_SUSPENDED`·`FORCE_DISCONNECTED`(관리자)입니다. 만료·교체·토큰 오류는 world가 스스로 판단하고, 섬 접근이 없어진 경우(`ISLAND_ACCESS_REVOKED`)는 아래 `revokeIslandAccess`로만 끊으므로 넘기면 거부합니다. 섬에 들어가 있었으면 퇴장 대기 없이 바로 `LEAVE`가 갑니다 (연결이 이미 끊겨 퇴장 대기 중이어도). 연결도 섬도 없으면 아무 일도 하지 않습니다.
 - 섬에서 나감·내보내짐·섬 삭제(섬장 탈퇴, 남은 섬원마다)는 **`WorldFacade.revokeIslandAccess(userId, islandId)`**를 부릅니다. 그 섬에 들어가 있거나 **그 섬 채널(`/topic/island/{islandId}/...`)을 구독 중이면** 4006으로 닫고 바로 `LEAVE`, 연결이 끊겨 퇴장 대기 중인데 그 섬에 있었으면 바로 `LEAVE`이고 `true`를 돌려줍니다. 다른 섬에 들어가 있으면서 이 섬 채널을 구독 중일 수 있어서(입장 전 구독, 화면 전환 중) 구독도 봅니다. 둘 다 아니면 아무것도 하지 않고 `false` → 부르는 쪽이 알림을 보냅니다 ([섬 나가기·내보내기](island.md)). 확인과 끊기는 세션 매핑 잠금 안에서 한 번에 합니다.
-- 구독 검사를 통과한 직후 구독이 등록되기 전에 나감·내보내짐이 커밋되면 위 확인이 그 구독을 보지 못합니다. 그래서 섬 채널 구독이 브로커에 올라간 뒤(`SessionSubscribeEvent`) 한 번 더 멤버인지 보고, 아니면 그 연결을 4006으로 닫습니다 (`world/service/IslandSubscribeRecheck`).
+- 구독 검사를 통과한 직후 구독이 등록되기 전에 나감·내보내짐이 커밋되면 위 확인이 그 구독을 보지 못합니다. 그래서 섬 채널 구독이 브로커에 올라간 뒤(`SessionSubscribeEvent`) 한 번 더 멤버인지 보고, 아니면 그 연결을 4006(구독한 섬 번호를 붙여)으로 닫습니다 (`world/service/IslandSubscribeRecheck`).
   - 섬 입장은 멤버 확인과 섬에 넣기 사이에 틈이 있어, 그 사이에 내보내기가 커밋되면 `revokeIslandAccess`가 아직 섬에 없는 사람으로 보고 지나갑니다. 그래서 입장은 넣은 뒤 멤버인지 한 번 더 보고, 아니면 스스로 `revokeIslandAccess`를 부릅니다.
 - 이것을 부르는 곳은 world의 `IslandRemovalListener`입니다. 섬 기능이 소속을 지운 트랜잭션에서 낸 `IslandMemberRemovedEvent`를 **커밋 뒤에**(`AFTER_COMMIT`) 받아 `revokeIslandAccess`를 부르고, `false`면 그 사람에게 `/user/queue/notifications`로 아래 알림을 보냅니다. 접속 중이 아니면 아무 일도 일어나지 않고, 다음에 섬 목록을 불러올 때 반영됩니다. 보내기에 실패해도 로그만 남깁니다 (섬장 탈퇴 때 남은 섬원마다 오므로 한 사람의 실패가 나머지를 막지 않게).
 

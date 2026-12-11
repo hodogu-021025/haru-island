@@ -6,7 +6,8 @@ import { StompConnectionManager, type MessageHandler, type StompAuth } from './s
  * - 로그인 기능이 로그인 뒤 startStomp(토큰 꺼내기·재발급 방법)를 부르고, 로그아웃 때 stopStomp()를 부른다.
  * - 기능은 subscribe / publish만 쓴다. 재연결되어도 구독은 이어진다.
  * - 연결이 멈춘 이유(로그인 필요, 다른 탭 등)는 useStompStatus로 읽고, 화면 이동·안내는 앱이 정한다.
- * - 섬 접근이 없어져(notice ISLAND_ACCESS_REVOKED) 다시 연결할 때는 섬 채널(/topic/island/...) 구독을 다시 걸지 않는다. 화면이 내 섬으로 이동해 새로 구독한다.
+ * - 섬 접근이 없어져(notice ISLAND_ACCESS_REVOKED, 빠진 섬은 noticeIslandId) 다시 연결할 때는 그 섬 채널(/topic/island/{id}/...) 구독을
+ *   다시 걸지 않는다. 다른 섬의 구독은 이어진다. 지금 보던 섬이면 화면이 내 섬으로 이동해 새로 구독한다.
  * - 로그아웃(stopStomp)하면 기억한 구독을 모두 비운다.
  *
  * 예: const off = subscribe('/topic/island/3/presence', (body) => { ... }); 화면이 사라질 때 off()

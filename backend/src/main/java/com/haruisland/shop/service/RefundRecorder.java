@@ -29,6 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class RefundRecorder {
 
+    record RefundAttempt(Payment payment, long number) {}
+
     private final PaymentRepository paymentRepository;
     private final WalletRepository walletRepository;
     private final CurrencyLedgerRepository currencyLedgerRepository;
@@ -45,13 +47,13 @@ public class RefundRecorder {
      *     잔액이 모자라면 {@code 409 REFUND_NOT_ALLOWED}
      */
     @Transactional
-    public void start(Long adminId, Long paymentId, String reason) {
+    public RefundAttempt start(Long adminId, Long paymentId, String reason) {
         Payment payment = paymentRepository
                 .findByIdForUpdate(paymentId)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
         PaymentStatus status = payment.getStatus();
         if (status == PaymentStatus.REFUNDING) {
-            return;
+            return new RefundAttempt(payment, rollbackCount(payment));
         }
         if (status == PaymentStatus.CANCELED) {
             throw new BusinessException(ShopErrorCode.REFUND_NOT_ALLOWED, "이미 환불한 결제입니다");
@@ -72,6 +74,7 @@ public class RefundRecorder {
             throw new IllegalStateException("환불을 시작하지 못함: paymentId=" + paymentId);
         }
         adminFacade.recordAction(adminId, AdminActionType.REFUND, AdminTargetType.PAYMENT, paymentId, reason);
+        return new RefundAttempt(payment, rollbackCount(payment));
     }
 
     /**
@@ -108,8 +111,7 @@ public class RefundRecorder {
     }
 
     /** 이 결제의 환불을 되돌린 횟수(REFUND_ROLLBACK 내역 수). 환불 시도 번호로 멱등키를 만들고, 되돌릴 때 같은 시도인지 확인한다. */
-    @Transactional(readOnly = true)
-    public long rollbackCount(Payment payment) {
+    private long rollbackCount(Payment payment) {
         return currencyLedgerRepository.countByUserIdAndPaymentIdAndReason(
                 payment.getUserId(), payment.getId(), LedgerReason.REFUND_ROLLBACK);
     }

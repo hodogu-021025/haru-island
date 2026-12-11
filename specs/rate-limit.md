@@ -16,6 +16,7 @@
 | 신고·문의 작성 (weenybeeny03, Leedong77) | 사용자 | 1시간에 10건 | `429 TOO_MANY_REQUESTS` |
 | 재화 충전 주문 만들기 (Leedong77) | 사용자 | 1분에 10회 | `429 TOO_MANY_REQUESTS` |
 | 채팅 연속 전송 (weenybeeny03) | 사용자 | 10초에 10회 (대화 속도나 연타로는 안 걸리고 도배는 막는 선) | 연결은 유지하고 `/user/queue/errors`로 `TOO_MANY_REQUESTS` |
+| 섬 입장 메시지 (kpj9218) | 사용자 | 10초에 10회 (연결마다 한 번, 스냅샷을 못 받으면 3초마다 다시 보내는 정상 프론트는 안 걸림) | 연결은 유지하고 `/user/queue/errors`로 `TOO_MANY_REQUESTS` ([world.md](world.md)) |
 
 한도는 시작값이고, 숫자는 설정(`app.*`)으로 빼서 코드를 고치지 않고 바꿀 수 있게 합니다.
 

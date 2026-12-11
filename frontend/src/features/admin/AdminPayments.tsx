@@ -10,6 +10,7 @@ import { useSearchParams } from 'react-router'
 import { getApiError, getHttpStatus } from '@/shared/api'
 import { HaruLoader } from '@/shared/ui'
 import { adminKeys, useAdminMe } from './queries'
+import { isWalletAdjustmentUncertain } from './walletAdjustmentRequest'
 import {
   LEDGER_LABELS,
   PAYMENT_STATUS_LABELS,
@@ -177,7 +178,9 @@ function PaymentTab({ api, onMember }: { api: PaymentApi; onMember: (id: number)
           hasMore={query.hasNextPage}
           error={query.isError}
           onMore={() => void query.fetchNextPage()}
-          onRetry={() => void query.refetch()}
+          onRetry={() =>
+            void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())
+          }
         />
         {refundResult && (
           <p role="status">
@@ -194,7 +197,7 @@ function PaymentTab({ api, onMember }: { api: PaymentApi; onMember: (id: number)
             api={api}
             onMember={() => onMember(selected.userId)}
             onRefund={(result) => setRefundResult({ orderId: selected.orderId, status: result })}
-            canChange={!query.isError}
+            canChange={!query.isError || query.isFetchNextPageError}
           />
         ) : (
           <p className={common.hint}>목록에서 결제를 고르면 주문 정보를 볼 수 있어요.</p>
@@ -381,7 +384,9 @@ function WalletTab({
           hasMore={members.hasNextPage}
           error={members.isError}
           onMore={() => void members.fetchNextPage()}
-          onRetry={() => void members.refetch()}
+          onRetry={() =>
+            void (members.isFetchNextPageError ? members.fetchNextPage() : members.refetch())
+          }
         />
       </section>
       <section
@@ -421,7 +426,7 @@ function WalletDetail({ api, memberId }: { api: PaymentApi; memberId: number }) 
   const pending = useIsMutating({ mutationKey, exact: true }) > 0
   const adjust = useMutation({
     mutationKey,
-    mutationFn: (input: WalletAdjustment) => api.adjust(memberId, input),
+    mutationFn: (input: WalletAdjustment) => api.adjust(memberId, input, me.data?.id),
     onSuccess: (result) => {
       client.setQueryData<typeof wallet.data>(
         [...walletKey, memberId],
@@ -444,7 +449,13 @@ function WalletDetail({ api, memberId }: { api: PaymentApi; memberId: number }) 
   const entries = wallet.data?.pages.flatMap((page) => page.entries) ?? []
   const quantity = Number(amount)
   const quantityValid = /^\d+$/.test(amount) && quantity >= 1 && quantity <= 1_000_000
-  const tooMuch = kind === 'revoke' && first !== undefined && quantity > first.balance
+  const uncertain = adjust.isError && isWalletAdjustmentUncertain(adjust.error)
+  const retrying =
+    uncertain &&
+    adjust.variables?.kind === kind &&
+    adjust.variables?.amount === quantity &&
+    adjust.variables?.reason === reason.trim()
+  const tooMuch = kind === 'revoke' && first !== undefined && quantity > first.balance && !retrying
   const ownWallet = me.data?.id === memberId
   const unavailable = getHttpStatus(wallet.error) === 404
 
@@ -473,7 +484,7 @@ function WalletDetail({ api, memberId }: { api: PaymentApi; memberId: number }) 
               onCancel={() => setKind(undefined)}
               onConfirm={() => adjust.mutate({ kind, amount: quantity, reason: reason.trim() })}
               pending={pending}
-              disabled={!quantityValid || tooMuch || !member.isSuccess || wallet.isError}
+              disabled={!quantityValid || tooMuch || !member.isSuccess || wallet.isRefetchError}
             >
               <label className={common.field}>
                 수량 (1~1,000,000)
@@ -492,7 +503,7 @@ function WalletDetail({ api, memberId }: { api: PaymentApi; memberId: number }) 
                   type="button"
                   key={action}
                   className={common.button}
-                  disabled={pending || !member.isSuccess || wallet.isError}
+                  disabled={pending || !member.isSuccess || wallet.isRefetchError}
                   onClick={() => {
                     adjust.reset()
                     setAmount('')
@@ -507,7 +518,12 @@ function WalletDetail({ api, memberId }: { api: PaymentApi; memberId: number }) 
           )}
           {adjust.isError && (
             <p className={common.errorText} role="alert">
-              {errorMessage(adjust.error, '재화를 변경하지 못했어요. 잔액과 내역을 확인해 주세요.')}
+              {uncertain
+                ? '결과를 확인하지 못했어요. 수량과 사유를 그대로 두고 다시 실행하면 같은 요청을 확인합니다.'
+                : errorMessage(
+                    adjust.error,
+                    '재화를 변경하지 못했어요. 잔액과 내역을 확인해 주세요.',
+                  )}
             </p>
           )}
           {adjust.isSuccess && <p role="status">재화 내역을 반영했어요.</p>}
@@ -551,7 +567,9 @@ function WalletDetail({ api, memberId }: { api: PaymentApi; memberId: number }) 
           hasMore={wallet.hasNextPage}
           error={wallet.isError}
           onMore={() => void wallet.fetchNextPage()}
-          onRetry={() => void wallet.refetch()}
+          onRetry={() =>
+            void (wallet.isFetchNextPageError ? wallet.fetchNextPage() : wallet.refetch())
+          }
         />
       )}
     </>
@@ -599,7 +617,13 @@ function ConfirmAction({
           <button type="button" className={common.button} onClick={onCancel}>
             취소
           </button>
-          <button type="button" className={common.button} disabled={!canSubmit} onClick={onConfirm}>
+          <button
+            type="button"
+            className={`${common.button} ${styles.confirmButton}`}
+            disabled={!canSubmit}
+            aria-busy={pending}
+            onClick={onConfirm}
+          >
             {pending ? <HaruLoader size="inline" label="처리하는 중" /> : title + ' 실행'}
           </button>
         </div>

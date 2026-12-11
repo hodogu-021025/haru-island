@@ -15,6 +15,7 @@ import {
   type InquiryStatus,
 } from './inquiryApi'
 import { useAdminStats } from './queries'
+import { useLeaveConfirmScroll } from './useLeaveConfirmScroll'
 import styles from './AdminInquiries.module.css'
 import common from './AdminPage.module.css'
 
@@ -71,16 +72,7 @@ export function AdminInquiries() {
   const dirty = dirtyAt !== null && dirtyAt === selected
   const leaveTo = leaveRequest && leaveRequest.from === selected ? leaveRequest : undefined
 
-  // 좁은 화면에서는 목록이 상세 위에 있어, 긴 목록의 위쪽 문의를 누르면 확인 바가 화면 밖(목록 아래)에 뜬다. 보이게 내려 준다.
-  const leaveConfirmRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!leaveTo) return
-    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-    leaveConfirmRef.current?.scrollIntoView({
-      block: 'nearest',
-      behavior: reduceMotion ? 'auto' : 'smooth',
-    })
-  }, [leaveTo])
+  const leaveConfirmRef = useLeaveConfirmScroll(leaveTo)
 
   const go = (id: number) => {
     setDirtyAt(null)
@@ -180,7 +172,7 @@ function InquiryList({ status, selectedId, onSelect }: InquiryListProps) {
       </p>
     )
   }
-  if (inquiries.isError) {
+  if (inquiries.isError && items.length === 0) {
     return (
       <div className={common.errorRow} role="alert">
         <p className={common.errorText}>문의 목록을 불러오지 못했어요.</p>
@@ -224,15 +216,34 @@ function InquiryList({ status, selectedId, onSelect }: InquiryListProps) {
           </li>
         ))}
       </ul>
-      {inquiries.hasNextPage && (
+      {inquiries.isError && (
+        <p className={common.errorText} role="alert">
+          {inquiries.isFetchNextPageError
+            ? '다음 목록을 불러오지 못했어요.'
+            : '목록을 새로 받지 못했어요.'}
+        </p>
+      )}
+      {inquiries.isRefetchError && (
+        <button
+          type="button"
+          className={common.button}
+          disabled={inquiries.isFetching}
+          onClick={() => void inquiries.refetch()}
+        >
+          목록 다시 불러오기
+        </button>
+      )}
+      {inquiries.hasNextPage && !inquiries.isRefetchError && (
         <button
           type="button"
           className={common.button}
           onClick={() => void inquiries.fetchNextPage()}
-          disabled={inquiries.isFetchingNextPage}
+          disabled={inquiries.isFetching}
         >
           {inquiries.isFetchingNextPage ? (
             <HaruLoader size="inline" label="불러오는 중" />
+          ) : inquiries.isFetchNextPageError ? (
+            '다음 목록 다시 시도'
           ) : (
             '더 보기'
           )}
