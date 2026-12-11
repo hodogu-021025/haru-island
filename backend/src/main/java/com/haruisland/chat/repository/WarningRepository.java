@@ -11,4 +11,7 @@ public interface WarningRepository extends JpaRepository<Warning, Long> {
 
     /** 아직 확인하지 않은 경고 (로그인 후 배너). 최근 것부터. */
     List<Warning> findByUserIdAndConfirmedAtIsNullOrderByIdDesc(Long userId);
+
+    /** 내 경고 전부, 최근 것부터. 3회면 정지라 사람당 몇 건뿐이어서 페이징하지 않는다. */
+    List<Warning> findByUserIdOrderByIdDesc(Long userId);
 }
