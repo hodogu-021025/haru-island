@@ -88,6 +88,7 @@ public class RefundRecorder {
     @Transactional
     public void complete(Long paymentId) {
         if (paymentRepository.markCanceledIfRefunding(paymentId, appTime.now()) == 1) {
+            log.info("환불 완료 (토스 결제 취소): paymentId={}", paymentId);
             return;
         }
         Payment payment = paymentRepository.findByIdForUpdate(paymentId).orElseThrow();
@@ -133,6 +134,7 @@ public class RefundRecorder {
         if (rollbackCount(payment) != attempt || paymentRepository.markDoneIfRefunding(paymentId, appTime.now()) == 0) {
             return false;
         }
+        log.info("토스가 취소를 거절해 환불을 되돌림: paymentId={}, attempt={}", paymentId, attempt);
         walletRepository
                 .findByUserIdForUpdate(payment.getUserId())
                 .ifPresentOrElse(

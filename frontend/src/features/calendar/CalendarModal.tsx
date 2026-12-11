@@ -39,6 +39,8 @@ export type CalendarModalProps = {
    * AI 섬지기가 422·429·503으로 실패했을 때 인식한 글자를 넘기는 "일반 일정 추가 화면"이다 (specs/ai.md).
    */
   newScheduleTitle?: string
+  /** 처음 보여 줄 날짜('YYYY-MM-DD'). 그 날이 든 달을 연다. 없으면 오늘. AI 섬지기의 일정 조회 결과에서 넘어올 때 쓴다. */
+  initialDate?: string
 }
 
 /**
@@ -78,6 +80,10 @@ function saveShowRecords(value: boolean) {
 
 /** 이 너비보다 좁으면 입력 화면이 달력 아래에 열린다 (CalendarModal.module.css의 .body). */
 const NARROW_QUERY = '(width < 840px)'
+
+// FullCalendar에 넘기는 고정 옵션. 컴포넌트 안에서 만들면 다시 그릴 때마다 새 배열·객체가 되어 옵션이 바뀐 것으로 본다.
+const CALENDAR_PLUGINS = [dayGridPlugin, interactionPlugin]
+const HEADER_TOOLBAR = { left: 'prev,next today', center: 'title', right: '' }
 
 function toEvent(schedule: Schedule): EventInput {
   return {
@@ -120,7 +126,12 @@ function editorKey(editor: Editor | null): string {
   }
 }
 
-function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarModalProps, 'open'>) {
+function CalendarPanel({
+  islandId,
+  onClose,
+  newScheduleTitle,
+  initialDate,
+}: Omit<CalendarModalProps, 'open'>) {
   const headingId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
   useDialogFocus(panelRef)
@@ -404,11 +415,12 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
             )}
             <FullCalendar
               ref={calendarRef}
-              plugins={[dayGridPlugin, interactionPlugin]}
+              plugins={CALENDAR_PLUGINS}
               initialView="dayGridMonth"
+              initialDate={initialDate}
               locale={koLocale}
               height="auto"
-              headerToolbar={{ left: 'prev,next today', center: 'title', right: '' }}
+              headerToolbar={HEADER_TOOLBAR}
               dayMaxEvents={3}
               // 내 일정·남의 일정 색이 보이도록 하루 안의 시간 일정도 띠로 그린다.
               eventDisplay="block"

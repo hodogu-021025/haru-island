@@ -35,7 +35,8 @@ export type AiWindowProps = {
    * 캘린더 모달을 연다 (newScheduleTitle 없이, 이번 주가 보이는 처음 화면). 일정 조회 답의 [캘린더에서 보기]와,
    * 조회가 422·429·503으로 실패했을 때 쓴다. 부른 뒤 AI 창은 스스로 닫힌다. 넘기지 않으면 [캘린더에서 보기]를 숨기고 안내만 보여 준다.
    */
-  onOpenCalendar?: () => void
+  /** 캘린더 모달을 연다. from('YYYY-MM-DD')이 있으면 그 날이 든 달을 보여 준다. */
+  onOpenCalendar?: (from?: string) => void
 }
 
 /**
@@ -55,6 +56,14 @@ function readNoticeConfirmed(): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * 실패했을 때 일정 제목으로 넘기는 글자. 서버가 줄바꿈 든 제목을 400으로 막으므로
+ * 초안 제목처럼 공백 하나로 바꾼다 (specs/ai.md).
+ */
+function toFallbackTitle(input: string): string {
+  return input.replace(/(?:\r\n|[\n\v\f\r\u0085\u2028\u2029])+/g, ' ').trim()
 }
 
 type Step =
@@ -124,7 +133,7 @@ function AiWindowPanel({
         }
         // 실패해도 말한 내용은 버리지 않는다: 일반 일정 추가 화면에 제목으로 넣어 둔다.
         if (onFallbackToScheduleForm) {
-          onFallbackToScheduleForm(input)
+          onFallbackToScheduleForm(toFallbackTitle(input))
           onClose()
           return
         }
@@ -158,9 +167,10 @@ function AiWindowPanel({
   }
 
   // [캘린더에서 보기]
+  // 조회한 기간이 든 달을 보여 준다 ("다음 달 일정"을 물었는데 이번 달이 열리지 않게).
   const openCalendar = () => {
     if (!onOpenCalendar) return
-    onOpenCalendar()
+    onOpenCalendar(step.name === 'answer' ? step.result.from : undefined)
     onClose()
   }
 

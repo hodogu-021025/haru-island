@@ -33,6 +33,7 @@ export function DevPage() {
     queryClient.removeQueries({ queryKey: ['schedules'] })
     queryClient.removeQueries({ queryKey: ['trips'] })
     queryClient.removeQueries({ queryKey: dailyRecordKeys.all })
+    queryClient.removeQueries({ queryKey: ['trips'] })
     return () => {
       delete apiClient.defaults.headers.common.Authorization
     }

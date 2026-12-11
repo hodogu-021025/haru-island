@@ -73,6 +73,10 @@ public class RateLimiter {
      * <p>한도를 넘은 시도는 막기만 하고 차단 표시를 걸지 않는다. 차단은 실제로 틀렸을 때만 건다 ({@link #RECORD_FAILURE_SCRIPT}). 그래서
      * 동시에 온 요청 중 하나가 맞는 비밀번호면 횟수를 지우고 그대로 쓸 수 있다.
      *
+     * <p>한도에 닿는 시도({@code count == limit})에서 시도 횟수의 TTL을 다시 건다. 첫 시도에 건 TTL이 거의 끝났을 때 마지막 시도가 오면, 비밀번호를
+     * 확인하는 사이 키가 만료돼 {@link #RECORD_FAILURE_SCRIPT}가 0을 읽고 차단을 걸지 못하기 때문이다. 한도를 넘은 시도에서는 다시 걸지 않는다 (막힌
+     * 요청을 계속 보내 남의 계정 잠금을 늘리지 못하게).
+     *
      * <p>KEYS[1] 시도 횟수, KEYS[2] 차단 표시. ARGV[1] window(ms), ARGV[2] limit.
      */
     private static final RedisScript<Long> TRY_ATTEMPT_SCRIPT = RedisScript.of("""
@@ -80,7 +84,7 @@ public class RateLimiter {
               return 0
             end
             local count = redis.call('INCR', KEYS[1])
-            if count == 1 then
+            if count == 1 or count == tonumber(ARGV[2]) then
               redis.call('PEXPIRE', KEYS[1], ARGV[1])
             end
             if count > tonumber(ARGV[2]) then

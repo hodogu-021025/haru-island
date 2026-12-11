@@ -5,6 +5,7 @@ import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
 import com.haruisland.common.ratelimit.RateLimitProperties;
 import com.haruisland.common.ratelimit.RateLimiter;
+import com.haruisland.common.text.Nicknames;
 import com.haruisland.common.time.AppTime;
 import com.haruisland.island.domain.Island;
 import com.haruisland.island.domain.IslandErrorCode;
@@ -24,7 +25,6 @@ import com.haruisland.island.repository.IslandMemberRepository;
 import com.haruisland.island.repository.IslandRepository;
 import com.haruisland.island.repository.IslandUserRepository;
 import com.haruisland.shop.ShopFacade;
-import java.text.Normalizer;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -77,7 +77,7 @@ public class IslandInviteService {
     public SentInviteResponse invite(Long islandId, Long userId, String nickname) {
         Island island = rules.lockOwnedIsland(islandId, userId);
         User invitee = userRepository
-                .findByNicknameIgnoreCase(normalize(nickname))
+                .findByNicknameIgnoreCase(Nicknames.normalize(nickname))
                 .orElseThrow(() -> new BusinessException(IslandErrorCode.USER_NOT_FOUND));
         userRepository.lockAll(List.of(userId, invitee.getId()));
 
@@ -130,7 +130,7 @@ public class IslandInviteService {
         return new SentInviteListResponse(items, link);
     }
 
-    /** 대기 중 초대를 취소한다. 섬장만. 이미 처리된 초대면 410 INVITE_EXPIRED. */
+    /** 대기 중 초대를 취소한다. 섬장만. 이미 처리됐거나 만료된 초대면 410 INVITE_EXPIRED. */
     @Transactional
     public void cancel(Long islandId, Long inviteId, Long userId) {
         rules.requireOwner(islandId, userId);
@@ -138,7 +138,8 @@ public class IslandInviteService {
                 .findByIdForUpdate(inviteId)
                 .filter(found -> found.getIsland().getId().equals(islandId))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
-        if (!invite.isPending()) {
+        // 대기 중이어도 만료 시각이 지났으면 이미 끝난 초대다 (specs/errors.md INVITE_EXPIRED: 만료·취소·폐기).
+        if (!invite.isValidAt(appTime.now())) {
             throw new BusinessException(IslandErrorCode.INVITE_EXPIRED);
         }
         invite.cancel();
@@ -197,14 +198,15 @@ public class IslandInviteService {
         return joined;
     }
 
-    /** 초대를 거절한다. 이미 처리된 초대면 410 INVITE_EXPIRED. */
+    /** 초대를 거절한다. 이미 처리됐거나 만료된 초대면 410 INVITE_EXPIRED. */
     @Transactional
     public void decline(Long inviteId, Long userId) {
         findMyInvite(inviteId, userId);
         IslandInvite invite = inviteRepository
                 .findByIdForUpdate(inviteId)
                 .orElseThrow(() -> new BusinessException(IslandErrorCode.INVITE_EXPIRED));
-        if (!invite.isPending()) {
+        // 대기 중이어도 만료 시각이 지났으면 이미 끝난 초대다 (specs/errors.md INVITE_EXPIRED: 만료·취소·폐기).
+        if (!invite.isValidAt(appTime.now())) {
             throw new BusinessException(IslandErrorCode.INVITE_EXPIRED);
         }
         invite.decline();
@@ -230,10 +232,5 @@ public class IslandInviteService {
                 row.user().displayName(),
                 memberCount,
                 invite.getExpiresAt());
-    }
-
-    /** 가입 때와 같은 모양으로 비교한다: 앞뒤 공백 제거, 유니코드 NFC 정규화. */
-    private static String normalize(String nickname) {
-        return Normalizer.normalize(nickname.strip(), Normalizer.Form.NFC);
     }
 }

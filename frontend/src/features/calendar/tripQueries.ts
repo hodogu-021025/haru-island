@@ -69,7 +69,15 @@ export function useDeleteTrip(islandId: number) {
   return useMutation({
     mutationKey: calendarMutationKey(islandId),
     mutationFn: (tripId: number) => deleteTrip(islandId, tripId),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: tripKeys.island(islandId) }),
+    // 지운 여행의 상세는 다시 불러오지 않고 캐시에서 뺀다. tripKeys.island로 무효화하면 열려 있는 상세가 404를 받아
+    // 지운 사람에게 "이 여행은 지워졌어요" 화면이 잠깐 보이고, 화면 전환(onDeleted)도 그 요청이 끝날 때까지 늦어진다.
+    onSuccess: (_data, tripId) =>
+      queryClient.removeQueries({ queryKey: tripKeys.detail(islandId, tripId) }),
+    // 실패하면(이미 지워짐 등) 열린 상세까지 다시 불러온다.
+    onSettled: (_data, error) =>
+      queryClient.invalidateQueries({
+        queryKey: error ? tripKeys.island(islandId) : [...tripKeys.island(islandId), 'list'],
+      }),
   })
 }
 

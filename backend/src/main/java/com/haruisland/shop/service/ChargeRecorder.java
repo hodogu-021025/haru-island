@@ -64,11 +64,14 @@ public class ChargeRecorder {
                 walletRepository.findByUserIdForUpdate(payment.getUserId()).orElseThrow(() -> missingWallet(payment));
         wallet.charge(payment.getCurrencyAmount());
         currencyLedgerRepository.save(CurrencyLedger.charge(payment));
+        log.info("재화 충전 승인: paymentId={}, amount={}", paymentId, payment.getCurrencyAmount());
         return new ChargeResponse(payment.getOrderId(), payment.getCurrencyAmount(), wallet.getBalance());
     }
 
     private RuntimeException missingWallet(Payment payment) {
         if (!shopUserRepository.existsByIdAndStatus(payment.getUserId(), UserStatus.WITHDRAWN)) {
+            // 토스에서는 돈이 나갔는데 재화를 넣을 곳이 없다. 토스에서 직접 취소할 수 있게 주문을 남긴다.
+            log.error("토스 승인은 됐지만 지갑이 없어 재화를 넣지 못함: paymentId={}, orderId={}", payment.getId(), payment.getOrderId());
             return new IllegalStateException("지갑이 없는 회원: " + payment.getUserId());
         }
         log.error("탈퇴한 회원의 결제 승인, 토스 수동 취소 필요: orderId={}", payment.getOrderId());

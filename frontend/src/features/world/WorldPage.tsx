@@ -78,7 +78,7 @@ export function WorldPage() {
   useIsland(island.other?.islandId ?? null)
   const [openWindow, setOpenWindow] = useState<OpenWindow | null>(null)
   const openCalendar = useCallback(
-    (newScheduleTitle?: string) => setOpenWindow({ kind: 'calendar', newScheduleTitle }),
+    (request: CalendarRequest = {}) => setOpenWindow({ kind: 'calendar', ...request }),
     [],
   )
   // 창을 열 때 초점이 있던 곳(누른 버튼). 닫으면 거기로 돌려준다: 키보드로 쓰는 사람이 자리를 잃지 않게.

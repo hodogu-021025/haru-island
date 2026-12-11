@@ -1,6 +1,6 @@
 package com.haruisland.calendar.dto;
 
-import jakarta.validation.constraints.NotBlank;
+import com.haruisland.common.validation.NotBlankText;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -12,7 +12,9 @@ import java.time.LocalDate;
  * endDate}만 보낸다. 끝은 포함하지 않는다. 쌍이 맞지 않으면 서비스가 {@code 400 INVALID_INPUT}으로 거부한다.
  */
 public record ScheduleRequest(
-        @NotBlank(message = "일정 제목을 입력해 주세요") @ScheduleTitle String title,
+        @NotBlankText(message = "일정 제목을 입력해 주세요") @ScheduleTitle
+        String title,
+
         @NotNull(message = "하루 종일 여부를 골라 주세요") Boolean allDay,
         Instant startAt,
         Instant endAt,

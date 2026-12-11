@@ -2,6 +2,7 @@ package com.haruisland.auth.domain;
 
 import com.haruisland.common.jpa.BaseTimeEntity;
 import com.haruisland.common.security.Role;
+import com.haruisland.common.text.Nicknames;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -10,7 +11,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import java.text.Normalizer;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
@@ -123,14 +123,9 @@ public class User extends BaseTimeEntity {
         return email.strip().toLowerCase(Locale.ROOT);
     }
 
-    /**
-     * 닉네임을 저장·비교할 모양으로 바꾼다: 앞뒤 공백 제거, 유니코드 NFC 정규화.
-     *
-     * <p>같은 한글도 입력 환경에 따라 내부 표현이 다를 수 있어서(예: Mac에서 복사한 글자), 정규화하지 않으면 눈으로는 같은 닉네임이 둘 생긴다.
-     * 대소문자는 바꾸지 않고 입력한 모양 그대로 저장한다. 중복은 DB가 대소문자를 무시하고 막는다.
-     */
+    /** 닉네임을 저장·비교할 모양으로 바꾼다. 닉네임 초대(island)와 같은 기준이라 {@link Nicknames}에 한 벌만 둔다. */
     public static String normalizeNickname(String nickname) {
-        return Normalizer.normalize(nickname.strip(), Normalizer.Form.NFC);
+        return Nicknames.normalize(nickname);
     }
 
     /** 화면에 보여 줄 이름. 탈퇴한 회원이면 "탈퇴한 사용자". */

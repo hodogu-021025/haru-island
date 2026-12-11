@@ -1,7 +1,6 @@
 package com.haruisland.calendar.service;
 
 import com.haruisland.auth.domain.User;
-import com.haruisland.auth.domain.UserStatus;
 import com.haruisland.calendar.ScheduleSummary;
 import com.haruisland.calendar.domain.CalendarErrorCode;
 import com.haruisland.calendar.domain.Schedule;
@@ -183,15 +182,8 @@ public class ScheduleService {
                 schedule.getStartDate(),
                 schedule.getEndDate(),
                 author.getId(),
-                authorName(author, memberIds),
+                MemberNames.of(author, memberIds),
                 writtenByMe,
                 writtenByMe || owner);
-    }
-
-    private static String authorName(User author, Set<Long> memberIds) {
-        if (author.getStatus() != UserStatus.WITHDRAWN && !memberIds.contains(author.getId())) {
-            return LEFT_MEMBER_NAME;
-        }
-        return author.displayName();
     }
 }

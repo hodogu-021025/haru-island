@@ -73,6 +73,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         registry.enableSimpleBroker("/topic", "/queue")
                 .setHeartbeatValue(new long[] {HEARTBEAT_MS, HEARTBEAT_MS})
                 .setTaskScheduler(heartbeatScheduler);
+        // 같은 연결로 보내는 메시지(JOIN·LEAVE 등)도 보낸 순서대로 나간다.
+        registry.setPreservePublishOrder(true);
         registry.setUserDestinationPrefix("/user");
         // 한 연결로 보내는 메시지를 발행한 순서대로 보낸다 (같은 사람의 LEAVE → JOIN이 거꾸로 도착하지 않게).
         registry.setPreservePublishOrder(true);
