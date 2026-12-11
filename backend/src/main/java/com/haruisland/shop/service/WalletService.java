@@ -49,6 +49,12 @@ public class WalletService {
         walletRepository.flush();
     }
 
+    /** 그 회원의 잔액. 지갑이 없으면 0 ({@code ShopFacade.balanceOf}). */
+    @Transactional(readOnly = true)
+    public long balanceOf(Long userId) {
+        return walletRepository.findById(userId).map(Wallet::getBalance).orElse(0L);
+    }
+
     /** 내 잔액과 최근 재화 내역. */
     @Transactional(readOnly = true)
     public WalletResponse getMyWallet(Long userId) {

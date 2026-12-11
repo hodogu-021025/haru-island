@@ -58,8 +58,7 @@ class LoginServiceTest {
         LoginService loginService = new LoginService(
                 userRepository,
                 passwordEncoder,
-                rateLimiter,
-                limits,
+                new PasswordAttemptLimiter(rateLimiter, limits),
                 new LoginProcessor(
                         loginAccountService,
                         new TokenIssuer(jwtProperties, new AppTime(Clock.systemUTC())),

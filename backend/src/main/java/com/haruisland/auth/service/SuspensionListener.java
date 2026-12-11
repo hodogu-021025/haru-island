@@ -9,7 +9,6 @@ import com.haruisland.common.time.AppTime;
 import com.haruisland.common.websocket.WsCloseReason;
 import com.haruisland.world.WorldFacade;
 import java.util.Optional;
-import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -36,8 +35,6 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @RequiredArgsConstructor
 public class SuspensionListener {
 
-    private static final int ATTEMPTS = 2;
-
     private final SuspensionService suspensionService;
     private final SuspensionMarkStore suspensionMarkStore;
     private final RefreshTokenStore refreshTokenStore;
@@ -48,22 +45,23 @@ public class SuspensionListener {
     public void onSuspended(MemberSuspendedEvent event) {
         Long userId = event.userId();
         // 그사이 해제가 커밋됐으면 로그인 기록과 연결은 그대로 둔다. DB를 다시 읽지 못했으면 이벤트대로 이어서 막는다.
-        boolean lifted = attempt("정지 표시", userId, () -> syncMark(userId))
+        boolean lifted = AfterCommitTasks.attempt(log, "정지 표시", userId, () -> syncMark(userId))
                 .map(suspended -> !suspended)
                 .orElse(false);
         if (lifted) {
             return;
         }
-        attempt("로그인 기록 삭제", userId, () -> {
-            refreshTokenStore.delete(userId);
-            return true;
-        });
-        disconnectQuietly(userId);
+        AfterCommitTasks.run(log, "로그인 기록 삭제", userId, () -> refreshTokenStore.delete(userId));
+        AfterCommitTasks.runOnce(
+                log,
+                "정지된 회원의 실시간 연결 끊기",
+                userId,
+                () -> worldFacade.disconnect(userId, WsCloseReason.ACCOUNT_SUSPENDED));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onUnsuspended(MemberUnsuspendedEvent event) {
-        attempt("정지 표시 지우기", event.userId(), () -> syncMark(event.userId()));
+        AfterCommitTasks.attempt(log, "정지 표시 지우기", event.userId(), () -> syncMark(event.userId()));
     }
 
     /** DB의 지금 정지 상태대로 Redis 표시를 쓰거나 지운다. 지금 정지 중이면 true. */
@@ -73,29 +71,5 @@ public class SuspensionListener {
                 suspension -> suspensionMarkStore.mark(userId, suspension.until(), appTime.now()),
                 () -> suspensionMarkStore.clear(userId));
         return current.isPresent();
-    }
-
-    /** 실패하면 한 번 다시 시도한다. 두 번 모두 실패하면 로그를 남기고 비어 있는 값. */
-    private <T> Optional<T> attempt(String what, Long userId, Supplier<T> action) {
-        for (int tried = 1; ; tried++) {
-            try {
-                return Optional.of(action.get());
-            } catch (RuntimeException e) {
-                if (tried >= ATTEMPTS) {
-                    log.error("{} 실패, DB 기준으로 최대 30분 뒤 반영됨: userId={}", what, userId, e);
-                    return Optional.empty();
-                }
-                log.warn("{} 실패, 한 번 다시 시도: userId={}, cause={}", what, userId, e.toString());
-            }
-        }
-    }
-
-    /** 끊기가 실패해도 정지는 그대로다. 남은 연결은 Access Token이 만료되면 world가 닫는다. */
-    private void disconnectQuietly(Long userId) {
-        try {
-            worldFacade.disconnect(userId, WsCloseReason.ACCOUNT_SUSPENDED);
-        } catch (RuntimeException e) {
-            log.warn("정지된 회원의 실시간 연결을 끊지 못함: userId={}", userId, e);
-        }
     }
 }
