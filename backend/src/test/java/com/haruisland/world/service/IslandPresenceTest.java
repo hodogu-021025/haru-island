@@ -409,7 +409,7 @@ class IslandPresenceTest {
 
         String leave = carolClient.nextMessage(presence(other), Duration.ofSeconds(2));
         assertThat(JsonPath.<String>read(leave, "$.type")).isEqualTo("LEAVE");
-        assertThat(aliceClient.closeStatus()).isEqualTo(WsCloseReason.ISLAND_ACCESS_REVOKED.toCloseStatus());
+        assertThat(aliceClient.closeStatus()).isEqualTo(WsCloseReason.ISLAND_ACCESS_REVOKED.toCloseStatus(other));
         assertThat(worldFacade.isIn(alice, other)).isFalse();
     }
 
@@ -439,7 +439,7 @@ class IslandPresenceTest {
 
         assertThat(worldFacade.revokeIslandAccess(alice, other)).isTrue();
 
-        assertThat(aliceClient.closeStatus()).isEqualTo(WsCloseReason.ISLAND_ACCESS_REVOKED.toCloseStatus());
+        assertThat(aliceClient.closeStatus()).isEqualTo(WsCloseReason.ISLAND_ACCESS_REVOKED.toCloseStatus(other));
         // 연결을 닫았으니 들어가 있던 섬에서도 기다리지 않고 바로 나간다.
         String leave = bobClient.nextMessage(presence(home), Duration.ofSeconds(2));
         assertThat(JsonPath.<String>read(leave, "$.type")).isEqualTo("LEAVE");
@@ -599,7 +599,7 @@ class IslandPresenceTest {
         String leave = carolClient.nextMessage(presence(other), Duration.ofSeconds(2));
         assertThat(JsonPath.<String>read(leave, "$.type")).isEqualTo("LEAVE");
         assertThat(JsonPath.<Number>read(leave, "$.userId").longValue()).isEqualTo(alice);
-        assertThat(aliceClient.closeStatus()).isEqualTo(WsCloseReason.ISLAND_ACCESS_REVOKED.toCloseStatus());
+        assertThat(aliceClient.closeStatus()).isEqualTo(WsCloseReason.ISLAND_ACCESS_REVOKED.toCloseStatus(other));
     }
 
     @Test
@@ -635,7 +635,7 @@ class IslandPresenceTest {
             events.publishEvent(new IslandMemberRemovedEvent(other, erin, Reason.ISLAND_DELETED));
         });
 
-        assertThat(aliceClient.closeStatus()).isEqualTo(WsCloseReason.ISLAND_ACCESS_REVOKED.toCloseStatus());
+        assertThat(aliceClient.closeStatus()).isEqualTo(WsCloseReason.ISLAND_ACCESS_REVOKED.toCloseStatus(other));
         String notification = erinClient.nextMessage(NOTIFICATIONS, Duration.ofSeconds(2));
         assertThat(JsonPath.<String>read(notification, "$.reason")).isEqualTo("ISLAND_DELETED");
         assertThat(erinClient.isOpen()).isTrue();

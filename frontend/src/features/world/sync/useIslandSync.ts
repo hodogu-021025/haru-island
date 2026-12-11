@@ -44,11 +44,13 @@ async function isStillMember(islandId: number): Promise<boolean> {
  * - 실시간 연결은 켜지 않는다. 섬 화면이 로그인 기능의 useRealtimeConnection으로 켜고, 멈춘 연결(다른 탭이 가져감 등)을 다시
  *   켜는 것도 거기서 사용자가 고른다. 여기서 켜면 멈춘 연결이 화면을 다시 열 때 저절로 붙어 다른 탭과 서로 빼앗는다.
  * - 연결이 새로 맺어질 때마다(재연결, 만료 전 교체 포함) 섬 채널을 다시 구독하고 입장을 보낸다. 끊긴 사이의 변화는 스냅샷으로 메운다.
- *   섬에서 내보내져(4006) 다시 연결할 때는 연결 관리가 섬 채널 구독을 지우므로 여기서 다시 건다.
+ *   이 섬에서 내보내져(4006) 다시 연결할 때는 연결 관리가 이 섬 채널 구독을 지우므로 여기서 다시 건다.
  * - 스냅샷을 3초 안에 받지 못하면 받을 때까지 3초마다 입장을 다시 보낸다 (최대 5번). 입장이 구독보다 먼저 처리되는 드문 경우가
  *   두 번 겹쳐도 다른 사람이 안 보이고 내 위치도 안 보내는 채로 남지 않게 한다.
  * - 이 섬에 들어갈 수 없게 되면 onAccessLost를 부른다. 부르는 쪽은 내 섬 목록을 다시 받아 내 섬으로 옮긴다.
- *   - 연결 알림 ISLAND_ACCESS_REVOKED(4006): 바로 부른다.
+ *   - 연결 알림 ISLAND_ACCESS_REVOKED(4006)이고 빠진 섬(noticeIslandId)이 이 섬이거나 알 수 없을 때: 바로 부른다.
+ *     다른 섬에서 빠진 것이면(그 섬 채널을 아직 구독 중이었음) 이 섬은 그대로 두고 내 섬 목록만 다시 받는다. 다른 섬에서 빠질 때 오는
+ *     ISLAND_REMOVED 알림은 연결을 닫으면 오지 않기 때문이다.
  *   - 에러 큐의 NOT_ISLAND_MEMBER: 채팅 보내기 거부도 같은 코드로 오므로(specs/chat.md), 스냅샷을 기다리는 동안 온 것만 보고
  *     내 섬 목록에 그 섬이 없을 때만 부른다. 스냅샷을 받은 뒤 내보내지면 4006이 온다.
  *
@@ -61,6 +63,7 @@ export function useIslandSync(islandId: number | null, onAccessLost: () => void)
     state.status === 'connected' ? state.connectionId : 0,
   )
   const notice = useStompStatus((state) => state.notice)
+  const noticeIslandId = useStompStatus((state) => state.noticeIslandId)
   const queryClient = useQueryClient()
 
   // 매 렌더 새 함수가 와도 구독을 다시 걸지 않게 최신 값만 기억한다.
@@ -153,6 +156,10 @@ export function useIslandSync(islandId: number | null, onAccessLost: () => void)
   useEffect(() => {
     if (notice !== 'ISLAND_ACCESS_REVOKED') return
     clearStompNotice()
+    if (noticeIslandId !== null && noticeIslandId !== islandId) {
+      void queryClient.invalidateQueries({ queryKey: islandKeys.all })
+      return
+    }
     loseAccessRef.current()
-  }, [notice])
+  }, [notice, noticeIslandId, islandId, queryClient])
 }

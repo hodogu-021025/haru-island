@@ -1,5 +1,6 @@
 import { Client, type IFrame, type StompSubscription } from '@stomp/stompjs'
 import {
+  closeTargetOf,
   nextActionFor,
   reasonFromCloseCode,
   reasonFromErrorMessage,
@@ -53,7 +54,7 @@ const STABLE_MS = 30_000
 const MAX_SERVER_REJECTS = 3
 /** Spring이 ERROR 프레임 뒤에 연결을 닫을 때 쓰는 close 코드 (PROTOCOL_ERROR). 네트워크 끊김(1006)과 구분한다. */
 const CLOSE_PROTOCOL_ERROR = 1002
-/** 섬 채널. 섬 접근이 없어지면(4006) 다시 구독하지 않는다. */
+/** 섬 채널. 그 섬 접근이 없어지면(4006) 그 섬 채널은 다시 구독하지 않는다. */
 const ISLAND_TOPIC_PREFIX = '/topic/island/'
 
 /** WebSocket 연결 하나. 재연결할 때마다 새로 만들고, "교체 예정" 표시도 연결마다 따로 둔다. */
@@ -72,6 +73,8 @@ type Connection = {
   errorFrame: boolean
   /** close 이벤트의 코드. 아직 닫히지 않았거나 ERROR 프레임으로 먼저 정리했으면 undefined. */
   closeCode: number | undefined
+  /** close 이벤트의 reason. 4006이면 `ISLAND_ACCESS_REVOKED:42`처럼 어느 섬인지 담긴다. */
+  closeReason: string | undefined
   /** ERROR 프레임과 close 이벤트 중 먼저 받은 사유. */
   reason: WsReason | undefined
   /** 끊김을 이미 처리했는지. ERROR 프레임 뒤에 close 이벤트가 또 오므로 한 번만 처리한다. */
@@ -190,6 +193,7 @@ export class StompConnectionManager {
       stable: false,
       errorFrame: false,
       closeCode: undefined,
+      closeReason: undefined,
       reason: undefined,
       closed: false,
       subscriptions: new Map(),
@@ -216,6 +220,7 @@ export class StompConnectionManager {
     }
     client.onWebSocketClose = (event: CloseEvent) => {
       connection.closeCode ??= event.code
+      connection.closeReason ??= event.reason
       connection.reason ??= reasonFromCloseCode(event.code)
       this.handleClosed(connection)
     }
@@ -288,10 +293,12 @@ export class StompConnectionManager {
       else if (action.type === 'REFRESH_AND_RECONNECT')
         void this.refreshAndReconnect(connection.token)
       else {
-        // 섬 접근이 없어짐(4006): 어느 섬인지는 오지 않아서 섬 채널 구독을 모두 지운다. 다시 보내면 NOT_ISLAND_MEMBER로 멈춘다.
-        // 화면은 내 섬으로 이동해 새로 구독한다.
-        if (reason === 'ISLAND_ACCESS_REVOKED') this.forgetIslandSubscriptions()
-        setStompNotice(action.notice)
+        // 섬 접근이 없어짐(4006): 그 섬 채널 구독만 지운다. 다시 보내면 NOT_ISLAND_MEMBER로 멈춘다.
+        // 다른 섬(지금 보는 내 섬 등)의 구독은 남겨 새 연결에 다시 건다. 어느 섬인지 오지 않으면(옛 서버) 섬 채널을 모두 지운다.
+        const islandId =
+          reason === 'ISLAND_ACCESS_REVOKED' ? closeTargetOf(connection.closeReason) : undefined
+        if (reason === 'ISLAND_ACCESS_REVOKED') this.forgetIslandSubscriptions(islandId)
+        setStompNotice(action.notice, islandId)
         setStompStatus('reconnecting')
         this.open(this.auth.getToken())
       }
@@ -396,9 +403,12 @@ export class StompConnectionManager {
     return connection.errorFrame || connection.closeCode === CLOSE_PROTOCOL_ERROR
   }
 
-  private forgetIslandSubscriptions(): void {
+  /** 그 섬의 채널 구독을 잊는다. islandId가 없으면 섬 채널을 모두 잊는다. */
+  private forgetIslandSubscriptions(islandId: number | undefined): void {
+    const prefix =
+      islandId === undefined ? ISLAND_TOPIC_PREFIX : `${ISLAND_TOPIC_PREFIX}${islandId}/`
     for (const [id, entry] of this.subscriptions) {
-      if (entry.destination.startsWith(ISLAND_TOPIC_PREFIX)) this.subscriptions.delete(id)
+      if (entry.destination.startsWith(prefix)) this.subscriptions.delete(id)
     }
   }
 
