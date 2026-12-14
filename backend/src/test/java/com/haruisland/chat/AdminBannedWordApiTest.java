@@ -167,11 +167,11 @@ class AdminBannedWordApiTest {
                 Arguments.of("51자", "가".repeat(51)),
                 // 소문자로 바꾸면 한 글자가 두 글자가 된다. 받은 값으로 세면 50자라 통과하고 DB에서 막힌다.
                 Arguments.of("소문자로 바꾸면 50자를 넘음", "İ".repeat(50)),
-                Arguments.of("폭 없는 공백만 (U+200B)", "​"),
-                Arguments.of("줄바꿈 없는 공백만 (U+00A0)", " "),
-                Arguments.of("전각 공백만 (U+3000)", "　"),
-                Arguments.of("말 사이에 폭 없는 공백", "bad​word"),
-                Arguments.of("글자 방향 바꾸기 (U+202E)", "bad‮word"),
+                Arguments.of("폭 없는 공백만 (U+200B)", "\u200B"),
+                Arguments.of("줄바꿈 없는 공백만 (U+00A0)", "\u00A0"),
+                Arguments.of("전각 공백만 (U+3000)", "\u3000"),
+                Arguments.of("말 사이에 폭 없는 공백", "bad\u200Bword"),
+                Arguments.of("글자 방향 바꾸기 (U+202E)", "bad\u202Eword"),
                 Arguments.of("줄바꿈", "bad\nword"),
                 Arguments.of("NUL", "bad\u0000word"));
     }
