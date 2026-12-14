@@ -109,32 +109,13 @@ CloudFront 주소가 정해지면 서버 `.env`의 `APP_ALLOWED_ORIGINS`·`APP_F
   - OAuth 동의 화면이 **테스트** 상태이면 테스트 사용자로 등록한 구글 계정만 로그인할 수 있습니다. 팀원과 시연에 쓸 계정을 미리 등록합니다.
 - **카카오 개발자 콘솔** 사이트 도메인: `https://<배포 ID>.cloudfront.net`
 
-### 4. GitHub Actions가 쓸 AWS 역할 (OIDC)
+### 4. GitHub Actions가 쓸 AWS 사용자 (액세스 키)
 
-액세스 키를 저장소에 넣지 않습니다. IAM에 OIDC 공급자 `token.actions.githubusercontent.com`(대상 `sts.amazonaws.com`)을 추가하고 역할을 만듭니다.
+배포 전용 IAM 사용자를 만들고, 그 액세스 키를 GitHub에 넣습니다.
 
-신뢰 정책: **이 저장소의 `main`에서 돈 워크플로만** 이 역할을 쓸 수 있습니다.
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Effect": "Allow",
-      "Principal": { "Federated": "arn:aws:iam::<계정 ID>:oidc-provider/token.actions.githubusercontent.com" },
-      "Action": "sts:AssumeRoleWithWebIdentity",
-      "Condition": {
-        "StringEquals": {
-          "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub": "repo:hodogu-021025/haru-island:ref:refs/heads/main"
-        }
-      }
-    }
-  ]
-}
-```
-
-권한 정책: 그 서버에 명령 보내기, 그 버킷에 올리기, 그 배포의 캐시 무효화만 줍니다.
+- 원래는 키 없이 OIDC 역할로 받으려 했지만, **무료 플랜 계정은 OIDC 공급자를 만들 수 없습니다** (유료 기능). 유료 플랜으로 올리면 OIDC로 바꾸는 것이 좋습니다.
+- 사용자 이름은 `haru-island-deploy`, **콘솔 접근은 주지 않습니다.**
+- 권한은 아래 인라인 정책 하나뿐입니다. 그 서버에 명령 보내기, 그 버킷에 올리기, 그 배포의 캐시 무효화만 할 수 있습니다.
 
 ```json
 {
@@ -163,17 +144,31 @@ CloudFront 주소가 정해지면 서버 `.env`의 `APP_ALLOWED_ORIGINS`·`APP_F
 }
 ```
 
+- 사용자를 만든 뒤 **보안 자격 증명 → 액세스 키 만들기**에서 사용 사례 "AWS 외부에서 실행되는 애플리케이션"을 고릅니다. 비밀 키는 이때 한 번만 보이므로 바로 GitHub(아래 5)에 넣습니다. 채팅·문서·파일에 남기지 않습니다.
+- 키가 새면 IAM에서 그 키를 **비활성화하고 삭제**한 뒤 새로 만듭니다. 서비스를 내릴 때도 사용자를 지웁니다.
+
 ### 5. GitHub 저장소 설정
 
-Settings → Secrets and variables → Actions에 넣습니다. 비밀번호 같은 값은 아니지만 공개 로그에 찍히지 않게 Secrets에 둡니다.
+**환경을 만듭니다.** Settings → Environments → New environment → 이름 `production`.
 
-| 종류 | 이름 | 값 |
-|---|---|---|
-| Secret | `AWS_DEPLOY_ROLE_ARN` | 4에서 만든 역할의 ARN |
-| Secret | `EC2_INSTANCE_ID` | 서버 인스턴스 ID |
-| Secret | `S3_BUCKET` | 프론트 버킷 이름 |
-| Secret | `CLOUDFRONT_DISTRIBUTION_ID` | CloudFront 배포 ID |
-| Variable | `VITE_KAKAO_MAP_JS_KEY` | 카카오맵 JavaScript 키 (브라우저에 내려가는 공개용 키) |
+- **Deployment branches and tags**를 **Selected branches and tags**로 바꾸고 `main`만 추가합니다. 이 환경의 Secret은 main에서 돈 배포에만 내려갑니다. 다른 브랜치에서 워크플로를 고쳐 돌려도 키를 꺼낼 수 없습니다.
+- 승인자(Required reviewers)는 두지 않습니다. main 머지 자체가 승인을 거칩니다.
+
+그 환경의 **Environment secrets**에 넣습니다. 비밀번호가 아닌 값도 공개 로그에 찍히지 않게 Secret에 둡니다.
+
+| 이름 | 값 |
+|---|---|
+| `AWS_ACCESS_KEY_ID` | 4에서 만든 액세스 키 ID |
+| `AWS_SECRET_ACCESS_KEY` | 4에서 만든 비밀 액세스 키 |
+| `EC2_INSTANCE_ID` | 서버 인스턴스 ID |
+| `S3_BUCKET` | 프론트 버킷 이름 |
+| `CLOUDFRONT_DISTRIBUTION_ID` | CloudFront 배포 ID |
+
+저장소의 Settings → Secrets and variables → Actions → **Variables**에는 하나를 넣습니다.
+
+| 이름 | 값 |
+|---|---|
+| `VITE_KAKAO_MAP_JS_KEY` | 카카오맵 JavaScript 키 (브라우저에 내려가는 공개용 키) |
 
 앱이 쓰는 비밀값(DB 비밀번호, JWT 키 등)은 GitHub에 넣지 않습니다. 서버의 `.env`에만 있습니다.
 
