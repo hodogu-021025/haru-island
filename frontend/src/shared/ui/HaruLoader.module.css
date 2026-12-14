@@ -1,0 +1,114 @@
+/*
+ * 회색 HARU 위에 같은 글자를 초록으로 겹치고, 초록 쪽을 왼쪽부터 드러낸다 (clip-path).
+ * 글자는 SVG로 그린다. HTML 글자 테두리(-webkit-text-stroke)는 모서리가 늘 각져서, 획 끝을 둥글게 하려면 SVG의 stroke-linejoin이 필요하다.
+ * 자리는 투명한 HTML 글자가 잡고, SVG가 그 위에 같은 글꼴로 겹친다 (글꼴마다 폭이 달라 SVG 크기를 미리 정할 수 없음).
+ */
+.loader {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  line-height: 1;
+}
+
+.word {
+  position: relative;
+  display: inline-block;
+  /* letter-spacing이 마지막 글자 뒤에도 붙어, 그만큼 왼쪽으로 치우쳐 보이지 않게 덜어 낸다. */
+  margin-right: -0.12em;
+  color: transparent;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+
+.art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  /* 글자가 뒤 화면을 조금 비치게 한다. */
+  opacity: 0.8;
+}
+
+/* 글자색 테두리를 둥근 모서리로 둘러 획 끝을 둥글게 하고 더 두껍게 보이게 한다. */
+.base,
+.fill {
+  stroke-width: 0.1em;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  paint-order: stroke;
+}
+
+.base {
+  fill: var(--haru-loader-base);
+  stroke: var(--haru-loader-base);
+}
+
+.fill {
+  fill: var(--haru-loader-fill);
+  stroke: var(--haru-loader-fill);
+  clip-path: inset(-0.2em calc(100% + 0.2em) -0.2em -0.2em);
+  animation: fill 1.4s ease-in-out infinite;
+}
+
+/* 잘라 내는 상자를 글자 둘레보다 0.2em 넓게 잡아 둥근 테두리가 잘리지 않게 한다. 비었을 때는 그 여유까지 모두 가린다. */
+@keyframes fill {
+  0% {
+    clip-path: inset(-0.2em calc(100% + 0.2em) -0.2em -0.2em);
+  }
+
+  /* 다 찬 채로 잠깐 멈췄다가 다시 비운다. */
+  75%,
+  100% {
+    clip-path: inset(-0.2em -0.2em -0.2em -0.2em);
+  }
+}
+
+/* 흰 바탕(창, 흰 버튼)에 쓴다. */
+.default {
+  --haru-loader-base: #d5dbd6;
+  --haru-loader-fill: #3d7a52;
+}
+
+/* 색이 칠해진 버튼 안에 쓴다. 섬 초록 버튼 위에서도 보이게 밝은 초록으로 채운다. */
+.onColor {
+  --haru-loader-base: rgb(255 255 255 / 40%);
+  --haru-loader-fill: #b7f2c8;
+}
+
+.page {
+  font-size: 5rem;
+}
+
+.block {
+  font-size: 2.5rem;
+}
+
+/* 판 없이 3D 섬·지도 위에 떠도 읽히게 글자 둘레를 흰빛으로 감싼다. 흰 바탕에서는 보이지 않는다. */
+.page .art,
+.block .art {
+  filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 4px #fff);
+}
+
+/* 버튼·글줄 안: 둘레 글자 크기를 따른다. */
+.inline {
+  font-size: 1em;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill {
+    clip-path: none;
+    animation: none;
+  }
+}

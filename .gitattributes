@@ -6,3 +6,7 @@
 *.bat text eol=crlf
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
+
+# 바이너리와 실행 스크립트
+*.jar binary
+gradlew text eol=lf

@@ -1,0 +1,134 @@
+.picker {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  display: flex;
+  /* DOM은 버튼 → 상태 → 목록 순서(Tab 순서)이고, 화면에는 목록이 맨 위, 버튼이 맨 아래에 보인다. */
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: 8px;
+  /* 화면이 좁아도 목록이 오른쪽 밖으로 나가지 않게 한다. */
+  max-width: calc(100vw - 32px);
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.toggle,
+.toggleOpen {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 96px;
+  padding: 8px 12px;
+  border: 1px solid rgb(0 0 0 / 10%);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 92%);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 12%);
+  color: #1f2933;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.toggle:hover {
+  background: #fff;
+}
+
+.toggleOpen {
+  border-color: #2f855a;
+  background: #fff;
+}
+
+.toggle:focus-visible,
+.toggleOpen:focus-visible,
+.option:focus-visible,
+.optionSelected:focus-visible {
+  outline: 2px solid #2f855a;
+  outline-offset: 2px;
+}
+
+.toggleLabel {
+  font-size: 12px;
+  color: #52606d;
+}
+
+.toggleValue {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.panel {
+  width: 360px;
+  max-width: 100%;
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 96%);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 6px;
+}
+
+.option,
+.optionSelected {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 6px 4px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: #f5f7fa;
+  color: #1f2933;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.option:hover {
+  background: #e4e7eb;
+}
+
+.optionSelected {
+  border-color: #2f855a;
+  background: #e3f5ea;
+  font-weight: 600;
+}
+
+.preview {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.none {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: #7b8794;
+  font-size: 20px;
+}
+
+.status,
+.statusError {
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 92%);
+  font-size: 13px;
+  color: #52606d;
+}
+
+.statusError {
+  color: #c62828;
+}

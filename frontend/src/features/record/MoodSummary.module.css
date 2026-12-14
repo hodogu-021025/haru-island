@@ -1,0 +1,47 @@
+/*
+ * 달력 아래 한 줄 기분 모음. 캘린더 창과 같은 변수(--isle-*)를 쓰고, 상자 없이 글자와 가는 선만 쓴다.
+ */
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--isle-line-soft);
+  color: var(--isle-ink-3);
+  font-size: 0.8125rem;
+}
+
+.title {
+  color: var(--isle-ink-2);
+  font-weight: 600;
+}
+
+.mood {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  font-size: 0.9375rem;
+}
+
+.count {
+  color: var(--isle-ink-2);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.total {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 화면에는 안 보이고 화면 읽기 프로그램만 읽는 글자 */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

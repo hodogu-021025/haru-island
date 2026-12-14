@@ -1,0 +1,31 @@
+# 로컬 개발용: PostgreSQL과 Redis만 띄웁니다. 백엔드는 IDE나 ./gradlew bootRun으로 실행합니다.
+#   docker compose up -d        띄우기
+#   docker compose down         내리기
+#   docker compose down -v      데이터까지 지우고 처음부터 (로컬 DB가 꼬였을 때)
+# 폴더 이름이 달라도 컨테이너·볼륨 이름이 같게 고정한다.
+name: haru-island
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: haru_island
+      POSTGRES_USER: ${DB_USERNAME:?.env에 DB_USERNAME을 넣어 주세요}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?.env에 DB_PASSWORD를 넣어 주세요}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7.4-alpine
+    # 운영과 같은 설정: 재시작해도 남게 AOF를 켜고, 메모리가 차도 키를 지우지 않는다.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+
+volumes:
+  postgres-data:
+  redis-data:

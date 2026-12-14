@@ -1,0 +1,49 @@
+# 운영 서버(EC2 1대)용. 배포 스크립트(deploy.sh)가 /opt/haru-island/docker-compose.yml로 받아 쓴다.
+# 로컬 개발용은 저장소 맨 위의 docker-compose.yml이다 (PostgreSQL·Redis만 띄움).
+# DB는 RDS라 여기에 없다. 서버마다 다른 값과 비밀값은 같은 폴더의 .env에 둔다 (deploy/.env.example).
+
+name: haru-island
+
+services:
+  app:
+    # 태그는 커밋 SHA. 배포 스크립트가 .env의 APP_IMAGE_TAG를 바꿔서 어떤 버전을 띄울지 정하고, 실패하면 앞의 값으로 되돌린다.
+    image: ghcr.io/hodogu-021025/haru-island:${APP_IMAGE_TAG:?.env에 APP_IMAGE_TAG가 없습니다 (배포 스크립트가 넣습니다)}
+    # .env를 통째로 넘긴다. 변수를 하나씩 적어 넘기면 .env에 없는 값이 빈 문자열로 들어가는데,
+    # GEMINI_API_KEY처럼 빈 값이면 서버가 뜨지 않는 것이 있다. 통째로 넘기면 적지 않은 값은 아예 전달되지 않는다.
+    env_file: .env
+    # 서버마다 다르지 않은 값. 같은 이름이 .env에 있어도 여기 값이 이긴다.
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      REDIS_HOST: redis
+      # 1GB 인스턴스 기준. 힙 밖에 스레드·메타스페이스 메모리가 더 들어서 아래 mem_limit을 힙보다 크게 둔다.
+      JAVA_TOOL_OPTIONS: -Xms256m -Xmx512m
+      # 서버 코드는 시각을 Asia/Seoul로 명시해 다루므로 동작과는 관계없고, 로그에 찍히는 시각만 한국 시간이 된다.
+      TZ: Asia/Seoul
+    ports:
+      # CloudFront가 EC2의 80으로 들어온다 (HTTP, 보안 그룹이 CloudFront에서 온 요청만 받음).
+      - "${APP_PORT:-80}:8080"
+    depends_on:
+      - redis
+    restart: always
+    mem_limit: 700m
+    logging: &logging
+      # Docker 기본 설정은 로그를 끝없이 쌓아서 작은 디스크가 가득 차면 서버가 멈춘다.
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis:
+    image: redis:7.4-alpine
+    # noeviction: 메모리가 차면 쓰기가 오류로 실패해 문제가 바로 드러난다. 오래된 키를 지우는 정책을 쓰면
+    # Refresh Token이나 정지 표시(suspended:)가 지워져 몰래 로그아웃되거나 정지가 풀린다.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    # 포트를 밖에 열지 않는다. app만 compose 네트워크 안에서 redis:6379로 붙는다.
+    volumes:
+      - redis-data:/data
+    restart: always
+    mem_limit: 192m
+    logging: *logging
+
+volumes:
+  redis-data:

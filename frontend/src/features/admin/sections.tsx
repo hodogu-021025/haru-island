@@ -1,0 +1,117 @@
+import type { ReactElement } from 'react'
+import { AdminActions } from './AdminActions'
+import { AdminAiUsage } from './AdminAiUsage'
+import { AdminDashboard } from './AdminDashboard'
+import { AdminInquiries } from './AdminInquiries'
+import { AdminMembers } from './AdminMembers'
+import { AdminNotices } from './AdminNotices'
+import { AdminPayments } from './AdminPayments'
+import { SectionPlaceholder } from './SectionPlaceholder'
+
+/**
+ * 관리자 메뉴 목록 (specs/admin.md의 기능과 우선순위).
+ *
+ * 각 담당은 자기 화면 컴포넌트를 이 폴더에 만들고, 아래 목록의 element만 그 컴포넌트로 바꾼다.
+ * key는 주소의 ?menu= 값이라 한 번 정하면 바꾸지 않는다 (북마크가 깨짐).
+ */
+export type AdminSection = {
+  key: string
+  label: string
+  /** 메뉴 묶음. 같은 묶음끼리 모아서 보여 준다. */
+  group: '운영' | '신고·채팅' | '문의·공지' | '결제' | 'AI'
+  /** 담당 GitHub 아이디. 아직 화면이 없을 때 안내에 보여 준다. */
+  owner: string
+  priority: 1 | 2 | 3
+  element: ReactElement
+}
+
+function placeholder(label: string, owner: string, description: string) {
+  return <SectionPlaceholder title={label} owner={owner} description={description} />
+}
+
+export const adminSections: AdminSection[] = [
+  {
+    key: 'dashboard',
+    label: '대시보드',
+    group: '운영',
+    owner: 'DOHYEON0330',
+    priority: 1,
+    element: <AdminDashboard />,
+  },
+  {
+    key: 'members',
+    label: '회원',
+    group: '운영',
+    owner: 'DOHYEON0330',
+    priority: 1,
+    element: <AdminMembers />,
+  },
+  {
+    key: 'actions',
+    label: '조치 이력',
+    group: '운영',
+    owner: 'DOHYEON0330',
+    priority: 1,
+    element: <AdminActions />,
+  },
+  {
+    key: 'reports',
+    label: '신고',
+    group: '신고·채팅',
+    owner: 'weenybeeny03',
+    priority: 1,
+    element: placeholder(
+      '신고',
+      'weenybeeny03',
+      '신고 목록(미처리 먼저), 기각·경고·정지 처리, 복사된 원문 확인',
+    ),
+  },
+  {
+    key: 'chat',
+    label: '채팅 관리',
+    group: '신고·채팅',
+    owner: 'weenybeeny03',
+    priority: 2,
+    element: placeholder('채팅 관리', 'weenybeeny03', '메시지 가리기, 금칙어 등록·삭제'),
+  },
+  {
+    key: 'inquiries',
+    label: '문의',
+    group: '문의·공지',
+    owner: 'Leedong77',
+    priority: 1,
+    element: <AdminInquiries />,
+  },
+  {
+    key: 'notices',
+    label: '공지사항',
+    group: '문의·공지',
+    owner: 'Leedong77',
+    priority: 1,
+    element: <AdminNotices />,
+  },
+  {
+    key: 'payments',
+    label: '결제·재화',
+    group: '결제',
+    owner: 'Leedong77',
+    priority: 2,
+    element: <AdminPayments />,
+  },
+  {
+    key: 'ai-usage',
+    label: 'AI 사용량',
+    group: 'AI',
+    owner: 'DOHYEON0330',
+    priority: 2,
+    element: <AdminAiUsage />,
+  },
+]
+
+export const DEFAULT_SECTION_KEY = 'dashboard'
+
+export function findSection(key: string | null): AdminSection {
+  const found = adminSections.find((section) => section.key === key)
+  // 목록 맨 앞은 항상 대시보드다.
+  return found ?? (adminSections[0] as AdminSection)
+}

@@ -1,0 +1,52 @@
+name: backend-ci
+
+# 바뀐 폴더와 관계없이 PR마다 돌립니다.
+# 경로 필터를 걸면, 이 검사를 브랜치 보호의 필수 검사로 걸었을 때 건너뛴 PR에서 결과가 오지 않아 머지가 막힙니다.
+on:
+  pull_request:
+  push:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: backend build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # 마이그레이션 확인이 대상 브랜치와 비교하므로 전체 기록을 받습니다.
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: 마이그레이션 파일 확인 (이름 형식, 버전 순서, 머지된 파일 수정 여부)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: bash backend/scripts/check-migration-versions.sh "origin/$BASE_REF"
+
+      # 테스트는 Testcontainers로 실제 PostgreSQL·Redis를 띄웁니다. 비밀값은 필요 없습니다.
+      - name: 빌드, 테스트, 코드 모양 확인 (spotlessCheck)
+        working-directory: backend
+        run: ./gradlew build
+
+      - name: 테스트 보고서 올리기 (실패했을 때)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-test-report
+          path: backend/build/reports/tests/test
+          retention-days: 7
