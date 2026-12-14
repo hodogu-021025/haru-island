@@ -77,9 +77,9 @@ export function DevPage() {
         <IslandScene look={look} nickname={nickname} theme={theme} />
         <MemberSupportPreview
           key={supportPreview}
-          cornerClassName={worldStyles.corner}
-          toolbarClassName={worldStyles.topBar}
-          buttonClassName={worldStyles.topButton}
+          cornerClassName={worldStyles.rail}
+          toolbarClassName={worldStyles.railItem}
+          buttonClassName={worldStyles.railButton}
           simulateDeletedNotice={supportPreview === 'member-support-errors'}
         />
       </main>
