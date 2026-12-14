@@ -89,7 +89,8 @@ public class AdminReportService {
      * 지워졌어도 기각은 할 수 있다.
      *
      * @throws BusinessException 없는 신고면 404, 이미 처리한 신고면 409, 대상이 관리자면 403,
-     *     정지인데 기간이 없으면 400, 신고당한 메시지가 지워져 대상을 찾을 수 없으면 404
+     *     정지인데 기간이 없으면 400, 신고당한 메시지가 지워져 대상을 찾을 수 없으면 404, 대상이 탈퇴한 회원이면 409
+     *     {@code MEMBER_WITHDRAWN}
      */
     @Transactional
     public ReportResolveResponse resolve(Long adminId, Long reportId, ReportResolveRequest request) {
@@ -128,20 +129,24 @@ public class AdminReportService {
      *
      * <p>메시지가 이미 지워졌으면(섬이 사라지면 그 섬 대화도 지워진다) 줄 사람을 찾을 수 없어 404다. 신고에는 원문만 복사해
      * 두고 작성자는 복사해 두지 않기 때문이다. 이때도 기각은 할 수 있다.
+     *
+     * <p>회원 행을 <b>잠그고</b> 읽는다. 같은 회원에 대한 경고와 정지를 한 줄로 세워, 경고 수와 지금의 정지 기한을 다른
+     * 요청이 끝난 뒤의 값으로 보게 한다 ({@link WarningService#give}). 메시지 신고는 보낸 사람의 번호만 꺼내 그 번호로
+     * 잠그고 읽는다 (잠그기 전에 읽어 둔 회원을 쓰면 기다리는 동안 바뀐 값을 보지 못한다).
      */
     private User targetUserOf(Report report) {
-        return switch (report.getTargetType()) {
-            case USER ->
-                chatUserRepository
-                        .findById(report.getTargetId())
-                        .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+        Long userId = switch (report.getTargetType()) {
+            case USER -> report.getTargetId();
             case CHAT_MESSAGE -> {
                 ChatMessage message = chatMessageRepository
                         .findById(report.getTargetId())
                         .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
-                yield message.getSender();
+                yield message.getSender().getId();
             }
         };
+        return chatUserRepository
+                .findByIdForUpdate(userId)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
     }
 
     /** 관리자 계정은 경고·정지할 수 없다 (specs/admin.md "관리자 보호"). 자기 자신도 관리자라 함께 막힌다. */

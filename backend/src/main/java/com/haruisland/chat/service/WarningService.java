@@ -1,13 +1,17 @@
 package com.haruisland.chat.service;
 
 import com.haruisland.auth.AuthFacade;
+import com.haruisland.auth.domain.AuthErrorCode;
+import com.haruisland.auth.domain.User;
 import com.haruisland.chat.config.WarningProperties;
 import com.haruisland.chat.domain.Warning;
 import com.haruisland.chat.dto.WarningResponse;
+import com.haruisland.chat.repository.ChatUserRepository;
 import com.haruisland.chat.repository.WarningRepository;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
 import com.haruisland.common.time.AppTime;
+import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -20,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class WarningService {
 
     private final WarningRepository warningRepository;
+    private final ChatUserRepository chatUserRepository;
     private final AuthFacade authFacade;
     private final WarningProperties warningProperties;
     private final AppTime appTime;
@@ -30,23 +35,55 @@ public class WarningService {
      *
      * <p>부르는 쪽 트랜잭션 안에서 돈다. 경고만 남고 정지는 안 된 상태로 끝나는 일이 없어야 하기 때문이다.
      *
-     * <p>이미 정지 중인 회원이 또 경고를 받으면 기한이 새로 밀린다. {@code AuthFacade.suspend}가 그렇게 동작하고, 경고를
-     * 거듭 받는 회원일수록 더 오래 막는 것이 맞다.
+     * <p>세기 전에 그 회원 행을 잠근다. 서로 다른 신고로 같은 회원에게 경고가 동시에 들어오면, 잠그지 않을 때는 각 요청이
+     * 상대의 아직 커밋되지 않은 경고를 보지 못한다. 그러면 둘 다 설정값에 못 미친다고 세어 경고는 설정값만큼 쌓였는데
+     * 정지는 안 된 채로 끝난다. 부르는 쪽이 이미 잠갔으면 기다리지 않고 지나간다.
      *
-     * @return 자동 정지까지 했으면 true. 관리자 화면이 "경고를 줬고 정지까지 됐습니다"를 알리는 데 쓴다
+     * <p>자동 정지는 정지를 <b>늘리기만</b> 한다. 이미 기한 없는 정지이거나 더 긴 정지 중이면 그대로 둔다. 관리자가 직접
+     * 건 30일 정지가 경고 한 번에 7일로 줄어들면 안 된다.
+     *
+     * @return 이 경고로 자동 정지를 걸었으면 true. 이미 더 길게 정지 중이라 그대로 뒀으면 false다. 관리자 화면이 "경고를
+     *     줬고 정지까지 됐습니다"를 알리는 데 쓴다
+     * @throws BusinessException 없는 회원이면 404, 탈퇴한 회원이면 409 {@code MEMBER_WITHDRAWN}
      */
     @Transactional
     public boolean give(Long userId, Long reportId, String reason) {
-        Warning saved = warningRepository.save(Warning.give(userId, reportId, reason));
-
-        long count = warningRepository.countByUserId(userId);
-        boolean suspended = count >= warningProperties.suspendAfter();
-        if (suspended) {
-            authFacade.suspend(userId, appTime.now().plus(warningProperties.suspendFor()));
+        User user = chatUserRepository
+                .findByIdForUpdate(userId)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
+        // 경고 수가 설정값에 닿을 때만 정지에서 409가 나고 그 전에는 경고가 저장되던 것을, 처음부터 막는다.
+        if (user.isWithdrawn()) {
+            throw new BusinessException(AuthErrorCode.MEMBER_WITHDRAWN);
         }
+
+        Warning saved = warningRepository.save(Warning.give(userId, reportId, reason));
+        boolean suspended = suspendIfReached(user);
         // 접속 중이면 커밋 뒤에 배너를 바로 띄운다 (specs/admin.md "접속 중이면 /user/queue/notifications로 바로").
         events.publishEvent(new WarningGivenEvent(userId, WarningResponse.from(saved)));
         return suspended;
+    }
+
+    /** 경고 수가 설정값에 닿았으면 자동 정지를 건다. 이미 그만큼 정지 중이면 그대로 둔다. 새로 걸었으면 true. */
+    private boolean suspendIfReached(User user) {
+        if (warningRepository.countByUserId(user.getId()) < warningProperties.suspendAfter()) {
+            return false;
+        }
+        Instant now = appTime.now();
+        Instant until = now.plus(warningProperties.suspendFor());
+        if (staysSuspendedUntil(user, until, now)) {
+            return false;
+        }
+        authFacade.suspend(user.getId(), until);
+        return true;
+    }
+
+    /** 지금 걸려 있는 정지가 {@code until}까지 이어지는지. 기한 없는 정지는 언제나 그렇다. 기한이 지난 정지는 정지로 보지 않는다. */
+    private static boolean staysSuspendedUntil(User user, Instant until, Instant now) {
+        if (!user.isSuspendedAt(now)) {
+            return false;
+        }
+        Instant current = user.getSuspendedUntil();
+        return current == null || !current.isBefore(until);
     }
 
     /**
