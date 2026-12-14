@@ -25,7 +25,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.messaging.simp.SimpMessageSendingOperations;
 
 /**
  * 멤버 확인과 섬에 넣기 사이에 내보내기가 커밋되는 경합. 통합 테스트로는 그 틈을 만들기 어려워, 두 번의 멤버 확인 결과를 정해 놓고 본다.
@@ -38,13 +37,13 @@ class IslandEnterServiceTest {
 
     private final IslandFacade islandFacade = mock(IslandFacade.class);
     private final StompSessionRegistry registry = mock(StompSessionRegistry.class);
-    private final SimpMessageSendingOperations messaging = mock(SimpMessageSendingOperations.class);
+    private final SnapshotSender snapshotSender = mock(SnapshotSender.class);
     private final DailyVisitors dailyVisitors = mock(DailyVisitors.class);
     private final IslandEnterService service = new IslandEnterService(
             islandFacade,
             mock(AuthFacade.class),
             registry,
-            messaging,
+            snapshotSender,
             mock(AppTime.class),
             dailyVisitors,
             mock(RateLimiter.class),
@@ -62,7 +61,7 @@ class IslandEnterServiceTest {
         service.enter(USER, SESSION, ISLAND);
 
         verify(registry).revokeIslandAccess(USER, ISLAND);
-        verify(messaging, never()).convertAndSendToUser(anyString(), anyString(), any());
+        verify(snapshotSender, never()).send(any(), anyString(), any());
         verify(dailyVisitors, never()).record(any());
     }
 
@@ -75,7 +74,7 @@ class IslandEnterServiceTest {
 
         verify(registry, never()).revokeIslandAccess(any(), any());
         verify(dailyVisitors).record(USER);
-        verify(messaging).convertAndSendToUser(anyString(), anyString(), any());
+        verify(snapshotSender).send(eq(USER), eq(SESSION), any());
     }
 
     @Test
@@ -86,12 +85,9 @@ class IslandEnterServiceTest {
 
         service.enter(USER, SESSION, ISLAND);
 
-        ArgumentCaptor<Object> sent = ArgumentCaptor.forClass(Object.class);
-        verify(messaging).convertAndSendToUser(eq(String.valueOf(USER)), anyString(), sent.capture());
-        assertThat(sent.getValue())
-                .isInstanceOfSatisfying(
-                        IslandSnapshot.class,
-                        snapshot -> assertThat(snapshot.theme()).isEqualTo("sunset"));
+        ArgumentCaptor<IslandSnapshot> sent = ArgumentCaptor.forClass(IslandSnapshot.class);
+        verify(snapshotSender).send(eq(USER), eq(SESSION), sent.capture());
+        assertThat(sent.getValue().theme()).isEqualTo("sunset");
     }
 
     @Test
