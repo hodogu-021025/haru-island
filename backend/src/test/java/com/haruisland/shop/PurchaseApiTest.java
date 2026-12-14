@@ -70,7 +70,9 @@ class PurchaseApiTest {
         long userId = insertUserWithBalance(100);
         long sunsetId = themeId("sunset");
 
-        mockMvc.perform(post("/api/shop/items/{itemId}/purchase", sunsetId).with(loggedInAs(userId)))
+        mockMvc.perform(post("/api/shop/items/{itemId}/purchase", sunsetId)
+                        .param("expectedPrice", "50")
+                        .with(loggedInAs(userId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.itemId").value(sunsetId))
                 .andExpect(jsonPath("$.balance").value(50));

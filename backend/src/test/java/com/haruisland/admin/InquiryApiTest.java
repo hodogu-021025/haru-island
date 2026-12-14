@@ -19,6 +19,7 @@ import com.jayway.jsonpath.JsonPath;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -372,6 +373,41 @@ class InquiryApiTest {
         } finally {
             executor.shutdownNow();
             // 이 테스트는 실제로 커밋하므로 직접 지운다.
+            jdbcTemplate.update("DELETE FROM inquiries WHERE user_id = ?", userId);
+            jdbcTemplate.update("DELETE FROM users WHERE id = ?", userId);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("열린 문의가 4개일 때 같은 요청을 동시에 보내도 한 건만 추가되고 한도가 찬 뒤에도 재시도할 수 있다")
+    void concurrentRetryReturnsSameInquiryAtOpenLimit() throws Exception {
+        long userId = insertUser();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            for (int i = 0; i < 4; i++) {
+                insertInquiry(userId, "문의 " + i, "OPEN");
+            }
+            var request = new CreateInquiryRequest(InquiryCategory.BUG, "동시에", "내용", UUID.randomUUID());
+            CountDownLatch ready = new CountDownLatch(2);
+            CountDownLatch start = new CountDownLatch(1);
+            Callable<Long> create = () -> {
+                ready.countDown();
+                start.await();
+                return inquiryService.create(userId, request).id();
+            };
+            Future<Long> first = executor.submit(create);
+            Future<Long> second = executor.submit(create);
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+
+            Long id = first.get(10, TimeUnit.SECONDS);
+            assertThat(second.get(10, TimeUnit.SECONDS)).isEqualTo(id);
+            assertThat(countOf(userId)).isEqualTo(5);
+            assertThat(inquiryService.create(userId, request).id()).isEqualTo(id);
+            assertThat(countOf(userId)).isEqualTo(5);
+        } finally {
+            executor.shutdownNow();
             jdbcTemplate.update("DELETE FROM inquiries WHERE user_id = ?", userId);
             jdbcTemplate.update("DELETE FROM users WHERE id = ?", userId);
         }
