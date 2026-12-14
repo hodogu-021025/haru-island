@@ -42,6 +42,7 @@ public class ChatMessageService {
     private final RateLimitProperties rateLimits;
     private final AppTime appTime;
     private final ApplicationEventPublisher events;
+    private final BannedWordFilter bannedWordFilter;
 
     @Transactional(readOnly = true)
     public ChatMessageListResponse list(Long islandId, Long userId, Long before, int size) {
@@ -58,11 +59,14 @@ public class ChatMessageService {
                 : chatMessageRepository.findByIslandIdAndIdLessThanOrderByIdDesc(islandId, before, limit);
 
         // DB는 인덱스 방향대로 최신부터 주지만, 화면은 위가 오래된 것이다. 화면이 그대로 그릴 수 있게 서버가 뒤집어 준다.
-        return new ChatMessageListResponse(
-                messages.stream().map(ChatMessageResponse::from).toList().reversed());
+        // 금칙어는 저장할 때가 아니라 내보낼 때 가린다. DB에는 원문이 남아야 신고를 처리하는 관리자가 볼 수 있다 (specs/admin.md).
+        return new ChatMessageListResponse(messages.stream()
+                .map(message -> ChatMessageResponse.from(message, bannedWordFilter.mask(message.getContent())))
+                .toList()
+                .reversed());
     }
 
-    /** 전체 채팅 보내기. 저장한 뒤 커밋되면 {@link ChatMessageSentEvent}로 섬에 뿌린다 (specs/chat.md). */
+    /** 전체 채팅 보내기. 저장한 뒤 커밋되면 {@link ChatMessageSentEvent}로 섬에 뿌린다 (specs/chat.md). 금칙어는 가려서 뿌린다. */
     @Transactional
     public void send(Long islandId, Long userId, ChatSendRequest request) {
         // 멤버인지가 아니라 "지금 그 섬에 들어가 있는지"를 본다 (specs/chat.md "보내는 것도 확인합니다").
@@ -82,6 +86,8 @@ public class ChatMessageService {
         ChatMessage saved =
                 chatMessageRepository.save(new ChatMessage(islandId, sender, request.content(), appTime.now()));
 
-        events.publishEvent(new ChatMessageSentEvent(islandId, ChatMessageEvent.from(saved)));
+        // 저장은 원문으로 하고, 섬에 뿌리는 것만 금칙어를 가린다 (막지 않고 가림).
+        String masked = bannedWordFilter.mask(saved.getContent());
+        events.publishEvent(new ChatMessageSentEvent(islandId, ChatMessageEvent.from(saved, masked)));
     }
 }
