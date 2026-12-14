@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import { ShopPanel } from './MemberShop'
 import type { OwnedItem, ShopApi, ShopItem, Wallet } from './shopApi'
 
-const modes = ['sample', 'load-error', 'reject', 'lost-response', 'empty'] as const
+const modes = ['sample', 'load-error', 'reject', 'lost-response', 'slow-response', 'empty'] as const
 type Mode = (typeof modes)[number]
 
 function createPreview(mode: Mode): ShopApi {
@@ -40,6 +40,7 @@ function createPreview(mode: Mode): ShopApi {
       return [...owned]
     },
     async purchase(id) {
+      if (mode === 'slow-response') await new Promise((resolve) => setTimeout(resolve, 3000))
       if (rejectOnce) {
         rejectOnce = false
         throw Object.assign(new Error('구매 요청 거절'), {
@@ -81,11 +82,27 @@ function createPreview(mode: Mode): ShopApi {
 
 export function DevPage() {
   const [params] = useSearchParams()
-  const mode = modes.find((value) => value === params.get('preview')) ?? 'sample'
-  return <ShopPreview key={mode} mode={mode} />
+  return <ShopPreview scenario={params.get('preview')} />
 }
 
-function ShopPreview({ mode }: { mode: Mode }) {
+export function ShopPreview({
+  scenario,
+  render,
+}: {
+  scenario: string | null
+  render?: (panel: ReactNode) => ReactNode
+}) {
+  const mode = modes.find((value) => value === scenario) ?? 'sample'
+  return <ShopPreviewSession key={mode} mode={mode} render={render} />
+}
+
+function ShopPreviewSession({
+  mode,
+  render,
+}: {
+  mode: Mode
+  render?: (panel: ReactNode) => ReactNode
+}) {
   const [client] = useState(
     () =>
       new QueryClient({
@@ -96,10 +113,14 @@ function ShopPreview({ mode }: { mode: Mode }) {
 
   return (
     <QueryClientProvider client={client}>
-      <main>
-        <p>상점 미리보기 · 샘플 조개로 구매를 체험할 수 있어요.</p>
-        <ShopPanel userId="preview" api={api} />
-      </main>
+      {render ? (
+        render(<ShopPanel userId="preview" api={api} />)
+      ) : (
+        <main>
+          <p>상점 미리보기 · 샘플 조개로 구매를 체험할 수 있어요.</p>
+          <ShopPanel userId="preview" api={api} />
+        </main>
+      )}
     </QueryClientProvider>
   )
 }

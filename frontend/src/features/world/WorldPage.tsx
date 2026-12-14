@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MemberInquiryModal, MemberNoticeModal, MemberSupportMenu } from '@/features/admin'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
 import { InviteCountBadge, IslandModal, islandKeys, useIsland } from '@/features/island'
+import { MemberShop, ShopDialog } from '@/features/shop'
 import { HaruLoader } from '@/shared/ui'
 import { AvatarPicker } from './AvatarPicker'
 import { RailItem } from './RailItem'
@@ -18,6 +19,7 @@ import { InteractionPrompt, type InteractionAction } from './InteractionPrompt'
 import { IslandAi } from './IslandAi'
 import { IslandCalendar, type CalendarRequest } from './IslandCalendar'
 import { IslandScene } from './IslandScene'
+import { IslandShopButton } from './IslandShopButton'
 import { IslandSwitchButton } from './IslandSwitchButton'
 import { useMemberNames } from './memberNames'
 import { useSpawnPoint } from './spawn'
@@ -34,6 +36,7 @@ type OpenWindow =
   | { kind: 'island' }
   | { kind: 'notices'; userId: number }
   | { kind: 'inquiries' }
+  | { kind: 'shop' }
 
 /**
  * 첫 화면(/): 3D 섬. 화면 전체를 섬이 채우고, 아래에 캐릭터·펫 고르기가 있다. 로그인해야 들어온다 (app/router.tsx).
@@ -44,7 +47,7 @@ type OpenWindow =
  * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 왼쪽 위에 안내한다 (RealtimeNotice).
  * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]나 세로 줄의 [캘린더]로 열고(IslandCalendar),
  * AI 섬지기는 오른쪽 아래 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 세로 줄의 [섬 관리]로 연다(섬 기능의 IslandModal). 받은 초대가 있으면 그 버튼에 개수를 띄운다(InviteCountBadge).
- * 공지사항과 내 문의는 세로 줄의 [더보기]에서 연다(관리자 기능의 MemberSupportMenu).
+ * 공지사항과 내 문의는 세로 줄의 [더보기]에서 연다(관리자 기능의 MemberSupportMenu). 상점은 같은 줄의 [상점]에서 연다.
  * 섬이 둘(내 섬, 초대받은 섬)이면 세로 줄의 [섬 이동]으로 오가고, 왼쪽 위에 지금 섬 이름을 띄운다.
  * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
  * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(캐릭터·펫 고르기, 오른쪽 세로 줄)은 inert로 막아
@@ -120,6 +123,7 @@ export function WorldPage() {
   const closeIsland = useCallback(() => setOpenWindow((w) => (w?.kind === 'island' ? null : w)), [])
   const closeNotices = () => setOpenWindow((w) => (w?.kind === 'notices' ? null : w))
   const closeInquiries = () => setOpenWindow((w) => (w?.kind === 'inquiries' ? null : w))
+  const closeShop = () => setOpenWindow((w) => (w?.kind === 'shop' ? null : w))
   const windowOpen = openWindow !== null
 
   useEffect(() => {
@@ -270,6 +274,13 @@ export function WorldPage() {
             }}
           />
         </RailItem>
+        <IslandShopButton
+          disabled={!me}
+          onOpen={(opener) => {
+            openerRef.current = opener
+            setOpenWindow({ kind: 'shop' })
+          }}
+        />
         <RailItem label="로그아웃" className={styles.railLogout}>
           <button
             type="button"
@@ -332,6 +343,11 @@ export function WorldPage() {
         <MemberNoticeModal open userId={openWindow.userId} onClose={closeNotices} />
       )}
       <MemberInquiryModal open={openWindow?.kind === 'inquiries'} onClose={closeInquiries} />
+      {openWindow?.kind === 'shop' && me && (
+        <ShopDialog onClose={closeShop}>
+          <MemberShop userId={me.id} />
+        </ShopDialog>
+      )}
     </main>
   )
 }

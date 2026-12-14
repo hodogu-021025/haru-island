@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useRef, useState } from 'react'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getApiError } from '@/shared/api'
 import { HaruLoader } from '@/shared/ui'
 import nightImage from './assets/night.jpg'
@@ -33,6 +33,8 @@ export function MemberShop({ userId }: { userId: number }) {
 export function ShopPanel({ userId, api }: { userId: number | 'preview'; api: ShopApi }) {
   const client = useQueryClient()
   const key = ['member-shop', userId] as const
+  const purchaseKey = [...key, 'purchase'] as const
+  const purchasePending = useIsMutating({ mutationKey: purchaseKey, exact: true }) > 0
   const wallet = useQuery({ queryKey: [...key, 'wallet'], queryFn: api.wallet })
   const items = useQuery({ queryKey: [...key, 'items'], queryFn: api.items })
   const owned = useQuery({ queryKey: [...key, 'owned'], queryFn: api.owned })
@@ -40,9 +42,15 @@ export function ShopPanel({ userId, api }: { userId: number | 'preview'; api: Sh
   const [selected, setSelected] = useState<ShopItem>()
   const [purchasedName, setPurchasedName] = useState('')
   const submitting = useRef(false)
+  const confirmationPanel = useRef<HTMLElement>(null)
+  const focusConfirmation = useCallback((element: HTMLElement | null) => {
+    confirmationPanel.current = element
+    element?.focus()
+  }, [])
   const purchaseTrigger = useRef<HTMLButtonElement>(null)
   const itemsTab = useRef<HTMLButtonElement>(null)
   const purchase = useMutation({
+    mutationKey: purchaseKey,
     mutationFn: (item: ShopItem) => api.purchase(item.id, item.price),
     onSuccess: (result, item) => {
       client.setQueryData<Wallet>(
@@ -77,7 +85,7 @@ export function ShopPanel({ userId, api }: { userId: number | 'preview'; api: Sh
     wallet.data.balance >= currentItem.price
 
   const confirmation = selected && (
-    <section className={styles.notice} aria-label="구매 확인" tabIndex={-1} ref={focusOnMount}>
+    <section className={styles.notice} aria-label="구매 확인" tabIndex={-1} ref={focusConfirmation}>
       <h2>{selected.name} 구매</h2>
       <p>
         {confirmedOwned
@@ -101,7 +109,7 @@ export function ShopPanel({ userId, api }: { userId: number | 'preview'; api: Sh
       <div className={styles.actions}>
         <button
           type="button"
-          disabled={purchase.isPending}
+          disabled={purchasePending}
           onClick={() => {
             setSelected(undefined)
             const target = purchaseTrigger.current?.isConnected
@@ -115,14 +123,15 @@ export function ShopPanel({ userId, api }: { userId: number | 'preview'; api: Sh
         <button
           type="button"
           className={styles.primary}
-          disabled={!canPurchase || purchase.isPending}
+          disabled={!canPurchase || purchasePending}
           onClick={() => {
             if (!canPurchase || submitting.current) return
+            confirmationPanel.current?.focus()
             submitting.current = true
             purchase.mutate(currentItem)
           }}
         >
-          {purchase.isPending ? (
+          {purchasePending ? (
             <HaruLoader size="inline" tone="onColor" label="구매 중" />
           ) : (
             '구매 확정'
@@ -154,7 +163,7 @@ export function ShopPanel({ userId, api }: { userId: number | 'preview'; api: Sh
           ref={itemsTab}
           type="button"
           aria-pressed={tab === 'items'}
-          disabled={purchase.isPending}
+          disabled={purchasePending}
           onClick={() => changeTab('items')}
         >
           아이템
@@ -162,7 +171,7 @@ export function ShopPanel({ userId, api }: { userId: number | 'preview'; api: Sh
         <button
           type="button"
           aria-pressed={tab === 'owned'}
-          disabled={purchase.isPending}
+          disabled={purchasePending}
           onClick={() => changeTab('owned')}
         >
           보유 아이템
@@ -170,7 +179,7 @@ export function ShopPanel({ userId, api }: { userId: number | 'preview'; api: Sh
         <button
           type="button"
           aria-pressed={tab === 'history'}
-          disabled={purchase.isPending}
+          disabled={purchasePending}
           onClick={() => changeTab('history')}
         >
           재화 내역
@@ -217,7 +226,7 @@ export function ShopPanel({ userId, api }: { userId: number | 'preview'; api: Sh
                         type="button"
                         className={styles.purchaseButton}
                         aria-label={`${item.name} 구매하기 · 조개 ${number.format(item.price)}개`}
-                        disabled={purchase.isPending}
+                        disabled={purchasePending}
                         onClick={(event) => {
                           purchaseTrigger.current = event.currentTarget
                           setPurchasedName('')
