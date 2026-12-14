@@ -1,10 +1,12 @@
 /*
- * 다가오는 일정 목록. 캘린더 창의 변수(--isle-*)를 쓰고, 상자 없이 글자와 가는 선으로만 나눈다.
+ * 다가오는 일정 목록. 캘린더 창의 변수(--isle-*)를 쓴다.
+ * 왼쪽에 세로 선(타임라인)을 긋고 날마다 점을 찍는다. 오늘 점은 초록으로 채우고 잔잔히 퍼지게 한다.
+ * 목록이 나타날 때 줄이 위에서부터 차례로 떠오른다. 기기에서 "동작 줄이기"를 켰으면 움직이지 않는다.
  */
 .upcoming {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 .title {
@@ -27,20 +29,66 @@
   font-size: 0.8125rem;
 }
 
+/* 타임라인: 점 가운데(왼쪽 5px)를 지나는 세로 선 */
 .days {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   margin: 0;
-  padding: 0;
+  padding: 0 0 0 20px;
   list-style: none;
 }
 
+.days::before {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: linear-gradient(var(--isle-accent-soft), var(--isle-line-soft));
+  content: '';
+}
+
 .day {
+  position: relative;
   margin: 0 0 4px;
   color: var(--isle-ink-2);
   font-size: 0.8125rem;
   font-weight: 600;
+}
+
+/* 날마다 선 위에 찍는 점 */
+.day::before {
+  position: absolute;
+  top: 50%;
+  left: -20px;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--isle-line);
+  border-radius: 50%;
+  background: var(--isle-surface, #fff);
+  content: '';
+  transform: translateY(-50%);
+}
+
+.dayToday::before {
+  border-color: var(--isle-accent);
+  background: var(--isle-accent);
+  box-shadow: 0 0 0 0 rgb(61 122 82 / 35%);
+  animation: today-ring 2.4s ease-out infinite;
+}
+
+.dayToday {
+  color: var(--isle-accent);
+}
+
+.dayDate {
+  margin-left: 2px;
+  color: var(--isle-ink-3);
+  font-weight: 400;
 }
 
 .items {
@@ -50,11 +98,12 @@
 }
 
 .item {
+  position: relative;
   display: flex;
   gap: 10px;
   align-items: baseline;
   width: 100%;
-  padding: 6px 8px;
+  padding: 7px 10px;
   border: 0;
   border-radius: 8px;
   background: none;
@@ -63,10 +112,39 @@
   font-size: 0.875rem;
   text-align: left;
   cursor: pointer;
+  transition:
+    background-color 0.15s,
+    transform 0.15s;
+  /* --i: 목록 안 순서. 차례로 떠오르게 늦춘다 (너무 길어지지 않게 10번째에서 멈춤). */
+  animation: row-rise 0.36s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(min(var(--i, 0), 10) * 45ms);
+}
+
+/* 마우스를 올리면 살짝 오른쪽으로 밀리며 왼쪽에 초록 막대가 선다 */
+.item::before {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--isle-accent);
+  content: '';
+  opacity: 0;
+  transform: scaleY(0.4);
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
 }
 
 .item:hover {
   background: var(--isle-surface-2);
+  transform: translateX(2px);
+}
+
+.item:hover::before {
+  opacity: 1;
+  transform: scaleY(1);
 }
 
 .item:focus-visible {
@@ -82,7 +160,66 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 이미 시작해 이어지는 일정: 초록 글자 앞에 깜빡이는 점 (지금 진행 중이라는 표시) */
+.ongoing {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  color: var(--isle-accent);
+  font-weight: 600;
+}
+
+.ongoing::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentcolor;
+  content: '';
+  animation: live-blink 1.6s ease-in-out infinite;
+}
+
 .name {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+@keyframes row-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes today-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgb(61 122 82 / 35%);
+  }
+
+  70%,
+  100% {
+    box-shadow: 0 0 0 7px rgb(61 122 82 / 0%);
+  }
+}
+
+@keyframes live-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item,
+  .item::before {
+    transition: none;
+    animation: none;
+  }
+
+  .item:hover {
+    transform: none;
+  }
+
+  .dayToday::before,
+  .ongoing::before {
+    animation: none;
+  }
 }

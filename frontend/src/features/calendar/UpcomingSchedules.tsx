@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import type { Schedule } from './api'
 import { addDays, formatDate } from './scheduleForm'
 import styles from './UpcomingSchedules.module.css'
@@ -17,7 +18,15 @@ export type UpcomingSchedulesProps = {
 
 const timeFormat = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' })
 
-type Item = { schedule: Schedule; day: string; time: string; order: number }
+type Item = {
+  schedule: Schedule
+  day: string
+  time: string
+  order: number
+  ongoing: boolean
+  /** 목록 전체에서의 순서. 줄이 차례로 떠오르는 늦춤에 쓴다. */
+  index: number
+}
 
 /**
  * 일정을 날짜별로 묶는다. 이미 끝난 일정은 빼고, 오늘 전에 시작해 아직 이어지는 일정은 "오늘"에 "진행 중"으로 둔다.
@@ -36,9 +45,12 @@ function groupByDay(schedules: readonly Schedule[], today: string, now: Date) {
       day: ongoing ? today : startDay,
       time: ongoing ? '진행 중' : start ? timeFormat.format(start) : '종일',
       order: ongoing || !start ? 0 : start.getTime(),
+      ongoing,
+      index: 0,
     })
   }
   items.sort((a, b) => (a.day === b.day ? a.order - b.order : a.day < b.day ? -1 : 1))
+  items.forEach((item, index) => (item.index = index))
 
   const groups: { day: string; items: Item[] }[] = []
   for (const item of items) {
@@ -49,10 +61,21 @@ function groupByDay(schedules: readonly Schedule[], today: string, now: Date) {
   return groups
 }
 
-function dayLabel(day: string, today: string): string {
-  if (day === today) return '오늘'
-  if (day === addDays(today, 1)) return '내일'
-  return formatDate(day)
+/** 날짜 머리. 오늘·내일은 그 말을 앞세우고 날짜를 흐리게 붙인다 ("오늘 12월 14일 (월)"). */
+function DayHeading({ day, today }: { day: string; today: string }) {
+  const date = formatDate(day)
+  const lead = day === today ? '오늘' : day === addDays(today, 1) ? '내일' : null
+  return (
+    <h4 className={day === today ? `${styles.day} ${styles.dayToday}` : styles.day}>
+      {lead ? (
+        <>
+          {lead} <span className={styles.dayDate}>{date}</span>
+        </>
+      ) : (
+        date
+      )}
+    </h4>
+  )
 }
 
 /**
@@ -70,7 +93,7 @@ export function UpcomingSchedules({
   return (
     <section className={styles.upcoming} aria-labelledby="upcoming-title">
       <h3 id="upcoming-title" className={styles.title}>
-        다가오는 일정 <span className={styles.range}>2주</span>
+        다가오는 일정 <span className={styles.range}>앞으로 2주</span>
       </h3>
       {loadFailed ? (
         <p className={styles.empty}>일정을 불러오지 못했어요.</p>
@@ -82,17 +105,20 @@ export function UpcomingSchedules({
         <ol className={styles.days}>
           {groups.map((group) => (
             <li key={group.day}>
-              <h4 className={styles.day}>{dayLabel(group.day, today)}</h4>
+              <DayHeading day={group.day} today={today} />
               <ul className={styles.items}>
-                {group.items.map(({ schedule, time }) => (
+                {group.items.map(({ schedule, time, ongoing, index }) => (
                   <li key={schedule.id}>
                     <button
                       type="button"
                       className={styles.item}
                       data-schedule-id={schedule.id}
+                      style={{ '--i': index } as CSSProperties}
                       onClick={() => onOpen(schedule)}
                     >
-                      <span className={styles.time}>{time}</span>
+                      <span className={ongoing ? `${styles.time} ${styles.ongoing}` : styles.time}>
+                        {time}
+                      </span>
                       <span className={styles.name}>{schedule.title}</span>
                     </button>
                   </li>

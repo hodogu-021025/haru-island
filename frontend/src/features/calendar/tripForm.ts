@@ -58,14 +58,31 @@ export function formatTripPeriod(trip: Pick<Trip, 'startDate' | 'endDate' | 'day
     : `${formatDate(trip.startDate)} ~ ${formatDate(last)} · ${days}`
 }
 
-export type TripTiming = { kind: 'upcoming' | 'ongoing' | 'past'; label: string }
+/** 출발이 이만큼(일) 남았으면 곧 떠나는 여행으로 더 눈에 띄게 보여 준다. */
+export const TRIP_SOON_DAYS = 3
+
+export type TripTiming =
+  | { kind: 'upcoming'; label: string; soon: boolean }
+  /** dayText: "3일 중 2일째". progress: 여행 기간 중 오늘까지 지난 비율 (첫날 1/일수, 마지막 날 1) */
+  | { kind: 'ongoing'; label: string; dayText: string; progress: number }
+  | { kind: 'past'; label: string }
 
 /**
- * 오늘('YYYY-MM-DD')을 기준으로 여행이 언제인지: 시작 전이면 "D-3"(내일이면 "D-1"), 기간 안이면 "여행 중", 끝났으면 "지난 여행".
+ * 오늘('YYYY-MM-DD')을 기준으로 여행이 언제인지: 시작 전이면 "D-3"(내일이면 "D-1"), 기간 안이면 "여행 중"("3일 중 2일째"), 끝났으면 "지난 여행".
  * endDate는 여행에 포함되지 않는 다음 날이다.
  */
 export function tripTiming(trip: Pick<Trip, 'startDate' | 'endDate'>, today: string): TripTiming {
   if (today >= trip.endDate) return { kind: 'past', label: '지난 여행' }
-  if (today >= trip.startDate) return { kind: 'ongoing', label: '여행 중' }
-  return { kind: 'upcoming', label: `D-${dayCountOf(today, trip.startDate) - 1}` }
+  if (today >= trip.startDate) {
+    const days = dayCountOf(trip.startDate, addDays(trip.endDate, -1))
+    const nth = dayCountOf(trip.startDate, today)
+    return {
+      kind: 'ongoing',
+      label: '여행 중',
+      dayText: `${days}일 중 ${nth}일째`,
+      progress: nth / days,
+    }
+  }
+  const left = dayCountOf(today, trip.startDate) - 1
+  return { kind: 'upcoming', label: `D-${left}`, soon: left <= TRIP_SOON_DAYS }
 }

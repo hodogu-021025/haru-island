@@ -57,12 +57,63 @@
   cursor: pointer;
   transition:
     border-color 0.15s,
-    box-shadow 0.15s;
+    box-shadow 0.2s,
+    opacity 0.2s,
+    transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
+/* 마우스를 올리면 살짝 떠오른다 */
 .tripCard:hover {
   border-color: #e3cfae;
-  box-shadow: 0 4px 14px rgb(43 41 37 / 8%);
+  box-shadow: 0 8px 20px rgb(43 41 37 / 10%);
+  transform: translateY(-2px);
+}
+
+/* 지난 여행은 흐리게 두고, 마우스를 올리면 또렷하게 */
+.tripCardPast {
+  opacity: 0.62;
+}
+
+.tripCardPast:hover,
+.tripCardPast:focus-visible {
+  opacity: 1;
+}
+
+/* 여행 중인 카드는 테두리를 초록으로 하고 아래에 진행 막대를 둔다 (position·overflow는 막대 자리) */
+.tripCardOngoing {
+  position: relative;
+  overflow: hidden;
+  border-color: rgb(61 122 82 / 45%);
+}
+
+.tripCardOngoing:hover {
+  border-color: var(--isle-accent);
+}
+
+.tripProgressText {
+  margin-bottom: 4px;
+  color: var(--isle-accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.tripProgress {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  background: var(--isle-accent-soft);
+}
+
+.tripProgress::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #6fae84, var(--isle-accent));
+  content: '';
+  transform: scaleX(var(--progress, 0));
+  transform-origin: left;
+  animation: progress-fill 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 .tripCard:focus-visible {
@@ -107,6 +158,40 @@
 .past {
   background: var(--isle-surface-2);
   color: var(--isle-ink-3);
+}
+
+/* 출발이 사흘 안으로 남았으면 배지를 진하게 채우고 살짝 숨 쉬게 한다 */
+.soon {
+  background: var(--isle-amber);
+  color: #fff;
+  animation: soon-breathe 2.2s ease-in-out infinite;
+}
+
+@keyframes soon-breathe {
+  50% {
+    box-shadow: 0 0 0 4px rgb(196 122 38 / 18%);
+  }
+}
+
+@keyframes progress-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tripCard {
+    transition: none;
+  }
+
+  .tripCard:hover {
+    transform: none;
+  }
+
+  .soon,
+  .tripProgress::after {
+    animation: none;
+  }
 }
 
 .form {
