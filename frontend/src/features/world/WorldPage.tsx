@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { MemberInquiryModal, MemberNoticeModal, MemberSupportMenu } from '@/features/admin'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
 import { InviteCountBadge, IslandModal, islandKeys, useIsland } from '@/features/island'
 import { HaruLoader } from '@/shared/ui'
@@ -25,7 +26,12 @@ import { useRemoteStore } from './sync/remoteStore'
 import styles from './WorldPage.module.css'
 
 /** 3D 화면 위에 떠 있는 창. 한 번에 하나만 뜬다. */
-type OpenWindow = ({ kind: 'calendar' } & CalendarRequest) | { kind: 'ai' } | { kind: 'island' }
+type OpenWindow =
+  | ({ kind: 'calendar' } & CalendarRequest)
+  | { kind: 'ai' }
+  | { kind: 'island' }
+  | { kind: 'notices'; userId: number }
+  | { kind: 'inquiries' }
 
 /**
  * 첫 화면(/): 3D 섬. 화면 전체를 섬이 채우고, 아래에 캐릭터·펫 고르기가 있다. 로그인해야 들어온다 (app/router.tsx).
@@ -35,6 +41,7 @@ type OpenWindow = ({ kind: 'calendar' } & CalendarRequest) | { kind: 'ai' } | { 
  * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 오른쪽 위에 안내한다 (RealtimeNotice).
  * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]나 오른쪽 위 [캘린더]로 열고(IslandCalendar),
  * AI 섬지기는 오른쪽 아래 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 오른쪽 위 [섬 관리]로 연다(섬 기능의 IslandModal). 받은 초대가 있으면 그 버튼에 개수를 띄운다(InviteCountBadge).
+ * 공지사항과 내 문의는 오른쪽 위 [더보기]에서 연다(관리자 기능의 MemberSupportMenu).
  * 섬이 둘(내 섬, 초대받은 섬)이면 오른쪽 위 [섬 이동]으로 오가고, 그 아래에 지금 섬 이름을 띄운다.
  * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
  * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(캐릭터·펫 고르기, 오른쪽 위 줄)은 inert로 막아
@@ -108,6 +115,8 @@ export function WorldPage() {
     setOpenWindow({ kind: 'island' })
   }, [rememberOpener])
   const closeIsland = useCallback(() => setOpenWindow((w) => (w?.kind === 'island' ? null : w)), [])
+  const closeNotices = () => setOpenWindow((w) => (w?.kind === 'notices' ? null : w))
+  const closeInquiries = () => setOpenWindow((w) => (w?.kind === 'inquiries' ? null : w))
   const windowOpen = openWindow !== null
 
   useEffect(() => {
@@ -236,6 +245,17 @@ export function WorldPage() {
               onMove={island.moveToOther}
             />
           )}
+          <MemberSupportMenu
+            buttonClassName={styles.topButton}
+            noticesDisabled={!me}
+            onOpen={(kind, opener) => {
+              if (kind === 'notices' && !me) return
+              openerRef.current = opener
+              setOpenWindow(
+                kind === 'notices' && me ? { kind, userId: me.id } : { kind: 'inquiries' },
+              )
+            }}
+          />
           <button
             type="button"
             className={styles.topButton}
@@ -280,6 +300,10 @@ export function WorldPage() {
         onClose={closeAi}
         onOpenCalendar={openCalendar}
       />
+      {openWindow?.kind === 'notices' && (
+        <MemberNoticeModal open userId={openWindow.userId} onClose={closeNotices} />
+      )}
+      <MemberInquiryModal open={openWindow?.kind === 'inquiries'} onClose={closeInquiries} />
     </main>
   )
 }
