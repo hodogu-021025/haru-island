@@ -93,9 +93,11 @@ public class AdminReportService {
      */
     @Transactional
     public ReportResolveResponse resolve(Long adminId, Long reportId, ReportResolveRequest request) {
-        Report report =
-                reportRepository.findById(reportId).orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
-        // 두 관리자가 동시에 눌렀을 때 나중 것이 앞의 처리를 말없이 덮어쓰지 않게 한다.
+        // 행을 잠그고 읽는다. 두 관리자가 동시에 누르면 나중 요청은 앞의 처리가 커밋될 때까지 여기서 기다렸다가
+        // 처리된 상태를 읽고 아래에서 409로 끝난다. 잠그지 않으면 둘 다 OPEN을 보고 경고가 두 번 쌓인다.
+        Report report = reportRepository
+                .findByIdForUpdate(reportId)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
         if (!report.isOpen()) {
             throw new BusinessException(CommonErrorCode.CONFLICT);
         }
