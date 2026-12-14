@@ -6,6 +6,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.haruisland.chat.domain.ReportResolveAction;
+import com.haruisland.chat.dto.ReportResolveRequest;
+import com.haruisland.chat.service.AdminReportService;
+import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.security.AuthUser;
 import com.haruisland.common.security.Role;
 import com.haruisland.support.IntegrationTest;
@@ -14,6 +18,12 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,13 +36,15 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 관리자 신고 처리 API (specs/admin.md {@code POST /api/admin/reports/{id}/resolve}).
  *
  * <p>정지는 {@code AuthFacade}가 커밋 뒤에 Redis와 WebSocket을 건드리지만, 이 테스트는 롤백하므로 거기까지 가지 않는다.
- * 여기서 보는 것은 DB에 남는 결과까지다.
+ * 여기서 보는 것은 DB에 남는 결과까지다. 동시 처리 테스트 하나만 실제로 커밋하고, 넣은 행을 직접 지운다.
  */
 @IntegrationTest
 @Transactional
@@ -48,6 +60,12 @@ class AdminReportResolveApiTest {
 
     @Autowired
     EntityManager entityManager;
+
+    @Autowired
+    AdminReportService adminReportService;
+
+    @Autowired
+    TransactionTemplate transactionTemplate;
 
     long admin;
     long reporter;
@@ -168,7 +186,7 @@ class AdminReportResolveApiTest {
     }
 
     @Test
-    @DisplayName("이미 처리한 신고는 다시 처리할 수 없다 (두 관리자가 동시에 눌렀을 때)")
+    @DisplayName("이미 처리한 신고는 다시 처리할 수 없다 (409)")
     void cannotResolveTwice() throws Exception {
         long reportId = insertOpenReport(target);
         resolve(reportId, """
@@ -183,6 +201,95 @@ class AdminReportResolveApiTest {
         entityManager.flush();
         assertThat(statusOf(reportId)).isEqualTo("DISMISSED");
         assertThat(warningsOf(target)).isZero();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("다른 관리자가 처리하는 중에 처리하면, 그 처리가 끝난 뒤 이미 처리한 신고로 보고 409다 (경고가 두 번 쌓이지 않는다)")
+    void resolveWhileResolvingConflicts() throws Exception {
+        long reportId = insertOpenReport(target);
+        try {
+            String outcome = whileOtherAdminDismisses(reportId, () -> {
+                try {
+                    adminReportService.resolve(
+                            admin, reportId, new ReportResolveRequest(ReportResolveAction.WARN, "욕설", null));
+                    return "OK";
+                } catch (BusinessException e) {
+                    return e.getErrorCode().code();
+                }
+            });
+
+            assertThat(outcome).isEqualTo("CONFLICT");
+            assertThat(statusOf(reportId)).isEqualTo("DISMISSED");
+            assertThat(warningsOf(target)).isZero();
+        } finally {
+            cleanUp();
+        }
+    }
+
+    /**
+     * 다른 관리자가 신고 행을 잠근 채 기각하는 동안 {@code action}을 부른다. {@code action}이 잠금을 기다리기 시작한 것을 확인한 뒤
+     * 기각을 커밋하므로, 잠금이 없으면 {@code action}은 기각 전의 행(OPEN)을 읽고 그대로 처리해 버린다
+     * ({@code AdminInquiryApiTest}의 동시 답변 테스트와 같은 방식).
+     */
+    private String whileOtherAdminDismisses(long reportId, Callable<String> action) throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch locked = new CountDownLatch(1);
+            CountDownLatch actionWaiting = new CountDownLatch(1);
+            Future<?> dismissing = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                jdbcTemplate.queryForObject("SELECT id FROM reports WHERE id = ? FOR UPDATE", Long.class, reportId);
+                locked.countDown();
+                await(actionWaiting);
+                jdbcTemplate.update(
+                        "UPDATE reports SET status = 'DISMISSED', resolved_by = ?, resolved_at = now() WHERE id = ?",
+                        admin,
+                        reportId);
+            }));
+            await(locked);
+
+            Future<String> result = executor.submit(action);
+            waitUntilSomeoneWaitsForReportLock();
+            actionWaiting.countDown();
+            dismissing.get(10, TimeUnit.SECONDS);
+            return result.get(10, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    /** 신고 행을 잠그려고 기다리는 요청이 생길 때까지 기다린다 (다른 세션의 잠금 대기와 헷갈리지 않게 신고 조회만 센다). */
+    private void waitUntilSomeoneWaitsForReportLock() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+                                + " AND query ILIKE '%from reports%'",
+                        Integer.class)
+                == 0) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("요청이 신고 행 잠금을 기다리지 않았다");
+            }
+            Thread.sleep(20);
+        }
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(10, TimeUnit.SECONDS)) {
+                throw new AssertionError("기다리는 시간이 지났다");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    // 동시 처리 테스트는 실제로 커밋하므로 넣은 행을 직접 지운다 (CONVENTIONS.md 백엔드 테스트).
+    private void cleanUp() {
+        jdbcTemplate.update("DELETE FROM admin_actions WHERE admin_id = ?", admin);
+        jdbcTemplate.update("DELETE FROM warnings WHERE user_id = ?", target);
+        jdbcTemplate.update("DELETE FROM reports WHERE reporter_id = ?", reporter);
+        jdbcTemplate.update("DELETE FROM users WHERE id IN (?, ?, ?)", admin, reporter, target);
     }
 
     @Test
