@@ -46,7 +46,11 @@ CloudFront ──(HTTP 80, X-Origin-Secret 헤더)──▶ EC2 1대: Docker Com
 
 ## 처음 한 번 준비할 것
 
-리전은 서울(`ap-northeast-2`)입니다. `<…>`는 실제 값으로 바꿉니다.
+리전은 **시드니(`ap-southeast-2`)** 입니다. `<…>`는 실제 값으로 바꿉니다.
+
+- AWS 계정이 무료 플랜(Free plan)이라 처음 정해진 리전 하나만 쓸 수 있고, 이 계정은 시드니입니다. 서울을 쓰려면 유료 플랜으로 올려야 합니다.
+- 그래서 API와 WebSocket은 한국에서 호주를 다녀옵니다. 요청 한 번에 0.15초쯤 더 걸립니다. 화면 파일은 CloudFront가 가까운 곳에서 주므로 느려지지 않습니다.
+- 유료 플랜으로 올려 서울로 옮기려면 `.github/workflows/deploy.yml`의 `AWS_REGION`과 아래 정책의 리전을 바꾸고, 자원을 서울에 새로 만듭니다.
 
 ### 1. RDS와 S3
 
@@ -56,7 +60,7 @@ CloudFront ──(HTTP 80, X-Origin-Secret 헤더)──▶ EC2 1대: Docker Com
 ### 2. EC2
 
 - x86 인스턴스(t3 계열)로 만듭니다. 이미지가 x86용입니다. 메모리 1GB면 빠듯하니, 모자라면 코드 변경 없이 2GB급으로 올립니다.
-- **탄력적 IP**를 붙입니다. CloudFront 원본에는 IP를 넣을 수 없어서, 탄력적 IP에 붙는 퍼블릭 DNS 이름(`ec2-….ap-northeast-2.compute.amazonaws.com`)을 씁니다.
+- **탄력적 IP**를 붙입니다. CloudFront 원본에는 IP를 넣을 수 없어서, 탄력적 IP에 붙는 퍼블릭 DNS 이름(`ec2-….ap-southeast-2.compute.amazonaws.com`)을 씁니다.
 - **인스턴스 역할**에 `AmazonSSMManagedInstanceCore`를 붙입니다. 접속과 배포를 SSM으로 합니다.
 - **보안 그룹**: 인바운드는 80번을 CloudFront 관리형 접두사 목록(`com.amazonaws.global.cloudfront.origin-facing`)에서만 받습니다. 22번(SSH)은 열지 않습니다.
 
@@ -140,8 +144,8 @@ CloudFront 주소가 정해지면 서버 `.env`의 `APP_ALLOWED_ORIGINS`·`APP_F
       "Effect": "Allow",
       "Action": "ssm:SendCommand",
       "Resource": [
-        "arn:aws:ec2:ap-northeast-2:<계정 ID>:instance/<인스턴스 ID>",
-        "arn:aws:ssm:ap-northeast-2::document/AWS-RunShellScript"
+        "arn:aws:ec2:ap-southeast-2:<계정 ID>:instance/<인스턴스 ID>",
+        "arn:aws:ssm:ap-southeast-2::document/AWS-RunShellScript"
       ]
     },
     { "Effect": "Allow", "Action": "ssm:GetCommandInvocation", "Resource": "*" },

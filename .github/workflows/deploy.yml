@@ -30,7 +30,8 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
-  AWS_REGION: ap-northeast-2
+  # AWS 계정이 무료 플랜이라 시드니 리전만 쓸 수 있다 (deploy/README.md "리전").
+  AWS_REGION: ap-southeast-2
 
 jobs:
   image:
