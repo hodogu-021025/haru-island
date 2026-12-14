@@ -1,0 +1,289 @@
+import { useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { getApiError } from '@/shared/api'
+import { HaruLoader } from '@/shared/ui'
+import nightImage from './assets/night.jpg'
+import sunsetImage from './assets/sunset.jpg'
+import { shopApi, type ShopApi, type ShopItem, type Wallet } from './shopApi'
+import styles from './MemberShop.module.css'
+
+const number = new Intl.NumberFormat('ko-KR')
+const date = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium' })
+const themePreviews = new Map([
+  ['sunset', { image: sunsetImage, description: '주황빛 하늘과 노을이 비치는 바다' }],
+  ['night', { image: nightImage, description: '남색 하늘과 달빛이 비치는 바다' }],
+])
+const reasons: Record<string, string> = {
+  CHARGE: '조개 충전',
+  PURCHASE: '아이템 구매',
+  REFUND: '환불',
+  REFUND_ROLLBACK: '환불 되돌림',
+  ADMIN_GRANT: '조개 지급',
+  ADMIN_REVOKE: '조개 회수',
+}
+
+function focusOnMount(element: HTMLElement | null) {
+  element?.focus()
+}
+
+export function MemberShop({ userId }: { userId: number }) {
+  return <ShopPanel key={userId} userId={userId} api={shopApi} />
+}
+
+export function ShopPanel({ userId, api }: { userId: number | 'preview'; api: ShopApi }) {
+  const client = useQueryClient()
+  const key = ['member-shop', userId] as const
+  const wallet = useQuery({ queryKey: [...key, 'wallet'], queryFn: api.wallet })
+  const items = useQuery({ queryKey: [...key, 'items'], queryFn: api.items })
+  const owned = useQuery({ queryKey: [...key, 'owned'], queryFn: api.owned })
+  const [tab, setTab] = useState<'items' | 'owned' | 'history'>('items')
+  const [selected, setSelected] = useState<ShopItem>()
+  const [purchasedName, setPurchasedName] = useState('')
+  const submitting = useRef(false)
+  const purchaseTrigger = useRef<HTMLButtonElement>(null)
+  const itemsTab = useRef<HTMLButtonElement>(null)
+  const purchase = useMutation({
+    mutationFn: (item: ShopItem) => api.purchase(item.id),
+    onSuccess: (result, item) => {
+      client.setQueryData<Wallet>(
+        [...key, 'wallet'],
+        (previous) => previous && { ...previous, balance: result.balance },
+      )
+      client.setQueryData<ShopItem[]>([...key, 'items'], (previous) =>
+        previous?.map((row) => (row.id === result.itemId ? { ...row, owned: true } : row)),
+      )
+      setPurchasedName(item.name)
+      setSelected(undefined)
+    },
+    onSettled: async () => {
+      await client.invalidateQueries({ queryKey: key })
+      submitting.current = false
+    },
+  })
+  const changeTab = (next: typeof tab) => {
+    setTab(next)
+    setSelected(undefined)
+    purchase.reset()
+  }
+  const currentItem = items.data?.find((item) => item.id === selected?.id)
+  const priceChanged = currentItem !== undefined && currentItem.price !== selected?.price
+  const confirmedOwned = items.isSuccess && currentItem?.owned
+  const canPurchase =
+    currentItem !== undefined &&
+    !currentItem.owned &&
+    !priceChanged &&
+    wallet.isSuccess &&
+    items.isSuccess &&
+    wallet.data.balance >= currentItem.price
+
+  const confirmation = selected && (
+    <section className={styles.notice} aria-label="구매 확인" tabIndex={-1} ref={focusOnMount}>
+      <h2>{selected.name} 구매</h2>
+      <p>
+        {confirmedOwned
+          ? '이미 보유한 아이템이에요.'
+          : priceChanged
+            ? '가격이 바뀌었어요. 구매하기를 다시 눌러 새 가격을 확인해 주세요.'
+            : currentItem
+              ? `조개 ${number.format(currentItem.price)}개를 사용해요.`
+              : '판매 상태를 다시 확인해 주세요.'}
+      </p>
+      {currentItem &&
+        !currentItem.owned &&
+        wallet.isSuccess &&
+        wallet.data.balance < currentItem.price && <p>조개가 부족해요.</p>}
+      {purchase.isError && !confirmedOwned && (
+        <p role="alert">
+          {getApiError(purchase.error)?.message ??
+            '구매 결과를 확인하지 못했어요. 잔액과 보유 상태를 확인해 주세요.'}
+        </p>
+      )}
+      <div className={styles.actions}>
+        <button
+          type="button"
+          disabled={purchase.isPending}
+          onClick={() => {
+            setSelected(undefined)
+            const target = purchaseTrigger.current?.isConnected
+              ? purchaseTrigger.current
+              : itemsTab.current
+            target?.focus()
+          }}
+        >
+          {confirmedOwned ? '닫기' : '취소'}
+        </button>
+        <button
+          type="button"
+          className={styles.primary}
+          disabled={!canPurchase || purchase.isPending}
+          onClick={() => {
+            if (!canPurchase || submitting.current) return
+            submitting.current = true
+            purchase.mutate(currentItem)
+          }}
+        >
+          {purchase.isPending ? (
+            <HaruLoader size="inline" tone="onColor" label="구매 중" />
+          ) : (
+            '구매 확정'
+          )}
+        </button>
+      </div>
+    </section>
+  )
+
+  return (
+    <section className={styles.shop} aria-label="상점">
+      <header className={styles.header}>
+        <h1>상점</h1>
+        <div>
+          <span>보유 조개</span>
+          <strong>{wallet.data ? `${number.format(wallet.data.balance)}개` : '—'}</strong>
+        </div>
+      </header>
+      {wallet.isError && (
+        <p role="alert">
+          조개 잔액을 불러오지 못했어요.{' '}
+          <button type="button" onClick={() => void wallet.refetch()}>
+            다시 시도
+          </button>
+        </p>
+      )}
+      <nav className={styles.tabs} aria-label="상점 메뉴">
+        <button
+          ref={itemsTab}
+          type="button"
+          aria-pressed={tab === 'items'}
+          disabled={purchase.isPending}
+          onClick={() => changeTab('items')}
+        >
+          아이템
+        </button>
+        <button
+          type="button"
+          aria-pressed={tab === 'owned'}
+          disabled={purchase.isPending}
+          onClick={() => changeTab('owned')}
+        >
+          보유 아이템
+        </button>
+        <button
+          type="button"
+          aria-pressed={tab === 'history'}
+          disabled={purchase.isPending}
+          onClick={() => changeTab('history')}
+        >
+          재화 내역
+        </button>
+      </nav>
+      {purchasedName && (
+        <p role="status" className={styles.notice} tabIndex={-1} ref={focusOnMount}>
+          구매 완료 · {purchasedName}
+        </p>
+      )}
+      {tab === 'items' && (
+        <section aria-label="판매 아이템">
+          {items.isPending && <HaruLoader label="아이템을 불러오는 중" />}
+          {items.isError && (
+            <p role="alert">
+              아이템을 불러오지 못했어요.{' '}
+              <button type="button" onClick={() => void items.refetch()}>
+                다시 시도
+              </button>
+            </p>
+          )}
+          {items.isSuccess && items.data.length === 0 && <p>판매 중인 아이템이 없어요.</p>}
+          <ul className={styles.cards}>
+            {items.data?.map((item) => {
+              const preview = item.type === 'THEME' ? themePreviews.get(item.assetKey) : undefined
+              return (
+                <li key={item.id} className={styles.card}>
+                  {preview && (
+                    <img
+                      className={styles.themeImage}
+                      src={preview.image}
+                      alt={`${item.name} 테마를 적용한 3D 섬`}
+                      width={1280}
+                      height={640}
+                    />
+                  )}
+                  <div className={styles.cardBody}>
+                    <h2>{item.name}</h2>
+                    {preview && <p>{preview.description}</p>}
+                    {item.owned ? (
+                      <p>보유 중</p>
+                    ) : (
+                      <button
+                        type="button"
+                        className={styles.purchaseButton}
+                        aria-label={`${item.name} 구매하기 · 조개 ${number.format(item.price)}개`}
+                        disabled={purchase.isPending}
+                        onClick={(event) => {
+                          purchaseTrigger.current = event.currentTarget
+                          setPurchasedName('')
+                          purchase.reset()
+                          setSelected(item)
+                        }}
+                      >
+                        <span className={styles.purchasePrice}>
+                          조개 {number.format(item.price)}개
+                        </span>
+                        <span className={styles.purchaseAction}>구매하기</span>
+                      </button>
+                    )}
+                  </div>
+                  {selected?.id === item.id && confirmation}
+                </li>
+              )
+            })}
+          </ul>
+          {!currentItem && confirmation}
+        </section>
+      )}
+      {tab === 'owned' && (
+        <section aria-label="보유 아이템">
+          {owned.isPending && <HaruLoader label="보유 아이템을 불러오는 중" />}
+          {owned.isError && (
+            <p role="alert">
+              보유 아이템을 불러오지 못했어요.{' '}
+              <button type="button" onClick={() => void owned.refetch()}>
+                다시 시도
+              </button>
+            </p>
+          )}
+          {owned.isSuccess && owned.data.length === 0 && <p>보유한 아이템이 없어요.</p>}
+          <ul className={styles.rows}>
+            {owned.data?.map((item) => (
+              <li key={item.itemId}>
+                <strong>{item.name}</strong>
+                <span>{date.format(new Date(item.purchasedAt))} 구매</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {tab === 'history' && (
+        <section aria-label="재화 내역">
+          {wallet.isPending && <HaruLoader label="재화 내역을 불러오는 중" />}
+          {wallet.isSuccess && wallet.data.recentEntries.length === 0 && (
+            <p>아직 재화 내역이 없어요.</p>
+          )}
+          <ul className={styles.rows}>
+            {wallet.data?.recentEntries.map((entry) => (
+              <li key={entry.id}>
+                <div>
+                  <strong>{reasons[entry.reason] ?? '재화 변경'}</strong>
+                  <span>{date.format(new Date(entry.createdAt))}</span>
+                </div>
+                <strong data-credit={entry.amount > 0}>
+                  {entry.amount > 0 && '+'}
+                  {number.format(entry.amount)} 조개
+                </strong>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </section>
+  )
+}

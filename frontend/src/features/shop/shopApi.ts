@@ -1,0 +1,43 @@
+import { apiClient } from '@/shared/api'
+
+export type ShopItem = {
+  id: number
+  name: string
+  type: 'THEME' | 'AVATAR' | 'ISLAND'
+  price: number
+  assetKey: string
+  owned: boolean
+}
+
+export type OwnedItem = Pick<ShopItem, 'name' | 'type' | 'assetKey'> & {
+  itemId: number
+  purchasedAt: string
+}
+
+export type LedgerEntry = {
+  id: number
+  amount: number
+  reason: string
+  itemId: number | null
+  createdAt: string
+}
+
+export type Wallet = { balance: number; recentEntries: LedgerEntry[] }
+
+export const shopApi = {
+  async wallet() {
+    return (await apiClient.get<Wallet>('/me/wallet')).data
+  },
+  async items() {
+    return (await apiClient.get<{ items: ShopItem[] }>('/shop/items')).data.items
+  },
+  async owned() {
+    return (await apiClient.get<{ items: OwnedItem[] }>('/me/items')).data.items
+  },
+  async purchase(id: number) {
+    return (await apiClient.post<{ itemId: number; balance: number }>(`/shop/items/${id}/purchase`))
+      .data
+  },
+}
+
+export type ShopApi = typeof shopApi
