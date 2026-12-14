@@ -1,0 +1,167 @@
+name: deploy
+
+# main에 머지되면 배포합니다 (dev → main PR, hotfix). 순서는 이미지 → 백엔드 → 프론트입니다.
+# 백엔드가 뜨지 않아 되돌려지면 프론트는 올리지 않습니다. 새 화면이 옛 서버를 부르지 않게 하기 위해서입니다.
+#
+# pull_request로는 돌리지 않습니다. 공개 저장소라 남이 보낸 PR의 코드가 배포 권한으로 돌면 안 됩니다.
+# AWS 권한은 액세스 키가 아니라 OIDC 역할로 받고, 그 역할은 이 저장소의 main에서 돈 워크플로만 쓸 수 있게
+# AWS 쪽에서 막아 둡니다 (deploy/README.md).
+#
+# 이 화면의 로그는 누구나 볼 수 있습니다. 앱 로그는 여기에 찍지 않고 서버에만 남깁니다 (deploy/deploy.sh).
+on:
+  push:
+    branches: [main]
+  # 손으로 돌리기. image-only는 AWS 없이 이미지만 올립니다 (첫 배포 전에 GHCR 패키지를 공개로 바꿀 때).
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'image-only: 이미지만 올리기 / all: 배포까지 (main에서만)'
+        type: choice
+        options: [image-only, all]
+        default: image-only
+
+permissions:
+  contents: read
+
+# 배포는 한 번에 하나만. 뒤에 온 배포가 앞의 것을 끊지 않고 기다립니다 (중간에 끊기면 서버가 어중간한 상태로 남음).
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+  AWS_REGION: ap-northeast-2
+
+jobs:
+  image:
+    name: backend image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: GHCR 로그인
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      # 태그는 커밋 SHA 하나입니다. 서버는 .env의 APP_IMAGE_TAG로 어떤 버전을 띄울지 정하고, 되돌릴 때도 이 값을 씁니다.
+      # 이미지에는 비밀값이 없습니다 (실행할 때 서버의 .env에서 들어옴).
+      - name: 이미지 만들어 올리기
+        run: |
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            -t "$IMAGE:$GITHUB_SHA" backend
+          docker push "$IMAGE:$GITHUB_SHA"
+
+  backend:
+    name: backend deploy
+    needs: image
+    if: github.event_name == 'push' || (inputs.target == 'all' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # 서버는 CloudFront에서 온 요청만 받아서 SSH를 열지 않습니다. 명령은 SSM Run Command로 보냅니다.
+      # 서버는 그 커밋의 deploy.sh를 받아 실행합니다: 새 버전을 올리고, 90초 안에 뜨지 않으면 앞 버전으로 되돌리고 실패로 끝납니다.
+      - name: 서버에 배포 명령을 보내고 끝날 때까지 기다리기
+        env:
+          INSTANCE_ID: ${{ secrets.EC2_INSTANCE_ID }}
+        run: |
+          set -euo pipefail
+          script_url="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/deploy/deploy.sh"
+          command="curl -fsSL $script_url -o /opt/haru-island/deploy.sh && bash /opt/haru-island/deploy.sh $GITHUB_SHA"
+          params=$(jq -n --arg command "$command" '{commands: [$command], executionTimeout: ["600"]}')
+          command_id=$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment "deploy ${GITHUB_SHA::7}" \
+            --parameters "$params" \
+            --query Command.CommandId --output text)
+
+          # 보내기만 하고 끝내지 않습니다. 결과가 나올 때까지(최대 10분) 5초마다 확인합니다.
+          status=Pending
+          for _ in $(seq 1 120); do
+            sleep 5
+            status=$(aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
+              --query Status --output text 2>/dev/null || echo Pending)
+            case "$status" in
+              Pending | InProgress | Delayed) ;;
+              *) break ;;
+            esac
+          done
+
+          # deploy.sh가 찍은 진행 줄만 보여 줍니다. 앱 로그는 여기에 없고 서버의 /opt/haru-island/logs에 있습니다.
+          aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
+            --query StandardOutputContent --output text || true
+          echo "SSM 명령 결과: $status"
+          [ "$status" = "Success" ]
+
+  frontend:
+    name: frontend deploy
+    needs: backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 의존성 설치 (package-lock.json 그대로)
+        run: npm ci
+
+      # 카카오맵 JavaScript 키는 브라우저에 그대로 내려가는 공개용 키라 비밀값이 아닌 저장소 변수로 둡니다.
+      - name: 빌드
+        env:
+          VITE_KAKAO_MAP_JS_KEY: ${{ vars.VITE_KAKAO_MAP_JS_KEY }}
+        run: npm run build
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # 옛 파일은 지우지 않습니다 (--delete 없음). 창(캘린더, AI)은 열 때 받는 조각 파일이라,
+      # 배포 전에 화면을 열어 둔 사람이 옛 조각을 받을 수 있어야 합니다.
+      - name: S3에 올리기
+        env:
+          BUCKET: ${{ secrets.S3_BUCKET }}
+        run: |
+          set -euo pipefail
+          # 이름에 해시가 붙은 파일: 내용이 바뀌면 이름이 바뀌므로 1년 동안 다시 묻지 않게 합니다.
+          aws s3 sync dist/assets "s3://$BUCKET/assets" --no-progress \
+            --cache-control "public, max-age=31536000, immutable"
+          # public/의 글꼴·모델·이미지: 이름이 그대로라 길게 두면 바꿔도 옛 것이 보입니다.
+          aws s3 sync dist "s3://$BUCKET" --no-progress \
+            --exclude "assets/*" --exclude "index.html" \
+            --cache-control "public, max-age=300"
+          # index.html: 어떤 조각을 받을지 적힌 파일이라 매번 새것인지 확인하게 합니다. 가장 나중에 올립니다.
+          aws s3 cp dist/index.html "s3://$BUCKET/index.html" --no-progress \
+            --cache-control "no-cache" --content-type "text/html; charset=utf-8"
+
+      # /* 하나로 무효화합니다. 와일드카드는 경로 1개로 세어서 무료 범위(월 1,000개) 안입니다.
+      - name: CloudFront 캐시 무효화
+        env:
+          DISTRIBUTION_ID: ${{ secrets.CLOUDFRONT_DISTRIBUTION_ID }}
+        run: aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID" --paths "/*" --query Invalidation.Id --output text

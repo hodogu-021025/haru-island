@@ -32,12 +32,21 @@ public class WebSocketSessions implements WebSocketHandlerDecoratorFactory {
      * <p>close 프레임은 연결의 마지막 프레임이라, 프론트는 앞서 받은 메시지를 모두 받은 뒤 {@code event.code}로 사유를 읽는다.
      */
     public void close(String sessionId, WsCloseReason reason) {
+        close(sessionId, reason.toCloseStatus());
+    }
+
+    /** 사유에 대상을 붙여 닫는다 ({@link WsCloseReason#toCloseStatus(Object)}). 4006에 어느 섬인지 담을 때 쓴다. */
+    public void close(String sessionId, WsCloseReason reason, Object target) {
+        close(sessionId, reason.toCloseStatus(target));
+    }
+
+    private void close(String sessionId, CloseStatus reason) {
         WebSocketSession session = open.get(sessionId);
         if (session == null || !session.isOpen()) {
             return;
         }
         try {
-            session.close(reason.toCloseStatus());
+            session.close(reason);
         } catch (IOException e) {
             // 이미 끊어지는 중인 연결이다. 닫힘 처리(afterConnectionClosed)는 그대로 이어진다.
             log.debug("WebSocket 연결 닫기 실패: sessionId={}, reason={}", sessionId, reason, e);

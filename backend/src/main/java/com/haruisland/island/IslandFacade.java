@@ -2,6 +2,7 @@ package com.haruisland.island;
 
 import com.haruisland.island.service.IslandService;
 import com.haruisland.island.service.IslandWithdrawalService;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -73,6 +74,15 @@ public class IslandFacade {
      */
     public String themeName(Long islandId) {
         return islandService.themeName(islandId);
+    }
+
+    /**
+     * 그 회원이 섬장인 내 섬의 이름과 섬원 수 (섬장 제외). 내 섬이 없으면 비어 있다 (탈퇴한 회원 등).
+     *
+     * <p>예: 회원 탈퇴 경고 화면이 "내 섬 '민수의 섬'이 삭제되고 섬원 2명이 나가게 됩니다"를 실제 값으로 보여 줄 때.
+     */
+    public Optional<OwnedIsland> findOwnedIsland(Long userId) {
+        return islandService.findOwnedIsland(userId);
     }
 
     /** 전체 섬 수. 예: 관리자 대시보드 통계. */

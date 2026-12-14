@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -29,6 +30,9 @@ class InviteNotificationTest {
     static final long INVITEE = 8202;
 
     @Autowired
+    StringRedisTemplate redisTemplate;
+
+    @Autowired
     IslandInviteService inviteService;
 
     @Autowired
@@ -44,6 +48,9 @@ class InviteNotificationTest {
 
     @BeforeEach
     void setUp() {
+        // 닉네임 초대 호출 제한(사용자당 1분 10회)은 Redis에 남아 롤백되지 않는다. 고정 id라 앞 테스트의 횟수가 쌓이지 않게 지운다.
+        var rateKeys = redisTemplate.keys("rate:invite:*");
+        if (!rateKeys.isEmpty()) redisTemplate.delete(rateKeys);
         islandId = insertUserWithIsland(OWNER, "알림섬장");
         insertUserWithIsland(INVITEE, "알림받는이");
     }

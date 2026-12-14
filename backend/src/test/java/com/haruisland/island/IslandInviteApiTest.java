@@ -23,6 +23,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -47,6 +48,9 @@ class IslandInviteApiTest {
     static final long OTHER_MEMBER = 8104;
 
     @Autowired
+    StringRedisTemplate redisTemplate;
+
+    @Autowired
     MockMvc mockMvc;
 
     @Autowired
@@ -64,6 +68,9 @@ class IslandInviteApiTest {
 
     @BeforeEach
     void setUp() {
+        // 닉네임 초대 호출 제한(사용자당 1분 10회)은 Redis에 남아 롤백되지 않는다. 고정 id라 앞 테스트의 횟수가 쌓이지 않게 지운다.
+        var rateKeys = redisTemplate.keys("rate:invite:*");
+        if (!rateKeys.isEmpty()) redisTemplate.delete(rateKeys);
         clock.fixAt(Instant.parse("2026-12-07T03:00:00Z"));
         ownersIsland = insertUserWithIsland(OWNER, "섬장A");
         alonesIsland = insertUserWithIsland(ALONE, "혼자B");
@@ -141,6 +148,22 @@ class IslandInviteApiTest {
     }
 
     // ---------------------------------------------------------------- 보내기 검사
+
+    @Test
+    @DisplayName("닉네임 초대는 새 초대만 1분에 10회까지 세고, 11번째는 429다. 다시 보내기와 404는 세지 않는다 (specs/rate-limit.md)")
+    void inviteRateLimit() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            insertUserWithIsland(8120 + i, "제한" + i);
+            invite(OWNER, ownersIsland, "제한" + i).andExpect(status().isCreated());
+        }
+
+        invite(OWNER, ownersIsland, "제한0").andExpect(status().is2xxSuccessful());
+        expectError(invite(OWNER, ownersIsland, "없는사람"), 404, "USER_NOT_FOUND");
+        insertUserWithIsland(8130, "제한10");
+        expectError(invite(OWNER, ownersIsland, "제한10"), 429, "TOO_MANY_REQUESTS");
+        // 다른 사람의 횟수와는 따로 센다.
+        invite(ALONE, alonesIsland, "제한10").andExpect(status().isCreated());
+    }
 
     @Test
     @DisplayName("섬장이 아니면 초대할 수 없다 (없는 섬도 같은 403)")

@@ -47,11 +47,10 @@ public class RefundService {
      *     취소하지 못했습니다"). 다른 요청이 먼저 처리했으면 {@code 409 CONFLICT}
      */
     public RefundResponse refund(Long adminId, Long paymentId, String reason) {
-        refundRecorder.start(adminId, paymentId, reason);
-        Payment payment = paymentRepository.findById(paymentId).orElseThrow();
-        // 이번 시도 번호(되돌린 횟수)는 상태보다 먼저 읽는다. 그사이 다른 요청이 거절을 되돌려 횟수가 늘었다면 아래 상태 확인이 DONE을 보고
-        // 멈춰서, DONE으로 돌아간 결제에 새 키로 취소를 보내지 않는다.
-        long attempt = refundRecorder.rollbackCount(payment);
+        RefundRecorder.RefundAttempt started = refundRecorder.start(adminId, paymentId, reason);
+        Payment payment = started.payment();
+        // 시도 번호는 주문 잠금 안에서 얻는다. 다른 요청이 되돌리고 새 시도를 시작해도 앞 요청이 새 번호를 쓰지 않는다.
+        long attempt = started.number();
         // 엔티티의 상태는 이 요청이 먼저 읽어 둔 값일 수 있어, 지금 상태는 DB에서 다시 읽는다.
         PaymentStatus status = paymentRepository.findStatusById(paymentId).orElseThrow();
         if (status == PaymentStatus.CANCELED) {

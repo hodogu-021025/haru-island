@@ -26,6 +26,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -49,8 +50,12 @@ class IslandInviteLinkApiTest {
     static final long ALONE2 = 8303;
     static final long OTHER_OWNER = 8304;
     static final long OTHER_MEMBER = 8305;
+    static final long WITHDRAWN = 8309;
 
     static final AtomicInteger IP_SEQ = new AtomicInteger();
+
+    @Autowired
+    StringRedisTemplate redisTemplate;
 
     @Autowired
     MockMvc mockMvc;
@@ -70,6 +75,9 @@ class IslandInviteLinkApiTest {
 
     @BeforeEach
     void setUp() {
+        // 닉네임 초대 호출 제한(사용자당 1분 10회)은 Redis에 남아 롤백되지 않는다. 고정 id라 앞 테스트의 횟수가 쌓이지 않게 지운다.
+        var rateKeys = redisTemplate.keys("rate:invite:*");
+        if (!rateKeys.isEmpty()) redisTemplate.delete(rateKeys);
         clock.fixAt(Instant.parse("2026-12-07T03:00:00Z"));
         ownersIsland = insertUserWithIsland(OWNER, "링크섬장");
         alonesIsland = insertUserWithIsland(ALONE, "링크혼자");
@@ -214,6 +222,23 @@ class IslandInviteLinkApiTest {
             insertMember(ownersIsland, userId, "MEMBER");
         }
         expectError(as(ALONE, post("/api/invite-links/" + token + "/accept")), 409, "ISLAND_FULL");
+    }
+
+    @Test
+    @DisplayName("탈퇴한 회원은 링크를 수락할 수 없다 (탈퇴와 겹친 수락, #173)")
+    void withdrawnUserCannotAccept() throws Exception {
+        String token = token(as(OWNER, post("/api/islands/" + ownersIsland + "/invite-link")));
+        // 수락 요청이 필터를 지난 뒤 탈퇴가 커밋된 상태: 회원 행은 익명화되고 내 섬은 지워져 있다.
+        jdbcTemplate.update(
+                "INSERT INTO users (id, nickname, role, status, created_at, updated_at, withdrawn_at) OVERRIDING SYSTEM VALUE"
+                        + " VALUES (?, NULL, 'USER', 'WITHDRAWN', now(), now(), now())",
+                WITHDRAWN);
+
+        expectError(as(WITHDRAWN, post("/api/invite-links/" + token + "/accept")), 401, "ACCESS_TOKEN_INVALID");
+
+        Integer joined = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM island_members WHERE user_id = ?", Integer.class, WITHDRAWN);
+        assertThat(joined).isZero();
     }
 
     @Test

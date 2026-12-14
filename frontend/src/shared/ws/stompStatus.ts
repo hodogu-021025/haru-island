@@ -18,6 +18,8 @@ export type StompState = {
   stopReason: StopReason | null
   /** 연결은 유지되지만 화면에 알릴 일. 앱이 처리한 뒤 clearStompNotice()로 지운다. */
   notice: StompNotice | null
+  /** notice가 ISLAND_ACCESS_REVOKED일 때 빠진 섬. 서버가 알려 주지 않았으면 null (지금 섬으로 본다). */
+  noticeIslandId: number | null
   /**
    * 연결이 새로 맺어질 때마다 1씩 는다 (만료 전 교체 포함). 구독을 다시 건 뒤에 는다.
    * 끊긴 사이의 메시지는 받지 못하므로, 쓰는 쪽은 이 값이 바뀌면 섬 입장을 다시 보내거나 기록 API로 빈 곳을 채운다.
@@ -31,6 +33,7 @@ export const useStompStatus = create<StompState>(() => ({
   status: 'idle',
   stopReason: null,
   notice: null,
+  noticeIslandId: null,
   connectionId: 0,
 }))
 
@@ -51,10 +54,10 @@ export function setStompStopped(stopReason: StopReason): void {
   useStompStatus.setState({ status: 'stopped', stopReason })
 }
 
-export function setStompNotice(notice: StompNotice): void {
-  useStompStatus.setState({ notice })
+export function setStompNotice(notice: StompNotice, islandId?: number): void {
+  useStompStatus.setState({ notice, noticeIslandId: islandId ?? null })
 }
 
 export function clearStompNotice(): void {
-  useStompStatus.setState({ notice: null })
+  useStompStatus.setState({ notice: null, noticeIslandId: null })
 }

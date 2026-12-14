@@ -144,6 +144,20 @@ class ShopFacadeTest {
         return jdbcTemplate.queryForObject("SELECT count(*) FROM wallets WHERE user_id = ?", Long.class, userId);
     }
 
+    @Test
+    @DisplayName("잔액은 지갑의 값을 주고, 지갑이 없으면 0이다")
+    void balanceOf() {
+        long userId = insertUserWithWallet();
+        // 지갑을 DB에 쓴 뒤 잔액을 바꾸고, 같은 트랜잭션에 남은 지갑 엔티티(잔액 0)를 비워 DB의 값을 읽게 한다.
+        entityManager.flush();
+        jdbcTemplate.update("UPDATE wallets SET balance = 120 WHERE user_id = ?", userId);
+        entityManager.clear();
+        long noWallet = insertUser();
+
+        assertThat(shopFacade.balanceOf(userId)).isEqualTo(120);
+        assertThat(shopFacade.balanceOf(noWallet)).isZero();
+    }
+
     private long insertUserWithWallet() {
         long userId = insertUser();
         walletService.createWallet(userId);

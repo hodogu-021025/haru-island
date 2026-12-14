@@ -41,7 +41,7 @@ public class AdminWalletController {
             @PathVariable Long id,
             @Valid @RequestBody WalletAdjustRequest request) {
         return adminWalletService.grant(
-                admin.userId(), id, request.amountValue(), request.reason().strip());
+                admin.userId(), id, request.amountValue(), request.reason().strip(), request.requestId());
     }
 
     /** 잔액보다 많이 회수하면 {@code 409 INSUFFICIENT_BALANCE} (잔액은 0 밑으로 내려가지 않는다). */
@@ -51,6 +51,6 @@ public class AdminWalletController {
             @PathVariable Long id,
             @Valid @RequestBody WalletAdjustRequest request) {
         return adminWalletService.revoke(
-                admin.userId(), id, request.amountValue(), request.reason().strip());
+                admin.userId(), id, request.amountValue(), request.reason().strip(), request.requestId());
     }
 }

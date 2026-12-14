@@ -238,6 +238,24 @@ class IslandFacadeTest {
         assertThat(islandFacade.countIslands()).isEqualTo(before + 2);
     }
 
+    @Test
+    @DisplayName("내 섬 요약은 섬 이름과 섬장을 뺀 섬원 수를 준다. 내 섬이 없으면 비어 있다")
+    void findOwnedIsland() {
+        long owner = insertUser();
+        long member = insertUser();
+        long noIsland = insertUser();
+        Long islandId = createIsland(owner);
+
+        assertThat(islandFacade.findOwnedIsland(owner)).contains(new OwnedIsland("하루의 섬", 0));
+
+        insertMember(islandId, member, "MEMBER");
+
+        assertThat(islandFacade.findOwnedIsland(owner)).contains(new OwnedIsland("하루의 섬", 1));
+        // 섬원으로 들어가 있는 섬은 내 섬이 아니다.
+        assertThat(islandFacade.findOwnedIsland(member)).isEmpty();
+        assertThat(islandFacade.findOwnedIsland(noIsland)).isEmpty();
+    }
+
     private Long createIsland(long userId) {
         return islandService.createMyIsland(userId, "하루");
     }

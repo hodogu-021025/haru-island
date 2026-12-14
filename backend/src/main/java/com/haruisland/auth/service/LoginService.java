@@ -7,10 +7,6 @@ import com.haruisland.auth.dto.Password;
 import com.haruisland.auth.dto.SignupRequest;
 import com.haruisland.auth.repository.UserRepository;
 import com.haruisland.common.error.BusinessException;
-import com.haruisland.common.error.CommonErrorCode;
-import com.haruisland.common.ratelimit.RateLimit;
-import com.haruisland.common.ratelimit.RateLimitProperties;
-import com.haruisland.common.ratelimit.RateLimiter;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,15 +23,12 @@ import org.springframework.stereotype.Service;
 @Service
 public class LoginService {
 
-    private static final String FAILURE_LIMIT_NAME = "login-fail";
-
     /** 저장된 이메일은 모두 이 모양이라, 다른 글자가 든 이메일은 DB를 보지 않아도 없는 이메일이다. */
     private static final Pattern STORED_EMAIL = Pattern.compile(SignupRequest.EMAIL_CHARACTERS);
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final RateLimiter rateLimiter;
-    private final RateLimitProperties limits;
+    private final PasswordAttemptLimiter attemptLimiter;
     private final LoginProcessor loginProcessor;
 
     /** 없는 이메일일 때 대신 비교할 해시. 실제 해시와 같은 인코더로 만들어 비교에 걸리는 시간을 맞춘다. */
@@ -44,13 +37,11 @@ public class LoginService {
     public LoginService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
-            RateLimiter rateLimiter,
-            RateLimitProperties limits,
+            PasswordAttemptLimiter attemptLimiter,
             LoginProcessor loginProcessor) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
-        this.rateLimiter = rateLimiter;
-        this.limits = limits;
+        this.attemptLimiter = attemptLimiter;
         this.loginProcessor = loginProcessor;
         this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
@@ -59,19 +50,15 @@ public class LoginService {
      * @param clientIp 실패 횟수를 세는 기준 (이메일 + IP). 이메일만으로 세면 남이 일부러 틀려서 내 계정을 잠글 수 있다
      */
     public LoginResult login(LoginRequest request, String clientIp) {
-        RateLimit failureLimit = limits.loginFailure();
-        String subject = request.email() + ":" + clientIp;
         // 비교하기 전에 시도를 센다: 동시에 몇 건이 와도 비밀번호 비교는 한도(5번)까지만 한다.
-        if (!rateLimiter.tryAttempt(FAILURE_LIMIT_NAME, subject, failureLimit)) {
-            throw new BusinessException(CommonErrorCode.TOO_MANY_REQUESTS);
-        }
+        attemptLimiter.begin(request.email(), clientIp);
 
         Optional<User> user = findByCredentials(request.email(), request.password());
         if (user.isEmpty()) {
-            rateLimiter.recordFailure(FAILURE_LIMIT_NAME, subject, failureLimit);
+            attemptLimiter.failed(request.email(), clientIp);
             throw new BusinessException(AuthErrorCode.LOGIN_FAILED);
         }
-        rateLimiter.clearFailures(FAILURE_LIMIT_NAME, subject);
+        attemptLimiter.succeeded(request.email(), clientIp);
 
         return loginProcessor.login(user.get().getId());
     }

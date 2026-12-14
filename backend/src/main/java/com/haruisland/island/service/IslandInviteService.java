@@ -3,6 +3,8 @@ package com.haruisland.island.service;
 import com.haruisland.auth.domain.User;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
+import com.haruisland.common.ratelimit.RateLimitProperties;
+import com.haruisland.common.ratelimit.RateLimiter;
 import com.haruisland.common.time.AppTime;
 import com.haruisland.island.domain.Island;
 import com.haruisland.island.domain.IslandErrorCode;
@@ -45,6 +47,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class IslandInviteService {
 
+    /** 닉네임 초대 호출 제한의 이름 (Redis 키 {@code rate:invite:user:{id}}). */
+    private static final String RATE_LIMIT_NAME = "invite";
+
     private final IslandRepository islandRepository;
     private final IslandMemberRepository memberRepository;
     private final IslandInviteRepository inviteRepository;
@@ -54,6 +59,8 @@ public class IslandInviteService {
     private final ApplicationEventPublisher events;
     private final AppTime appTime;
     private final ShopFacade shopFacade;
+    private final RateLimiter rateLimiter;
+    private final RateLimitProperties rateLimits;
 
     // ---------------------------------------------------------------- 보내는 쪽 (섬장)
 
@@ -62,6 +69,9 @@ public class IslandInviteService {
      *
      * <p>검사: 섬장인지(403 NOT_ISLAND_OWNER), 닉네임의 회원이 있는지(404 USER_NOT_FOUND), 내가 다른 섬에 속하지 않았는지(409
      * INVITE_NOT_ALLOWED), 섬 인원이 6명 미만인지(409 ISLAND_FULL), 받는 사람이 "혼자" 상태인지(409 INVITEE_UNAVAILABLE).
+     *
+     * <p>새 초대를 만들 때만 사용자당 1분에 10회로 센다(넘으면 429 TOO_MANY_REQUESTS, specs/rate-limit.md). 받는 사람에게 알림이
+     * 가는 것은 새 초대뿐이라 알림이 쏟아지는 것을 막는다. 404·409와 이미 보낸 초대를 돌려줄 때는 세지 않는다 (ReportService와 같은 이유).
      */
     @Transactional
     public SentInviteResponse invite(Long islandId, Long userId, String nickname) {
@@ -95,6 +105,7 @@ public class IslandInviteService {
             inviteRepository.flush();
         });
 
+        rateLimiter.checkUser(RATE_LIMIT_NAME, userId, rateLimits.invite());
         IslandInvite invite = inviteRepository.save(IslandInvite.create(island, userId, invitee.getId(), now));
         String inviterNickname =
                 userRepository.findById(userId).map(User::displayName).orElse(null);
