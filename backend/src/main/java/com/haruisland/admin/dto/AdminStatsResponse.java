@@ -9,7 +9,7 @@ import com.haruisland.ai.AiTodayUsage;
  * @param todaySignups 오늘(한국 날짜) 가입한 회원 수 (그새 탈퇴한 회원 제외)
  * @param todayVisitors 오늘(한국 날짜) 섬에 들어온 사람 수 (Redis {@code dau:{yyyyMMdd}}). Redis를 읽지 못하면 null
  * @param islands 섬 수
- * @param openReports 미처리 신고 수. 신고 기능이 생기기 전에는 null
+ * @param openReports 미처리 신고 수 (처리 전인 OPEN 신고, 섬을 가리지 않음. {@code ChatFacade.countOpenReports})
  * @param openInquiries 미처리 문의 수 (답변을 기다리는 OPEN 문의)
  * @param ai 오늘 AI 호출 수와 무료 하루 한도 대비 사용률
  */
@@ -18,6 +18,6 @@ public record AdminStatsResponse(
         long todaySignups,
         Long todayVisitors,
         Long islands,
-        Long openReports,
+        long openReports,
         Long openInquiries,
         AiTodayUsage ai) {}

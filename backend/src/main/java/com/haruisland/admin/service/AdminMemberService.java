@@ -6,6 +6,7 @@ import com.haruisland.admin.dto.AdminMemberResponse;
 import com.haruisland.admin.repository.AdminUserRepository;
 import com.haruisland.auth.domain.User;
 import com.haruisland.auth.domain.UserStatus;
+import com.haruisland.chat.ChatFacade;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
 import com.haruisland.island.IslandFacade;
@@ -23,6 +24,7 @@ public class AdminMemberService {
 
     private final AdminUserRepository userRepository;
     private final IslandFacade islandFacade;
+    private final ChatFacade chatFacade;
 
     /**
      * 회원을 최근 가입한 순서로 {@code size}명 준다.
@@ -62,7 +64,7 @@ public class AdminMemberService {
                 user.getSuspendedUntil(),
                 user.getCreatedAt(),
                 user.getWithdrawnAt(),
-                null,
+                chatFacade.countWarnings(userId),
                 islandFacade.countIslandsOf(userId));
     }
 

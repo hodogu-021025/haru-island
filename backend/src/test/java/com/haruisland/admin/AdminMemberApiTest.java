@@ -57,7 +57,9 @@ class AdminMemberApiTest {
 
     @AfterEach
     void cleanUp() {
-        // 이 테스트는 실제로 커밋하므로, 넣은 회원을 직접 지운다.
+        // 이 테스트는 실제로 커밋하므로, 넣은 경고·신고·회원을 직접 지운다.
+        jdbcTemplate.update("DELETE FROM warnings WHERE user_id IN (?, ?)", SUSPENDED_ID, KIM_ID);
+        jdbcTemplate.update("DELETE FROM reports WHERE reporter_id IN (?, ?)", KIM_ID, LEE_ID);
         jdbcTemplate.update(
                 "DELETE FROM users WHERE id IN (?, ?, ?, ?, ?)", ADMIN_ID, KIM_ID, LEE_ID, SUSPENDED_ID, WITHDRAWN_ID);
     }
@@ -118,20 +120,25 @@ class AdminMemberApiTest {
 
     @Test
     @WithAuthUser(userId = ADMIN_ID, role = Role.ADMIN)
-    @DisplayName("상세는 상태·정지 기한·가입 시각과 속한 섬 수(IslandFacade)를 주고, 경고 수는 아직 비어 있다. 없는 회원은 404")
+    @DisplayName("상세는 상태·정지 기한·가입 시각, 속한 섬 수(IslandFacade), 받은 경고 수(확인 여부와 상관없이 전부)를 준다. 없는 회원은 404")
     void detail() throws Exception {
+        insertWarning(KIM_ID, SUSPENDED_ID, null);
+        insertWarning(LEE_ID, SUSPENDED_ID, Instant.parse("2026-12-01T00:00:00Z")); // 확인한 경고도 센다
+        insertWarning(LEE_ID, KIM_ID, null); // 다른 회원의 경고는 세지 않는다
+
         mockMvc.perform(get("/api/admin/members/{id}", SUSPENDED_ID))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nickname").value("Srch정지"))
                 .andExpect(jsonPath("$.status").value("SUSPENDED"))
                 .andExpect(jsonPath("$.suspendedUntil").value("2027-01-01T00:00:00Z"))
                 .andExpect(jsonPath("$.withdrawnAt").doesNotExist())
-                .andExpect(jsonPath("$.warningCount").doesNotExist())
+                .andExpect(jsonPath("$.warningCount").value(2))
                 .andExpect(jsonPath("$.islandCount").value(2));
 
         mockMvc.perform(get("/api/admin/members/{id}", WITHDRAWN_ID))
                 .andExpect(jsonPath("$.nickname").value("탈퇴한 사용자"))
                 .andExpect(jsonPath("$.withdrawnAt").exists())
+                .andExpect(jsonPath("$.warningCount").value(0))
                 .andExpect(jsonPath("$.islandCount").value(0));
 
         mockMvc.perform(get("/api/admin/members/{id}", 999_999))
@@ -161,6 +168,24 @@ class AdminMemberApiTest {
     @DisplayName("로그인하지 않으면 401")
     void requiresLogin() throws Exception {
         mockMvc.perform(get("/api/admin/members")).andExpect(status().isUnauthorized());
+    }
+
+    /** 신고를 처리해 남긴 경고. 경고는 처리된(WARNED) 신고 하나에 하나씩 붙는다. */
+    private void insertWarning(long reporterId, long userId, Instant confirmedAt) {
+        Long reportId = jdbcTemplate.queryForObject(
+                "INSERT INTO reports (reporter_id, target_type, target_id, reason, status, resolved_by, resolved_at,"
+                        + " created_at, updated_at) VALUES (?, 'USER', ?, 'ABUSE', 'WARNED', ?, now(), now(), now())"
+                        + " RETURNING id",
+                Long.class,
+                reporterId,
+                userId,
+                ADMIN_ID);
+        jdbcTemplate.update(
+                "INSERT INTO warnings (user_id, report_id, reason, confirmed_at, created_at, updated_at)"
+                        + " VALUES (?, ?, '욕설', ?, now(), now())",
+                userId,
+                reportId,
+                confirmedAt == null ? null : Timestamp.from(confirmedAt));
     }
 
     private void insertUser(long id, String nickname, String role, String status, Instant suspendedUntil) {
