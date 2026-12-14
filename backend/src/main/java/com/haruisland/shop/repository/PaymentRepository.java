@@ -61,6 +61,12 @@ public interface PaymentRepository extends JpaRepository<Payment, Long>, JpaSpec
             @Param("approvedAt") Instant approvedAt,
             @Param("now") Instant now);
 
+    /** 승인 중 탈퇴로 재화를 지급하지 못한 주문을 수동 취소 대상으로 남긴다. 충전 승인과 같은 트랜잭션에서만 부른다. */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE Payment p SET p.status = com.haruisland.shop.domain.PaymentStatus.CANCEL_REQUIRED,"
+            + " p.updatedAt = :now WHERE p.id = :id AND p.status = com.haruisland.shop.domain.PaymentStatus.DONE")
+    void markCancelRequired(@Param("id") Long id, @Param("now") Instant now);
+
     /**
      * 주문 행을 잠그고 읽는다 (SELECT ... FOR UPDATE). 환불을 시작할 때 쓴다: 두 관리자가 동시에 환불해도 한 명만 DONE을 보고 재화를 회수한다.
      *

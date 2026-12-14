@@ -41,6 +41,19 @@ function createPreviewApi(mode: Mode): PaymentApi {
       ? []
       : [
           {
+            id: 5,
+            userId: 103,
+            nickname: null,
+            packageName: '재화 100개',
+            amount: 1000,
+            currencyAmount: 100,
+            orderId: 'demo-order-005',
+            status: 'CANCEL_REQUIRED',
+            approvedAt: createdAt,
+            canceledAt: null,
+            createdAt,
+          },
+          {
             id: 4,
             userId: 102,
             nickname: '구름섬',

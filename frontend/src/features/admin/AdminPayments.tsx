@@ -262,7 +262,9 @@ function PaymentDetail({
         <dt>결제 금액</dt>
         <dd>{number.format(payment.amount)}원</dd>
         <dt>충전 재화</dt>
-        <dd>{number.format(payment.currencyAmount)}</dd>
+        <dd>
+          {status === 'CANCEL_REQUIRED' ? '지급되지 않음' : number.format(payment.currencyAmount)}
+        </dd>
         <dt>주문 시각</dt>
         <dd>{date(payment.createdAt)}</dd>
         <dt>승인 시각</dt>
@@ -273,6 +275,11 @@ function PaymentDetail({
       {status === 'REFUNDING' && (
         <p className={common.hint}>
           토스에서 아직 취소 결과를 확인하지 못했어요. 같은 주문의 환불을 이어서 확인할 수 있어요.
+        </p>
+      )}
+      {status === 'CANCEL_REQUIRED' && (
+        <p className={common.hint}>
+          결제 승인 중 회원이 탈퇴했어요. 주문 번호로 토스에서 승인 상태를 확인하고 취소해 주세요.
         </p>
       )}
       {refund.isError && (

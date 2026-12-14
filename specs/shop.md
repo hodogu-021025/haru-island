@@ -52,7 +52,7 @@
   - 조회로도 결과를 모르면 `502 PAYMENT_CONFIRM_FAILED`이고 주문은 READY로 남습니다. 같은 값으로 다시 승인을 요청하면 이어서 처리됩니다.
   - 토스는 승인했는데 우리 쪽 반영이 실패하면(DB 연결 끊김 등) 반영 트랜잭션이 롤백되어 주문은 READY로 남고, 마찬가지로 `502 PAYMENT_CONFIRM_FAILED`("잠시 후 다시 시도")로 답합니다. 같은 값으로 다시 승인을 요청하면 토스가 같은 승인 결과를 돌려주어 이어서 처리됩니다. 관리자가 찾을 수 있게 주문 번호를 ERROR 로그로 남깁니다.
   - 조회한 결제의 주문 번호가 이 주문과 다르면(다른 주문의 결제 키를 보낸 경우) 결과를 모르는 것으로 봅니다. 그 결제가 거절된 것이지 이 주문이 거절된 것은 아니라서, 주문을 FAILED로 바꾸지 않고 READY로 둡니다.
-  - 승인 대기 중 회원 탈퇴로 지갑이 없어졌으면 결제 반영을 롤백하고, 다시 시도하라는 문구 대신 취소 확인이 필요한 502를 돌려줍니다. 주문은 `READY`로 남습니다. 운영자는 서버의 수동 취소 필요 로그에 적힌 주문 번호로 토스에서 승인 상태를 확인하고 취소를 처리합니다. 취소를 자동으로 요청하거나 주문에 반영하는 흐름은 별도로 다룹니다.
+  - 승인 대기 중 회원 탈퇴로 지갑이 없어졌으면 재화를 지급하지 않고 주문을 `CANCEL_REQUIRED`로 남깁니다. 응답은 취소 확인이 필요한 502입니다. 운영자는 관리자 결제 목록에서 상태를 골라 주문 번호로 토스에서 승인 여부와 취소를 확인합니다. 취소를 자동으로 요청하거나 주문에 반영하는 흐름은 별도로 다룹니다.
   - **결제 수단은 카드(간편결제 포함)만** 엽니다. 가상계좌는 입금 전까지 토스 상태가 `WAITING_FOR_DEPOSIT`이라 승인 시점에 재화를 넣을 수 없고, 입금 알림(웹훅)도 받지 않기 때문입니다.
 - **내 결제 내역** (`GET /api/payments/me`): `{ items: [{ orderId, packageName, amount, currencyAmount, status, approvedAt, canceledAt, createdAt }] }`, 최근 50개, 최신순. 결제창만 열고 끝낸 READY 주문은 빼고 보여 줍니다.
 
@@ -122,7 +122,7 @@
 | 테이블 | 내용 | 제약 |
 |---|---|---|
 | `currency_packages` | 재화 패키지 (이름, 재화 수량, 가격, 판매 여부) | |
-| `payments` | 주문·결제 (`order_id`, `user_id`, `package_id`, 금액, 재화 수량, 상태 `READY`/`DONE`/`FAILED`/`REFUNDING`/`CANCELED`, `payment_key`, 승인·취소 시각) | `order_id` unique |
+| `payments` | 주문·결제 (`order_id`, `user_id`, `package_id`, 금액, 재화 수량, 상태 `READY`/`DONE`/`FAILED`/`REFUNDING`/`CANCEL_REQUIRED`/`CANCELED`, `payment_key`, 승인·취소 시각) | `order_id` unique |
 | `wallets` | 지갑 (`user_id`, 잔액) | `user_id` PK, `balance >= 0` |
 | `currency_ledger` | 재화 내역 (`user_id`, 변화량 ±, 사유 `CHARGE`/`PURCHASE`/`REFUND`/`REFUND_ROLLBACK`/`ADMIN_GRANT`/`ADMIN_REVOKE`, 관련 주문·아이템·조치 id, 시각) | 추가만 하고 고치지 않음 |
 | `items` | 아이템 (이름, 종류 `THEME`/`AVATAR`/`ISLAND`, 가격(재화), 모델·이미지 경로 또는 테마 이름, 판매 여부) | |

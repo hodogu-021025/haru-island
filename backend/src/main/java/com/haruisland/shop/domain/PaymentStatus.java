@@ -11,5 +11,6 @@ public enum PaymentStatus {
     DONE,
     FAILED,
     REFUNDING,
+    CANCEL_REQUIRED,
     CANCELED
 }
