@@ -161,7 +161,11 @@ function PaymentTab({ api, onMember }: { api: PaymentApi; onMember: (id: number)
                   </span>
                   <span className={styles.rowEnd}>
                     <strong>{number.format(payment.amount)}원</strong>
-                    <span>{number.format(payment.currencyAmount)} 재화</span>
+                    <span>
+                      {payment.status === 'CANCEL_REQUIRED'
+                        ? '지급되지 않음'
+                        : `${number.format(payment.currencyAmount)} 재화`}
+                    </span>
                     <span data-status={payment.status}>
                       {PAYMENT_STATUS_LABELS[payment.status]}
                     </span>
