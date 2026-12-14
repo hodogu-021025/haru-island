@@ -58,11 +58,11 @@ class MyWarningApiTest {
         long newer = insertWarning(me, "도배");
 
         list("").andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].id").value(newer))
-                .andExpect(jsonPath("$[0].reason").value("도배"))
-                .andExpect(jsonPath("$[0].confirmedAt").doesNotExist())
-                .andExpect(jsonPath("$[1].id").value(older));
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[0].id").value(newer))
+                .andExpect(jsonPath("$.items[0].reason").value("도배"))
+                .andExpect(jsonPath("$.items[0].confirmedAt").doesNotExist())
+                .andExpect(jsonPath("$.items[1].id").value(older));
     }
 
     @Test
@@ -70,8 +70,8 @@ class MyWarningApiTest {
     void doesNotLeakWhoReported() throws Exception {
         insertWarning(me, "욕설");
 
-        list("").andExpect(jsonPath("$[0].reportId").doesNotExist())
-                .andExpect(jsonPath("$[0].userId").doesNotExist());
+        list("").andExpect(jsonPath("$.items[0].reportId").doesNotExist())
+                .andExpect(jsonPath("$.items[0].userId").doesNotExist());
     }
 
     @Test
@@ -81,11 +81,11 @@ class MyWarningApiTest {
         insertConfirmedWarning(me, "예전에 확인한 것");
 
         list("?unconfirmed=true")
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].id").value(unconfirmed));
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(unconfirmed));
 
         // 거르지 않으면 둘 다 나온다.
-        list("").andExpect(jsonPath("$.length()").value(2));
+        list("").andExpect(jsonPath("$.items.length()").value(2));
     }
 
     @Test
@@ -93,7 +93,7 @@ class MyWarningApiTest {
     void hidesOthersWarnings() throws Exception {
         insertWarning(other, "남의 경고");
 
-        list("").andExpect(jsonPath("$.length()").value(0));
+        list("").andExpect(jsonPath("$.items.length()").value(0));
     }
 
     @Test
@@ -111,7 +111,7 @@ class MyWarningApiTest {
         assertThat(confirmedAtOf(warningId)).isNotNull();
         assertThat(countOf(me)).isEqualTo(1);
         // 확인은 배너를 닫은 것일 뿐이라 배너 목록에서만 빠진다.
-        list("?unconfirmed=true").andExpect(jsonPath("$.length()").value(0));
+        list("?unconfirmed=true").andExpect(jsonPath("$.items.length()").value(0));
     }
 
     @Test

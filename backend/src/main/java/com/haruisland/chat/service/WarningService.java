@@ -5,6 +5,7 @@ import com.haruisland.auth.domain.AuthErrorCode;
 import com.haruisland.auth.domain.User;
 import com.haruisland.chat.config.WarningProperties;
 import com.haruisland.chat.domain.Warning;
+import com.haruisland.chat.dto.WarningListResponse;
 import com.haruisland.chat.dto.WarningResponse;
 import com.haruisland.chat.repository.ChatUserRepository;
 import com.haruisland.chat.repository.WarningRepository;
@@ -92,11 +93,12 @@ public class WarningService {
      * <p>{@code unconfirmed}면 아직 확인하지 않은 것만 준다. 로그인 후 첫 화면이 배너를 띄울 때 쓴다.
      */
     @Transactional(readOnly = true)
-    public List<WarningResponse> myWarnings(Long userId, boolean unconfirmed) {
+    public WarningListResponse myWarnings(Long userId, boolean unconfirmed) {
         List<Warning> warnings = unconfirmed
                 ? warningRepository.findByUserIdAndConfirmedAtIsNullOrderByIdDesc(userId)
                 : warningRepository.findByUserIdOrderByIdDesc(userId);
-        return warnings.stream().map(WarningResponse::from).toList();
+        return new WarningListResponse(
+                warnings.stream().map(WarningResponse::from).toList());
     }
 
     /**

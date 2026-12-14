@@ -1,9 +1,9 @@
 package com.haruisland.chat.controller;
 
+import com.haruisland.chat.dto.WarningListResponse;
 import com.haruisland.chat.dto.WarningResponse;
 import com.haruisland.chat.service.WarningService;
 import com.haruisland.common.security.AuthUser;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,7 +23,7 @@ public class MyWarningController {
 
     /** 내 경고, 최근 것부터. 로그인 후 배너는 {@code ?unconfirmed=true}로 아직 확인하지 않은 것만 받는다. */
     @GetMapping
-    List<WarningResponse> myWarnings(
+    WarningListResponse myWarnings(
             @AuthenticationPrincipal AuthUser user, @RequestParam(defaultValue = "false") boolean unconfirmed) {
         return warningService.myWarnings(user.userId(), unconfirmed);
     }
