@@ -4,8 +4,9 @@ name: deploy
 # 백엔드가 뜨지 않아 되돌려지면 프론트는 올리지 않습니다. 새 화면이 옛 서버를 부르지 않게 하기 위해서입니다.
 #
 # pull_request로는 돌리지 않습니다. 공개 저장소라 남이 보낸 PR의 코드가 배포 권한으로 돌면 안 됩니다.
-# AWS 권한은 액세스 키가 아니라 OIDC 역할로 받고, 그 역할은 이 저장소의 main에서 돈 워크플로만 쓸 수 있게
-# AWS 쪽에서 막아 둡니다 (deploy/README.md).
+# AWS 권한은 배포 전용 IAM 사용자의 액세스 키로 받습니다 (무료 플랜 계정은 OIDC 공급자를 만들 수 없음).
+# 키는 GitHub 환경 production의 Secret에 두고, 그 환경은 main에서만 쓸 수 있게 막아 둡니다. 그래서 다른 브랜치에서
+# 워크플로를 고쳐 돌려도 키를 꺼낼 수 없습니다. 키의 권한은 이 서버·버킷·배포 하나씩으로 좁혀 둡니다 (deploy/README.md).
 #
 # 이 화면의 로그는 누구나 볼 수 있습니다. 앱 로그는 여기에 찍지 않고 서버에만 남깁니다 (deploy/deploy.sh).
 on:
@@ -30,7 +31,8 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
-  AWS_REGION: ap-northeast-2
+  # AWS 계정이 무료 플랜이라 시드니 리전만 쓸 수 있다 (deploy/README.md "리전").
+  AWS_REGION: ap-southeast-2
 
 jobs:
   image:
@@ -64,13 +66,15 @@ jobs:
     if: github.event_name == 'push' || (inputs.target == 'all' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # AWS 키와 배포 대상은 환경 production의 Secret에 있다. 이 환경은 main에서만 쓸 수 있다.
+    environment: production
     permissions:
       contents: read
-      id-token: write
     steps:
       - uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
 
       # 서버는 CloudFront에서 온 요청만 받아서 SSH를 열지 않습니다. 명령은 SSM Run Command로 보냅니다.
@@ -113,9 +117,10 @@ jobs:
     needs: backend
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # AWS 키와 배포 대상은 환경 production의 Secret에 있다. 이 환경은 main에서만 쓸 수 있다.
+    environment: production
     permissions:
       contents: read
-      id-token: write
     defaults:
       run:
         working-directory: frontend
@@ -139,7 +144,8 @@ jobs:
 
       - uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
 
       # 옛 파일은 지우지 않습니다 (--delete 없음). 창(캘린더, AI)은 열 때 받는 조각 파일이라,
