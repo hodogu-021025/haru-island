@@ -56,6 +56,15 @@ export function SwitchIcon() {
   )
 }
 
+export function ShopIcon() {
+  return (
+    <Icon>
+      <path d="M5 8h14l1 12H4L5 8Z" {...stroke} />
+      <path d="M9 10V6a3 3 0 0 1 6 0v4" {...stroke} />
+    </Icon>
+  )
+}
+
 /** 로그아웃: 문에서 나가는 화살표 */
 export function LogoutIcon() {
   return (

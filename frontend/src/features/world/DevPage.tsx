@@ -9,6 +9,7 @@ import { useLookStore, type LookChange } from './avatar/lookStore'
 import { useServerLook } from './avatar/useServerLook'
 import styles from './DevPage.module.css'
 import { IslandScene } from './IslandScene'
+import { IslandShopPreview } from './IslandShopPreview'
 import { ISLAND_THEMES, type IslandThemeName } from './theme/islandThemes'
 import worldStyles from './WorldPage.module.css'
 
@@ -70,6 +71,15 @@ export function DevPage() {
         : loggedIn
           ? { text: '서버에 저장됨', error: false }
           : null
+
+  if (supportPreview === 'member-shop') {
+    return (
+      <main className={styles.page}>
+        <IslandScene look={look} nickname={nickname} theme={theme} />
+        <IslandShopPreview scenario={params.get('shopScenario')} />
+      </main>
+    )
+  }
 
   if (supportPreview === 'member-support' || supportPreview === 'member-support-errors') {
     return (

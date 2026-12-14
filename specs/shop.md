@@ -57,6 +57,8 @@
 - **내 결제 내역** (`GET /api/payments/me`): `{ items: [{ orderId, packageName, amount, currencyAmount, status, approvedAt, canceledAt, createdAt }] }`, 최근 50개, 최신순. 결제창만 열고 끝낸 READY 주문은 빼고 보여 줍니다.
 
 ## 아이템 구매 (재화 사용)
+
+섬 화면 오른쪽 세로 버튼 줄의 [상점]에서 아이템 구매, 보유 아이템, 재화 내역을 확인합니다.
 ```
 프론트 ──▶ POST /api/shop/items/{itemId}/purchase
       서버 (한 트랜잭션):

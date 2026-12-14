@@ -194,3 +194,49 @@
 .purchaseButton:focus-visible .purchaseAction {
   visibility: visible;
 }
+
+.dialog {
+  box-sizing: border-box;
+  width: min(calc(100% - 24px), 760px);
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #d9e2ec;
+  border-radius: 16px;
+  background: white;
+  color: #243b53;
+}
+
+.dialog::backdrop {
+  background: rgb(15 23 42 / 46%);
+}
+
+.dialogBar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 16px;
+  background: white;
+}
+
+.dialogBar button {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid #cbd2d9;
+  border-radius: 8px;
+  background: white;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.dialog .shop {
+  width: 100%;
+  margin: 0;
+  padding-block-start: 0;
+  border: 0;
+}
