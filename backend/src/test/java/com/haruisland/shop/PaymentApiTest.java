@@ -335,7 +335,7 @@ class PaymentApiTest {
                     .andExpect(jsonPath("$.code").value("PAYMENT_CONFIRM_FAILED"))
                     .andExpect(jsonPath("$.message").value("결제 승인 중 회원 탈퇴가 처리됐습니다. 결제 취소 확인이 필요합니다"));
 
-            assertThat(paymentRow(orderId)).containsEntry("status", "READY");
+            assertThat(paymentRow(orderId)).containsEntry("status", "CANCEL_REQUIRED");
             assertThat(chargeCount(userId)).isZero();
             assertThat(output).contains("탈퇴한 회원의 결제 승인, 토스 수동 취소 필요: orderId=" + orderId);
         } finally {

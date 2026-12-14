@@ -72,6 +72,12 @@ class AdminPaymentApiTest {
         insertPayment(userId, "DONE");
         long ready = insertPayment(userId, "READY");
         long refunding = insertPayment(userId, "REFUNDING");
+        long cancelRequired = insertPayment(userId, "CANCEL_REQUIRED");
+        list(adminId, "status", "CANCEL_REQUIRED")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(cancelRequired))
+                .andExpect(jsonPath("$.items[0].status").value("CANCEL_REQUIRED"));
         long other = insertUser("USER", "다른회원");
         long otherRefunding = insertPayment(other, "REFUNDING");
 

@@ -115,7 +115,10 @@ public class PaymentService {
      */
     private ChargeResponse approveOrRetry(Payment payment, TossResult.Approved approved) {
         try {
-            return chargeRecorder.approve(payment.getId(), approved.paymentKey(), approved.approvedAt());
+            return chargeRecorder
+                    .approve(payment.getId(), approved.paymentKey(), approved.approvedAt())
+                    .orElseThrow(() -> new BusinessException(
+                            ShopErrorCode.PAYMENT_CONFIRM_FAILED, "결제 승인 중 회원 탈퇴가 처리됐습니다. 결제 취소 확인이 필요합니다"));
         } catch (BusinessException e) {
             throw e;
         } catch (RuntimeException e) {
