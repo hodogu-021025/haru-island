@@ -63,11 +63,12 @@
         ├─ 판매 중인 아이템인지 ──(아님)──▶ 404 NOT_FOUND
         ├─ 내 지갑 행을 SELECT ... FOR UPDATE로 잠금
         ├─ 이미 가진 아이템인지 ──(예)──▶ 409 ITEM_ALREADY_OWNED
+        ├─ expectedPrice를 보냈고 현재 가격과 다른지 ──(예)──▶ 409 CONFLICT
         ├─ 잔액 ≥ 가격인지 ──(부족)──▶ 409 INSUFFICIENT_BALANCE
         └─ 잔액 차감, 재화 내역(PURCHASE) 기록, user_items 추가 ──▶ 새 잔액 응답
 ```
 
-- **가격은 서버의 `items` 값만 씁니다.** 요청에 가격을 받지 않습니다.
+- **차감 가격은 서버의 `items` 값만 씁니다.** 화면이 확인한 가격을 `expectedPrice`로 보내면 가격이 달라졌을 때 차감 없이 `409 CONFLICT`를 반환합니다. 기존 호출은 이 값을 생략할 수 있습니다.
 - 두 탭에서 동시에 사도 지갑 행 잠금 때문에 잔액이 음수가 되지 않습니다. 마지막 방어선으로 `wallets.balance >= 0` CHECK 제약과 `user_items (user_id, item_id)` unique 제약을 둡니다.
 - **구매 응답**: `200 { "itemId": 3, "balance": 50 }`. `balance`는 산 뒤의 잔액입니다.
 - **내 지갑 응답** (`GET /api/me/wallet`): 잔액과 최근 재화 내역 20개(최신순).
@@ -146,5 +147,5 @@
 | GET | `/api/payments/me` | 내 결제 내역 |
 | GET | `/api/me/wallet` | 내 잔액과 최근 재화 내역 |
 | GET | `/api/shop/items` | 아이템 목록 (내가 가진 것 표시) |
-| POST | `/api/shop/items/{itemId}/purchase` | 아이템 구매 |
+| POST | `/api/shop/items/{itemId}/purchase` | 아이템 구매 (선택 쿼리 `expectedPrice`, 현재 가격과 다르면 `409 CONFLICT`) |
 | GET | `/api/me/items` | 내 아이템 (최근에 산 것부터) |

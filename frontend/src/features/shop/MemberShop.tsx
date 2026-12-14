@@ -43,7 +43,7 @@ export function ShopPanel({ userId, api }: { userId: number | 'preview'; api: Sh
   const purchaseTrigger = useRef<HTMLButtonElement>(null)
   const itemsTab = useRef<HTMLButtonElement>(null)
   const purchase = useMutation({
-    mutationFn: (item: ShopItem) => api.purchase(item.id),
+    mutationFn: (item: ShopItem) => api.purchase(item.id, item.price),
     onSuccess: (result, item) => {
       client.setQueryData<Wallet>(
         [...key, 'wallet'],

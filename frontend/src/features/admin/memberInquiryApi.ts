@@ -1,7 +1,12 @@
 import { apiClient } from '@/shared/api'
 import type { InquiryCategory, InquiryStatus } from './inquiryApi'
 
-export type InquiryInput = { category: InquiryCategory; title: string; content: string }
+export type InquiryInput = {
+  category: InquiryCategory
+  title: string
+  content: string
+  requestId?: string
+}
 export type InquirySummary = {
   id: number
   category: InquiryCategory

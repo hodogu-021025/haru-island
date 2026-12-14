@@ -41,6 +41,7 @@ export function MemberInquiryPanel({
   const prompt = useRef<HTMLDivElement>(null)
   const titleInput = useRef<HTMLInputElement>(null)
   const submitting = useRef(false)
+  const pendingRequest = useRef<InquiryInput | undefined>(undefined)
   const headingId = useId()
   const client = useQueryClient()
 
@@ -119,6 +120,7 @@ export function MemberInquiryPanel({
     else {
       setWriting(false)
       setSelected(undefined)
+      pendingRequest.current = undefined
       setDraft(blankDraft)
       setLeaving(undefined)
       create.reset()
@@ -134,18 +136,24 @@ export function MemberInquiryPanel({
     event.preventDefault()
     if (invalid || leaving || submitting.current || create.isPending) return
     submitting.current = true
-    create.mutate(
-      { ...draft, title, content },
-      {
-        onSuccess: (item) => {
-          client.setQueryData(detailKey(item.id), item)
-          setDraft(blankDraft)
-          setWriting(false)
-          setSelected(item.id)
-          setRegistered(item.id)
-        },
+    const previous = pendingRequest.current
+    const request =
+      previous?.category === draft.category &&
+      previous.title === title &&
+      previous.content === content
+        ? previous
+        : { ...draft, title, content, requestId: crypto.randomUUID() }
+    pendingRequest.current = request
+    create.mutate(request, {
+      onSuccess: (item) => {
+        pendingRequest.current = undefined
+        client.setQueryData(detailKey(item.id), item)
+        setDraft(blankDraft)
+        setWriting(false)
+        setSelected(item.id)
+        setRegistered(item.id)
       },
-    )
+    })
   }
 
   const item = detail.data
