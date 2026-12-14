@@ -1,9 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { MemberInquiryModal, MemberNoticeModal, MemberSupportMenu } from '@/features/admin'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
 import { InviteCountBadge, IslandModal, islandKeys, useIsland } from '@/features/island'
 import { HaruLoader } from '@/shared/ui'
 import { AvatarPicker } from './AvatarPicker'
+import { RailItem } from './RailItem'
+import { CalendarIcon, IslandIcon, LogoutIcon } from './railIcons'
 import { useServerLook } from './avatar/useServerLook'
 import { useLookStore, type LookChange } from './avatar/lookStore'
 import { useCurrentIsland } from './currentIsland'
@@ -25,19 +28,26 @@ import { useRemoteStore } from './sync/remoteStore'
 import styles from './WorldPage.module.css'
 
 /** 3D 화면 위에 떠 있는 창. 한 번에 하나만 뜬다. */
-type OpenWindow = ({ kind: 'calendar' } & CalendarRequest) | { kind: 'ai' } | { kind: 'island' }
+type OpenWindow =
+  | ({ kind: 'calendar' } & CalendarRequest)
+  | { kind: 'ai' }
+  | { kind: 'island' }
+  | { kind: 'notices'; userId: number }
+  | { kind: 'inquiries' }
 
 /**
  * 첫 화면(/): 3D 섬. 화면 전체를 섬이 채우고, 아래에 캐릭터·펫 고르기가 있다. 로그인해야 들어온다 (app/router.tsx).
  *
  * 캐릭터·펫은 서버에 저장한 값(GET /api/me)으로 그리고, 고르면 서버에 저장한다. 내 정보를 받는 동안이나 받지 못했을 때는
  * 이 브라우저(localStorage)에 기억한 값으로 그린다. 내 아바타 머리 위에는 내 닉네임을 띄운다(받기 전에는 띄우지 않음).
- * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 오른쪽 위에 안내한다 (RealtimeNotice).
- * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]나 오른쪽 위 [캘린더]로 열고(IslandCalendar),
- * AI 섬지기는 오른쪽 아래 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 오른쪽 위 [섬 관리]로 연다(섬 기능의 IslandModal). 받은 초대가 있으면 그 버튼에 개수를 띄운다(InviteCountBadge).
- * 섬이 둘(내 섬, 초대받은 섬)이면 오른쪽 위 [섬 이동]으로 오가고, 그 아래에 지금 섬 이름을 띄운다.
+ * 화면 버튼은 오른쪽 세로 줄의 동그라미 아이콘이고(RailItem), 이름은 마우스를 올리거나 키보드 초점이 가면 버튼 왼쪽에 뜬다.
+ * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 왼쪽 위에 안내한다 (RealtimeNotice).
+ * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]나 세로 줄의 [캘린더]로 열고(IslandCalendar),
+ * AI 섬지기는 오른쪽 아래 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 세로 줄의 [섬 관리]로 연다(섬 기능의 IslandModal). 받은 초대가 있으면 그 버튼에 개수를 띄운다(InviteCountBadge).
+ * 공지사항과 내 문의는 세로 줄의 [더보기]에서 연다(관리자 기능의 MemberSupportMenu).
+ * 섬이 둘(내 섬, 초대받은 섬)이면 세로 줄의 [섬 이동]으로 오가고, 왼쪽 위에 지금 섬 이름을 띄운다.
  * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
- * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(캐릭터·펫 고르기, 오른쪽 위 줄)은 inert로 막아
+ * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(캐릭터·펫 고르기, 오른쪽 세로 줄)은 inert로 막아
  * Tab이 창 안으로 가게 한다. 닫으면 열 때 누른 버튼으로 초점을 돌려준다.
  * 같은 섬에 들어온 다른 사람들은 실시간 동기화(world/sync)로 받아 그린다. 들어가는 섬은 초대받은 섬이 있으면 그 섬, 없으면 내 섬이고
  * (useCurrentIsland, 섬 기능 창들도 같은 섬), 그 섬에서 빠지면(나감·내보내짐) 내가 속한 섬 목록을 다시 받아 내 섬으로 옮긴다.
@@ -108,6 +118,8 @@ export function WorldPage() {
     setOpenWindow({ kind: 'island' })
   }, [rememberOpener])
   const closeIsland = useCallback(() => setOpenWindow((w) => (w?.kind === 'island' ? null : w)), [])
+  const closeNotices = () => setOpenWindow((w) => (w?.kind === 'notices' ? null : w))
+  const closeInquiries = () => setOpenWindow((w) => (w?.kind === 'inquiries' ? null : w))
   const windowOpen = openWindow !== null
 
   useEffect(() => {
@@ -203,48 +215,84 @@ export function WorldPage() {
       />
       <TouchJoystick onStart={joystickUsed ? undefined : markJoystickUsed} />
       {/*
-        창이 떠 있는 동안 뒤에서 아직 누를 수 있는 것(캐릭터·펫 고르기, 오른쪽 위 줄)은 inert로 막는다. 창들은 초점을 창 안으로
+        창이 떠 있는 동안 뒤에서 아직 누를 수 있는 것(캐릭터·펫 고르기, 오른쪽 세로 줄)은 inert로 막는다. 창들은 초점을 창 안으로
         옮기지 않아서, 막지 않으면 Tab이 여기로 간다. 실시간 연결 안내와 오류는 막지 않는다: 창이 떠 있어도 읽어 줘야 한다.
       */}
       <div className={styles.behindWindow} inert={windowOpen}>
         <AvatarPicker look={look} onChange={change} />
       </div>
-      <div className={styles.corner}>
-        <div className={styles.topBar} inert={windowOpen}>
-          <p className={styles.hint}>WASD 또는 방향키로 이동</p>
+      <div className={styles.rail} inert={windowOpen}>
+        <RailItem label="캘린더">
           <button
             type="button"
-            className={styles.topButton}
+            className={styles.railButton}
             onClick={showCalendar}
             disabled={island.islandId === null || windowOpen}
+            aria-label="캘린더"
           >
-            캘린더
+            <CalendarIcon />
           </button>
+        </RailItem>
+        <RailItem label="섬 관리">
           <button
             type="button"
-            className={styles.topButton}
+            className={styles.railButton}
             onClick={openIsland}
             disabled={island.islandId === null || windowOpen}
           >
-            섬 관리
-            <InviteCountBadge />
+            <IslandIcon />
+            {/* aria-label 대신 숨긴 글자로 이름을 붙인다: 그래야 배지의 "받은 초대 N건"까지 버튼 이름으로 함께 읽힌다. */}
+            <span className={styles.srOnly}>섬 관리</span>
+            <span className={styles.railBadge}>
+              <InviteCountBadge />
+            </span>
           </button>
-          {island.other && (
+        </RailItem>
+        {island.other && (
+          <RailItem label={`섬 이동 · ${island.other.name}`}>
             <IslandSwitchButton
               destination={island.other.name}
               disabled={windowOpen}
               onMove={island.moveToOther}
             />
-          )}
+          </RailItem>
+        )}
+        <RailItem label="더보기">
+          <MemberSupportMenu
+            buttonClassName={styles.railButton}
+            noticesDisabled={!me}
+            onOpen={(kind, opener) => {
+              if (kind === 'notices' && !me) return
+              openerRef.current = opener
+              setOpenWindow(
+                kind === 'notices' && me ? { kind, userId: me.id } : { kind: 'inquiries' },
+              )
+            }}
+          />
+        </RailItem>
+        <RailItem label="로그아웃" className={styles.railLogout}>
           <button
             type="button"
-            className={styles.topButton}
+            className={styles.railButton}
             onClick={() => void logout()}
             disabled={leaving}
           >
-            {leaving ? <HaruLoader size="inline" label="로그아웃하는 중" /> : '로그아웃'}
+            {/* aria-label을 두면 나가는 동안에도 "로그아웃"으로만 읽히므로, 이름은 안의 글자(숨긴 글자, 받는 중 안내)로 붙인다. */}
+            {leaving ? (
+              <span className={styles.railLoading}>
+                <HaruLoader size="inline" label="로그아웃하는 중" />
+              </span>
+            ) : (
+              <>
+                <LogoutIcon />
+                <span className={styles.srOnly}>로그아웃</span>
+              </>
+            )}
           </button>
-        </div>
+        </RailItem>
+      </div>
+      <div className={styles.status}>
+        <p className={styles.hint}>WASD 또는 방향키로 이동</p>
         {/* 섬이 둘일 때만 지금 섬을 알려 준다. [섬 이동]을 눌러도 초점은 버튼에 남아서, 바뀐 섬을 화면 낭독기가 읽게 한다. */}
         {island.other && island.current && (
           <p className={styles.islandName} aria-live="polite">
@@ -280,6 +328,10 @@ export function WorldPage() {
         onClose={closeAi}
         onOpenCalendar={openCalendar}
       />
+      {openWindow?.kind === 'notices' && (
+        <MemberNoticeModal open userId={openWindow.userId} onClose={closeNotices} />
+      )}
+      <MemberInquiryModal open={openWindow?.kind === 'inquiries'} onClose={closeInquiries} />
     </main>
   )
 }

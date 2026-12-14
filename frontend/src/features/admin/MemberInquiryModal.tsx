@@ -168,6 +168,11 @@ export function MemberInquiryPanel({
       className={styles.dialog}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+        if (
+          CSS.supports('selector(select:open)') &&
+          event.currentTarget.querySelector('select:open')
+        )
+          return
         // A second native cancel event can be non-cancelable in Chromium.
         event.preventDefault()
         event.stopPropagation()
@@ -219,6 +224,7 @@ export function MemberInquiryPanel({
             <label>
               유형
               <select
+                className={styles.categorySelect}
                 value={draft.category}
                 onChange={(event) =>
                   setDraft({ ...draft, category: event.target.value as InquiryCategory })

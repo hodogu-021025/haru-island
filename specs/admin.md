@@ -54,6 +54,7 @@
   - 사유는 `ABUSE`(욕설·비방), `SPAM`(도배·광고), `SEXUAL`(음란물), `IMPERSONATION`(사칭), `ETC`(기타)로 고정합니다. 괄호 안이 화면에 보이는 이름입니다. 사유 관리(3순위)가 생기기 전까지 바꾸려면 enum과 마이그레이션의 CHECK 제약을 함께 고칩니다.
 
 - **문의** (Leedong77)
+  - 회원은 섬 화면 오른쪽 세로 줄의 [더보기](점 세 개) → [내 문의]에서 문의를 작성하고 본인의 문의와 답변을 확인합니다.
   - 유형은 `ACCOUNT`(계정), `PAYMENT`(결제·재화), `BUG`(오류 신고), `SUGGESTION`(제안), `ETC`(기타)로 고정합니다. 유형 관리(3순위)가 생기기 전까지 바꾸려면 enum과 마이그레이션의 CHECK 제약을 함께 고칩니다.
   - 제목은 줄바꿈 없이 1~100자, 내용은 1~2000자입니다 (앞뒤 공백을 뺀 뒤 셈, 이모지도 한 글자). 공백만 있거나 제어 문자가 있으면 `400 INVALID_INPUT`입니다 (내용의 줄바꿈·탭은 됨. NUL은 DB가 저장하지 못함). 줄바꿈 없는 공백(U+00A0)·폭 없는 공백(U+200B)·BOM·한글 채움 문자처럼 보이지 않는 글자로만 된 글도 공백만 있는 것으로 봅니다.
   - 사용자는 문의를 **고치거나 지울 수 없습니다.** 관리자가 읽는 중에 내용이 바뀌거나 답변한 문의가 사라지지 않게 하기 위해서입니다. 덧붙일 내용은 새 문의로 씁니다.
@@ -68,6 +69,7 @@
   - 답변과 상태 바꾸기는 문의 행을 잠그고(`FOR UPDATE`) 읽습니다. 잠그지 않으면 두 관리자가 함께 답할 때 둘 다 저장되거나, 옛 값을 읽은 쪽의 닫기가 먼저 단 답변을 지웁니다.
   - 답변은 `INQUIRY_ANSWER`(사유는 문의 제목), 상태 바꾸기는 `INQUIRY_STATUS_CHANGE`(사유는 `OPEN → CLOSED`처럼 바뀐 상태, 종료 사유가 있으면 `OPEN → CLOSED: 광고`)로 조치 이력에 남깁니다. 같은 상태로 바꾼 요청은 남기지 않습니다.
 - **공지사항** (Leedong77): `notices` (제목, 내용, 상단 고정 여부, 작성 관리자, 지운 시각·관리자, 만든·고친 시각)
+  - 회원은 섬 화면 오른쪽 세로 줄의 [더보기](점 세 개) → [공지사항]에서 공지 목록과 상세를 확인합니다.
   - 내용은 **일반 텍스트로만 보여 주고 HTML로 그리지 않습니다** (관리자 계정이 털려도 공지로 스크립트를 심지 못하게). 새 공지 표시는 마지막으로 본 공지 시각을 프론트(localStorage)에 두고 목록의 `createdAt`과 비교하는 정도로 충분합니다.
   - 제목은 줄바꿈 없이 1~100자, 내용은 1~5000자입니다. 문의와 같은 규칙으로 셉니다 (앞뒤 공백 제거, 제어 문자 없음, 내용의 줄바꿈·탭은 됨).
   - **지우면 행을 남기고 지운 표시만 합니다** (`deleted_at`, `deleted_by`). 털린 관리자 계정으로 올렸다 지운 공지도 무엇이었는지 남게 하기 위해서입니다. 지운 공지는 목록·상세에서 빠지고(404) 고칠 수도 없습니다. 지우면 고정도 풀립니다 (DB CHECK).
@@ -174,7 +176,7 @@
 | GET | `/api/admin/actions?adminId=&type=&targetUserId=&from=&to=&before=&size=` | 조치 이력, 최신순 (`from`·`to`는 한국 날짜이고 `to`는 그날을 빼고 셈, 둘 다 주면 `to`가 `from`보다 늦어야 하고 아니면 400 `INVALID_INPUT`, `before`는 이전 페이지 마지막 id, `size` 1~100·기본 50, 응답 `{items, hasMore}`) | 1 |
 | GET | `/api/admin/ai-usage?days=7` | AI 호출 수·결과별 건수·한도 대비 사용률 | 2 |
 | GET | `/api/admin/ai-usage/failures` | AI 실패 로그 | 2 |
-| GET | `/api/admin/payments?userId=&status=&before=&size=` | 결제 목록, 최신순 → `{items, hasMore}`. 한 줄은 `{id, orderId, userId, nickname, packageName, amount, currencyAmount, status, approvedAt, canceledAt, createdAt}` (결제 키는 주지 않음). `status`를 주지 않으면 `READY`(결제창만 열고 끝낸 주문)는 빼고, `REFUNDING`은 화면에 "환불 확인 필요"로 보여 줌. `before`는 이전 페이지 마지막 id, `size` 1~100·기본 50 | 2 |
+| GET | `/api/admin/payments?userId=&status=&before=&size=` | 결제 목록, 최신순 → `{items, hasMore}`. 한 줄은 `{id, orderId, userId, nickname, packageName, amount, currencyAmount, status, approvedAt, canceledAt, createdAt}` (결제 키는 주지 않음). `status`를 주지 않으면 `READY`(결제창만 열고 끝낸 주문)는 빼고, `REFUNDING`은 "환불 확인 필요", `CANCEL_REQUIRED`는 "수동 취소 필요"로 표시. 수동 취소 대상은 주문 번호로 토스에서 확인. `before`는 이전 페이지 마지막 id, `size` 1~100·기본 50 | 2 |
 | POST | `/api/admin/payments/{id}/refund` | 환불 `{reason}` (재화 회수 포함) → `{paymentId, status}` (`CANCELED`, 토스 결과를 모르면 `REFUNDING`) | 2 |
 | GET | `/api/admin/members/{id}/wallet?before=&size=` | 회원 재화 잔액·내역 → `{userId, balance, entries, hasMore}`. 내역은 최신순 `{id, amount, reason, paymentId, itemId, adminActionId, createdAt}` (관련 결제·아이템·조치 id). 지갑이 없으면(없는 회원, 탈퇴한 회원) 404. `before`·`size`는 결제 목록과 같음 | 2 |
 | POST | `/api/admin/members/{id}/wallet/grant` · `/revoke` | 재화 지급 · 회수 `{amount, reason, requestId?}` (수량은 정수 1~1,000,000, 사유 1~200자, 요청 번호는 UUID) → `{userId, balance}`. 같은 관리자가 같은 번호와 내용으로 다시 요청하면 잔액만 다시 돌려줌. 같은 번호로 내용이 다르면 409 `CONFLICT`, 잔액보다 많이 회수하면 409 `INSUFFICIENT_BALANCE`, 지갑이 없으면 404 | 2 |

@@ -14,6 +14,7 @@ import com.haruisland.shop.repository.PaymentRepository;
 import com.haruisland.shop.repository.ShopUserRepository;
 import com.haruisland.shop.repository.WalletRepository;
 import java.time.Instant;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -39,9 +40,10 @@ public class ChargeRecorder {
      * 내역(CHARGE).
      *
      * @throws BusinessException PAYMENT_ALREADY_PROCESSED: 다른 요청이 먼저 처리해서 바뀐 행이 없음. 재화를 넣지 않는다.
+     * @return 충전 결과. 승인 중 탈퇴해서 수동 취소가 필요하면 빈 값.
      */
     @Transactional
-    public ChargeResponse approve(Long paymentId, String paymentKey, Instant approvedAt) {
+    public Optional<ChargeResponse> approve(Long paymentId, String paymentKey, Instant approvedAt) {
         PaymentStatus before = paymentRepository.findStatusById(paymentId).orElseThrow();
         int updated = paymentRepository.markDoneIfNotProcessed(paymentId, paymentKey, approvedAt, appTime.now());
         if (updated == 0) {
@@ -59,23 +61,23 @@ public class ChargeRecorder {
             log.error("실패로 적었던 주문을 토스 승인에 따라 DONE으로 바꾸고 재화를 넣음: paymentId={}", paymentId);
         }
         Payment payment = paymentRepository.findById(paymentId).orElseThrow();
-        // 가입 때 지갑이 함께 만들어지므로 없으면 데이터가 잘못된 것이다. 이때는 주문 상태도 함께 롤백되어 READY로 남는다.
         Wallet wallet =
-                walletRepository.findByUserIdForUpdate(payment.getUserId()).orElseThrow(() -> missingWallet(payment));
+                walletRepository.findByUserIdForUpdate(payment.getUserId()).orElse(null);
+        if (wallet == null) {
+            if (!shopUserRepository.existsByIdAndStatus(payment.getUserId(), UserStatus.WITHDRAWN)) {
+                // 토스에서는 돈이 나갔으므로 운영자가 확인할 수 있게 주문을 남긴다.
+                log.error(
+                        "토스 승인은 됐지만 지갑이 없어 재화를 넣지 못함: paymentId={}, orderId={}", payment.getId(), payment.getOrderId());
+                throw new IllegalStateException("지갑이 없는 회원: " + payment.getUserId());
+            }
+            paymentRepository.markCancelRequired(paymentId, appTime.now());
+            log.error("탈퇴한 회원의 결제 승인, 토스 수동 취소 필요: orderId={}", payment.getOrderId());
+            return Optional.empty();
+        }
         wallet.charge(payment.getCurrencyAmount());
         currencyLedgerRepository.save(CurrencyLedger.charge(payment));
         log.info("재화 충전 승인: paymentId={}, amount={}", paymentId, payment.getCurrencyAmount());
-        return new ChargeResponse(payment.getOrderId(), payment.getCurrencyAmount(), wallet.getBalance());
-    }
-
-    private RuntimeException missingWallet(Payment payment) {
-        if (!shopUserRepository.existsByIdAndStatus(payment.getUserId(), UserStatus.WITHDRAWN)) {
-            // 토스에서는 돈이 나갔는데 재화를 넣을 곳이 없다. 토스에서 직접 취소할 수 있게 주문을 남긴다.
-            log.error("토스 승인은 됐지만 지갑이 없어 재화를 넣지 못함: paymentId={}, orderId={}", payment.getId(), payment.getOrderId());
-            return new IllegalStateException("지갑이 없는 회원: " + payment.getUserId());
-        }
-        log.error("탈퇴한 회원의 결제 승인, 토스 수동 취소 필요: orderId={}", payment.getOrderId());
-        return new BusinessException(ShopErrorCode.PAYMENT_CONFIRM_FAILED, "결제 승인 중 회원 탈퇴가 처리됐습니다. 결제 취소 확인이 필요합니다");
+        return Optional.of(new ChargeResponse(payment.getOrderId(), payment.getCurrencyAmount(), wallet.getBalance()));
     }
 
     /** 토스가 승인을 거절한 주문을 FAILED로 남긴다 (READY일 때만). 재화는 넣지 않는다. */

@@ -7,6 +7,7 @@ export const PAYMENT_STATUS_LABELS = {
   DONE: '결제 완료',
   FAILED: '결제 실패',
   REFUNDING: '환불 확인 필요',
+  CANCEL_REQUIRED: '수동 취소 필요',
   CANCELED: '환불 완료',
 } as const
 

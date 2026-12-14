@@ -1,0 +1,83 @@
+import type { ReactNode } from 'react'
+
+/**
+ * 섬 화면 오른쪽 세로 줄(RailItem)의 동그라미 버튼 안 아이콘. 아이콘 라이브러리가 없어 선 아이콘을 직접 그린다 (auth/icons.tsx와 같은 방식).
+ * 모두 꾸밈용이라 화면 낭독기는 읽지 않는다. 이름은 버튼의 aria-label이 알린다.
+ */
+
+const stroke = {
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.8,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+} as const
+
+function Icon({ children, size = 22 }: { children: ReactNode; size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" focusable="false">
+      {children}
+    </svg>
+  )
+}
+
+export function CalendarIcon() {
+  return (
+    <Icon>
+      <rect x="3.5" y="5" width="17" height="15" rx="2.5" {...stroke} />
+      <path d="M3.5 10h17M8 3v4M16 3v4" {...stroke} />
+      <circle cx="8.5" cy="14.5" r="1" fill="currentColor" />
+      <circle cx="12" cy="14.5" r="1" fill="currentColor" />
+    </Icon>
+  )
+}
+
+/** 섬 관리: 야자수가 있는 작은 섬 */
+export function IslandIcon() {
+  return (
+    <Icon>
+      <path d="M3 19.5c2.5-2.6 15.5-2.6 18 0" {...stroke} />
+      <path d="M12 17.5c0-4 .6-7.5 2-10" {...stroke} />
+      <path
+        d="M14 7.5c-1.6-1.8-4.4-2-6.5-.6M14 7.5c.6-2.3 2.8-3.6 5-3.2M14 7.5c2.2-.4 4.3.8 5 3"
+        {...stroke}
+      />
+    </Icon>
+  )
+}
+
+/** 섬 이동: 서로 엇갈린 두 화살표 */
+export function SwitchIcon() {
+  return (
+    <Icon>
+      <path d="M4 8h14m-3.5-3.5L18 8l-3.5 3.5" {...stroke} />
+      <path d="M20 16H6m3.5-3.5L6 16l3.5 3.5" {...stroke} />
+    </Icon>
+  )
+}
+
+/** 로그아웃: 문에서 나가는 화살표 */
+export function LogoutIcon() {
+  return (
+    <Icon>
+      <path d="M10 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20H10" {...stroke} />
+      <path d="M11 12h9m-3.5-3.5L20 12l-3.5 3.5" {...stroke} />
+    </Icon>
+  )
+}
+
+/** AI 섬지기: 반짝임 */
+export function SparkleIcon() {
+  return (
+    <Icon size={26}>
+      <path
+        d="M11 3.5c.6 3.9 2.6 5.9 6.5 6.5-3.9.6-5.9 2.6-6.5 6.5-.6-3.9-2.6-5.9-6.5-6.5 3.9-.6 5.9-2.6 6.5-6.5Z"
+        {...stroke}
+      />
+      <path
+        d="M18 15.5c.3 1.6 1 2.3 2.5 2.5-1.5.2-2.2.9-2.5 2.5-.3-1.6-1-2.3-2.5-2.5 1.5-.2 2.2-.9 2.5-2.5Z"
+        {...stroke}
+      />
+    </Icon>
+  )
+}

@@ -7,4 +7,6 @@
 export { AdminPage } from './AdminPage'
 export { MemberInquiryModal } from './MemberInquiryModal'
 export { MemberNoticeModal } from './MemberNoticeModal'
+export { MemberSupportMenu } from './MemberSupportMenu'
+export { MemberSupportPreview } from './MemberSupportPreview'
 export { DevPage } from './DevPage'

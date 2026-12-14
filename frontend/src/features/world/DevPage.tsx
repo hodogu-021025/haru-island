@@ -1,5 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
+import { MemberSupportPreview } from '@/features/admin'
 import { meKeys, useMe } from '@/features/auth'
 import { apiClient } from '@/shared/api'
 import { AvatarPicker } from './AvatarPicker'
@@ -8,6 +10,7 @@ import { useServerLook } from './avatar/useServerLook'
 import styles from './DevPage.module.css'
 import { IslandScene } from './IslandScene'
 import { ISLAND_THEMES, type IslandThemeName } from './theme/islandThemes'
+import worldStyles from './WorldPage.module.css'
 
 /** 미리 볼 테마. null은 기본 테마(서버의 테마가 null). */
 const THEME_CHOICES: { name: IslandThemeName | null; label: string }[] = [
@@ -25,6 +28,8 @@ const THEME_CHOICES: { name: IslandThemeName | null; label: string }[] = [
  * 오른쪽 아래에서 섬 테마(하늘·바다·조명 색 묶음)를 골라 미리 본다. 색을 고를 때와 상점 미리보기 그림을 만들 때 쓴다.
  */
 export function DevPage() {
+  const [params] = useSearchParams()
+  const supportPreview = params.get('preview')
   // 로그인 기능이 apiClient에 토큰을 붙이기 전까지 쓰는 임시 칸. 저장하지 않는다.
   const [token, setToken] = useState('')
   const [theme, setTheme] = useState<IslandThemeName | null>(null)
@@ -65,6 +70,21 @@ export function DevPage() {
         : loggedIn
           ? { text: '서버에 저장됨', error: false }
           : null
+
+  if (supportPreview === 'member-support' || supportPreview === 'member-support-errors') {
+    return (
+      <main className={styles.page}>
+        <IslandScene look={look} nickname={nickname} theme={theme} />
+        <MemberSupportPreview
+          key={supportPreview}
+          cornerClassName={worldStyles.rail}
+          toolbarClassName={worldStyles.railItem}
+          buttonClassName={worldStyles.railButton}
+          simulateDeletedNotice={supportPreview === 'member-support-errors'}
+        />
+      </main>
+    )
+  }
 
   return (
     <main className={styles.page}>
