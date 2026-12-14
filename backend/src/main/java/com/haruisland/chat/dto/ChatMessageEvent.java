@@ -14,17 +14,21 @@ import java.time.Instant;
  * 보낸 메시지는 가려졌을 수 없어 여기에는 없다. 반대로 같은 주소로 {@code BLINDED}도 오므로 여기에는 {@code type}이 있어야 한다.
  *
  * @param nickname 보낸 사람 이름. 탈퇴했으면 "탈퇴한 사용자"
+ * @param content 금칙어만 {@code ***}로 바꾼 내용 (specs/admin.md "막지 않고 가림")
  */
 public record ChatMessageEvent(
         ChatEventType type, Long id, Long userId, String nickname, String content, Instant sentAt) {
 
-    public static ChatMessageEvent from(ChatMessage message) {
+    /**
+     * @param maskedContent 금칙어를 가린 내용. 원문({@code message.getContent()})을 그대로 내보내는 길을 남기지 않으려고 따로 받는다.
+     */
+    public static ChatMessageEvent from(ChatMessage message, String maskedContent) {
         return new ChatMessageEvent(
                 ChatEventType.MESSAGE,
                 message.getId(),
                 message.getSender().getId(),
                 message.getSender().displayName(),
-                message.getContent(),
+                maskedContent,
                 message.getSentAt());
     }
 }
