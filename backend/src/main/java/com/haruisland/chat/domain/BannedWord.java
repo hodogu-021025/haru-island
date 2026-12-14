@@ -35,8 +35,12 @@ public class BannedWord extends BaseTimeEntity {
     @Column(nullable = false, length = WORD_MAX_LENGTH, updatable = false)
     private String word;
 
-    /** 등록한 관리자. */
-    @Column(name = "created_by", nullable = false, updatable = false)
+    /**
+     * 등록한 관리자. 마이그레이션으로 넣은 기본 금칙어는 null이다 (그때는 가리킬 관리자가 없다).
+     *
+     * <p>관리자가 등록할 때는 반드시 남긴다. {@link #register}가 null을 받지 않는다.
+     */
+    @Column(name = "created_by", updatable = false)
     private Long createdBy;
 
     private BannedWord(String word, Long adminId) {
@@ -52,8 +56,8 @@ public class BannedWord extends BaseTimeEntity {
     /**
      * 저장하고 찾을 때 쓰는 모양으로 바꾼다: 앞뒤 공백을 빼고 소문자로.
      *
-     * <p>등록할 때와 메시지에서 찾을 때 같은 메서드를 써야 "Fuck"과 "fuck"이 같은 말이 된다. {@code Locale.ROOT}를 주지 않으면 서버 언어
-     * 설정에 따라 결과가 달라진다 (터키어 설정에서는 I가 점 없는 ı로 바뀐다).
+     * <p>등록할 때와 이미 있는 말인지 물을 때 같은 메서드를 써야 "Fuck"과 "fuck"이 같은 말이 된다. {@code Locale.ROOT}를 주지 않으면
+     * 서버 언어 설정에 따라 결과가 달라진다 (터키어 설정에서는 I가 점 없는 ı로 바뀐다).
      */
     public static String normalize(String word) {
         return Objects.requireNonNull(word, "word").strip().toLowerCase(Locale.ROOT);
