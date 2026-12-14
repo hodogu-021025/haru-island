@@ -32,6 +32,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
+import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
+import org.springframework.messaging.simp.user.SimpUserRegistry;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -76,6 +78,12 @@ class IslandPresenceTest {
 
     @Autowired
     RateLimitProperties rateLimits;
+
+    @Autowired
+    SimpUserRegistry userRegistry;
+
+    @Autowired
+    SimpleBrokerMessageHandler simpleBroker;
 
     /** 이동 남은 횟수와 퇴장 대기가 쓰는 시계를 가진 스케줄러. 시간에 따라 결과가 달라지는 테스트에서 시계를 잠깐 고정한다. */
     @Autowired
@@ -140,6 +148,27 @@ class IslandPresenceTest {
         assertThat(JsonPath.<Object>read(snapshot, "$.users[0].x")).isNull();
         assertThat(JsonPath.<Object>read(snapshot, "$.theme")).isNull();
         assertThat(JsonPath.<String>read(snapshot, "$.serverTime")).isNotBlank();
+    }
+
+    @Test
+    @DisplayName("브로커가 스냅샷 구독을 아직 등록하지 못했어도 입장 스냅샷은 그 구독으로 바로 간다")
+    void snapshotReachesSubscriptionBeforeBrokerRegistersIt() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        watchSnapshot(aliceClient, alice);
+        // 구독 프레임보다 입장이 먼저 처리된 상황을 만든다: 구독 기록에는 남아 있고, 브로커에는 아직 등록되지 않은 상태.
+        String sessionId = userRegistry
+                .getUser(String.valueOf(alice))
+                .getSessions()
+                .iterator()
+                .next()
+                .getId();
+        simpleBroker.getSubscriptionRegistry().unregisterAllSubscriptions(sessionId);
+
+        aliceClient.sendJson(enter(home), "{}");
+
+        String snapshot = aliceClient.nextMessage(SNAPSHOT);
+        assertThat(snapshot).isNotNull();
+        assertThat(JsonPath.<Number>read(snapshot, "$.islandId").longValue()).isEqualTo(home);
     }
 
     @Test

@@ -104,6 +104,10 @@ export function useIslandSync(islandId: number | null, onAccessLost: () => void)
       subscribe(SNAPSHOT_QUEUE, (body) => {
         const snapshot = parseSnapshot(body)
         if (!snapshot || snapshot.islandId !== islandId) return
+        // 이번 입장의 스냅샷을 이미 받았으면 버린다. 스냅샷이 늦어 입장을 다시 보냈을 때 두 번째 답이 오는데, 그 뒤의 변화는 알림과 이동이
+        // 이미 채우고 있다. 늦게 온 스냅샷으로 덮으면 그 사이 나간 사람이 다시 그려져 남거나(나감 알림은 다시 오지 않음) 들어온 사람이 빠진다.
+        // 다시 연결하거나 섬을 옮기면 awaitSnapshot·startIsland가 받지 않은 상태로 되돌려 새 스냅샷은 받는다.
+        if (hasSnapshot()) return
         if (snapshot.serverTime) syncServerClock(snapshot.serverTime)
         applySnapshot(snapshot)
         setReportIsland(islandId)
