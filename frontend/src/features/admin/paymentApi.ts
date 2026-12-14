@@ -1,5 +1,6 @@
 import { apiClient } from '@/shared/api'
 import { fetchAdminMember, fetchAdminMembers } from './api'
+import { isWalletAdjustmentUncertain, reserveWalletAdjustment } from './walletAdjustmentRequest'
 
 export const PAYMENT_STATUS_LABELS = {
   READY: '승인 대기',
@@ -78,13 +79,22 @@ export const paymentApi = {
   },
   async adjust(
     userId: number,
-    { kind, amount, reason }: WalletAdjustment,
+    input: WalletAdjustment,
+    adminId?: number,
   ): Promise<{ userId: number; balance: number }> {
-    const { data } = await apiClient.post<{ userId: number; balance: number }>(
-      `/admin/members/${userId}/wallet/${kind}`,
-      { amount, reason },
-    )
-    return data
+    const { kind, amount, reason } = input
+    const request = await reserveWalletAdjustment(adminId, userId, input)
+    try {
+      const { data } = await apiClient.post<{ userId: number; balance: number }>(
+        `/admin/members/${userId}/wallet/${kind}`,
+        { amount, reason, requestId: request.requestId },
+      )
+      request.forget()
+      return data
+    } catch (error) {
+      if (!isWalletAdjustmentUncertain(error)) request.forget()
+      throw error
+    }
   },
 }
 

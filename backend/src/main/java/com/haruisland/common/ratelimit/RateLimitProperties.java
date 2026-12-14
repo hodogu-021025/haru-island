@@ -21,6 +21,7 @@ import org.springframework.validation.annotation.Validated;
  * @param inquiry 문의 작성, 사용자 기준
  * @param paymentOrder 재화 충전 주문 만들기, 사용자 기준
  * @param chat 전체 채팅 보내기(STOMP), 사용자 기준
+ * @param islandEnter 섬 입장 메시지(STOMP), 사용자 기준
  */
 @Validated
 @ConfigurationProperties(prefix = "app.rate-limit")
@@ -34,4 +35,5 @@ public record RateLimitProperties(
         @Valid @NotNull RateLimit report,
         @Valid @NotNull RateLimit inquiry,
         @Valid @NotNull RateLimit paymentOrder,
-        @Valid @NotNull RateLimit chat) {}
+        @Valid @NotNull RateLimit chat,
+        @Valid @NotNull RateLimit islandEnter) {}

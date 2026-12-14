@@ -1,6 +1,7 @@
 package com.haruisland.island.service;
 
 import com.haruisland.common.error.BusinessException;
+import com.haruisland.island.OwnedIsland;
 import com.haruisland.island.domain.Island;
 import com.haruisland.island.domain.IslandErrorCode;
 import com.haruisland.island.domain.IslandMember;
@@ -14,6 +15,7 @@ import com.haruisland.island.repository.IslandRepository;
 import com.haruisland.shop.ShopFacade;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -110,6 +112,15 @@ public class IslandService {
     @Transactional(readOnly = true)
     public long countIslandsOf(Long userId) {
         return islandMemberRepository.countByUserId(userId);
+    }
+
+    /** 그 회원이 섬장인 내 섬의 이름과 섬장을 뺀 섬원 수. 내 섬이 없으면 비어 있다. */
+    @Transactional(readOnly = true)
+    public Optional<OwnedIsland> findOwnedIsland(Long userId) {
+        return islandRepository
+                .findByOwnerId(userId)
+                .map(island ->
+                        new OwnedIsland(island.getName(), islandMemberRepository.countByIslandId(island.getId()) - 1));
     }
 
     @Transactional(readOnly = true)

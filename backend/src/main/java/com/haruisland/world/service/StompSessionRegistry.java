@@ -133,7 +133,8 @@ public class StompSessionRegistry {
 
     /**
      * 그 섬에 대한 접근이 없어졌다 (섬에서 나감·내보내짐·섬 삭제). 그 섬에 들어가 있거나 그 섬 채널을 구독 중이면 연결을
-     * {@code ISLAND_ACCESS_REVOKED}(4006)로 닫고 바로 퇴장시킨다 (specs/island.md 나가기·내보내기).
+     * {@code ISLAND_ACCESS_REVOKED}(4006)로 닫고 바로 퇴장시킨다 (specs/island.md 나가기·내보내기). close reason에 섬 번호를 붙여
+     * ({@code ISLAND_ACCESS_REVOKED:42}) 프론트가 그 섬 채널 구독만 지우게 한다.
      *
      * <ul>
      *   <li>섬 채널 구독도 보는 이유: 다른 섬에 들어가 있으면서 이 섬 채널을 구독 중일 수 있다(입장 전 구독, 화면 전환 중). Spring 기본 브로커는
@@ -161,16 +162,16 @@ public class StompSessionRegistry {
             return null;
         });
         if (closing[0] != null) {
-            sessions.close(closing[0].sessionId(), WsCloseReason.ISLAND_ACCESS_REVOKED);
+            sessions.close(closing[0].sessionId(), WsCloseReason.ISLAND_ACCESS_REVOKED, islandId);
         }
         return revoked[0];
     }
 
     /**
      * 섬 채널 구독을 받은 직후 다시 확인해 보니 그 섬 멤버가 아니다 ({@link IslandSubscribeRecheck}). 그 연결을
-     * {@code ISLAND_ACCESS_REVOKED}(4006)로 닫고, 지금 연결이면 바로 퇴장시킨다.
+     * {@code ISLAND_ACCESS_REVOKED}(4006)로 닫고, 지금 연결이면 바로 퇴장시킨다. close reason에 그 섬 번호를 붙인다.
      */
-    void revokeSession(Long userId, String sessionId) {
+    void revokeSession(Long userId, String sessionId, Long islandId) {
         current.computeIfPresent(userId, (id, mapped) -> {
             if (!mapped.sessionId().equals(sessionId)) {
                 return mapped;
@@ -178,7 +179,7 @@ public class StompSessionRegistry {
             presence.leaveNow(userId);
             return null;
         });
-        sessions.close(sessionId, WsCloseReason.ISLAND_ACCESS_REVOKED);
+        sessions.close(sessionId, WsCloseReason.ISLAND_ACCESS_REVOKED, islandId);
     }
 
     /**

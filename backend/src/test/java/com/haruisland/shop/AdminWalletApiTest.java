@@ -16,6 +16,7 @@ import com.haruisland.support.IntegrationTest;
 import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -25,6 +26,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
@@ -278,13 +281,15 @@ class AdminWalletApiTest {
         assertThat(ledgerOf(userId)).isEmpty();
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    @DisplayName("두 관리자가 동시에 잔액 100에서 80씩 회수하면 하나만 되고, 잔액은 0 밑으로 내려가지 않는다")
-    void concurrentRevoke() throws Exception {
+    @DisplayName("회수 요청이 겹쳐도 한 번만 반영하고, 같은 요청 번호면 두 요청에 성공을 돌려준다")
+    void concurrentRevoke(boolean replay) throws Exception {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         long adminId = tx.execute(status -> insertUser("ADMIN"));
         long userId = tx.execute(status -> insertUserWithBalance(100));
+        UUID requestId = replay ? UUID.randomUUID() : null;
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
             CountDownLatch ready = new CountDownLatch(2);
@@ -297,7 +302,7 @@ class AdminWalletApiTest {
                     try {
                         return "OK:"
                                 + adminWalletService
-                                        .revoke(adminId, userId, 80, "사유")
+                                        .revoke(adminId, userId, 80, "사유", requestId)
                                         .balance();
                     } catch (BusinessException e) {
                         return e.getErrorCode().code();
@@ -312,18 +317,49 @@ class AdminWalletApiTest {
                 outcomes.add(result.get(10, TimeUnit.SECONDS));
             }
 
-            assertThat(outcomes).containsExactlyInAnyOrder("OK:20", "INSUFFICIENT_BALANCE");
+            assertThat(outcomes).containsExactlyInAnyOrder("OK:20", replay ? "OK:20" : "INSUFFICIENT_BALANCE");
             assertThat(balanceOf(userId)).isEqualTo(20L);
             assertThat(ledgerOf(userId)).containsExactly("ADMIN_REVOKE:-80");
             assertThat(actionsOf(userId)).hasSize(1);
         } finally {
             executor.shutdownNow();
             // 이 테스트는 실제로 커밋하므로 직접 지운다.
+            jdbcTemplate.update("DELETE FROM wallet_adjustment_requests WHERE admin_id = ?", adminId);
             jdbcTemplate.update("DELETE FROM currency_ledger WHERE user_id = ?", userId);
             jdbcTemplate.update("DELETE FROM admin_actions WHERE admin_id = ?", adminId);
             jdbcTemplate.update("DELETE FROM wallets WHERE user_id = ?", userId);
             jdbcTemplate.update("DELETE FROM users WHERE id IN (?, ?)", userId, adminId);
         }
+    }
+
+    @Test
+    @DisplayName("같은 요청 번호로 다시 지급해도 한 번만 반영하고, 수량을 바꾸면 409로 거절한다")
+    void repeatedGrant() throws Exception {
+        long adminId = insertUser("ADMIN");
+        long userId = insertUserWithBalance(30);
+        UUID requestId = UUID.randomUUID();
+
+        for (int i = 0; i < 2; i++) {
+            grantWithRequestId(adminId, userId, 70, requestId)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.balance").value(100));
+        }
+        grantWithRequestId(adminId, userId, 10, requestId)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT"));
+
+        assertThat(balanceOf(userId)).isEqualTo(100L);
+        assertThat(ledgerOf(userId)).containsExactly("ADMIN_GRANT:70");
+        assertThat(actionsOf(userId)).hasSize(1);
+    }
+
+    private ResultActions grantWithRequestId(long adminId, long userId, long amount, UUID requestId) throws Exception {
+        return mockMvc.perform(post("/api/admin/members/{id}/wallet/grant", userId)
+                .with(loggedInAs(adminId, Role.ADMIN))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"amount":%d,"reason":"보상","requestId":"%s"}
+                        """.formatted(amount, requestId)));
     }
 
     // ---------------------------------------------------------------- 도우미

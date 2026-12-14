@@ -37,6 +37,8 @@
 5. 초대한 사람이 아직 그 섬의 섬장이고 다른 섬에 속하지 않았는지
 6. 통과하면 멤버로 추가하고, 받는 사람이 보낸 **다른 대기 중 초대와 링크는 모두 취소**합니다 (섬원이 되면 초대를 보낼 수 없으므로)
 
+**탈퇴한 회원**은 위 검사 전에 `401 ACCESS_TOKEN_INVALID`로 거절합니다 (닉네임 초대·링크 공통). 수락 요청이 로그인 확인을 지난 뒤 탈퇴가 커밋되면 토큰 막기로는 막을 수 없어서, 회원 행을 잠근 뒤 DB에서 상태를 다시 봅니다 (탈퇴는 받은 닉네임 초대를 취소하지만 링크는 여러 사람이 쓰는 것이라 남음).
+
 **초대 링크 주의점**
 - 링크가 퍼질 수 있으므로 **링크만으로 바로 들어오지 않고** 로그인한 사람이 수락해야 들어옵니다. 모르는 사람이 들어오면 섬장이 내보내고 링크를 다시 만들면 됩니다. 인원 상한(6명)도 피해를 제한합니다.
 - 토큰은 추측할 수 없는 무작위 값(128비트 이상)을 **base64url**(영문·숫자·`-`·`_`)로 적어 만들고, DB에는 **토큰 해시만** 저장합니다. 토큰에 `.`이 들어가면 CloudFront Function이 `/invite/{token}`을 파일 요청으로 보고 `index.html`로 바꾸지 않아 404가 납니다 (새로고침 404 처리). DB가 새어도 링크를 다시 만들 수 없게 하기 위해서입니다.
@@ -57,7 +59,7 @@
 **탈퇴하면** (탈퇴 처리 자체는 로그인 담당이 만들고, 내 섬을 지우는 메서드를 `IslandFacade`로 제공합니다)
 - **섬장이 탈퇴**: 내 섬과 그 섬의 일정·여행 계획·채팅 기록·초대가 모두 삭제되고, 섬원은 섬에서 나가게 됩니다. 섬원은 원래 자기 섬이 있으므로 "혼자" 상태로 돌아갑니다. 그 섬에 들어가 있던 섬원은 close 4006으로 끊기고 내 섬으로 이동합니다. 탈퇴 전 경고 화면에서 섬원 수와 함께 이 사실을 보여 줍니다.
 - **섬원이 탈퇴**: 들어가 있던 섬에서 나가는 것과 같고, 그 섬에 남긴 일정·채팅은 "탈퇴한 사용자"로 남습니다.
-- 로그인 담당은 탈퇴 트랜잭션 안에서 `IslandFacade.deleteUserData(userId)`를 부릅니다. 섬 행을 id 순서대로 잠근 뒤 섬원으로 속한 섬에서 나가고(`IslandMemberRemovedEvent` `LEFT`), 내 섬을 지우고(DB의 ON DELETE CASCADE로 소속·초대·링크·일정·여행·채팅도 지워짐, 남은 섬원마다 `ISLAND_DELETED`), 받은 대기 중 초대를 취소합니다. 여러 번 불러도 됩니다.
+- 로그인 담당은 탈퇴 트랜잭션 안에서 `IslandFacade.deleteUserData(userId)`를 부릅니다 (상점의 지갑을 잠근 뒤에. 순서는 [auth.md 회원 탈퇴](auth.md#withdrawal)). 섬 행을 id 순서대로 잠근 뒤 섬원으로 속한 섬에서 나가고(`IslandMemberRemovedEvent` `LEFT`), 내 섬을 지우고(DB의 ON DELETE CASCADE로 소속·초대·링크·일정·여행·채팅도 지워짐, 남은 섬원마다 `ISLAND_DELETED`), 받은 대기 중 초대를 취소합니다. 여러 번 불러도 됩니다.
 
 <a id="island-enter"></a>
 ## 섬 입장 (접속 중인 섬)
@@ -164,4 +166,4 @@ WebSocket 연결(CONNECT)만으로는 그 사람이 **어느 섬에 있는지** 
 - `POST /api/invite-links/{token}/accept` → `200` `{ "islandId": 12, "name": "하루의 섬", "role": "MEMBER", "theme": null }`. 닉네임 초대 수락과 같은 순서로 검사하고, 이미 그 섬에 있는 사람(섬장 포함)이 수락하면 `409 INVITEE_UNAVAILABLE`입니다. 링크는 여러 사람이 쓸 수 있어서 수락해도 그대로 남습니다.
 - 닉네임 초대든 링크든 다른 섬에 들어가면, 그 사람이 보낸 대기 중 초대는 취소되고 그 사람 섬의 링크는 폐기됩니다.
 
-**다른 기능이 쓰는 `IslandFacade` 메서드**: `requireMember(islandId, userId)`(멤버가 아니거나 없는 섬이면 `403 NOT_ISLAND_MEMBER`), `isMember(islandId, userId)`(멤버인지 true/false. 멤버가 아닐 때 403이 아닌 다른 응답이 필요한 곳에서만 씀. 예: 다른 섬 메시지 신고는 `404 NOT_FOUND`), `isOwner(islandId, userId)`, `memberIds(islandId)`, `countIslandsOf(userId)`(지금 속한 섬 수, 0~2), `countIslands()`(전체 섬 수), `themeName(islandId)`(지금 적용한 테마 이름, 기본 테마면 `null`. 섬 입장 스냅샷), `deleteUserData(userId)`(탈퇴 때, 탈퇴 트랜잭션 안에서).
+**다른 기능이 쓰는 `IslandFacade` 메서드**: `requireMember(islandId, userId)`(멤버가 아니거나 없는 섬이면 `403 NOT_ISLAND_MEMBER`), `isMember(islandId, userId)`(멤버인지 true/false. 멤버가 아닐 때 403이 아닌 다른 응답이 필요한 곳에서만 씀. 예: 다른 섬 메시지 신고는 `404 NOT_FOUND`), `isOwner(islandId, userId)`, `memberIds(islandId)`, `countIslandsOf(userId)`(지금 속한 섬 수, 0~2), `countIslands()`(전체 섬 수), `findOwnedIsland(userId)`(그 회원이 섬장인 내 섬의 `{name, memberCount}`. `memberCount`는 섬장을 뺀 섬원 수이고, 내 섬이 없으면 비어 있음. 탈퇴 경고 화면), `themeName(islandId)`(지금 적용한 테마 이름, 기본 테마면 `null`. 섬 입장 스냅샷), `deleteUserData(userId)`(탈퇴 때, 탈퇴 트랜잭션 안에서).

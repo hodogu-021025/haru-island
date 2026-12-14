@@ -64,8 +64,7 @@ public class MeService {
 
     private User activeUser(Long userId) {
         return userRepository
-                .findById(userId)
-                .filter(user -> !user.isWithdrawn())
+                .findNotWithdrawnById(userId)
                 .orElseThrow(() -> new BusinessException(SecurityErrorCode.ACCESS_TOKEN_INVALID));
     }
 }

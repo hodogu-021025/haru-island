@@ -1,6 +1,7 @@
 package com.haruisland.island.service;
 
 import com.haruisland.common.error.BusinessException;
+import com.haruisland.common.security.SecurityErrorCode;
 import com.haruisland.island.domain.Island;
 import com.haruisland.island.domain.IslandErrorCode;
 import com.haruisland.island.domain.IslandMember;
@@ -9,6 +10,7 @@ import com.haruisland.island.repository.IslandInviteLinkRepository;
 import com.haruisland.island.repository.IslandInviteRepository;
 import com.haruisland.island.repository.IslandMemberRepository;
 import com.haruisland.island.repository.IslandRepository;
+import com.haruisland.island.repository.IslandUserRepository;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -26,6 +28,7 @@ class InviteRules {
     private final IslandMemberRepository memberRepository;
     private final IslandInviteRepository inviteRepository;
     private final IslandInviteLinkRepository linkRepository;
+    private final IslandUserRepository userRepository;
 
     /** 섬장이 아니거나 없는 섬이면 403 NOT_ISLAND_OWNER (섬 번호의 존재 여부를 숨긴다). */
     void requireOwner(Long islandId, Long userId) {
@@ -54,11 +57,15 @@ class InviteRules {
     }
 
     /**
-     * 초대·링크가 유효하다고 확인한 뒤의 수락 검사. 섬 인원(409 ISLAND_FULL), 내가 이미 이 섬에 있는지(409 INVITEE_UNAVAILABLE), 다른
+     * 초대·링크가 유효하다고 확인한 뒤의 수락 검사. 받는 사람이 탈퇴했는지(401 ACCESS_TOKEN_INVALID), 섬 인원(409 ISLAND_FULL), 내가 이미 이 섬에 있는지(409 INVITEE_UNAVAILABLE), 다른
      * 섬 소속(409 ISLAND_LIMIT_EXCEEDED), 내 섬의 섬원(409 OWNER_HAS_MEMBERS), 초대한 사람이 아직 섬장이고 다른 섬에 속하지 않았는지(410
      * INVITE_EXPIRED).
      */
     void checkCanJoin(Island island, Long inviterId, Long userId) {
+        if (userRepository.isWithdrawn(userId)) {
+            // 탈퇴와 겹친 수락: 필터를 지난 뒤 탈퇴가 커밋되면 토큰 막기로는 못 막는다 (#173). 다른 곳처럼 로그인하지 않은 것으로 답한다.
+            throw new BusinessException(SecurityErrorCode.ACCESS_TOKEN_INVALID);
+        }
         if (memberRepository.countByIslandId(island.getId()) >= Island.MAX_MEMBERS) {
             throw new BusinessException(IslandErrorCode.ISLAND_FULL);
         }

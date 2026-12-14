@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { apiClient } from '@/shared/api'
 import { AdminPage } from './AdminPage'
+import { MemberInquiryPreview } from './MemberInquiryPreview'
 import { PaymentPreview } from './PaymentPreview'
 
 /**
@@ -14,6 +15,9 @@ import { PaymentPreview } from './PaymentPreview'
 export function DevPage() {
   const [params] = useSearchParams()
   const preview = params.get('preview')
+  if (params.get('menu') === 'member-inquiries') {
+    return <MemberInquiryPreview key={preview} empty={preview === 'empty'} />
+  }
   if (params.get('menu') === 'payments' && preview !== 'live') {
     const mode = preview === 'empty' || preview === 'error' ? preview : 'sample'
     return <PaymentPreview key={mode} mode={mode} />
