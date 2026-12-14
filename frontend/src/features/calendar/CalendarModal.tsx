@@ -28,6 +28,7 @@ import {
   type ScheduleForm,
 } from './scheduleForm'
 import { ScheduleDetail, ScheduleFormPanel } from './ScheduleEditor'
+import { UPCOMING_DAYS, UpcomingSchedules } from './UpcomingSchedules'
 import styles from './CalendarModal.module.css'
 
 export type CalendarModalProps = {
@@ -125,6 +126,10 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
   const panelRef = useRef<HTMLDivElement>(null)
   useDialogFocus(panelRef)
   const sideRef = useRef<HTMLDivElement>(null)
+  const upcomingRef = useRef<HTMLDivElement>(null)
+  // 다가오는 일정에서 연 일정 번호. 목록 자리에 보기 화면이 열리면 누른 버튼이 사라져 초점을 잃으므로,
+  // 열 때는 보기 화면으로 옮기고 닫으면 목록의 그 줄로 돌려준다.
+  const openedFromUpcoming = useRef<number | null>(null)
   const [range, setRange] = useState<{ from: string; to: string } | null>(null)
   // 달력이 보여 주는 달 (range는 앞뒤 달 날짜까지 포함한 6주라 따로 둔다). 기분 모음이 이 달만 센다.
   const [month, setMonth] = useState<{ from: string; to: string } | null>(null)
@@ -142,6 +147,10 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
   const schedules = useSchedules(islandId, range)
   const records = useDailyRecords(range, showRecords)
   const trips = useTrips(islandId, range)
+  // 다가오는 일정은 보고 있는 달과 상관없이 오늘부터 2주다. 키가 scheduleKeys.island 아래라 실시간 알림·고치기 뒤에 함께 다시 불러온다.
+  const today = toDateString(new Date())
+  const upcomingRange = useMemo(() => ({ from: today, to: addDays(today, UPCOMING_DAYS) }), [today])
+  const upcoming = useSchedules(islandId, upcomingRange)
   useCalendarLiveUpdates(islandId)
 
   const events = useMemo(
@@ -155,9 +164,11 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
   }, [records.data, showRecords])
   const viewing =
     editorState?.mode === 'view'
-      ? schedules.data?.find((s) => s.id === editorState.scheduleId)
+      ? (schedules.data?.find((s) => s.id === editorState.scheduleId) ??
+        upcoming.data?.find((s) => s.id === editorState.scheduleId))
       : undefined
   // 보고 있던 일정이 다시 불러온 목록에 없으면 (다른 섬원이 지웠거나 다른 달로 넘김) 보기 화면을 닫은 것으로 본다.
+  // 다가오는 일정에서 연 일정은 보고 있는 달 밖에 있을 수 있어 그 목록에서도 찾는다.
   const editor = editorState?.mode === 'view' && !viewing ? null : editorState
   const openedKey = editorKey(editor)
 
@@ -221,6 +232,23 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
       panelRef.current?.scrollTo({ top: 0 })
     }
   }, [openedKey, tab])
+
+  useEffect(() => {
+    const lostFocus = () =>
+      document.activeElement === null || document.activeElement === document.body
+    if (openedKey) {
+      if (openedFromUpcoming.current !== null && lostFocus()) {
+        sideRef.current?.focus({ preventScroll: true })
+      }
+      return
+    }
+    const id = openedFromUpcoming.current
+    openedFromUpcoming.current = null
+    if (id === null || !lostFocus()) return
+    // 그 일정이 지워졌거나 2주 밖으로 옮겨져 줄이 없으면 창 자체로 둔다 (창 밖으로 빠지지 않게).
+    const row = upcomingRef.current?.querySelector<HTMLElement>(`[data-schedule-id="${id}"]`)
+    ;(row ?? panelRef.current)?.focus()
+  }, [openedKey])
 
   const close = () => {
     if (canDiscard()) onClose()
@@ -432,8 +460,22 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
             </p>
           </div>
 
+          {/* 입력 화면이 없을 때는 그 자리(좁으면 달력 아래)에 다가오는 일정을 보여 준다. */}
+          {!editor && (
+            <div className={styles.side} ref={upcomingRef}>
+              <UpcomingSchedules
+                schedules={upcoming.isPlaceholderData ? undefined : upcoming.data}
+                loadFailed={upcoming.isError}
+                today={today}
+                onOpen={(schedule) => {
+                  openedFromUpcoming.current = schedule.id
+                  setEditor({ mode: 'view', scheduleId: schedule.id })
+                }}
+              />
+            </div>
+          )}
           {editor && (
-            <div className={styles.side} ref={sideRef}>
+            <div className={styles.side} ref={sideRef} tabIndex={-1}>
               {editor.mode === 'day' && (
                 <div className={styles.day}>
                   <h3 className={styles.editorTitle}>{formatDate(editor.date)}</h3>

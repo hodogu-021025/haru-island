@@ -76,6 +76,39 @@
   font-weight: 700;
 }
 
+/* 여행 이름과 D-day를 한 줄에. 이름이 길면 줄을 바꾸고 D-day는 오른쪽 위에 남긴다. */
+.tripTitleRow {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.timing {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 다가오는 여행은 강조, 여행 중은 초록, 지난 여행은 흐리게 */
+.upcoming {
+  background: var(--isle-amber-soft);
+  color: var(--isle-amber-text);
+}
+
+.ongoing {
+  background: var(--isle-accent-soft);
+  color: var(--isle-accent);
+}
+
+.past {
+  background: var(--isle-surface-2);
+  color: var(--isle-ink-3);
+}
+
 .form {
   max-width: 420px;
 }

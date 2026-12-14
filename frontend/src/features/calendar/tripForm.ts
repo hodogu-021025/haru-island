@@ -57,3 +57,15 @@ export function formatTripPeriod(trip: Pick<Trip, 'startDate' | 'endDate' | 'day
     ? `${formatDate(trip.startDate)} · ${days}`
     : `${formatDate(trip.startDate)} ~ ${formatDate(last)} · ${days}`
 }
+
+export type TripTiming = { kind: 'upcoming' | 'ongoing' | 'past'; label: string }
+
+/**
+ * 오늘('YYYY-MM-DD')을 기준으로 여행이 언제인지: 시작 전이면 "D-3"(내일이면 "D-1"), 기간 안이면 "여행 중", 끝났으면 "지난 여행".
+ * endDate는 여행에 포함되지 않는 다음 날이다.
+ */
+export function tripTiming(trip: Pick<Trip, 'startDate' | 'endDate'>, today: string): TripTiming {
+  if (today >= trip.endDate) return { kind: 'past', label: '지난 여행' }
+  if (today >= trip.startDate) return { kind: 'ongoing', label: '여행 중' }
+  return { kind: 'upcoming', label: `D-${dayCountOf(today, trip.startDate) - 1}` }
+}
