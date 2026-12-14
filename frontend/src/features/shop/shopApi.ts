@@ -34,9 +34,14 @@ export const shopApi = {
   async owned() {
     return (await apiClient.get<{ items: OwnedItem[] }>('/me/items')).data.items
   },
-  async purchase(id: number) {
-    return (await apiClient.post<{ itemId: number; balance: number }>(`/shop/items/${id}/purchase`))
-      .data
+  async purchase(id: number, expectedPrice: number) {
+    return (
+      await apiClient.post<{ itemId: number; balance: number }>(
+        `/shop/items/${id}/purchase`,
+        null,
+        { params: { expectedPrice } },
+      )
+    ).data
   },
 }
 

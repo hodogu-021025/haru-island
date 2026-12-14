@@ -85,6 +85,40 @@ class InquiryApiTest {
     }
 
     @Test
+    @DisplayName("문의 등록 응답을 받지 못해 다시 요청해도 한 건만 저장한다")
+    void retriesInquiryWithSameRequestId() throws Exception {
+        long userId = insertUser();
+        var payload = Map.of(
+                "category", "BUG", "title", "문의", "content", "내용", "requestId", "5810f4cc-adf0-4956-8fa8-4a98f82bda36");
+        String body = objectMapper.writeValueAsString(payload);
+
+        String first = mockMvc.perform(post("/api/inquiries")
+                        .with(loggedInAs(userId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        mockMvc.perform(post("/api/inquiries")
+                        .with(loggedInAs(userId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id")
+                        .value(JsonPath.<Number>read(first, "$.id").longValue()));
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM inquiries WHERE user_id = ?", Integer.class, userId))
+                .isEqualTo(1);
+
+        mockMvc.perform(post("/api/inquiries")
+                        .with(loggedInAs(userId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.replace("내용", "다른 내용")))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
     @DisplayName("제목은 한 줄 1~100자, 내용은 1~2000자다. 공백만 있거나 유형이 없거나 모르는 유형이면 400")
     void validatesInput() throws Exception {
         long userId = insertUser();
@@ -317,7 +351,7 @@ class InquiryApiTest {
                     ready.countDown();
                     start.await();
                     try {
-                        inquiryService.create(userId, new CreateInquiryRequest(InquiryCategory.ETC, "동시에", "내용"));
+                        inquiryService.create(userId, new CreateInquiryRequest(InquiryCategory.ETC, "동시에", "내용", null));
                         return "OK";
                     } catch (BusinessException e) {
                         return e.getErrorCode().code();

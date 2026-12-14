@@ -94,6 +94,26 @@ class PurchaseApiTest {
     }
 
     @Test
+    @DisplayName("확인한 가격이 현재 가격과 다르면 재화를 차감하지 않는다")
+    void rejectsChangedPrice() throws Exception {
+        long userId = insertUserWithBalance(100);
+        long sunsetId = themeId("sunset");
+
+        mockMvc.perform(post("/api/shop/items/{itemId}/purchase", sunsetId)
+                        .param("expectedPrice", "40")
+                        .with(loggedInAs(userId)))
+                .andExpect(status().isConflict());
+
+        assertThat(balanceOf(userId)).isEqualTo(100L);
+        assertThat(ownedItemIds(userId)).isEmpty();
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM currency_ledger WHERE user_id = ? AND reason = 'PURCHASE'",
+                        Integer.class,
+                        userId))
+                .isZero();
+    }
+
+    @Test
     @DisplayName("재화가 모자라면 INSUFFICIENT_BALANCE이고 아무것도 바뀌지 않는다")
     void insufficientBalance() throws Exception {
         long userId = insertUserWithBalance(30);
@@ -169,7 +189,7 @@ class PurchaseApiTest {
                     ready.countDown();
                     start.await();
                     try {
-                        purchaseService.purchase(userId, itemId);
+                        purchaseService.purchase(userId, itemId, null);
                         return "OK";
                     } catch (BusinessException e) {
                         return e.getErrorCode().code();

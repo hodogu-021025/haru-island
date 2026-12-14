@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -45,6 +46,9 @@ public class Inquiry extends BaseTimeEntity {
     @Column(name = "user_id", nullable = false, updatable = false)
     private Long userId;
 
+    @Column(name = "request_id", updatable = false)
+    private UUID requestId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20, updatable = false)
     private InquiryCategory category;
@@ -72,17 +76,18 @@ public class Inquiry extends BaseTimeEntity {
     @Column(name = "close_reason", length = CLOSE_REASON_MAX_LENGTH)
     private String closeReason;
 
-    private Inquiry(Long userId, InquiryCategory category, String title, String content) {
+    private Inquiry(Long userId, InquiryCategory category, String title, String content, UUID requestId) {
         this.userId = Objects.requireNonNull(userId, "userId");
         this.category = Objects.requireNonNull(category, "category");
         this.title = Objects.requireNonNull(title, "title").strip();
         this.content = Objects.requireNonNull(content, "content").strip();
+        this.requestId = requestId;
         this.status = InquiryStatus.OPEN;
     }
 
     /** 새 문의. 제목·내용은 앞뒤 공백을 빼고 저장한다 (길이 검사는 요청 DTO에서 한다). */
-    public static Inquiry write(Long userId, InquiryCategory category, String title, String content) {
-        return new Inquiry(userId, category, title, content);
+    public static Inquiry write(Long userId, InquiryCategory category, String title, String content, UUID requestId) {
+        return new Inquiry(userId, category, title, content, requestId);
     }
 
     /** 답변이 있는지. */

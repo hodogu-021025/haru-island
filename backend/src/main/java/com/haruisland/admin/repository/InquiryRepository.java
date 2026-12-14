@@ -5,6 +5,7 @@ import com.haruisland.admin.domain.InquiryStatus;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -15,6 +16,8 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
 
     /** 내 문의 한 건. 남의 문의는 없는 것으로 본다. */
     Optional<Inquiry> findByIdAndUserId(Long id, Long userId);
+
+    Optional<Inquiry> findByUserIdAndRequestId(Long userId, UUID requestId);
 
     /** 내 문의, 최근 것부터. */
     List<Inquiry> findByUserIdOrderByIdDesc(Long userId, Limit limit);

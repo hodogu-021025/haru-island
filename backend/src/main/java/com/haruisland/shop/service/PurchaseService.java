@@ -32,7 +32,7 @@ public class PurchaseService {
      * <p>가격은 서버의 items 값만 쓴다. 보유·잔액 확인을 지갑을 잠근 <b>뒤에</b> 해서, 두 탭에서 동시에 사도 하나씩 차례로 처리된다.
      */
     @Transactional
-    public PurchaseResponse purchase(Long userId, Long itemId) {
+    public PurchaseResponse purchase(Long userId, Long itemId, Long expectedPrice) {
         Item item = itemRepository
                 .findByIdAndOnSaleTrue(itemId)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND));
@@ -44,6 +44,9 @@ public class PurchaseService {
 
         if (userItemRepository.existsByUserIdAndItemId(userId, item.getId())) {
             throw new BusinessException(ShopErrorCode.ITEM_ALREADY_OWNED);
+        }
+        if (expectedPrice != null && expectedPrice != item.getPrice()) {
+            throw new BusinessException(CommonErrorCode.CONFLICT, "가격이 바뀌었어요. 새 가격을 확인해 주세요");
         }
         if (!wallet.canAfford(item.getPrice())) {
             throw new BusinessException(ShopErrorCode.INSUFFICIENT_BALANCE);
