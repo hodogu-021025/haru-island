@@ -148,8 +148,13 @@ function CalendarPanel({ islandId, onClose, newScheduleTitle }: Omit<CalendarMod
   const records = useDailyRecords(range, showRecords)
   const trips = useTrips(islandId, range)
   // 다가오는 일정은 보고 있는 달과 상관없이 오늘부터 2주다. 키가 scheduleKeys.island 아래라 실시간 알림·고치기 뒤에 함께 다시 불러온다.
+  // 서버는 from·to를 한국 날짜로 자르고 화면은 브라우저 날짜로 보여 주므로, 앞뒤로 하루씩 넓혀 받고 목록이 브라우저 날짜로 2주를 거른다.
+  // 한국과 다른 시간대의 차이는 하루보다 작아서, 어느 시간대에서도 화면의 2주가 빠지지 않는다.
   const today = toDateString(new Date())
-  const upcomingRange = useMemo(() => ({ from: today, to: addDays(today, UPCOMING_DAYS) }), [today])
+  const upcomingRange = useMemo(
+    () => ({ from: addDays(today, -1), to: addDays(today, UPCOMING_DAYS + 1) }),
+    [today],
+  )
   const upcoming = useSchedules(islandId, upcomingRange)
   useCalendarLiveUpdates(islandId)
 

@@ -8,7 +8,10 @@ import { toDateString } from '@/shared/lib'
 export const UPCOMING_DAYS = 14
 
 export type UpcomingSchedulesProps = {
-  /** 오늘부터 UPCOMING_DAYS일 동안의 일정 (CalendarModal이 불러 둔 것). undefined면 받는 중 */
+  /**
+   * 오늘부터 UPCOMING_DAYS일을 덮는 일정 (CalendarModal이 앞뒤로 하루씩 넓혀 불러 둔 것). 2주 밖은 여기서 거른다.
+   * undefined면 받는 중
+   */
   schedules: readonly Schedule[] | undefined
   loadFailed: boolean
   /** 오늘 'YYYY-MM-DD' (브라우저 시간대, 달력과 같은 기준) */
@@ -18,10 +21,16 @@ export type UpcomingSchedulesProps = {
 
 const timeFormat = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' })
 
+/** 같은 날 안의 순서: 종일(이어지는 것 포함) → 진행 중인 시간 일정 → 시간 일정 */
+const Rank = { AllDay: 0, OngoingTime: 1, Time: 2 } as const
+type Rank = (typeof Rank)[keyof typeof Rank]
+
 type Item = {
   schedule: Schedule
   day: string
   time: string
+  rank: Rank
+  /** 같은 순위 안의 순서. 시간 일정은 시작 시각, 나머지는 0 (서버가 준 순서를 그대로 둔다) */
   order: number
   ongoing: boolean
   /** 목록 전체에서의 순서. 줄이 차례로 떠오르는 늦춤에 쓴다. */
@@ -29,27 +38,33 @@ type Item = {
 }
 
 /**
- * 일정을 날짜별로 묶는다. 이미 끝난 일정은 빼고, 오늘 전에 시작해 아직 이어지는 일정은 "오늘"에 "진행 중"으로 둔다.
- * 같은 날 안에서는 종일 일정을 먼저, 시간 일정은 시작 시각 순서로 둔다.
+ * 일정을 날짜별로 묶는다. 이미 끝난 일정과 2주 뒤(오늘 + UPCOMING_DAYS일)부터 시작하는 일정은 빼고, 오늘 전에 시작해 아직 이어지는
+ * 일정은 "오늘"에 "진행 중"으로 둔다. 날짜는 모두 브라우저 날짜(달력과 같은 기준)다.
+ * 같은 날 안에서는 종일 일정을 먼저, 진행 중인 시간 일정을 그다음, 나머지 시간 일정은 시작 시각 순서로 둔다.
  */
 function groupByDay(schedules: readonly Schedule[], today: string, now: Date) {
+  const end = addDays(today, UPCOMING_DAYS)
   const items: Item[] = []
   for (const schedule of schedules) {
     const start = schedule.allDay ? null : new Date(schedule.startAt ?? '')
     const startDay = start ? toDateString(start) : (schedule.startDate ?? '')
     const ended = start ? new Date(schedule.endAt ?? '') <= now : (schedule.endDate ?? '') <= today
-    if (ended) continue
+    if (ended || startDay >= end) continue
     const ongoing = startDay < today
     items.push({
       schedule,
       day: ongoing ? today : startDay,
       time: ongoing ? '진행 중' : start ? timeFormat.format(start) : '종일',
-      order: ongoing || !start ? 0 : start.getTime(),
+      rank: !start ? Rank.AllDay : ongoing ? Rank.OngoingTime : Rank.Time,
+      order: start && !ongoing ? start.getTime() : 0,
       ongoing,
       index: 0,
     })
   }
-  items.sort((a, b) => (a.day === b.day ? a.order - b.order : a.day < b.day ? -1 : 1))
+  // sort는 안정 정렬이라 순위·시각이 같으면 서버가 준 순서(시작 순, 같으면 번호 순)를 지킨다.
+  items.sort((a, b) =>
+    a.day !== b.day ? (a.day < b.day ? -1 : 1) : a.rank - b.rank || a.order - b.order,
+  )
   items.forEach((item, index) => (item.index = index))
 
   const groups: { day: string; items: Item[] }[] = []
