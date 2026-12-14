@@ -59,6 +59,21 @@ public class BannedWordFilter {
         return masked.toString();
     }
 
+    /**
+     * 금칙어가 하나라도 들어 있는지. {@link #mask}와 같은 기준으로 찾는다 (대소문자 무시, 낱말 안에 끼어 있어도 찾는다).
+     *
+     * <p>가려서 내보낼 수 없는 값에 쓴다. 닉네임은 가리지 않고 가입할 때 거부한다 (specs/admin.md "금칙어").
+     */
+    public boolean contains(String content) {
+        List<String> current = words();
+        for (int at = 0; at < content.length(); at++) {
+            if (wordAt(content, at, current) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** DB에서 금칙어를 다시 읽는다. 금칙어를 등록하거나 지운 뒤에 부른다. */
     public void reload() {
         words = bannedWordRepository.findAllByOrderByWordAsc().stream()

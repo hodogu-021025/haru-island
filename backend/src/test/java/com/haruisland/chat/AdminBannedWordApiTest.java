@@ -69,6 +69,9 @@ class AdminBannedWordApiTest {
     BannedWordService bannedWordService;
 
     @Autowired
+    ChatFacade chatFacade;
+
+    @Autowired
     BannedWordFilter bannedWordFilter;
 
     /** 이 테스트가 만든 회원. 끝나면 이 회원들이 남긴 것을 모두 지운다. */
@@ -191,6 +194,20 @@ class AdminBannedWordApiTest {
         mockMvc.perform(delete("/api/admin/banned-words/{id}", id).with(loggedInAs(admin, Role.ADMIN)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("등록한 금칙어는 다른 기능이 ChatFacade로 물을 때도 바로 걸린다 (가입할 때 닉네임 검사)")
+    void facadeSeesRegisteredWord() throws Exception {
+        assertThat(chatFacade.containsBannedWord("왕testnick1")).isFalse();
+
+        long id = idOf(register(admin, Role.ADMIN, "testnick").andExpect(status().isCreated()));
+        assertThat(chatFacade.containsBannedWord("왕TestNick1")).isTrue();
+        assertThat(chatFacade.containsBannedWord("하루섬지기")).isFalse();
+
+        mockMvc.perform(delete("/api/admin/banned-words/{id}", id).with(loggedInAs(admin, Role.ADMIN)))
+                .andExpect(status().isNoContent());
+        assertThat(chatFacade.containsBannedWord("왕TestNick1")).isFalse();
     }
 
     @Test
