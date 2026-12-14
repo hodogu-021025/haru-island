@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { skipToken, useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { skipToken, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getHttpStatus } from '@/shared/api'
 import { HaruLoader } from '@/shared/ui'
 import { fetchNotice, fetchNotices, type NoticeSummary } from './noticeApi'
@@ -8,6 +8,7 @@ import styles from './MemberInquiryModal.module.css'
 const date = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium' })
 const noticeApi = { list: fetchNotices, detail: fetchNotice }
 type NoticeReader = typeof noticeApi
+const listKey = ['member-notices', 'list'] as const
 
 function readSeenAt(key: string) {
   try {
@@ -45,6 +46,7 @@ export function MemberNoticePanel({
   onClose: () => void
   api?: NoticeReader
 }) {
+  const client = useQueryClient()
   const dialog = useRef<HTMLDialogElement>(null)
   const details = useRef<HTMLElement>(null)
   const listHeading = useRef<HTMLHeadingElement>(null)
@@ -54,15 +56,31 @@ export function MemberNoticePanel({
   const [seenAt, setSeenAt] = useState(() => readSeenAt(storageKey))
 
   const list = useInfiniteQuery({
-    queryKey: ['member-notices', 'list'],
+    queryKey: listKey,
     queryFn: ({ pageParam }) => api.list(pageParam),
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (page) => (page.hasMore ? page.items.at(-1)?.id : undefined),
   })
   const detail = useQuery({
     queryKey: ['member-notices', 'detail', selected],
-    queryFn: selected === undefined ? skipToken : () => api.detail(selected),
+    queryFn:
+      selected === undefined
+        ? skipToken
+        : async () => {
+            try {
+              return await api.detail(selected)
+            } catch (error) {
+              if (getHttpStatus(error) === 404) return null
+              throw error
+            }
+          },
   })
+  const missingNotice = detail.data === null ? selected : undefined
+
+  useEffect(() => {
+    if (missingNotice === undefined) return
+    void client.invalidateQueries({ queryKey: listKey, exact: true })
+  }, [client, missingNotice])
 
   useEffect(() => {
     const panel = dialog.current
@@ -80,7 +98,7 @@ export function MemberNoticePanel({
   }, [selected])
 
   const openedAt =
-    detail.isSuccess && detail.isFetchedAfterMount && !detail.isFetching
+    detail.isSuccess && detail.data && detail.isFetchedAfterMount && !detail.isFetching
       ? Date.parse(detail.data.createdAt)
       : 0
   if (openedAt > seenAt) setSeenAt(openedAt)
@@ -107,6 +125,7 @@ export function MemberNoticePanel({
     <dialog
       ref={dialog}
       aria-labelledby={headingId}
+      aria-modal="true"
       className={styles.dialog}
       onClose={(event) => {
         if (!event.currentTarget.open) onClose()
@@ -139,6 +158,7 @@ export function MemberNoticePanel({
                 <button
                   type="button"
                   aria-pressed={row.id === selected}
+                  disabled={row.id === missingNotice}
                   onClick={(event) => {
                     selectedRow.current = event.currentTarget
                     setSelected(row.id)
@@ -180,17 +200,16 @@ export function MemberNoticePanel({
                 목록으로
               </button>
               {detail.isPending && <HaruLoader label="공지 내용을 불러오는 중" />}
+              {missingNotice !== undefined && <p role="alert">공지를 찾을 수 없어요.</p>}
               {detail.isError && (
                 <p role="alert">
-                  {getHttpStatus(detail.error) === 404
-                    ? '공지를 찾을 수 없어요.'
-                    : '공지 내용을 불러오지 못했어요.'}{' '}
+                  공지 내용을 불러오지 못했어요.{' '}
                   <button type="button" onClick={() => void detail.refetch()}>
                     다시 시도
                   </button>
                 </p>
               )}
-              {detail.isSuccess && (
+              {detail.isSuccess && detail.data && (
                 <>
                   <h3>{detail.data.title}</h3>
                   <p>{date.format(new Date(detail.data.createdAt))}</p>

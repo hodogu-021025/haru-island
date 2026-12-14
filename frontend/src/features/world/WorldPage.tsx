@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { MemberInquiryModal, MemberNoticeModal, MemberSupportMenu } from '@/features/admin'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
 import { InviteCountBadge, IslandModal, islandKeys, useIsland } from '@/features/island'
 import { HaruLoader } from '@/shared/ui'
@@ -25,7 +26,12 @@ import { useRemoteStore } from './sync/remoteStore'
 import styles from './WorldPage.module.css'
 
 /** 3D 화면 위에 떠 있는 창. 한 번에 하나만 뜬다. */
-type OpenWindow = ({ kind: 'calendar' } & CalendarRequest) | { kind: 'ai' } | { kind: 'island' }
+type OpenWindow =
+  | ({ kind: 'calendar' } & CalendarRequest)
+  | { kind: 'ai' }
+  | { kind: 'island' }
+  | { kind: 'notices'; userId: number }
+  | { kind: 'inquiries' }
 
 /**
  * 첫 화면(/): 3D 섬. 화면 전체를 섬이 채우고, 아래에 캐릭터·펫 고르기가 있다. 로그인해야 들어온다 (app/router.tsx).
@@ -108,6 +114,8 @@ export function WorldPage() {
     setOpenWindow({ kind: 'island' })
   }, [rememberOpener])
   const closeIsland = useCallback(() => setOpenWindow((w) => (w?.kind === 'island' ? null : w)), [])
+  const closeNotices = () => setOpenWindow((w) => (w?.kind === 'notices' ? null : w))
+  const closeInquiries = () => setOpenWindow((w) => (w?.kind === 'inquiries' ? null : w))
   const windowOpen = openWindow !== null
 
   useEffect(() => {
@@ -236,6 +244,17 @@ export function WorldPage() {
               onMove={island.moveToOther}
             />
           )}
+          <MemberSupportMenu
+            buttonClassName={styles.topButton}
+            noticesDisabled={!me}
+            onOpen={(kind, opener) => {
+              if (kind === 'notices' && !me) return
+              openerRef.current = opener
+              setOpenWindow(
+                kind === 'notices' && me ? { kind, userId: me.id } : { kind: 'inquiries' },
+              )
+            }}
+          />
           <button
             type="button"
             className={styles.topButton}
@@ -280,6 +299,10 @@ export function WorldPage() {
         onClose={closeAi}
         onOpenCalendar={openCalendar}
       />
+      {openWindow?.kind === 'notices' && (
+        <MemberNoticeModal open userId={openWindow.userId} onClose={closeNotices} />
+      )}
+      <MemberInquiryModal open={openWindow?.kind === 'inquiries'} onClose={closeInquiries} />
     </main>
   )
 }
