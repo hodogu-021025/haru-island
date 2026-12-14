@@ -1,11 +1,13 @@
 package com.haruisland.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.haruisland.common.security.AuthUser;
 import com.haruisland.common.security.Role;
 import com.haruisland.common.security.WithAuthUser;
 import com.haruisland.island.IslandFacade;
@@ -14,6 +16,11 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -24,9 +31,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 관리자 회원 정지·해제 API (specs/admin.md "정지"). 인증 쪽 커밋 뒤 처리는 {@code SuspensionTest}가 본다. */
 @IntegrationTest
@@ -51,6 +62,9 @@ class AdminSuspensionApiTest {
 
     @Autowired
     StringRedisTemplate redisTemplate;
+
+    @Autowired
+    TransactionTemplate transactionTemplate;
 
     @MockitoBean
     IslandFacade islandFacade;
@@ -195,6 +209,47 @@ class AdminSuspensionApiTest {
     }
 
     @Test
+    @DisplayName("두 관리자가 같은 회원을 동시에 풀면, 뒤의 요청은 앞의 해제가 끝나길 기다렸다가 풀린 상태를 보고 이력을 남기지 않는다")
+    void concurrentUnsuspendRecordsOnce() throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch locked = new CountDownLatch(1);
+            CountDownLatch requestWaiting = new CountDownLatch(1);
+            // 다른 관리자가 회원 행을 잠근 채 해제하고 이력을 남기는 중
+            Future<?> otherAdmin = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                jdbcTemplate.queryForObject("SELECT id FROM users WHERE id = ? FOR UPDATE", Long.class, SUSPENDED_ID);
+                locked.countDown();
+                await(requestWaiting);
+                jdbcTemplate.update(
+                        "UPDATE users SET status = 'ACTIVE', suspended_until = NULL WHERE id = ?", SUSPENDED_ID);
+                jdbcTemplate.update(
+                        "INSERT INTO admin_actions (admin_id, action_type, target_type, target_id, reason, created_at,"
+                                + " updated_at) VALUES (?, 'UNSUSPEND', 'USER', ?, '먼저 한 해제', now(), now())",
+                        OTHER_ADMIN_ID,
+                        SUSPENDED_ID);
+            }));
+            await(locked);
+
+            Future<Integer> request =
+                    executor.submit(() -> mockMvc.perform(delete("/api/admin/members/{id}/suspension", SUSPENDED_ID)
+                                    .with(loggedInAs(ADMIN_ID)))
+                            .andReturn()
+                            .getResponse()
+                            .getStatus());
+            waitUntilSomeoneWaitsForUserLock();
+            requestWaiting.countDown();
+            otherAdmin.get(10, TimeUnit.SECONDS);
+
+            assertThat(request.get(10, TimeUnit.SECONDS)).isEqualTo(200);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(userStatus(SUSPENDED_ID)).isEqualTo("ACTIVE");
+        assertThat(actions()).containsExactly("UNSUSPEND:USER:" + SUSPENDED_ID + ":먼저 한 해제");
+    }
+
+    @Test
     @WithAuthUser(userId = MEMBER_ID, role = Role.USER)
     @DisplayName("관리자가 아니면 정지할 수 없다")
     void requiresAdmin() throws Exception {
@@ -203,6 +258,37 @@ class AdminSuspensionApiTest {
                 .andExpect(status().isForbidden());
 
         assertThat(userStatus(SUSPENDED_ID)).isEqualTo("SUSPENDED");
+    }
+
+    /** 회원 행을 잠그려고 기다리는 요청이 생길 때까지 기다린다 (다른 세션의 잠금 대기와 헷갈리지 않게 회원 조회만 센다). */
+    private void waitUntilSomeoneWaitsForUserLock() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+                                + " AND query ILIKE '%from users%for%update%'",
+                        Integer.class)
+                == 0) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("요청이 회원 행 잠금을 기다리지 않았다");
+            }
+            Thread.sleep(20);
+        }
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(10, TimeUnit.SECONDS)) {
+                throw new AssertionError("기다리는 시간이 지났다");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static RequestPostProcessor loggedInAs(long adminId) {
+        return authentication(UsernamePasswordAuthenticationToken.authenticated(
+                new AuthUser(adminId, Role.ADMIN), null, List.of(new SimpleGrantedAuthority(Role.ADMIN.authority()))));
     }
 
     private ResultActions suspend(long userId, String body) throws Exception {

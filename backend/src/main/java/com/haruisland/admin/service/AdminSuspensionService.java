@@ -24,6 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>관리자 보호를 먼저 확인하고, 같은 트랜잭션에서 {@code AuthFacade.suspend}·{@code unsuspend}와 조치 이력을 남긴다. 조치 이력 저장이
  * 실패해 롤백되면 정지도, 로그인 기능의 커밋 뒤 처리(남은 토큰 막기, 연결 끊기)도 일어나지 않는다.
+ *
+ * <p>회원 행을 잠그고 읽어서 같은 회원의 정지·해제는 한 번에 하나씩 처리한다. 그래야 두 관리자가 동시에 풀어도 둘 다 "정지 중"을 읽고 해제 이력을 두
+ * 번 남기지 않는다.
  */
 @Service
 @RequiredArgsConstructor
@@ -82,9 +85,10 @@ public class AdminSuspensionService {
         return memberService.detail(userId);
     }
 
+    /** 회원 행을 잠그고 읽는다. 트랜잭션이 끝날 때까지 같은 회원을 정지·해제하려는 다른 요청은 기다린다. */
     private User findUser(Long userId) {
         return userRepository
-                .findById(userId)
+                .findByIdForUpdate(userId)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND, "회원을 찾을 수 없습니다"));
     }
 }
