@@ -6,4 +6,5 @@
  */
 export { AdminPage } from './AdminPage'
 export { MemberInquiryModal } from './MemberInquiryModal'
+export { MemberNoticeModal } from './MemberNoticeModal'
 export { DevPage } from './DevPage'
