@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { apiClient } from '@/shared/api'
 import { AdminPage } from './AdminPage'
 import { MemberInquiryPreview } from './MemberInquiryPreview'
+import { MemberNoticePreview } from './MemberNoticePreview'
 import { PaymentPreview } from './PaymentPreview'
 
 /**
@@ -17,6 +18,10 @@ export function DevPage() {
   const preview = params.get('preview')
   if (params.get('menu') === 'member-inquiries') {
     return <MemberInquiryPreview key={preview} empty={preview === 'empty'} />
+  }
+  if (params.get('menu') === 'member-notices') {
+    const mode = preview === 'empty' || preview === 'errors' ? preview : 'sample'
+    return <MemberNoticePreview key={mode} mode={mode} />
   }
   if (params.get('menu') === 'payments' && preview !== 'live') {
     const mode = preview === 'empty' || preview === 'error' ? preview : 'sample'
