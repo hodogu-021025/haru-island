@@ -311,6 +311,42 @@ class PaymentApiTest {
     }
 
     @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("토스 승인 응답 전에 탈퇴하면 충전하지 않고 주문 번호와 수동 취소 필요를 남긴다")
+    void withdrawalWhileConfirming(CapturedOutput output) throws Exception {
+        var tx = new TransactionTemplate(transactionManager);
+        long userId = tx.execute(status -> insertUserWithBalance(0));
+        try {
+            String orderId = paymentService.createOrder(userId, packageId()).orderId();
+            given(tossPaymentsClient.confirm(anyString(), anyString(), anyLong()))
+                    .willAnswer(call -> {
+                        tx.executeWithoutResult(status -> {
+                            jdbcTemplate.update("DELETE FROM wallets WHERE user_id = ?", userId);
+                            jdbcTemplate.update("""
+                            UPDATE users SET status = 'WITHDRAWN', nickname = NULL, email = NULL,
+                                password_hash = NULL, withdrawn_at = now() WHERE id = ?
+                            """, userId);
+                        });
+                        return new TossResult.Approved(PAYMENT_KEY, orderId, 1000, APPROVED_AT);
+                    });
+
+            confirmRequest(userId, orderId, 1000)
+                    .andExpect(status().isBadGateway())
+                    .andExpect(jsonPath("$.code").value("PAYMENT_CONFIRM_FAILED"))
+                    .andExpect(jsonPath("$.message").value("결제 승인 중 회원 탈퇴가 처리됐습니다. 결제 취소 확인이 필요합니다"));
+
+            assertThat(paymentRow(orderId)).containsEntry("status", "READY");
+            assertThat(chargeCount(userId)).isZero();
+            assertThat(output).contains("탈퇴한 회원의 결제 승인, 토스 수동 취소 필요: orderId=" + orderId);
+        } finally {
+            jdbcTemplate.update("DELETE FROM currency_ledger WHERE user_id = ?", userId);
+            jdbcTemplate.update("DELETE FROM payments WHERE user_id = ?", userId);
+            jdbcTemplate.update("DELETE FROM wallets WHERE user_id = ?", userId);
+            jdbcTemplate.update("DELETE FROM users WHERE id = ?", userId);
+        }
+    }
+
+    @Test
     @DisplayName("토스가 승인한 결제가 이 주문과 다르면(다른 주문·금액) 재화를 넣지 않는다")
     void approvedForAnotherOrder() throws Exception {
         long userId = insertUserWithBalance(0);

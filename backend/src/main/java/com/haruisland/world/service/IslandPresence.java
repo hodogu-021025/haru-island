@@ -23,7 +23,8 @@ import org.springframework.stereotype.Component;
  *   <li>서버가 일부러 끊은 경우(로그아웃, 섬에서 내보냄 등)는 기다리지 않고 바로 퇴장시킨다.
  *   <li>접속자를 지우는 곳은 {@link #remove} 하나뿐이다. 여러 곳에서 지우면 빠뜨리기 쉽고, 빠진 항목은 새로 들어온 사람에게 유령 아바타로
  *       보인다.
- *   <li>이동은 한 사람당 초당 {@value #MOVE_PER_SECOND}번까지만 중계한다 ({@link #move}).
+ *   <li>이동은 한 사람당 초당 {@value #MOVE_PER_SECOND}번까지만 중계한다 ({@link #move}). 남은 횟수는 섬을 옮겨도 이어지고, 섬을 아주
+ *       떠날 때만 지운다.
  * </ul>
  *
  * <p>상태 변경은 이 객체 하나로 잠근다. 친구끼리 쓰는 섬이라 접속자가 많지 않다.
@@ -58,7 +59,12 @@ public class IslandPresence {
     /** userId → 퇴장 대기 타이머. 이 객체로 잠그고 쓴다. */
     private final Map<Long, LeaveTimer> leaveTimers = new HashMap<>();
 
-    /** userId → 이동 중계에 남은 횟수. 섬에서 지울 때 함께 지운다. 이 객체로 잠그고 쓴다. */
+    /**
+     * userId → 이동 중계에 남은 횟수. 이 객체로 잠그고 쓴다.
+     *
+     * <p>섬을 옮길 때는 지우지 않고, 섬을 아주 떠날 때({@link #leaveNow}, 5초 퇴장 대기 끝)만 지운다. 옮길 때 지우면 두 섬을 번갈아
+     * 들어가는 것만으로 남은 횟수가 매번 가득 차서 제한을 피할 수 있다.
+     */
     private final Map<Long, MoveBudget> moveBudgets = new HashMap<>();
 
     /** 퇴장 대기는 STOMP heartbeat에 쓰는 스케줄러를 같이 쓴다. */
@@ -187,6 +193,7 @@ public class IslandPresence {
     public void leaveNow(Long userId) {
         synchronized (this) {
             cancelLeaveTimerLocked(userId);
+            moveBudgets.remove(userId);
             publishLeave(userId, remove(userId));
         }
     }
@@ -197,13 +204,17 @@ public class IslandPresence {
             if (!leaveTimers.remove(userId, timer)) {
                 return;
             }
+            moveBudgets.remove(userId);
             publishLeave(userId, remove(userId));
         }
     }
 
-    /** 섬을 떠나는 사람을 지운다. 접속자를 지우는 유일한 곳이다. 잠금 안에서 부른다. */
+    /**
+     * 섬을 떠나는 사람을 지운다. 접속자를 지우는 유일한 곳이다. 잠금 안에서 부른다.
+     *
+     * <p>이동 남은 횟수는 여기서 지우지 않는다. 다른 섬으로 옮길 때도 여기를 지나기 때문이다 ({@link #moveBudgets}).
+     */
     private Present remove(Long userId) {
-        moveBudgets.remove(userId);
         return present.remove(userId);
     }
 

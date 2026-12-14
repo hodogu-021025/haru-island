@@ -16,6 +16,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 공지: 사용자 목록·상세, 관리자 쓰기·고치기·지우기 (specs/admin.md "공지사항"). 관리자 조치는 같은 트랜잭션에서 이력에 남긴다. */
@@ -30,8 +31,8 @@ public class NoticeService {
     private final AdminActionService actionService;
     private final AppTime appTime;
 
-    /** 공지 목록. 첫 쪽에는 고정 공지 전부를 함께 준다. */
-    @Transactional(readOnly = true)
+    /** 첫 쪽의 고정 공지와 일반 공지는 같은 시점의 상태를 읽는다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public NoticeListResponse list(Long before, int size) {
         List<NoticeSummaryResponse> pinned = before == null
                 ? noticeRepository.findByPinnedTrueAndDeletedAtIsNullOrderByIdDesc().stream()

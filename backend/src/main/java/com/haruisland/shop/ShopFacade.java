@@ -38,6 +38,15 @@ public class ShopFacade {
     }
 
     /**
+     * 그 회원의 재화 잔액. 지갑이 없으면(없는 회원, 탈퇴한 회원) 0이고, 예외를 던지지 않는다.
+     *
+     * <p>예: 회원 탈퇴 경고 화면이 "남은 재화 120개가 삭제됩니다"를 실제 값으로 보여 줄 때.
+     */
+    public long balanceOf(Long userId) {
+        return walletService.balanceOf(userId);
+    }
+
+    /**
      * 그 회원이 섬에 적용할 수 있는 테마인지. 섬 테마 적용({@code PUT /api/islands/{islandId}/theme})에서 섬장이 가진 테마인지 확인할 때 쓴다.
      *
      * <ul>

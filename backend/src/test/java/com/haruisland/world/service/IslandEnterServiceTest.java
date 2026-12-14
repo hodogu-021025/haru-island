@@ -15,6 +15,8 @@ import static org.mockito.Mockito.verify;
 import com.haruisland.auth.AuthFacade;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
+import com.haruisland.common.ratelimit.RateLimitProperties;
+import com.haruisland.common.ratelimit.RateLimiter;
 import com.haruisland.common.time.AppTime;
 import com.haruisland.island.IslandFacade;
 import com.haruisland.world.dto.IslandSnapshot;
@@ -39,7 +41,14 @@ class IslandEnterServiceTest {
     private final SimpMessageSendingOperations messaging = mock(SimpMessageSendingOperations.class);
     private final DailyVisitors dailyVisitors = mock(DailyVisitors.class);
     private final IslandEnterService service = new IslandEnterService(
-            islandFacade, mock(AuthFacade.class), registry, messaging, mock(AppTime.class), dailyVisitors);
+            islandFacade,
+            mock(AuthFacade.class),
+            registry,
+            messaging,
+            mock(AppTime.class),
+            dailyVisitors,
+            mock(RateLimiter.class),
+            mock(RateLimitProperties.class));
 
     @Test
     @DisplayName("넣은 뒤 다시 본 멤버 확인이 실패하면(그 사이 내보내기가 커밋됨) 섬 접근을 거두고 스냅샷을 보내지 않는다")

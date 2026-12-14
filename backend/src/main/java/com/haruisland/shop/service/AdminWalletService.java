@@ -13,9 +13,11 @@ import com.haruisland.shop.dto.AdminLedgerEntryResponse;
 import com.haruisland.shop.dto.AdminWalletDetailResponse;
 import com.haruisland.shop.dto.AdminWalletResponse;
 import com.haruisland.shop.repository.CurrencyLedgerRepository;
+import com.haruisland.shop.repository.WalletAdjustmentRequests;
 import com.haruisland.shop.repository.WalletRepository;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
@@ -35,6 +37,7 @@ public class AdminWalletService {
     private final WalletRepository walletRepository;
     private final CurrencyLedgerRepository currencyLedgerRepository;
     private final AdminFacade adminFacade;
+    private final WalletAdjustmentRequests adjustmentRequests;
 
     /**
      * 재화를 넣어 준다 (ADMIN_GRANT 내역, CURRENCY_GRANT 조치).
@@ -43,9 +46,12 @@ public class AdminWalletService {
      *     NOT_FOUND}
      */
     @Transactional
-    public AdminWalletResponse grant(Long adminId, Long userId, long amount, String reason) {
+    public AdminWalletResponse grant(Long adminId, Long userId, long amount, String reason, UUID requestId) {
         rejectSelf(adminId, userId);
         Wallet wallet = lockWallet(userId);
+        if (isReplay(adminId, requestId, userId, amount, reason)) {
+            return new AdminWalletResponse(userId, wallet.getBalance());
+        }
         wallet.charge(amount);
         Long actionId =
                 adminFacade.recordAction(adminId, AdminActionType.CURRENCY_GRANT, AdminTargetType.USER, userId, reason);
@@ -61,9 +67,12 @@ public class AdminWalletService {
      *     NOT_FOUND}. 잔액보다 많으면 {@code 409 INSUFFICIENT_BALANCE}
      */
     @Transactional
-    public AdminWalletResponse revoke(Long adminId, Long userId, long amount, String reason) {
+    public AdminWalletResponse revoke(Long adminId, Long userId, long amount, String reason, UUID requestId) {
         rejectSelf(adminId, userId);
         Wallet wallet = lockWallet(userId);
+        if (isReplay(adminId, requestId, userId, -amount, reason)) {
+            return new AdminWalletResponse(userId, wallet.getBalance());
+        }
         if (!wallet.canAfford(amount)) {
             throw new BusinessException(
                     ShopErrorCode.INSUFFICIENT_BALANCE, "잔액(" + wallet.getBalance() + ")보다 많이 회수할 수 없습니다");
@@ -106,6 +115,16 @@ public class AdminWalletService {
         if (Objects.equals(adminId, userId)) {
             throw new BusinessException(AdminErrorCode.ADMIN_TARGET_FORBIDDEN, "자기 계정에는 재화를 지급하거나 회수할 수 없습니다");
         }
+    }
+
+    private boolean isReplay(Long adminId, UUID requestId, Long userId, long amount, String reason) {
+        if (requestId == null || adjustmentRequests.insert(adminId, requestId, userId, amount, reason)) {
+            return false;
+        }
+        if (!adjustmentRequests.matches(adminId, requestId, userId, amount, reason)) {
+            throw new BusinessException(CommonErrorCode.CONFLICT, "같은 요청 번호에 다른 지급·회수 내용이 들어 있습니다");
+        }
+        return true;
     }
 
     private Wallet lockWallet(Long userId) {

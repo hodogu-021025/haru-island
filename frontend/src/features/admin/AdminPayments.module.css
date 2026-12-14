@@ -151,6 +151,11 @@
   font-weight: 700;
 }
 
+.confirm .confirmButton[aria-busy='true'] {
+  opacity: 1;
+  cursor: progress;
+}
+
 @media (max-width: 960px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);

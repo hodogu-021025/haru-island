@@ -15,6 +15,7 @@ import {
   type NoticeSummary,
 } from './noticeApi'
 import styles from './AdminNotices.module.css'
+import { useLeaveConfirmScroll } from './useLeaveConfirmScroll'
 import common from './AdminPage.module.css'
 
 const TIME = new Intl.DateTimeFormat('ko-KR', {
@@ -83,17 +84,7 @@ export function AdminNotices() {
   const [leaveRequest, setLeaveRequest] = useState<{ from: string | null; value: string | null }>()
   const dirty = dirtyAt !== null && dirtyAt === selected
   const leaveTo = leaveRequest && leaveRequest.from === selected ? leaveRequest : undefined
-  const leaveConfirmRef = useRef<HTMLDivElement>(null)
-
-  // 좁은 화면에서는 확인 바가 목록 아래에 뜨므로, 보이지 않으면 그 자리까지 내려 준다.
-  useEffect(() => {
-    if (!leaveTo || !window.matchMedia('(max-width: 960px)').matches) return
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    leaveConfirmRef.current?.scrollIntoView({
-      block: 'nearest',
-      behavior: reduceMotion ? 'instant' : 'smooth',
-    })
-  }, [leaveTo])
+  const leaveConfirmRef = useLeaveConfirmScroll(leaveTo)
 
   const setLeaveTo = (value: { value: string | null } | undefined) =>
     setLeaveRequest(value && { from: selected, value: value.value })
@@ -215,7 +206,7 @@ function NoticeList({
       </p>
     )
   }
-  if (notices.isError) {
+  if (notices.isError && pinned.length === 0 && items.length === 0) {
     return (
       <div className={common.errorRow} role="alert">
         <p className={common.errorText}>공지 목록을 불러오지 못했어요.</p>
@@ -266,15 +257,34 @@ function NoticeList({
           {items.map(row)}
         </ul>
       </section>
-      {notices.hasNextPage && (
+      {notices.isError && (
+        <p className={common.errorText} role="alert">
+          {notices.isFetchNextPageError
+            ? '다음 목록을 불러오지 못했어요.'
+            : '목록을 새로 받지 못했어요.'}
+        </p>
+      )}
+      {notices.isRefetchError && (
+        <button
+          type="button"
+          className={common.button}
+          disabled={notices.isFetching}
+          onClick={() => void notices.refetch()}
+        >
+          목록 다시 불러오기
+        </button>
+      )}
+      {notices.hasNextPage && !notices.isRefetchError && (
         <button
           type="button"
           className={common.button}
           onClick={() => void notices.fetchNextPage()}
-          disabled={notices.isFetchingNextPage}
+          disabled={notices.isFetching}
         >
           {notices.isFetchingNextPage ? (
             <HaruLoader size="inline" label="불러오는 중" />
+          ) : notices.isFetchNextPageError ? (
+            '다음 목록 다시 시도'
           ) : (
             '더 보기'
           )}

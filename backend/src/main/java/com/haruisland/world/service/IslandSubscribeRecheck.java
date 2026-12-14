@@ -47,7 +47,8 @@ class IslandSubscribeRecheck {
         } catch (BusinessException notMember) {
             registry.revokeSession(
                     userId,
-                    SimpMessageHeaderAccessor.getSessionId(event.getMessage().getHeaders()));
+                    SimpMessageHeaderAccessor.getSessionId(event.getMessage().getHeaders()),
+                    islandId);
         }
     }
 }

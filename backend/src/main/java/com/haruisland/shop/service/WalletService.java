@@ -7,6 +7,7 @@ import com.haruisland.shop.repository.CurrencyLedgerRepository;
 import com.haruisland.shop.repository.WalletRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,8 +50,14 @@ public class WalletService {
         walletRepository.flush();
     }
 
-    /** 내 잔액과 최근 재화 내역. */
+    /** 그 회원의 잔액. 지갑이 없으면 0 ({@code ShopFacade.balanceOf}). */
     @Transactional(readOnly = true)
+    public long balanceOf(Long userId) {
+        return walletRepository.findById(userId).map(Wallet::getBalance).orElse(0L);
+    }
+
+    /** 내 잔액과 최근 재화 내역을 같은 시점의 값으로 읽는다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public WalletResponse getMyWallet(Long userId) {
         // 가입 때 지갑이 함께 만들어지므로 없으면 데이터가 잘못된 것이다.
         Wallet wallet =
