@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
  * 보낼 내용의 형식 검사를 확인한다 (specs/chat.md).
  *
  * <p>앱을 띄우지 않고 검사기만 직접 돌린다. 길이를 세는 기준(앞뒤 공백 제외, 이모지 한 글자)이 DB의 {@code VARCHAR(200)}과 같은지,
- * 저장할 수 없는 제어 문자를 미리 막는지 본다.
+ * 저장할 수 없는 제어 문자와 빈 말풍선이 되는 글, 글자 방향을 바꾸는 문자를 미리 막는지 본다.
  */
 class ChatSendRequestTest {
 
@@ -26,6 +26,10 @@ class ChatSendRequestTest {
     private static final int MAX = ChatMessage.CONTENT_MAX_LENGTH;
     private static final String BAD_CONTENT = "채팅 메시지는 " + MAX + "자 이하여야 하고, 보이지 않는 문자는 쓸 수 없습니다";
     private static final String BLANK = "보낼 내용을 입력해 주세요";
+
+    /** 글자 방향을 바꾸는 문자 전부: U+202A~U+202E, U+2066~U+2069. */
+    private static final List<Integer> DIRECTION_CONTROLS =
+            List.of(0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069);
 
     @AfterAll
     static void close() {
@@ -84,5 +88,41 @@ class ChatSendRequestTest {
         assertThat(violations("")).containsExactly(BLANK);
         assertThat(violations("   ")).containsExactly(BLANK);
         assertThat(violations(null)).containsExactly(BLANK);
+        // 전각 공백(U+3000)은 @NotBlank가 공백으로 본다
+        assertThat(violations("\u3000")).containsExactly(BLANK);
+    }
+
+    @Test
+    @DisplayName("보이지 않는 글자만 있는 메시지는 거부한다 (@NotBlank와 strip을 통과해 빈 말풍선으로 저장된다)")
+    void rejectsInvisibleOnlyContent() {
+        // 폭 없는 공백
+        assertThat(violations("\u200B")).containsExactly(BAD_CONTENT);
+        // 줄바꿈 없는 공백
+        assertThat(violations("\u00A0")).containsExactly(BAD_CONTENT);
+        // 한글 채움 문자: 글자로 분류되지만 아무것도 그리지 않는다
+        assertThat(violations("\u3164")).containsExactly(BAD_CONTENT);
+        // 여러 가지를 섞고 앞뒤에 보통 공백을 붙여도 같다
+        assertThat(violations("  \u00A0\u200B\uFEFF  ")).containsExactly(BAD_CONTENT);
+    }
+
+    @Test
+    @DisplayName("보이는 글자 사이에 섞인 보이지 않는 글자는 받는다 (이어 붙인 이모지에 들어 있다)")
+    void allowsInvisibleBetweenVisible() {
+        assertThat(violations("안녕\u00A0하세요")).isEmpty();
+        // 가족 이모지: 사람 이모지 셋을 폭 없는 문자(U+200D)로 이어 붙인 것
+        assertThat(violations("👨\u200D👩\u200D👧")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("글자 방향을 바꾸는 문자는 어디에 있든 거부한다 (뒤의 글자를 뒤집어 보이게 한다)")
+    void rejectsDirectionControls() {
+        for (int codePoint : DIRECTION_CONTROLS) {
+            String mark = Character.toString(codePoint);
+            String name = String.format("U+%04X", codePoint);
+
+            assertThat(violations("가" + mark + "나")).as(name + " 가운데").containsExactly(BAD_CONTENT);
+            assertThat(violations(mark + "가나")).as(name + " 맨 앞").containsExactly(BAD_CONTENT);
+            assertThat(violations("가나" + mark)).as(name + " 맨 뒤").containsExactly(BAD_CONTENT);
+        }
     }
 }
