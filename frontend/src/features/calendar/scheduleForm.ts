@@ -124,6 +124,10 @@ export function validateScheduleForm(form: ScheduleForm): FormError | null {
   if (length > TITLE_MAX_LENGTH) {
     return { field: 'title', message: `제목은 ${TITLE_MAX_LENGTH}자까지 쓸 수 있어요.` }
   }
+  // 서버가 줄바꿈 든 제목을 400으로 막는다. <input>은 줄바꿈을 보여 주지 않아 붙여 넣은 글자에 숨어 있을 수 있다.
+  if (/[\n\v\f\r\u0085\u2028\u2029]/.test(form.title)) {
+    return { field: 'title', message: '제목은 줄바꿈 없이 한 줄로 써 주세요.' }
+  }
   if (!form.start || !form.end) return { field: 'period', message: '시작과 끝을 모두 골라 주세요.' }
   if (form.allDay ? form.end < form.start : form.end <= form.start) {
     return { field: 'period', message: '끝이 시작보다 뒤여야 해요.' }

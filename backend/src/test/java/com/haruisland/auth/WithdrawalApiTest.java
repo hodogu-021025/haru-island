@@ -1,8 +1,6 @@
 package com.haruisland.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -417,7 +415,8 @@ class WithdrawalApiTest {
         assertThat(redisTemplate.hasKey(SecurityRedisKeys.tokenRevokedBefore(member.id())))
                 .isFalse();
         assertThat(refreshTokenStore.currentFamilyId(member.id())).isNotNull();
-        verify(worldFacade, never()).disconnect(anyLong(), any());
+        // 로그인 때의 4004(다른 기기 로그인) 끊기는 상관없다. 탈퇴가 롤백됐으니 로그아웃 끊기만 없어야 한다.
+        verify(worldFacade, never()).disconnect(member.id(), WsCloseReason.LOGGED_OUT);
     }
 
     @Test

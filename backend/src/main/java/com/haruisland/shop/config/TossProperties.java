@@ -25,4 +25,11 @@ public record TossProperties(
     public boolean hasSecretKey() {
         return secretKey != null && !secretKey.isBlank();
     }
+
+    /** record가 만드는 toString은 시크릿 키를 그대로 찍는다. 설정 객체가 로그에 찍혀도 키가 새지 않게 가린다. */
+    @Override
+    public String toString() {
+        return "TossProperties[secretKey=****, baseUrl=" + baseUrl + ", connectTimeout=" + connectTimeout
+                + ", readTimeout=" + readTimeout + "]";
+    }
 }

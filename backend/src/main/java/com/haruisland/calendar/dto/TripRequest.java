@@ -1,7 +1,7 @@
 package com.haruisland.calendar.dto;
 
 import com.haruisland.calendar.domain.Trip;
-import jakarta.validation.constraints.NotBlank;
+import com.haruisland.common.validation.NotBlankText;
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 
@@ -10,7 +10,7 @@ import java.time.LocalDate;
  * 기간 규칙(끝이 시작보다 늦고 30일 이하)은 서비스가 확인한다.
  */
 public record TripRequest(
-        @NotBlank(message = "여행 이름을 입력해 주세요")
+        @NotBlankText(message = "여행 이름을 입력해 주세요")
         @TrimmedLength(max = Trip.TITLE_MAX_LENGTH, message = "여행 이름은 50자 이하여야 합니다")
         String title,
 

@@ -24,7 +24,7 @@ export function DevPage() {
   const [token, setToken] = useState('')
   const [connectFallback, setConnectFallback] = useState(false)
   // 3D 연동 뒤처럼 캘린더 모달을 실제로 띄운다. title이 있으면 새 일정 입력 화면으로 연다.
-  const [calendar, setCalendar] = useState<{ title?: string } | null>(null)
+  const [calendar, setCalendar] = useState<{ title?: string; date?: string } | null>(null)
 
   const changeSource = (value: string) => {
     const next = SOURCES.find((item) => String(item.value) === value)?.value ?? 'real'
@@ -116,7 +116,7 @@ export function DevPage() {
         islandId={islandId}
         onClose={() => setOpen(false)}
         onFallbackToScheduleForm={connectFallback ? (title) => setCalendar({ title }) : undefined}
-        onOpenCalendar={connectFallback ? () => setCalendar({}) : undefined}
+        onOpenCalendar={connectFallback ? (date) => setCalendar({ date }) : undefined}
       />
 
       <CalendarModal
@@ -124,6 +124,7 @@ export function DevPage() {
         islandId={islandId}
         onClose={() => setCalendar(null)}
         newScheduleTitle={calendar?.title}
+        initialDate={calendar?.date}
       />
     </main>
   )

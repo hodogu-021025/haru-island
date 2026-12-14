@@ -48,8 +48,9 @@ class LoginAccountService {
     }
 
     private Role requireActive(Long userId, AuthErrorCode whenMissing) {
+        // 잠그고 읽는다. 정지를 푸는 사이 관리자가 다시 정지하거나 권한을 바꾸면, 그 변경을 옛 값으로 덮어쓰지 않게.
         User user = userRepository
-                .findById(userId)
+                .findByIdForUpdate(userId)
                 .filter(found -> !found.isWithdrawn())
                 .orElseThrow(() -> new BusinessException(whenMissing));
         user.liftSuspensionIfExpired(appTime.now());
