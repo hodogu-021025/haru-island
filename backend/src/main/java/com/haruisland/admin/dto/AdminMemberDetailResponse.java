@@ -11,7 +11,7 @@ import java.time.Instant;
  * @param suspendedUntil 정지 기한. 정지가 아니거나 기한 없는 정지면 null
  * @param createdAt 가입 시각
  * @param withdrawnAt 탈퇴 시각. 탈퇴하지 않았으면 null
- * @param warningCount 받은 경고 수. 경고 기능이 아직 없어서 지금은 항상 null
+ * @param warningCount 받은 경고 수 (회원이 확인했는지와 상관없이 전부. {@code ChatFacade.countWarnings})
  * @param islandCount 지금 속한 섬 수 (섬장인 내 섬 포함, 나간 섬 제외. {@code IslandFacade.countIslandsOf})
  */
 public record AdminMemberDetailResponse(
@@ -22,5 +22,5 @@ public record AdminMemberDetailResponse(
         Instant suspendedUntil,
         Instant createdAt,
         Instant withdrawnAt,
-        Integer warningCount,
+        long warningCount,
         long islandCount) {}

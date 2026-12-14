@@ -1,3 +1,4 @@
+import type { CalendarRequest } from './IslandCalendar'
 import { lazyWindow } from './lazyWindow'
 import { WindowLoading } from './WindowLoading'
 import styles from './WorldPage.module.css'
@@ -7,8 +8,8 @@ import styles from './WorldPage.module.css'
  *
  * - 화면 오른쪽 아래의 [AI 섬지기] 버튼으로 AI 창을 연다. 섬지기 NPC에게 [F]로 말을 걸어도(keeper/IslandKeeper) 같은 창이 열린다.
  * - AI 창은 캘린더로 넘길 때 스스로 닫히므로, 여기서는 캘린더를 열라고 알리기만 한다:
- *   [일정 만들기]가 422·429·503으로 실패하면 인식한 글자를 제목으로 새 일정 입력 화면을, 조회 답의 [캘린더에서 보기]나 조회 실패는
- *   캘린더 처음 화면을 연다.
+ *   [일정 만들기]가 422·429·503으로 실패하면 인식한 글자를 제목으로 새 일정 입력 화면을, 조회 답의 [캘린더에서 보기]는 조회한
+ *   기간이 든 달을, 조회 실패는 캘린더 처음 화면을 연다.
  */
 
 const AiWindow = lazyWindow(
@@ -31,8 +32,8 @@ export function IslandAi({
   canOpen: boolean
   onOpen: () => void
   onClose: () => void
-  /** 캘린더를 연다. 제목이 있으면 그 제목으로 새 일정 입력 화면을 띄운다 */
-  onOpenCalendar: (newScheduleTitle?: string) => void
+  /** 캘린더를 연다. 제목이 있으면 그 제목으로 새 일정 입력 화면을, 날짜가 있으면 그 날이 든 달을 띄운다 */
+  onOpenCalendar: (request?: CalendarRequest) => void
 }) {
   return (
     <>
@@ -54,8 +55,8 @@ export function IslandAi({
             open
             islandId={islandId}
             onClose={onClose}
-            onFallbackToScheduleForm={(title) => onOpenCalendar(title)}
-            onOpenCalendar={() => onOpenCalendar()}
+            onFallbackToScheduleForm={(title) => onOpenCalendar({ newScheduleTitle: title })}
+            onOpenCalendar={(from) => onOpenCalendar({ initialDate: from })}
           />
         </WindowLoading>
       )}

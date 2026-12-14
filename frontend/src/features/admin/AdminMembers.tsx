@@ -5,6 +5,7 @@ import { HaruLoader } from '@/shared/ui'
 import { ActionHistory } from './AdminActions'
 import { ROLE_LABELS, STATUS_LABELS } from './actionLabels'
 import type { AdminMember, AdminMemberFilter, UserStatus } from './api'
+import { MemberSuspension } from './MemberSuspension'
 import { useAdminMember, useAdminMembers } from './queries'
 import styles from './AdminPage.module.css'
 
@@ -248,11 +249,12 @@ function MemberDetail({ memberId, onBack }: MemberDetailProps) {
               </>
             )}
             <dt>받은 경고</dt>
-            <dd>{member.data.warningCount ?? '준비 중'}</dd>
+            <dd>{member.data.warningCount}</dd>
             <dt>속한 섬</dt>
             <dd>{member.data.islandCount}</dd>
           </dl>
-          <p className={styles.hint}>정지·해제는 로그인 쪽 처리가 생기면 여기에 붙입니다.</p>
+          <h3 className={styles.subTitle}>정지</h3>
+          <MemberSuspension member={member.data} />
 
           <h3 className={styles.subTitle}>받은 조치</h3>
           <ActionHistory targetUserId={memberId} />

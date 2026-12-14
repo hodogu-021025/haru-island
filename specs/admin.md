@@ -76,7 +76,7 @@
   - 두 관리자가 같은 공지를 동시에 고치면 나중에 저장한 쪽이 남습니다.
   - 작성한 관리자는 사용자에게 보여 주지 않습니다. 관리자 화면도 목록·상세는 사용자 API를 씁니다.
   - 쓰기·고치기·지우기는 모두 같은 트랜잭션에서 조치 이력에 남깁니다 (`NOTICE_CREATE`·`NOTICE_UPDATE`·`NOTICE_DELETE`, 대상 `NOTICE`, 사유는 공지 제목).
-- **대시보드 숫자 채우기**: 가입자 수·오늘 가입자·섬 수(`IslandFacade.countIslands`)·오늘 접속자(`WorldFacade.countTodayVisitors`)·미처리 문의(`OPEN` 문의 수)·오늘 AI 호출을 셉니다. 미처리 신고는 신고 기능에 세는 방법이 생기면 `AdminStatsService`에서 채웁니다. 그 전에는 `null`이고 화면은 "준비 중"으로 보여 줍니다.
+- **대시보드 숫자 채우기**: 가입자 수·오늘 가입자·섬 수(`IslandFacade.countIslands`)·오늘 접속자(`WorldFacade.countTodayVisitors`)·미처리 신고(`ChatFacade.countOpenReports`, 처리 전인 `OPEN` 신고 전체)·미처리 문의(`OPEN` 문의 수)·오늘 AI 호출을 셉니다. 오늘 접속자는 Redis를 읽지 못하면 `null`이고 화면은 "준비 중"으로 보여 줍니다.
 - **대시보드 오늘 접속자**: 섬 입장 메시지를 받을 때 Redis HyperLogLog `dau:{yyyyMMdd}`에 `PFADD userId`로 넣고 `PFCOUNT`로 셉니다. 사람 수만 세고 누가 들어왔는지는 남기지 않습니다 (TTL 8일). Redis를 읽지 못하면 이 칸만 `null`입니다 ([world.md](world.md#ws-session)).
 - **메시지 가리기**: `chat_messages.blinded = true`로 바꾸고 원문은 지우지 않습니다 (신고 처리 근거). 기록 조회 API는 가린 메시지의 내용 대신 "관리자가 가린 메시지입니다"를 돌려주고, 접속 중인 섬원에게는 `/topic/island/{islandId}/chat`으로 `{ "type": "BLINDED", "messageId": 99 }`를 보내 화면에서도 바로 가립니다.
 - **금칙어**: `banned_words`를 서버 메모리에 캐시하고 바꿀 때 다시 읽습니다. 전체 채팅·근접 말풍선·귓속말을 보낼 때 금칙어를 `***`로 바꿔서 전달합니다 (막지 않고 가림). 닉네임은 가입할 때 `400 INVALID_INPUT`으로 거부합니다 (닉네임 변경 기능은 범위 밖).
@@ -115,6 +115,7 @@
 - **정지·해제는 `AuthFacade.suspend(userId, until)`·`AuthFacade.unsuspend(userId)`를 부릅니다** ([auth.md "관리자 정지·해제 입구"](auth.md#suspension)). `users`는 로그인 기능의 테이블이라 관리자 쪽이 직접 고치지 않습니다. DB 변경과 이벤트 발행은 이 입구가 하고, 위 표의 커밋 뒤 처리(Refresh Token 삭제, `suspended:{userId}`, close 4007)도 로그인 기능이 맡습니다.
 - 정지 API, 신고 처리의 "정지", 경고 3회 자동 정지가 모두 같은 입구를 씁니다. 관리자 보호와 사유 확인을 먼저 하고, 같은 트랜잭션에서 `suspend`와 `AdminFacade.recordAction`을 부릅니다. 조치 이력 저장이 실패해 롤백되면 정지와 커밋 뒤 처리도 일어나지 않습니다.
 - 없는 회원은 `404 NOT_FOUND`, 탈퇴한 회원은 `409 MEMBER_WITHDRAWN`입니다. 입구가 던지는 예외를 잡지 않고 그대로 두면 이 응답이 됩니다.
+- 조치 이력 사유: 정지는 `7일 정지: 욕설 반복`·`기한 없는 정지: 사칭`처럼 기간과 관리자가 적은 사유, 해제는 `2027-01-01 09:00까지 정지 해제`·`기한 없는 정지 해제`처럼 풀린 정지(한국 시각)입니다. 정지 중이 아닌 회원을 풀면 바뀐 것이 없어 남기지 않습니다.
 
 ## 데이터
 | 테이블 | 내용 | 제약 |
@@ -155,10 +156,10 @@
 
 | 메서드 | 경로 | 하는 일 | 순위 |
 |---|---|---|---|
-| GET | `/api/admin/stats` | 대시보드 통계 `{members, todaySignups, todayVisitors, islands, openReports, openInquiries, ai: {calls, providerRequests, dailyLimit, usagePercent}}`. 가입자 수는 탈퇴 회원 제외, 아직 셀 수 없는 값은 `null` | 1 |
+| GET | `/api/admin/stats` | 대시보드 통계 `{members, todaySignups, todayVisitors, islands, openReports, openInquiries, ai: {calls, providerRequests, dailyLimit, usagePercent}}`. 가입자 수는 탈퇴 회원 제외, 오늘 접속자는 Redis를 읽지 못하면 `null` | 1 |
 | GET | `/api/admin/members?query=&status=&before=&size=` · `/api/admin/members/{id}` | 회원 검색·목록(최근 가입 순, `query`는 닉네임 일부·대소문자 무시 또는 숫자면 회원 번호, 30자까지, 응답 `{items, hasMore}`) · 상세(없으면 404 `NOT_FOUND`) | 1 |
-| POST | `/api/admin/members/{id}/suspension` | 정지 (기간·사유) | 1 |
-| DELETE | `/api/admin/members/{id}/suspension` | 정지 해제 | 1 |
+| POST | `/api/admin/members/{id}/suspension` | 정지 `{days, reason}` → 회원 상세. `days`는 정수 1~365, `null`이면 기한 없는 정지. 사유는 한 줄 1~200자. 이미 정지 중이면 기한을 새 값으로 바꿈. 관리자(자기 자신 포함)면 403 `ADMIN_TARGET_FORBIDDEN`, 없으면 404, 탈퇴했으면 409 `MEMBER_WITHDRAWN` | 1 |
+| DELETE | `/api/admin/members/{id}/suspension` | 정지 해제 → 회원 상세. 정지 중이 아니어도 200 (이력은 남기지 않음). 없으면 404, 탈퇴했으면 409 `MEMBER_WITHDRAWN` | 1 |
 | GET | `/api/admin/reports?status=` | 신고 목록 | 1 |
 | POST | `/api/admin/reports/{id}/resolve` | 신고 처리 (`DISMISS` / `WARN` / `SUSPEND` + 정지 기간) | 1 |
 | GET | `/api/admin/inquiries?status=&before=&size=` | 문의 목록, 최근 것부터 (`status`를 비우면 전체, `size` 1~100·기본 20, 응답 `{items, hasMore}`) | 1 |
@@ -182,5 +183,5 @@
 | DELETE | `/api/admin/sessions/{userId}` | 강제 접속 종료 (4008) | 3 |
 | PUT | `/api/admin/members/{id}/role` | 권한 부여·회수 (회수면 강제 로그아웃) | 3 |
 
-- 회원 상세의 **속한 섬 수(`islandCount`)는 `IslandFacade.countIslandsOf`**로 셉니다 (섬장인 내 섬 포함, 나간 섬 제외). **경고 수(`warningCount`)는 지금 `null`**이고, `warnings` 테이블(신고 기능)이 생기면 채웁니다. 이메일은 목록·상세에 보여 주지 않습니다.
+- 회원 상세의 **속한 섬 수(`islandCount`)는 `IslandFacade.countIslandsOf`**로 셉니다 (섬장인 내 섬 포함, 나간 섬 제외). **받은 경고 수(`warningCount`)는 `ChatFacade.countWarnings`**로 셉니다 (회원이 확인했는지와 상관없이 전부). 이메일은 목록·상세에 보여 주지 않습니다.
 - 정지·해제는 `suspend` / `unsuspend` 동사 대신 **정지라는 자원을 만들고 지우는** 형태로 둬서, 다른 관리자 API와 모양을 맞췄습니다.

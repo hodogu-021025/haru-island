@@ -1,6 +1,7 @@
 package com.haruisland.calendar.dto;
 
 import com.haruisland.calendar.domain.TripPlace;
+import com.haruisland.common.validation.NotBlankText;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
@@ -19,7 +20,7 @@ public record TripPlaceRequest(
         @NotBlank(message = "장소 번호가 없습니다") @Pattern(regexp = "[0-9]{1,20}", message = "장소 번호 형식이 올바르지 않습니다")
         String kakaoPlaceId,
 
-        @NotBlank(message = "장소 이름이 없습니다")
+        @NotBlankText(message = "장소 이름이 없습니다")
         @TrimmedLength(max = TripPlace.NAME_MAX_LENGTH, message = "장소 이름은 100자 이하여야 합니다")
         String name,
 

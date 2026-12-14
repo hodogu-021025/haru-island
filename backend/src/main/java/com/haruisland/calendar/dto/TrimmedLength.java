@@ -14,7 +14,7 @@ import java.lang.annotation.Target;
  * 앞뒤 공백을 뺀 뒤 글자(코드 포인트) 수가 {@link #max()} 이하인지. 이모지도 한 글자로 센다.
  *
  * <p>{@link ScheduleTitle}과 같은 기준이다. 저장할 때 앞뒤 공백을 빼는 값(여행 제목, 장소 이름·주소·메모)에 붙인다. 비어 있는 값은 통과시키므로
- * 필수 여부는 {@code @NotBlank}로 따로 건다.
+ * 필수 여부는 {@code @NotBlankText}로 따로 건다.
  */
 @Documented
 @Target({ElementType.FIELD, ElementType.PARAMETER, ElementType.RECORD_COMPONENT})

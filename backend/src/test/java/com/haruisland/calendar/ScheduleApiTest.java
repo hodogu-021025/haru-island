@@ -282,6 +282,11 @@ class ScheduleApiTest {
                         + "\", \"allDay\": true, \"startDate\": \"2026-12-05\", \"endDate\": \"2026-12-06\"}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("title"));
+        // 전각 공백(U+3000)만 든 제목도 비어 있는 제목이다. @NotBlank(trim 기준)는 통과시켜 저장할 때 409가 났다.
+        create("{\"title\": \"\u3000\", \"allDay\": true, \"startDate\": \"2026-12-05\", \"endDate\": \"2026-12-06\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("title"))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("일정 제목을 입력해 주세요"));
         assertThat(countSchedules()).isZero();
     }
 

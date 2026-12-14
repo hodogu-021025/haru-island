@@ -14,8 +14,12 @@ const CalendarModal = lazyWindow(
   '캘린더를 열지 못했어요. 새로고침한 뒤 다시 열어 주세요.',
 )
 
-/** 열린 캘린더. newScheduleTitle이 있으면 그 제목으로 새 일정 입력 화면을 띄운다 (AI가 실패했을 때, specs/ai.md). */
-export type CalendarRequest = { newScheduleTitle?: string }
+/**
+ * 열린 캘린더 (specs/ai.md).
+ * - newScheduleTitle: 그 제목으로 새 일정 입력 화면을 띄운다 (AI가 실패했을 때)
+ * - initialDate: 그 날('YYYY-MM-DD')이 든 달을 연다 (AI 일정 조회의 [캘린더에서 보기])
+ */
+export type CalendarRequest = { newScheduleTitle?: string; initialDate?: string }
 
 export function IslandCalendar({
   calendar,
@@ -36,6 +40,7 @@ export function IslandCalendar({
         islandId={islandId}
         onClose={onClose}
         newScheduleTitle={calendar.newScheduleTitle}
+        initialDate={calendar.initialDate}
       />
     </WindowLoading>
   )

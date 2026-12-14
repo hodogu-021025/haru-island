@@ -65,6 +65,9 @@ public class ChargeRecorder {
                 walletRepository.findByUserIdForUpdate(payment.getUserId()).orElse(null);
         if (wallet == null) {
             if (!shopUserRepository.existsByIdAndStatus(payment.getUserId(), UserStatus.WITHDRAWN)) {
+                // 토스에서는 돈이 나갔으므로 운영자가 확인할 수 있게 주문을 남긴다.
+                log.error(
+                        "토스 승인은 됐지만 지갑이 없어 재화를 넣지 못함: paymentId={}, orderId={}", payment.getId(), payment.getOrderId());
                 throw new IllegalStateException("지갑이 없는 회원: " + payment.getUserId());
             }
             paymentRepository.markCancelRequired(paymentId, appTime.now());
@@ -73,6 +76,7 @@ public class ChargeRecorder {
         }
         wallet.charge(payment.getCurrencyAmount());
         currencyLedgerRepository.save(CurrencyLedger.charge(payment));
+        log.info("재화 충전 승인: paymentId={}, amount={}", paymentId, payment.getCurrencyAmount());
         return Optional.of(new ChargeResponse(payment.getOrderId(), payment.getCurrencyAmount(), wallet.getBalance()));
     }
 

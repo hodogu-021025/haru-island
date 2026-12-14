@@ -368,6 +368,52 @@
   opacity: 0.5;
 }
 
+/* 정지처럼 되돌리기 번거로운 조치 버튼 */
+.dangerButton {
+  justify-self: start;
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 1px solid #c62828;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #fff;
+  background: #c62828;
+  cursor: pointer;
+}
+
+.dangerButton:hover:not(:disabled) {
+  background: #a51f1f;
+}
+
+.dangerButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* 처리 중인 버튼은 흐리게 하지 않는다. 흐리면 안의 HARU 로딩 표시까지 흐려져 보이지 않는다. */
+.button[aria-busy='true'],
+.dangerButton[aria-busy='true'] {
+  cursor: progress;
+  opacity: 1;
+}
+
+.button:focus-visible,
+.dangerButton:focus-visible {
+  outline: 2px solid #2f5d9e;
+  outline-offset: 2px;
+}
+
+/* 남은 너비를 채우는 입력 칸 (정지 사유) */
+.grow {
+  flex: 1 1 220px;
+}
+
+.grow input {
+  width: 100%;
+}
+
 .tableWrap {
   overflow-x: auto;
   border: 1px solid #e4e7eb;
@@ -467,4 +513,18 @@
 .subTitle {
   margin: 8px 0 0;
   font-size: 1rem;
+}
+
+/* 회원 상세의 정지·해제 */
+.suspension {
+  display: grid;
+  gap: 12px;
+  max-width: 720px;
+}
+
+.successText {
+  margin: 0;
+  min-height: 1.25em;
+  font-size: 0.875rem;
+  color: #2e7d32;
 }

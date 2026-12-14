@@ -571,6 +571,23 @@
   cursor: default;
 }
 
+/* 화면 안에서 묻는 확인 줄 (ConfirmBar). 누른 버튼 자리에 펼친다. */
+.confirmBar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--isle-radius-small);
+  background: var(--isle-danger-soft);
+}
+
+.confirmText {
+  margin: 0;
+  color: var(--isle-ink);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
 .buttonRow {
   display: flex;
   flex-wrap: wrap;

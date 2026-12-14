@@ -87,7 +87,8 @@ export type AdminStats = {
   todaySignups: number
   todayVisitors: number | null
   islands: number | null
-  openReports: number | null
+  /** 처리 전인 신고 수 (섬 구분 없이 전체) */
+  openReports: number
   openInquiries: number | null
   ai: {
     /** 오늘 AI 창에서 요청한 횟수 (막힌 호출 포함) */
@@ -124,8 +125,8 @@ export type AdminMemberPage = { items: AdminMember[]; hasMore: boolean }
 
 export type AdminMemberDetail = AdminMember & {
   withdrawnAt: string | null
-  /** 경고 기능이 생기기 전에는 null */
-  warningCount: number | null
+  /** 받은 경고 수 (회원이 확인했는지와 상관없이 전부) */
+  warningCount: number
   /** 지금 속한 섬 수 (섬장인 내 섬 포함, 나간 섬 제외) */
   islandCount: number
 }
@@ -151,5 +152,25 @@ export async function fetchAdminMembers(
 
 export async function fetchAdminMember(id: number): Promise<AdminMemberDetail> {
   const { data } = await apiClient.get<AdminMemberDetail>(`/admin/members/${id}`)
+  return data
+}
+
+/** 정지 기간을 고르는 목록의 최대 일수. 서버 검증(1~365)과 같다. */
+export const SUSPENSION_MAX_DAYS = 365
+/** 정지 사유 최대 글자 수. 서버 검증과 같다. */
+export const SUSPENSION_REASON_MAX_LENGTH = 200
+
+/** 정지. days가 null이면 기한 없는 정지. 이미 정지 중이면 기한을 새 값으로 바꾼다. 바뀐 회원 상세를 돌려준다. */
+export async function suspendAdminMember(
+  id: number,
+  input: { days: number | null; reason: string },
+): Promise<AdminMemberDetail> {
+  const { data } = await apiClient.post<AdminMemberDetail>(`/admin/members/${id}/suspension`, input)
+  return data
+}
+
+/** 정지 해제. 정지 중이 아니어도 오류가 아니다. 바뀐 회원 상세를 돌려준다. */
+export async function unsuspendAdminMember(id: number): Promise<AdminMemberDetail> {
+  const { data } = await apiClient.delete<AdminMemberDetail>(`/admin/members/${id}/suspension`)
   return data
 }

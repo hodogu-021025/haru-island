@@ -18,7 +18,7 @@ const members: AdminMemberDetail[] = [
     suspendedUntil: null,
     createdAt,
     withdrawnAt: null,
-    warningCount: null,
+    warningCount: 0,
     islandCount: 1,
   },
   {
@@ -29,7 +29,7 @@ const members: AdminMemberDetail[] = [
     suspendedUntil: null,
     createdAt,
     withdrawnAt: null,
-    warningCount: null,
+    warningCount: 0,
     islandCount: 1,
   },
 ]
