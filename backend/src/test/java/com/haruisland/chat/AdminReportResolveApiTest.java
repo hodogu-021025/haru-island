@@ -6,8 +6,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.haruisland.auth.AuthFacade;
+import com.haruisland.chat.config.WarningProperties;
 import com.haruisland.chat.domain.ReportResolveAction;
 import com.haruisland.chat.dto.ReportResolveRequest;
+import com.haruisland.chat.dto.ReportResolveResponse;
 import com.haruisland.chat.service.AdminReportService;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.security.AuthUser;
@@ -17,6 +20,8 @@ import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -25,6 +30,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,6 +39,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -44,7 +51,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 관리자 신고 처리 API (specs/admin.md {@code POST /api/admin/reports/{id}/resolve}).
  *
  * <p>정지는 {@code AuthFacade}가 커밋 뒤에 Redis와 WebSocket을 건드리지만, 이 테스트는 롤백하므로 거기까지 가지 않는다.
- * 여기서 보는 것은 DB에 남는 결과까지다. 동시 처리 테스트 하나만 실제로 커밋하고, 넣은 행을 직접 지운다.
+ * 여기서 보는 것은 DB에 남는 결과까지다. 동시 처리 테스트 둘만 실제로 커밋하고, 넣은 행은 {@link #deleteCommittedRows}가 지운다.
  */
 @IntegrationTest
 @Transactional
@@ -65,7 +72,16 @@ class AdminReportResolveApiTest {
     AdminReportService adminReportService;
 
     @Autowired
+    AuthFacade authFacade;
+
+    @Autowired
+    WarningProperties warningProperties;
+
+    @Autowired
     TransactionTemplate transactionTemplate;
+
+    /** 이 테스트가 넣은 회원. 커밋하는 테스트가 끝나면 지운다. */
+    final List<Long> users = new ArrayList<>();
 
     long admin;
     long reporter;
@@ -76,6 +92,29 @@ class AdminReportResolveApiTest {
         admin = insertUser("ADMIN");
         reporter = insertUser("USER");
         target = insertUser("USER");
+    }
+
+    /**
+     * 커밋하는 테스트(동시 처리)가 남긴 행을 지운다 (CONVENTIONS.md 백엔드 테스트). 롤백하는 테스트는 지울 것이 없어 건너뛴다.
+     *
+     * <p>테스트 본문의 {@code finally}가 아니라 여기서 지운다. {@code finally}에서 지우다 오류가 나면 그 오류가 앞의 단언 실패를
+     * 덮어, 테스트가 왜 깨졌는지 보이지 않는다.
+     */
+    @AfterEach
+    void deleteCommittedRows() {
+        if (TestTransaction.isActive()) {
+            return;
+        }
+        // 정지가 커밋됐으면 Redis에 정지 표시가 남는다. 해제해서 함께 지운다.
+        authFacade.unsuspend(target);
+        jdbcTemplate.update("DELETE FROM admin_actions WHERE admin_id = ?", admin);
+        jdbcTemplate.update("DELETE FROM warnings WHERE user_id = ?", target);
+        for (long user : users) {
+            jdbcTemplate.update("DELETE FROM reports WHERE reporter_id = ?", user);
+        }
+        for (long user : users) {
+            jdbcTemplate.update("DELETE FROM users WHERE id = ?", user);
+        }
     }
 
     @Test
@@ -115,12 +154,25 @@ class AdminReportResolveApiTest {
     }
 
     @Test
+    @DisplayName("메시지 신고에 경고를 주면 그 메시지를 보낸 사람이 받는다")
+    void warnsMessageSender() throws Exception {
+        long reportId = insertMessageReport(insertMessage(target));
+
+        resolve(reportId, """
+                {"action": "WARN", "reason": "욕설"}""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("WARNED"));
+
+        // 롤백하는 테스트라 바뀐 엔티티가 아직 DB에 쓰이지 않았다. SQL로 확인하기 전에 내보낸다.
+        entityManager.flush();
+        assertThat(warningsOf(target)).isEqualTo(1);
+        assertThat(actionsOf("WARN")).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("경고가 설정값에 닿으면 자동으로 정지하고, 조치 이력에 경고와 정지가 함께 남는다")
     void autoSuspendsAtThreshold() throws Exception {
-        int threshold = suspendAfter();
-        for (int i = 1; i < threshold; i++) {
-            insertWarning(target, insertResolvedReport(target, "WARNED"));
-        }
+        pileWarnings(suspendAfter() - 1);
         long reportId = insertOpenReport(target);
 
         resolve(reportId, """
@@ -130,10 +182,76 @@ class AdminReportResolveApiTest {
 
         // 롤백하는 테스트라 바뀐 엔티티가 아직 DB에 쓰이지 않았다. SQL로 확인하기 전에 내보낸다.
         entityManager.flush();
-        assertThat(warningsOf(target)).isEqualTo(threshold);
+        assertThat(warningsOf(target)).isEqualTo(suspendAfter());
         assertThat(userStatusOf(target)).isEqualTo("SUSPENDED");
         // 왜 정지됐는지 관리자 화면에서 볼 수 있어야 한다.
         assertThat(actionsOf("WARN")).isEqualTo(1);
+        assertThat(actionsOf("SUSPEND")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("기한 없는 정지 중이면 경고가 설정값에 닿아도 그대로 둔다 (자동 정지 기간으로 줄이지 않는다)")
+    void autoSuspendKeepsIndefiniteSuspension() throws Exception {
+        pileWarnings(suspendAfter() - 1);
+        suspendUntil(target, null);
+        long reportId = insertOpenReport(target);
+
+        resolve(reportId, """
+                {"action": "WARN", "reason": "또 욕설"}""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("WARNED"))
+                .andExpect(jsonPath("$.autoSuspended").value(false));
+
+        // 롤백하는 테스트라 바뀐 엔티티가 아직 DB에 쓰이지 않았다. SQL로 확인하기 전에 내보낸다.
+        entityManager.flush();
+        assertThat(warningsOf(target)).isEqualTo(suspendAfter());
+        assertThat(userStatusOf(target)).isEqualTo("SUSPENDED");
+        assertThat(suspendedUntilOf(target)).isNull();
+        // 정지를 새로 건 것이 아니므로 정지 이력도 남기지 않는다.
+        assertThat(actionsOf("SUSPEND")).isZero();
+    }
+
+    @Test
+    @DisplayName("자동 정지 기간보다 긴 정지 중이면 경고가 설정값에 닿아도 기한을 줄이지 않는다")
+    void autoSuspendKeepsLongerSuspension() throws Exception {
+        Instant longer = Instant.now()
+                .plus(warningProperties.suspendFor())
+                .plus(Duration.ofDays(23))
+                .truncatedTo(ChronoUnit.MILLIS);
+        pileWarnings(suspendAfter() - 1);
+        suspendUntil(target, longer);
+        long reportId = insertOpenReport(target);
+
+        resolve(reportId, """
+                {"action": "WARN", "reason": "또 욕설"}""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.autoSuspended").value(false));
+
+        // 롤백하는 테스트라 바뀐 엔티티가 아직 DB에 쓰이지 않았다. SQL로 확인하기 전에 내보낸다.
+        entityManager.flush();
+        assertThat(suspendedUntilOf(target)).isEqualTo(longer);
+        assertThat(actionsOf("SUSPEND")).isZero();
+    }
+
+    @Test
+    @DisplayName("자동 정지 기간보다 짧은 정지 중이면 경고가 설정값에 닿을 때 기한을 늘린다")
+    void autoSuspendExtendsShorterSuspension() throws Exception {
+        pileWarnings(suspendAfter() - 1);
+        suspendUntil(target, Instant.now().plus(Duration.ofHours(1)));
+        long reportId = insertOpenReport(target);
+        Instant before = Instant.now();
+
+        resolve(reportId, """
+                {"action": "WARN", "reason": "또 욕설"}""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.autoSuspended").value(true));
+
+        // 롤백하는 테스트라 바뀐 엔티티가 아직 DB에 쓰이지 않았다. SQL로 확인하기 전에 내보낸다.
+        entityManager.flush();
+        assertThat(suspendedUntilOf(target))
+                .isBetween(
+                        before.plus(warningProperties.suspendFor()),
+                        Instant.now().plus(warningProperties.suspendFor()));
         assertThat(actionsOf("SUSPEND")).isEqualTo(1);
     }
 
@@ -169,6 +287,36 @@ class AdminReportResolveApiTest {
     }
 
     @Test
+    @DisplayName("사유가 없거나 보이는 글자가 하나도 없으면 400이다 (기각·경고·정지 모두)")
+    void reasonIsRequired() throws Exception {
+        long reportId = insertOpenReport(target);
+        List<String> bodies = List.of(
+                // 사유를 아예 안 보냄
+                """
+                {"action": "WARN"}""",
+                // 공백만
+                """
+                {"action": "WARN", "reason": "   "}""",
+                // 전각 공백·폭 없는 공백·줄바꿈 없는 공백: 눈에는 빈 글인데 @NotBlank는 통과시킨다
+                """
+                {"action": "WARN", "reason": "\\u3000\\u200B\\u00A0"}""",
+                """
+                {"action": "DISMISS"}""",
+                """
+                {"action": "SUSPEND", "suspendDays": 7}""");
+
+        for (String body : bodies) {
+            resolve(reportId, body).andExpect(status().isBadRequest());
+        }
+
+        // 롤백하는 테스트라 바뀐 엔티티가 아직 DB에 쓰이지 않았다. SQL로 확인하기 전에 내보낸다.
+        entityManager.flush();
+        assertThat(statusOf(reportId)).isEqualTo("OPEN");
+        assertThat(warningsOf(target)).isZero();
+        assertThat(userStatusOf(target)).isEqualTo("ACTIVE");
+    }
+
+    @Test
     @DisplayName("관리자 계정에는 경고할 수 없다")
     void cannotWarnAdmin() throws Exception {
         long otherAdmin = insertUser("ADMIN");
@@ -183,6 +331,23 @@ class AdminReportResolveApiTest {
         entityManager.flush();
         assertThat(statusOf(reportId)).isEqualTo("OPEN");
         assertThat(warningsOf(otherAdmin)).isZero();
+    }
+
+    @Test
+    @DisplayName("탈퇴한 회원에게는 경고할 수 없다. 경고 수와 상관없이 처음부터 409다")
+    void cannotWarnWithdrawnMember() throws Exception {
+        long withdrawn = insertWithdrawnUser();
+        long reportId = insertOpenReport(withdrawn);
+
+        resolve(reportId, """
+                {"action": "WARN", "reason": "욕설"}""")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MEMBER_WITHDRAWN"));
+
+        // 롤백하는 테스트라 바뀐 엔티티가 아직 DB에 쓰이지 않았다. SQL로 확인하기 전에 내보낸다.
+        entityManager.flush();
+        assertThat(statusOf(reportId)).isEqualTo("OPEN");
+        assertThat(warningsOf(withdrawn)).isZero();
     }
 
     @Test
@@ -208,88 +373,44 @@ class AdminReportResolveApiTest {
     @DisplayName("다른 관리자가 처리하는 중에 처리하면, 그 처리가 끝난 뒤 이미 처리한 신고로 보고 409다 (경고가 두 번 쌓이지 않는다)")
     void resolveWhileResolvingConflicts() throws Exception {
         long reportId = insertOpenReport(target);
-        try {
-            String outcome = whileOtherAdminDismisses(reportId, () -> {
-                try {
-                    adminReportService.resolve(
-                            admin, reportId, new ReportResolveRequest(ReportResolveAction.WARN, "욕설", null));
-                    return "OK";
-                } catch (BusinessException e) {
-                    return e.getErrorCode().code();
-                }
-            });
 
-            assertThat(outcome).isEqualTo("CONFLICT");
-            assertThat(statusOf(reportId)).isEqualTo("DISMISSED");
-            assertThat(warningsOf(target)).isZero();
-        } finally {
-            cleanUp();
-        }
-    }
-
-    /**
-     * 다른 관리자가 신고 행을 잠근 채 기각하는 동안 {@code action}을 부른다. {@code action}이 잠금을 기다리기 시작한 것을 확인한 뒤
-     * 기각을 커밋하므로, 잠금이 없으면 {@code action}은 기각 전의 행(OPEN)을 읽고 그대로 처리해 버린다
-     * ({@code AdminInquiryApiTest}의 동시 답변 테스트와 같은 방식).
-     */
-    private String whileOtherAdminDismisses(long reportId, Callable<String> action) throws Exception {
-        ExecutorService executor = Executors.newFixedThreadPool(2);
-        try {
-            CountDownLatch locked = new CountDownLatch(1);
-            CountDownLatch actionWaiting = new CountDownLatch(1);
-            Future<?> dismissing = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
-                jdbcTemplate.queryForObject("SELECT id FROM reports WHERE id = ? FOR UPDATE", Long.class, reportId);
-                locked.countDown();
-                await(actionWaiting);
-                jdbcTemplate.update(
+        String outcome = whileOtherAdminHolds(
+                "reports",
+                reportId,
+                () -> jdbcTemplate.update(
                         "UPDATE reports SET status = 'DISMISSED', resolved_by = ?, resolved_at = now() WHERE id = ?",
                         admin,
-                        reportId);
-            }));
-            await(locked);
+                        reportId),
+                () -> {
+                    try {
+                        warn(reportId);
+                        return "OK";
+                    } catch (BusinessException e) {
+                        return e.getErrorCode().code();
+                    }
+                });
 
-            Future<String> result = executor.submit(action);
-            waitUntilSomeoneWaitsForReportLock();
-            actionWaiting.countDown();
-            dismissing.get(10, TimeUnit.SECONDS);
-            return result.get(10, TimeUnit.SECONDS);
-        } finally {
-            executor.shutdownNow();
-        }
+        assertThat(outcome).isEqualTo("CONFLICT");
+        assertThat(statusOf(reportId)).isEqualTo("DISMISSED");
+        assertThat(warningsOf(target)).isZero();
     }
 
-    /** 신고 행을 잠그려고 기다리는 요청이 생길 때까지 기다린다 (다른 세션의 잠금 대기와 헷갈리지 않게 신고 조회만 센다). */
-    private void waitUntilSomeoneWaitsForReportLock() throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
-                                + " AND query ILIKE '%from reports%'",
-                        Integer.class)
-                == 0) {
-            if (System.nanoTime() > deadline) {
-                throw new AssertionError("요청이 신고 행 잠금을 기다리지 않았다");
-            }
-            Thread.sleep(20);
-        }
-    }
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("서로 다른 신고로 같은 회원에게 경고가 동시에 들어가도, 둘을 모두 세어 설정값에 닿으면 정지한다")
+    void concurrentWarningsStillSuspend() throws Exception {
+        // 설정값보다 둘 모자라게 쌓아 둔다. 동시에 들어오는 두 건을 모두 세어야 설정값에 닿는다.
+        pileWarnings(suspendAfter() - 2);
+        long otherReport = insertResolvedReport(target, "WARNED");
+        long reportId = insertOpenReport(target);
 
-    private static void await(CountDownLatch latch) {
-        try {
-            if (!latch.await(10, TimeUnit.SECONDS)) {
-                throw new AssertionError("기다리는 시간이 지났다");
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
-    }
+        ReportResolveResponse response =
+                whileOtherAdminHolds("users", target, () -> insertWarning(target, otherReport), () -> warn(reportId));
 
-    // 동시 처리 테스트는 실제로 커밋하므로 넣은 행을 직접 지운다 (CONVENTIONS.md 백엔드 테스트).
-    private void cleanUp() {
-        jdbcTemplate.update("DELETE FROM admin_actions WHERE admin_id = ?", admin);
-        jdbcTemplate.update("DELETE FROM warnings WHERE user_id = ?", target);
-        jdbcTemplate.update("DELETE FROM reports WHERE reporter_id = ?", reporter);
-        jdbcTemplate.update("DELETE FROM users WHERE id IN (?, ?, ?)", admin, reporter, target);
+        assertThat(response.autoSuspended()).isTrue();
+        assertThat(warningsOf(target)).isEqualTo(suspendAfter());
+        assertThat(userStatusOf(target)).isEqualTo("SUSPENDED");
+        assertThat(actionsOf("SUSPEND")).isEqualTo(1);
     }
 
     @Test
@@ -314,6 +435,77 @@ class AdminReportResolveApiTest {
                 .content(body));
     }
 
+    /** 서비스를 바로 불러 경고를 준다. 다른 스레드에서 부르는 동시 처리 테스트가 쓴다. */
+    private ReportResolveResponse warn(long reportId) {
+        return adminReportService.resolve(
+                admin, reportId, new ReportResolveRequest(ReportResolveAction.WARN, "욕설", null));
+    }
+
+    /**
+     * 다른 관리자의 트랜잭션이 {@code table}의 행 하나를 잠그고 있는 동안 {@code action}을 부른다.
+     *
+     * <p>{@code action}이 그 잠금을 기다리기 시작한 것을 확인한 뒤에야 다른 트랜잭션이 {@code change}를 하고 커밋한다. 그래서
+     * {@code action}이 행을 잠그고 읽지 않으면 기다리지 않아 여기서 실패하고, 잠그고 읽으면 {@code change}가 커밋된 뒤의 값을
+     * 본다 ({@code AdminInquiryApiTest}의 동시 답변 테스트와 같은 방식).
+     *
+     * <p>행은 {@code FOR NO KEY UPDATE}로 잠근다. {@code FOR UPDATE}로 잠그면 그 행을 가리키는 INSERT(외래 키 확인)까지
+     * 기다리게 되어, 잠그고 읽지 않는 코드도 우연히 기다렸다가 통과해 버린다.
+     */
+    private <T> T whileOtherAdminHolds(String table, long rowId, Runnable change, Callable<T> action) throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch locked = new CountDownLatch(1);
+            CountDownLatch actionWaiting = new CountDownLatch(1);
+            Future<?> other = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                jdbcTemplate.queryForObject(
+                        "SELECT id FROM " + table + " WHERE id = ? FOR NO KEY UPDATE", Long.class, rowId);
+                locked.countDown();
+                await(actionWaiting);
+                change.run();
+            }));
+            await(locked);
+
+            Future<T> result = executor.submit(action);
+            waitUntilWaitingForLock(table, result);
+            actionWaiting.countDown();
+            other.get(10, TimeUnit.SECONDS);
+            return result.get(10, TimeUnit.SECONDS);
+        } finally {
+            // 두 스레드가 다 끝난 뒤에 돌아간다. 아직 도는 요청이 남아 있으면 테스트 뒤의 행 지우기와 엇갈린다.
+            executor.shutdownNow();
+            executor.awaitTermination(10, TimeUnit.SECONDS);
+        }
+    }
+
+    /** 요청이 {@code table}의 행을 잠그고 읽으려고 기다리기 시작할 때까지 기다린다. 기다리지 않고 끝나 버리면 실패다. */
+    private void waitUntilWaitingForLock(String table, Future<?> action) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ILIKE ?",
+                        Integer.class,
+                        "%from " + table + "%")
+                == 0) {
+            if (action.isDone()) {
+                throw new AssertionError("요청이 " + table + " 행 잠금을 기다리지 않고 끝났다 (잠그고 읽지 않는다)");
+            }
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("요청이 " + table + " 행을 잠그고 읽으려고 기다리지 않았다");
+            }
+            Thread.sleep(20);
+        }
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(10, TimeUnit.SECONDS)) {
+                throw new AssertionError("기다리는 시간이 지났다");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
     private static RequestPostProcessor loggedInAs(long userId) {
         return authentication(UsernamePasswordAuthenticationToken.authenticated(
                 new AuthUser(userId, Role.ADMIN), null, List.of(new SimpleGrantedAuthority(Role.ADMIN.authority()))));
@@ -321,16 +513,35 @@ class AdminReportResolveApiTest {
 
     /** 설정값을 그대로 읽어 쓴다. 팀에서 3을 바꿔도 테스트가 깨지지 않게 한다. */
     private int suspendAfter() {
-        return 3;
+        return warningProperties.suspendAfter();
     }
 
     private long insertUser(String role) {
-        return jdbcTemplate.queryForObject(
+        long id = jdbcTemplate.queryForObject(
                 "INSERT INTO users (nickname, role, status, created_at, updated_at)"
                         + " VALUES (?, ?, 'ACTIVE', now(), now()) RETURNING id",
                 Long.class,
                 "처리" + NICKNAMES.incrementAndGet(),
                 role);
+        users.add(id);
+        return id;
+    }
+
+    private long insertWithdrawnUser() {
+        long id = jdbcTemplate.queryForObject(
+                "INSERT INTO users (nickname, role, status, withdrawn_at, created_at, updated_at)"
+                        + " VALUES (NULL, 'USER', 'WITHDRAWN', now(), now(), now()) RETURNING id",
+                Long.class);
+        users.add(id);
+        return id;
+    }
+
+    /** 이미 정지 중인 회원으로 만든다. {@code until}이 null이면 기한 없는 정지다. */
+    private void suspendUntil(long userId, Instant until) {
+        jdbcTemplate.update(
+                "UPDATE users SET status = 'SUSPENDED', suspended_until = ? WHERE id = ?",
+                until == null ? null : Timestamp.from(until),
+                userId);
     }
 
     private long insertOpenReport(long targetId) {
@@ -351,6 +562,21 @@ class AdminReportResolveApiTest {
                 Long.class,
                 reporter,
                 messageId);
+    }
+
+    /** 그 회원이 자기 섬에서 보낸 메시지. */
+    private long insertMessage(long senderId) {
+        long islandId = jdbcTemplate.queryForObject(
+                "INSERT INTO islands (owner_id, name, created_at, updated_at) VALUES (?, '섬', now(), now())"
+                        + " RETURNING id",
+                Long.class,
+                senderId);
+        return jdbcTemplate.queryForObject(
+                "INSERT INTO chat_messages (island_id, sender_id, content, blinded, sent_at)"
+                        + " VALUES (?, ?, '욕설', false, now()) RETURNING id",
+                Long.class,
+                islandId,
+                senderId);
     }
 
     /** 이미 처리를 끝낸 신고. 경고를 미리 쌓을 때 쓴다 (warnings.report_id가 유니크라 경고마다 신고가 하나씩 있어야 한다). */
@@ -374,6 +600,13 @@ class AdminReportResolveApiTest {
                 reportId);
     }
 
+    /** 그 회원에게 경고를 {@code count}건 미리 쌓아 둔다. */
+    private void pileWarnings(int count) {
+        for (int i = 0; i < count; i++) {
+            insertWarning(target, insertResolvedReport(target, "WARNED"));
+        }
+    }
+
     private String statusOf(long reportId) {
         return jdbcTemplate.queryForObject("SELECT status FROM reports WHERE id = ?", String.class, reportId);
     }
@@ -390,10 +623,11 @@ class AdminReportResolveApiTest {
         return jdbcTemplate.queryForObject("SELECT status FROM users WHERE id = ?", String.class, userId);
     }
 
+    /** 정지 기한. 기한 없는 정지이거나 정지 중이 아니면 null. */
     private Instant suspendedUntilOf(long userId) {
-        return jdbcTemplate
-                .queryForObject("SELECT suspended_until FROM users WHERE id = ?", Timestamp.class, userId)
-                .toInstant();
+        Timestamp until =
+                jdbcTemplate.queryForObject("SELECT suspended_until FROM users WHERE id = ?", Timestamp.class, userId);
+        return until == null ? null : until.toInstant();
     }
 
     private long actionsOf(String actionType) {
