@@ -31,6 +31,7 @@ import {
   newTripForm,
   PLACE_MEMO_MAX_LENGTH,
   tripFormToInput,
+  tripTiming,
   tripToForm,
   TRIP_TITLE_MAX_LENGTH,
   validateTripForm,
@@ -157,6 +158,7 @@ function TripList({
   // 달을 넘긴 직후에는 새 달을 받는 동안 앞 달 목록(keepPreviousData)이 온다. 새 달 제목 아래 보이지 않게 받는 중으로 둔다.
   const loading = trips.isPending || trips.isPlaceholderData
   const list = loading ? undefined : trips.data
+  const today = toDateString(new Date())
   const moveMonth = (delta: number) =>
     setMonth(new Date(month.getFullYear(), month.getMonth() + delta, 1))
 
@@ -203,15 +205,46 @@ function TripList({
         </p>
       )}
       <ul className={styles.tripCards}>
-        {list?.map((trip) => (
-          <li key={trip.id}>
-            <button type="button" className={styles.tripCard} onClick={() => onOpen(trip.id)}>
-              <span className={styles.tripTitle}>{trip.title}</span>
-              <span className={calendarStyles.detailText}>{formatTripPeriod(trip)}</span>
-              <span className={calendarStyles.detailMeta}>{trip.authorName}</span>
-            </button>
-          </li>
-        ))}
+        {list?.map((trip) => {
+          const timing = tripTiming(trip, today)
+          const cardClass = [
+            styles.tripCard,
+            timing.kind === 'past' && styles.tripCardPast,
+            timing.kind === 'ongoing' && styles.tripCardOngoing,
+          ]
+            .filter(Boolean)
+            .join(' ')
+          const badgeClass = [
+            styles.timing,
+            styles[timing.kind],
+            timing.kind === 'upcoming' && timing.soon && styles.soon,
+          ]
+            .filter(Boolean)
+            .join(' ')
+          return (
+            <li key={trip.id}>
+              <button type="button" className={cardClass} onClick={() => onOpen(trip.id)}>
+                <span className={styles.tripTitleRow}>
+                  <span className={styles.tripTitle}>{trip.title}</span>
+                  <span className={badgeClass}>{timing.label}</span>
+                </span>
+                <span className={calendarStyles.detailText}>{formatTripPeriod(trip)}</span>
+                <span className={calendarStyles.detailMeta}>{trip.authorName}</span>
+                {timing.kind === 'ongoing' && (
+                  <>
+                    <span className={styles.tripProgressText}>{timing.dayText}</span>
+                    {/* 여행 기간 중 오늘까지 지난 만큼 카드 아래에 초록 막대를 채운다 (읽는 내용은 위 글자) */}
+                    <span
+                      className={styles.tripProgress}
+                      style={{ '--progress': timing.progress } as CSSProperties}
+                      aria-hidden="true"
+                    />
+                  </>
+                )}
+              </button>
+            </li>
+          )
+        })}
       </ul>
     </section>
   )
