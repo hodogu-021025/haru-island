@@ -153,3 +153,23 @@ export async function fetchAdminMember(id: number): Promise<AdminMemberDetail> {
   const { data } = await apiClient.get<AdminMemberDetail>(`/admin/members/${id}`)
   return data
 }
+
+/** 정지 기간을 고르는 목록의 최대 일수. 서버 검증(1~365)과 같다. */
+export const SUSPENSION_MAX_DAYS = 365
+/** 정지 사유 최대 글자 수. 서버 검증과 같다. */
+export const SUSPENSION_REASON_MAX_LENGTH = 200
+
+/** 정지. days가 null이면 기한 없는 정지. 이미 정지 중이면 기한을 새 값으로 바꾼다. 바뀐 회원 상세를 돌려준다. */
+export async function suspendAdminMember(
+  id: number,
+  input: { days: number | null; reason: string },
+): Promise<AdminMemberDetail> {
+  const { data } = await apiClient.post<AdminMemberDetail>(`/admin/members/${id}/suspension`, input)
+  return data
+}
+
+/** 정지 해제. 정지 중이 아니어도 오류가 아니다. 바뀐 회원 상세를 돌려준다. */
+export async function unsuspendAdminMember(id: number): Promise<AdminMemberDetail> {
+  const { data } = await apiClient.delete<AdminMemberDetail>(`/admin/members/${id}/suspension`)
+  return data
+}

@@ -2,10 +2,12 @@ package com.haruisland.admin.repository;
 
 import com.haruisland.auth.domain.User;
 import com.haruisland.auth.domain.UserStatus;
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -17,6 +19,14 @@ import org.springframework.data.repository.query.Param;
 public interface AdminUserRepository extends Repository<User, Long> {
 
     Optional<User> findById(Long id);
+
+    /**
+     * 회원 행을 잠그고 읽는다 (SELECT ... FOR UPDATE). 관리자 정지·해제가 쓴다: 두 관리자가 같은 회원을 동시에 풀어도 뒤의 요청은 앞의 해제가
+     * 커밋될 때까지 기다렸다가 풀린 상태를 읽으므로, 실제로 바뀐 한 번만 조치 이력에 남는다. 행을 바꾸는 일은 여전히 AuthFacade가 한다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id")
+    Optional<User> findByIdForUpdate(@Param("id") Long id);
 
     @Query("select u from User u where u.id in :ids")
     List<User> findAllByIdIn(@Param("ids") Collection<Long> ids);
