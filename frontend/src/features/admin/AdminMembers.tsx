@@ -248,7 +248,7 @@ function MemberDetail({ memberId, onBack }: MemberDetailProps) {
               </>
             )}
             <dt>받은 경고</dt>
-            <dd>{member.data.warningCount ?? '준비 중'}</dd>
+            <dd>{member.data.warningCount}</dd>
             <dt>속한 섬</dt>
             <dd>{member.data.islandCount}</dd>
           </dl>

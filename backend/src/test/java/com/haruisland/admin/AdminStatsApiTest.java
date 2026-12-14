@@ -70,7 +70,8 @@ class AdminStatsApiTest {
     void cleanUp() {
         clock.reset();
         redisTemplate.delete(VISITORS_KEY);
-        // 이 테스트는 실제로 커밋하므로, 넣은 섬·문의·회원을 직접 지운다.
+        // 이 테스트는 실제로 커밋하므로, 넣은 신고·섬·문의·회원을 직접 지운다.
+        jdbcTemplate.update("DELETE FROM reports WHERE reporter_id IN (?, ?)", TODAY_ID, MEMBER_ID);
         jdbcTemplate.update("DELETE FROM inquiries WHERE user_id IN (?, ?)", TODAY_ID, MEMBER_ID);
         jdbcTemplate.update("DELETE FROM island_members WHERE user_id IN (?, ?)", TODAY_ID, MEMBER_ID);
         jdbcTemplate.update("DELETE FROM islands WHERE owner_id IN (?, ?)", TODAY_ID, MEMBER_ID);
@@ -85,7 +86,7 @@ class AdminStatsApiTest {
 
     @Test
     @WithAuthUser(userId = ADMIN_ID, role = Role.ADMIN)
-    @DisplayName("가입자 수와 오늘(한국 날짜) 가입자, 섬 수, 답변을 기다리는 문의 수를 세고, 탈퇴 회원은 빼며, 오늘 AI 사용량을 붙인다")
+    @DisplayName("가입자 수와 오늘(한국 날짜) 가입자, 섬 수, 처리 전 신고 수, 답변을 기다리는 문의 수를 세고, 탈퇴 회원은 빼며, 오늘 AI 사용량을 붙인다")
     void countsMembersAndAiUsage() throws Exception {
         String before = mockMvc.perform(get("/api/admin/stats"))
                 .andExpect(status().isOk())
@@ -108,11 +109,13 @@ class AdminStatsApiTest {
         insertInquiry(TODAY_ID, "OPEN");
         insertInquiry(MEMBER_ID, "ANSWERED"); // 답변한 문의와 닫은 문의는 세지 않는다
         insertInquiry(MEMBER_ID, "CLOSED");
+        insertReport(MEMBER_ID, TODAY_ID, "OPEN");
+        insertReport(TODAY_ID, MEMBER_ID, "OPEN");
+        insertReport(MEMBER_ID, YESTERDAY_ID, "DISMISSED"); // 처리한 신고는 세지 않는다
 
         String after = mockMvc.perform(get("/api/admin/stats"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.todayVisitors").value(0))
-                .andExpect(jsonPath("$.openReports").doesNotExist())
                 .andExpect(jsonPath("$.ai.calls").value(12))
                 .andExpect(jsonPath("$.ai.providerRequests").value(10))
                 .andExpect(jsonPath("$.ai.dailyLimit").value(200))
@@ -125,6 +128,8 @@ class AdminStatsApiTest {
         assertThat(number(after, "$.todaySignups") - number(before, "$.todaySignups"))
                 .isEqualTo(1);
         assertThat(number(after, "$.islands") - number(before, "$.islands")).isEqualTo(2);
+        assertThat(number(after, "$.openReports") - number(before, "$.openReports"))
+                .isEqualTo(2);
         assertThat(number(after, "$.openInquiries") - number(before, "$.openInquiries"))
                 .isEqualTo(2);
     }
@@ -156,6 +161,19 @@ class AdminStatsApiTest {
                         + " VALUES (?, ?, 'OWNER', now(), now())",
                 islandId,
                 ownerId);
+    }
+
+    /** 회원 신고. OPEN이 아니면 처리한 관리자·시각이 함께 있어야 한다 (DB CHECK). */
+    private void insertReport(long reporterId, long targetUserId, String status) {
+        boolean resolved = !status.equals("OPEN");
+        jdbcTemplate.update(
+                "INSERT INTO reports (reporter_id, target_type, target_id, reason, status, resolved_by, resolved_at,"
+                        + " created_at, updated_at) VALUES (?, 'USER', ?, 'ABUSE', ?, ?, ?, now(), now())",
+                reporterId,
+                targetUserId,
+                status,
+                resolved ? ADMIN_ID : null,
+                resolved ? Timestamp.from(NOW) : null);
     }
 
     /** ANSWERED는 답변·답변 관리자·답변 시각이 함께 있어야 한다 (DB CHECK). CLOSED는 답변 없이 닫은 문의로 넣는다. */

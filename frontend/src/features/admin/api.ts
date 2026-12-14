@@ -87,7 +87,8 @@ export type AdminStats = {
   todaySignups: number
   todayVisitors: number | null
   islands: number | null
-  openReports: number | null
+  /** 처리 전인 신고 수 (섬 구분 없이 전체) */
+  openReports: number
   openInquiries: number | null
   ai: {
     /** 오늘 AI 창에서 요청한 횟수 (막힌 호출 포함) */
@@ -124,8 +125,8 @@ export type AdminMemberPage = { items: AdminMember[]; hasMore: boolean }
 
 export type AdminMemberDetail = AdminMember & {
   withdrawnAt: string | null
-  /** 경고 기능이 생기기 전에는 null */
-  warningCount: number | null
+  /** 받은 경고 수 (회원이 확인했는지와 상관없이 전부) */
+  warningCount: number
   /** 지금 속한 섬 수 (섬장인 내 섬 포함, 나간 섬 제외) */
   islandCount: number
 }
