@@ -8,6 +8,7 @@ import {
   type IslandMember,
   type MyIsland,
 } from './api'
+import { ConfirmBar } from './ConfirmBar'
 import { avatarStyle, errorMessage, formatDate, initial } from './format'
 import {
   useAcceptInvite,
@@ -147,16 +148,18 @@ function MembersSection({ island }: { island: MyIsland }) {
   const isOwner = island.role === 'OWNER'
   const members = detail.data?.members ?? []
   const emptySeats = detail.data ? Math.max(0, MAX_MEMBERS - members.length) : 0
+  // 확인을 묻고 있는 일. 내보내기는 누구를 내보낼지까지 들고 있는다.
+  const [confirming, setConfirming] = useState<
+    { kind: 'leave' } | { kind: 'kick'; member: IslandMember } | null
+  >(null)
 
   const onLeave = () => {
-    if (window.confirm(`${island.name}에서 나갈까요? 다시 들어가려면 초대를 받아야 해요.`)) {
-      leave.mutate(island.islandId)
-    }
+    setConfirming(null)
+    leave.mutate(island.islandId)
   }
   const onKick = (member: IslandMember) => {
-    if (window.confirm(`${member.nickname}님을 섬에서 내보낼까요?`)) {
-      kick.mutate({ islandId: island.islandId, userId: member.userId })
-    }
+    setConfirming(null)
+    kick.mutate({ islandId: island.islandId, userId: member.userId })
   }
 
   return (
@@ -190,7 +193,7 @@ function MembersSection({ island }: { island: MyIsland }) {
                   type="button"
                   className={styles.seatAction}
                   disabled={kick.isPending}
-                  onClick={() => onKick(member)}
+                  onClick={() => setConfirming({ kind: 'kick', member })}
                   aria-label={`${member.nickname}님 내보내기`}
                 >
                   내보내기
@@ -207,17 +210,35 @@ function MembersSection({ island }: { island: MyIsland }) {
           ))}
         </ul>
       )}
+      {confirming?.kind === 'kick' && (
+        <ConfirmBar
+          key={confirming.member.userId}
+          message={`${confirming.member.nickname}님을 섬에서 내보낼까요? 다시 들어오려면 초대를 받아야 해요.`}
+          confirmLabel="내보내기"
+          onConfirm={() => onKick(confirming.member)}
+          onCancel={() => setConfirming(null)}
+        />
+      )}
       {kick.isError && <p className={styles.error}>{errorMessage(kick.error)}</p>}
       {!isOwner && (
         <>
-          <button
-            type="button"
-            className={styles.leaveButton}
-            disabled={leave.isPending}
-            onClick={onLeave}
-          >
-            이 섬에서 나가기
-          </button>
+          {confirming?.kind === 'leave' ? (
+            <ConfirmBar
+              message={`${island.name}에서 나갈까요? 다시 들어가려면 초대를 받아야 해요.`}
+              confirmLabel="나가기"
+              onConfirm={onLeave}
+              onCancel={() => setConfirming(null)}
+            />
+          ) : (
+            <button
+              type="button"
+              className={styles.leaveButton}
+              disabled={leave.isPending}
+              onClick={() => setConfirming({ kind: 'leave' })}
+            >
+              이 섬에서 나가기
+            </button>
+          )}
           {leave.isError && <p className={styles.error}>{errorMessage(leave.error)}</p>}
         </>
       )}
@@ -335,11 +356,11 @@ function InviteLinkSection({
   // 토큰 원문은 만든 응답에서만 볼 수 있어서, 이 모달이 열려 있는 동안만 들고 있는다.
   const [created, setCreated] = useState<CreatedInviteLink | null>(null)
   const [copied, setCopied] = useState(false)
+  // 확인을 묻고 있는 일. 처음 만들 때는 사라지는 것이 없어 묻지 않는다.
+  const [confirming, setConfirming] = useState<'recreate' | 'revoke' | null>(null)
 
   const onCreate = () => {
-    if (hasLink && !window.confirm('새 링크를 만들면 지금 링크는 바로 쓸 수 없어요. 만들까요?')) {
-      return
-    }
+    setConfirming(null)
     create.mutate(islandId, {
       onSuccess: (link) => {
         setCreated(link)
@@ -348,7 +369,7 @@ function InviteLinkSection({
     })
   }
   const onRevoke = () => {
-    if (!window.confirm('링크를 없앨까요? 이미 보낸 링크로는 들어올 수 없게 돼요.')) return
+    setConfirming(null)
     revoke.mutate(islandId, { onSuccess: () => setCreated(null) })
   }
   const onCopy = async () => {
@@ -396,26 +417,42 @@ function InviteLinkSection({
             메신저로 보내면 받은 사람이 로그인한 뒤 수락해서 들어와요. 7일 동안 쓸 수 있어요.
           </p>
         )}
-        <div className={styles.buttonRow}>
-          <button
-            type="button"
-            className={hasLink ? styles.secondaryButton : styles.primaryButton}
-            disabled={create.isPending}
-            onClick={onCreate}
-          >
-            {hasLink ? '새 링크 만들기' : '링크 만들기'}
-          </button>
-          {hasLink && (
+        {confirming === 'recreate' ? (
+          <ConfirmBar
+            message="새 링크를 만들면 지금 링크는 바로 쓸 수 없어요. 만들까요?"
+            confirmLabel="새로 만들기"
+            onConfirm={onCreate}
+            onCancel={() => setConfirming(null)}
+          />
+        ) : confirming === 'revoke' ? (
+          <ConfirmBar
+            message="링크를 없앨까요? 이미 보낸 링크로는 들어올 수 없게 돼요."
+            confirmLabel="없애기"
+            onConfirm={onRevoke}
+            onCancel={() => setConfirming(null)}
+          />
+        ) : (
+          <div className={styles.buttonRow}>
             <button
               type="button"
-              className={styles.quietButton}
-              disabled={revoke.isPending}
-              onClick={onRevoke}
+              className={hasLink ? styles.secondaryButton : styles.primaryButton}
+              disabled={create.isPending}
+              onClick={hasLink ? () => setConfirming('recreate') : onCreate}
             >
-              링크 없애기
+              {hasLink ? '새 링크 만들기' : '링크 만들기'}
             </button>
-          )}
-        </div>
+            {hasLink && (
+              <button
+                type="button"
+                className={styles.quietButton}
+                disabled={revoke.isPending}
+                onClick={() => setConfirming('revoke')}
+              >
+                링크 없애기
+              </button>
+            )}
+          </div>
+        )}
       </div>
       {create.isError && <p className={styles.error}>{errorMessage(create.error)}</p>}
       {revoke.isError && <p className={styles.error}>{errorMessage(revoke.error)}</p>}
