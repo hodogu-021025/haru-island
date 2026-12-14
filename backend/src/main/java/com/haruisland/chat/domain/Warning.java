@@ -59,6 +59,14 @@ public class Warning extends BaseTimeEntity {
         return new Warning(userId, reportId, reason);
     }
 
+    /**
+     * 그 사람의 경고인지. 남의 경고를 확인하려는 요청을 <b>없는 경고와 같은 404</b>로 돌려보내는 데 쓴다 (403으로 나누면 번호를
+     * 바꿔 가며 남이 경고를 받았는지 알아낼 수 있다).
+     */
+    public boolean isOwnedBy(Long candidate) {
+        return userId.equals(candidate);
+    }
+
     public boolean isConfirmed() {
         return confirmedAt != null;
     }

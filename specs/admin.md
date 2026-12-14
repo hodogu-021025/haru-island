@@ -142,8 +142,8 @@
 | POST | `/api/reports` | 신고 (`targetType`, `targetId`, 사유, 설명). 메시지 신고면 서버가 원문을 복사. 그 섬 멤버가 아니면 `404` |
 | POST | `/api/inquiries` | 문의 작성 `{category, title, content}` → `201` 상세 |
 | GET | `/api/inquiries/me?before=&size=` · `/api/inquiries/{id}` | 내 문의 목록 · 상세 (남의 문의는 404) |
-| GET | `/api/me/warnings?unconfirmed=true` | 확인 안 한 경고 (배너용) |
-| POST | `/api/me/warnings/{id}/confirm` | 경고 확인 |
+| GET | `/api/me/warnings` · `/api/me/warnings?unconfirmed=true` | 내가 받은 경고 전부 · 확인 안 한 것만 (배너용) → `{items}`, 최근 것부터 |
+| POST | `/api/me/warnings/{id}/confirm` | 경고 확인 → 그 경고. 남의 경고와 없는 경고는 404 |
 
 - **공지 목록**: `{pinned: [...], items: [...], hasMore}`. 한 줄은 `{id, title, pinned, createdAt}`입니다. `pinned`는 고정 공지 전부(최근 것부터)이고 첫 쪽에만 담깁니다. `items`는 고정 안 된 공지를 최근 것부터 주고, 다음 쪽은 마지막 항목의 id를 `before`로 넘깁니다 (`size` 1~100, 기본 20).
 - **공지 상세**: `{id, title, content, pinned, createdAt, updatedAt}`.
@@ -151,6 +151,8 @@
 - **관리자 문의 목록**: `{items: [{id, category, title, status, authorId, authorName, createdAt, answeredAt}], hasMore}`. `authorName`은 탈퇴했으면 "탈퇴한 사용자"입니다.
 - **관리자 문의 상세**: `{id, category, title, content, status, authorId, authorName, answer, answeredById, answeredByName, closeReason, createdAt, answeredAt}`. 답변 전이면 답변 값은 모두 `null`입니다. `closeReason`은 닫힌 문의에 남긴 종료 사유이고, 없거나 닫히지 않았으면 `null`입니다 (관리자만 봄).
 - **내 문의 목록**: 최근 것부터 `{items: [{id, category, title, status, createdAt, answeredAt}], hasMore}`. 내용과 답변은 상세에서만 줍니다. 다음 쪽은 마지막 항목의 id를 `before`로 넘기고, `size`는 1~100(기본 20)입니다.
+- **내 경고**: `{items: [...]}`. 한 줄은 `{id, reason, confirmedAt, createdAt}`입니다. `confirmedAt`은 확인하기 전이면 `null`입니다. 어느 신고에서 나왔는지와 누가 신고했는지는 주지 않습니다 (신고한 사람에게 되갚는 일을 막으려고). 확인은 배너를 닫는 것일 뿐 경고가 없어지지 않고, 이미 확인한 경고를 다시 확인해도 처음 확인한 시각이 그대로입니다. 한 사람이 받는 경고가 몇 건뿐이라 쪽을 나누지 않습니다.
+- **경고 알림**: 경고가 커밋된 뒤, 받은 사람이 접속 중이면 `/user/queue/notifications`로 `{ "type": "WARNING", "warningId": 7, "reason": "욕설" }`을 보냅니다. 되돌려진 경고는 보내지 않습니다. 놓쳐도 다음 로그인의 배너(`?unconfirmed=true`)가 대신 보여 줍니다.
 
 관리자 (`/api/admin/**`, `ADMIN`만)
 
