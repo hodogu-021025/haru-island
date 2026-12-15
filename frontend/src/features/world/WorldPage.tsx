@@ -363,7 +363,11 @@ export function WorldPage() {
       {openWindow?.kind === 'notices' && (
         <MemberNoticeModal open userId={openWindow.userId} onClose={closeNotices} />
       )}
-      <MemberInquiryModal open={openWindow?.kind === 'inquiries'} onClose={closeInquiries} />
+      <MemberInquiryModal
+        open={openWindow?.kind === 'inquiries'}
+        userId={me?.id}
+        onClose={closeInquiries}
+      />
       {openWindow?.kind === 'shop' && me && (
         <ShopDialog onClose={closeShop}>
           <MemberShop userId={me.id} onClose={closeShop} islandTheme={islandTheme} />

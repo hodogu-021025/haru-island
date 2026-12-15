@@ -9,6 +9,7 @@ import {
 import { getApiError, getHttpStatus } from '@/shared/api'
 import { HaruLoader } from '@/shared/ui'
 import { CATEGORY_LABELS, STATUS_LABELS, type InquiryCategory } from './inquiryApi'
+import { reserveInquiryRequest } from './inquiryRequest'
 import { memberInquiryApi, type InquiryInput, type MemberInquiryApi } from './memberInquiryApi'
 import styles from './MemberInquiryModal.module.css'
 
@@ -18,15 +19,32 @@ const date = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium' })
 const blankDraft: InquiryInput = { category: 'ETC', title: '', content: '' }
 const blank = /^[\p{White_Space}\p{Cf}\u115F\u1160\u2800\u3164\uFFA0]*$/u
 
-export function MemberInquiryModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  return open ? <MemberInquiryPanel onClose={onClose} api={memberInquiryApi} /> : null
+export function MemberInquiryModal({
+  open,
+  userId,
+  onClose,
+}: {
+  open: boolean
+  userId: number | undefined
+  onClose: () => void
+}) {
+  return open ? (
+    <MemberInquiryPanel
+      key={userId}
+      userId={userId ?? null}
+      onClose={onClose}
+      api={memberInquiryApi}
+    />
+  ) : null
 }
 
 export function MemberInquiryPanel({
   api,
+  userId = 'preview',
   onClose,
 }: {
   api: MemberInquiryApi
+  userId?: number | 'preview' | null
   onClose: () => void
 }) {
   const [selected, setSelected] = useState<number>()
@@ -41,7 +59,6 @@ export function MemberInquiryPanel({
   const prompt = useRef<HTMLDivElement>(null)
   const titleInput = useRef<HTMLInputElement>(null)
   const submitting = useRef(false)
-  const pendingRequest = useRef<InquiryInput | undefined>(undefined)
   const headingId = useId()
   const client = useQueryClient()
 
@@ -84,7 +101,19 @@ export function MemberInquiryPanel({
     enabled: selected !== undefined && !writing,
   })
   const create = useMutation({
-    mutationFn: (input: InquiryInput) => api.create(input),
+    mutationFn: async (input: InquiryInput) => {
+      if (userId === null) throw new Error('회원 정보를 확인하지 못했어요.')
+      const request = await reserveInquiryRequest(userId, input)
+      try {
+        const result = await api.create({ ...input, requestId: request.id })
+        request.forget()
+        return result
+      } catch (error) {
+        const status = getHttpStatus(error)
+        if (status !== undefined && status !== 408 && status < 500) request.forget()
+        throw error
+      }
+    },
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: listKey })
     },
@@ -98,6 +127,7 @@ export function MemberInquiryPanel({
   const titleLength = [...title].length
   const contentLength = [...content].length
   const invalid =
+    userId === null ||
     blank.test(title) ||
     blank.test(content) ||
     titleLength > 100 ||
@@ -120,7 +150,6 @@ export function MemberInquiryPanel({
     else {
       setWriting(false)
       setSelected(undefined)
-      pendingRequest.current = undefined
       setDraft(blankDraft)
       setLeaving(undefined)
       create.reset()
@@ -136,24 +165,18 @@ export function MemberInquiryPanel({
     event.preventDefault()
     if (invalid || leaving || submitting.current || create.isPending) return
     submitting.current = true
-    const previous = pendingRequest.current
-    const request =
-      previous?.category === draft.category &&
-      previous.title === title &&
-      previous.content === content
-        ? previous
-        : { ...draft, title, content, requestId: crypto.randomUUID() }
-    pendingRequest.current = request
-    create.mutate(request, {
-      onSuccess: (item) => {
-        pendingRequest.current = undefined
-        client.setQueryData(detailKey(item.id), item)
-        setDraft(blankDraft)
-        setWriting(false)
-        setSelected(item.id)
-        setRegistered(item.id)
+    create.mutate(
+      { ...draft, title, content },
+      {
+        onSuccess: (item) => {
+          client.setQueryData(detailKey(item.id), item)
+          setDraft(blankDraft)
+          setWriting(false)
+          setSelected(item.id)
+          setRegistered(item.id)
+        },
       },
-    })
+    )
   }
 
   const item = detail.data
