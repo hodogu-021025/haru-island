@@ -82,7 +82,7 @@
 - **대시보드 숫자 채우기**: 가입자 수·오늘 가입자·섬 수(`IslandFacade.countIslands`)·오늘 접속자(`WorldFacade.countTodayVisitors`)·미처리 신고(`ChatFacade.countOpenReports`, 처리 전인 `OPEN` 신고 전체)·미처리 문의(`OPEN` 문의 수)·오늘 AI 호출을 셉니다. 오늘 접속자는 Redis를 읽지 못하면 `null`이고 화면은 "준비 중"으로 보여 줍니다.
 - **대시보드 오늘 접속자**: 섬 입장 메시지를 받을 때 Redis HyperLogLog `dau:{yyyyMMdd}`에 `PFADD userId`로 넣고 `PFCOUNT`로 셉니다. 사람 수만 세고 누가 들어왔는지는 남기지 않습니다 (TTL 8일). Redis를 읽지 못하면 이 칸만 `null`입니다 ([world.md](world.md#ws-session)).
 - **메시지 가리기**: `chat_messages.blinded = true`로 바꾸고 원문은 지우지 않습니다 (신고 처리 근거). 기록 조회 API는 가린 메시지의 내용 대신 "관리자가 가린 메시지입니다"를 돌려주고, 접속 중인 섬원에게는 `/topic/island/{islandId}/chat`으로 `{ "type": "BLINDED", "messageId": 99 }`를 보내 화면에서도 바로 가립니다.
-- **금칙어**: `banned_words`를 서버 메모리에 캐시하고 바꿀 때 다시 읽습니다. 전체 채팅·근접 말풍선·귓속말을 보낼 때 금칙어를 `***`로 바꿔서 전달합니다 (막지 않고 가림). 닉네임은 가입할 때 `400 INVALID_INPUT`으로 거부합니다 (닉네임 변경 기능은 범위 밖).
+- **금칙어**: `banned_words`를 서버 메모리에 캐시하고 바꿀 때 다시 읽습니다. 전체 채팅·근접 말풍선·귓속말을 보낼 때 금칙어를 `***`로 바꿔서 전달합니다 (막지 않고 가림). 글자 사이에 폭 없는 글자(U+200B 등)를 끼워도 건너뛰고 맞춰서 가립니다. 빈칸으로 보이는 글자(공백 등)는 건너뛰지 않습니다. 닉네임은 가입할 때 `400 INVALID_INPUT`으로 거부합니다 (닉네임 변경 기능은 범위 밖).
 
 <a id="force-logout"></a>
 ## 강제 로그아웃과 강제 접속 종료

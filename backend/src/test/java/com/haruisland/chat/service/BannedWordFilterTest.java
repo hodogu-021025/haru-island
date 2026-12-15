@@ -66,6 +66,32 @@ class BannedWordFilterTest {
     }
 
     @Test
+    @DisplayName("글자 사이에 폭 없는 글자를 끼워도 가리고, 끼운 글자까지 함께 지운다")
+    void masksThroughZeroWidthCharacters() {
+        BannedWordFilter filter = filterWith("bad", "바보");
+
+        // 폭 없는 공백, 폭 없는 이음, 소프트 하이픈, 글자 모양 선택자
+        assertThat(filter.mask("so b\u200Bad")).isEqualTo("so ***");
+        assertThat(filter.mask("B\u200D\u200Ba\u00ADD!")).isEqualTo("***!");
+        assertThat(filter.mask("바\uFE0F보야")).isEqualTo("***야");
+        assertThat(filter.contains("b\u200Bad")).isTrue();
+    }
+
+    @Test
+    @DisplayName("띄어 쓴 말과 금칙어 앞뒤의 폭 없는 글자는 건드리지 않는다")
+    void doesNotSkipVisibleGapsOrOuterZeroWidth() {
+        BannedWordFilter filter = filterWith("bad");
+
+        // 빈칸으로 보이는 글자(공백, 한글 채움 문자)까지 건너뛰면 평범한 말이 금칙어로 잡힌다.
+        assertThat(filter.mask("b ad")).isEqualTo("b ad");
+        assertThat(filter.mask("b\u3164ad")).isEqualTo("b\u3164ad");
+        assertThat(filter.contains("b ad")).isFalse();
+        // 금칙어 밖의 폭 없는 글자는 그대로 남는다 (가족 이모지처럼 이음 문자를 쓰는 글이 깨지지 않게).
+        assertThat(filter.mask("\u200Bbad\u200B")).isEqualTo("\u200B***\u200B");
+        assertThat(filter.mask("ba\u200B")).isEqualTo("ba\u200B");
+    }
+
+    @Test
     @DisplayName("금칙어가 없는 글과 금칙어가 하나도 등록되지 않은 때는 그대로 둔다")
     void leavesCleanContent() {
         assertThat(filterWith("bad").mask("안녕하세요")).isEqualTo("안녕하세요");

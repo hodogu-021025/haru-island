@@ -37,6 +37,9 @@ public class BannedWordFilter {
      *
      * <p>글 전체를 소문자로 바꿔 놓고 찾지 않는다. 소문자로 바꾸면 글자 수가 달라지는 문자가 있어, 찾은 위치가 원문과 어긋난다. 원문의
      * 각 위치에서 금칙어로 시작하는지를 대소문자 무시하고 본다.
+     *
+     * <p>글자 사이에 낀 <b>폭 없는 글자</b>(U+200B 같은 서식 문자)는 건너뛰고 맞춘다. 화면에는 금칙어 그대로 보이는데 가려지지 않는 것을
+     * 막는다. 걸리면 끼워 넣은 글자까지 한꺼번에 {@link #MASK}로 바꾼다.
      */
     public String mask(String content) {
         List<String> current = words();
@@ -47,13 +50,13 @@ public class BannedWordFilter {
         StringBuilder masked = new StringBuilder(content.length());
         int at = 0;
         while (at < content.length()) {
-            String found = wordAt(content, at, current);
-            if (found == null) {
+            int end = matchEnd(content, at, current);
+            if (end < 0) {
                 masked.append(content.charAt(at));
                 at++;
             } else {
                 masked.append(MASK);
-                at += found.length();
+                at = end;
             }
         }
         return masked.toString();
@@ -67,15 +70,19 @@ public class BannedWordFilter {
     public boolean contains(String content) {
         List<String> current = words();
         for (int at = 0; at < content.length(); at++) {
-            if (wordAt(content, at, current) != null) {
+            if (matchEnd(content, at, current) >= 0) {
                 return true;
             }
         }
         return false;
     }
 
-    /** DB에서 금칙어를 다시 읽는다. 금칙어를 등록하거나 지운 뒤에 부른다. */
-    public void reload() {
+    /**
+     * DB에서 금칙어를 다시 읽는다. 금칙어를 등록하거나 지운 뒤에 부른다.
+     *
+     * <p>한 번에 하나씩만 읽는다. 관리자 둘이 거의 동시에 바꿨을 때 먼저 읽은 쪽이 나중에 끼워 넣어 옛 목록이 남지 않게 한다.
+     */
+    public synchronized void reload() {
         words = bannedWordRepository.findAllByOrderByWordAsc().stream()
                 .map(BannedWord::getWord)
                 // 빈 말은 DB의 CHECK가 막지만, 들어오면 mask가 제자리에서 맴돌게 되므로 여기서도 거른다.
@@ -92,13 +99,51 @@ public class BannedWordFilter {
         return words;
     }
 
-    /** {@code content}의 {@code at} 위치에서 시작하는 금칙어. 없으면 null. */
-    private static String wordAt(String content, int at, List<String> words) {
+    /** {@code content}의 {@code at} 위치에서 시작하는 금칙어가 끝나는 자리(그 다음 위치). 없으면 -1. */
+    private static int matchEnd(String content, int at, List<String> words) {
         for (String word : words) {
-            if (content.regionMatches(true, at, word, 0, word.length())) {
-                return word;
+            int end = matchEnd(content, at, word);
+            if (end >= 0) {
+                return end;
             }
         }
-        return null;
+        return -1;
+    }
+
+    /**
+     * {@code content}의 {@code at}에서 {@code word}가 시작하면 끝나는 자리, 아니면 -1. 대소문자를 무시하고, 금칙어의 글자 사이에 낀 폭 없는
+     * 글자는 건너뛴다. 첫 글자는 금칙어의 첫 글자여야 한다 (폭 없는 글자에서 시작하지 않는다).
+     */
+    private static int matchEnd(String content, int at, String word) {
+        int position = at;
+        int matched = 0;
+        while (matched < word.length()) {
+            if (position >= content.length()) {
+                return -1;
+            }
+            if (content.regionMatches(true, position, word, matched, 1)) {
+                position++;
+                matched++;
+                continue;
+            }
+            int codePoint = content.codePointAt(position);
+            if (matched == 0 || !isZeroWidth(codePoint)) {
+                return -1;
+            }
+            position += Character.charCount(codePoint);
+        }
+        return position;
+    }
+
+    /**
+     * 화면에 자리를 차지하지 않는 글자: 서식 문자(Cf. 폭 없는 공백 U+200B, 폭 없는 이음 U+200D, 소프트 하이픈 U+00AD 등), 결합 자소
+     * 이음(U+034F), 글자 모양 선택자(U+FE00~U+FE0F).
+     *
+     * <p>공백이나 한글 채움 문자처럼 <b>빈칸으로 보이는</b> 글자는 넣지 않는다. 그것까지 건너뛰면 띄어 쓴 평범한 말이 금칙어로 잡힌다.
+     */
+    private static boolean isZeroWidth(int codePoint) {
+        return Character.getType(codePoint) == Character.FORMAT
+                || codePoint == 0x034F
+                || (codePoint >= 0xFE00 && codePoint <= 0xFE0F);
     }
 }
