@@ -27,6 +27,26 @@ export type ChargePackage = { id: number; name: string; currencyAmount: number; 
 export type Wallet = { balance: number; recentEntries: LedgerEntry[] }
 
 export const shopApi = {
+  async createOrder(packageId: number, signal: AbortSignal) {
+    return (
+      await apiClient.post<{
+        orderId: string
+        orderName: string
+        amount: number
+        currencyAmount: number
+      }>('/payments/orders', { packageId }, { signal })
+    ).data
+  },
+  async confirmCharge(input: { paymentKey: string; orderId: string; amount: number }) {
+    return (await apiClient.post<{ currencyAmount: number }>('/payments/confirm', input)).data
+  },
+  async payments() {
+    return (
+      await apiClient.get<{
+        items: { orderId: string; status: string; amount: number; currencyAmount: number }[]
+      }>('/payments/me')
+    ).data.items
+  },
   async packages() {
     return (await apiClient.get<{ items: ChargePackage[] }>('/shop/packages')).data.items
   },
@@ -50,4 +70,4 @@ export const shopApi = {
   },
 }
 
-export type ShopApi = typeof shopApi
+export type ShopApi = Pick<typeof shopApi, 'packages' | 'wallet' | 'items' | 'owned' | 'purchase'>

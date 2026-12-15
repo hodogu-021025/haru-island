@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import { ShopPanel } from './MemberShop'
+import { ChargeWidgetPage } from './ChargeWidgetPage'
 import { ShopDialog } from './ShopDialog'
 import type { IslandThemeControl } from './OwnedItems'
 import type { OwnedItem, ShopApi, ShopItem, Wallet } from './shopApi'
@@ -35,7 +36,12 @@ function createPreview(mode: Mode): ShopApi {
       if (pendingFailures.delete('packages')) throw new Error('충전 상품 조회 실패')
       return mode === 'empty'
         ? []
-        : [{ id: 1, name: '조개 100개', currencyAmount: 100, price: 1000 }]
+        : [30, 50, 100, 200].map((currencyAmount) => ({
+            id: currencyAmount,
+            name: `조개 ${currencyAmount}개`,
+            currencyAmount,
+            price: currencyAmount * 10,
+          }))
     },
     async wallet() {
       if (pendingFailures.delete('wallet')) throw new Error('지갑 조회 실패')
@@ -92,6 +98,7 @@ function createPreview(mode: Mode): ShopApi {
 
 export function DevPage() {
   const [params] = useSearchParams()
+  if (params.get('widget') === '1') return <ChargeWidgetPage preview />
   return <ShopPreview scenario={params.get('preview')} />
 }
 

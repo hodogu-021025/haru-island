@@ -217,7 +217,12 @@ export function ShopPanel({
           )}
           <h1>{charging ? '조개 충전' : '상점'}</h1>
         </div>
-        {!charging && (
+        {charging ? (
+          <p className={styles.balanceAmount}>
+            보유 조개
+            <strong>{wallet.data ? `${number.format(wallet.data.balance)}개` : '—'}</strong>
+          </p>
+        ) : (
           <button
             ref={balanceCard}
             type="button"
