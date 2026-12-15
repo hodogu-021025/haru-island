@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type SubmitEvent } from 'react'
 import { useMe } from '@/features/auth'
 import { HaruLoader } from '@/shared/ui'
 import { publish, subscribe, useStompStatus } from '@/shared/ws'
@@ -67,11 +67,6 @@ export function ChatPanel({
   visible?: boolean
 }) {
   const myUserId = useMe().data?.id ?? null
-  // 에러 큐 구독 안에서 쓴다. 구독을 내 번호가 바뀔 때마다 다시 걸지 않게 ref로 읽는다.
-  const myUserIdRef = useRef(myUserId)
-  useEffect(() => {
-    myUserIdRef.current = myUserId
-  }, [myUserId])
   const messages = useChatMessages(islandId)
   useChatLive(islandId)
   const started = useStompStatus((state) => state.status !== 'idle')
@@ -152,32 +147,32 @@ export function ChatPanel({
   )
 
   // 서버는 보내기를 거부해도 연결을 끊지 않고 에러 큐로 알린다 (specs/chat.md).
+  // Effect Event라 구독은 연결이 시작될 때 한 번만 걸고, 받을 때마다 그때의 내 번호를 읽는다.
+  const onError = useEffectEvent((body: unknown) => {
+    const code = parseErrorCode(body)
+    if (code === null || Date.now() - lastSentAtRef.current > REJECT_WINDOW_MS) return
+    if (myUserId !== null && Date.now() - lastLocalSentAtRef.current <= REJECT_WINDOW_MS) {
+      hideBubble(myUserId)
+    }
+    if (code !== 'TOO_MANY_REQUESTS') {
+      setNotice(SEND_FAILED)
+      return
+    }
+    // 연달아 거부되면(한꺼번에 여러 개를 보냈을 때) 마지막 거부부터 다시 센다.
+    setNotice(TOO_FAST)
+    refocusOnUnlockRef.current = document.activeElement === inputRef.current
+    setLocked(true)
+    if (unlockTimerRef.current !== null) window.clearTimeout(unlockTimerRef.current)
+    unlockTimerRef.current = window.setTimeout(() => {
+      unlockTimerRef.current = null
+      setLocked(false)
+      setNotice(null)
+    }, COOLDOWN_MS)
+  })
+
   useEffect(() => {
     if (!started) return
-    return subscribe(ERROR_QUEUE, (body) => {
-      const code = parseErrorCode(body)
-      if (code === null || Date.now() - lastSentAtRef.current > REJECT_WINDOW_MS) return
-      if (
-        myUserIdRef.current !== null &&
-        Date.now() - lastLocalSentAtRef.current <= REJECT_WINDOW_MS
-      ) {
-        hideBubble(myUserIdRef.current)
-      }
-      if (code !== 'TOO_MANY_REQUESTS') {
-        setNotice(SEND_FAILED)
-        return
-      }
-      // 연달아 거부되면(한꺼번에 여러 개를 보냈을 때) 마지막 거부부터 다시 센다.
-      setNotice(TOO_FAST)
-      refocusOnUnlockRef.current = document.activeElement === inputRef.current
-      setLocked(true)
-      if (unlockTimerRef.current !== null) window.clearTimeout(unlockTimerRef.current)
-      unlockTimerRef.current = window.setTimeout(() => {
-        unlockTimerRef.current = null
-        setLocked(false)
-        setNotice(null)
-      }, COOLDOWN_MS)
-    })
+    return subscribe(ERROR_QUEUE, (body) => onError(body))
   }, [started])
 
   const onScroll = () => {
@@ -191,7 +186,7 @@ export function ChatPanel({
     setNotice(null)
   }
 
-  const send = (event: FormEvent) => {
+  const send = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
     const content = draft.trim()
     if (content === '' || islandId === null || myUserId === null || locked) return
