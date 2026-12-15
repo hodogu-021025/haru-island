@@ -345,7 +345,7 @@ export function WorldPage() {
       <MemberInquiryModal open={openWindow?.kind === 'inquiries'} onClose={closeInquiries} />
       {openWindow?.kind === 'shop' && me && (
         <ShopDialog onClose={closeShop}>
-          <MemberShop userId={me.id} />
+          <MemberShop userId={me.id} onClose={closeShop} />
         </ShopDialog>
       )}
     </main>

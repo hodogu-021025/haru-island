@@ -29,13 +29,40 @@
   overflow-wrap: anywhere;
 }
 
-.header div {
+.balanceAmount {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 4px 8px;
+}
+
+.shop .balanceCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 100%;
+  min-height: 44px;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-color: #c9dbef;
   background: #edf3fb;
+  text-align: start;
+}
+
+.shop .balanceCard:hover:not(:disabled) {
+  background: #e0ecfa;
+}
+
+.chargeAction {
+  color: #264e86;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+@media (width < 480px) {
+  .shop .balanceCard {
+    width: 100%;
+  }
 }
 
 .tabs {
@@ -213,30 +240,63 @@
   background: rgb(15 23 42 / 46%);
 }
 
-.dialogBar {
-  position: sticky;
-  top: 0;
-  z-index: 1;
+.shopTitle {
   display: flex;
-  justify-content: flex-end;
-  padding: 8px 16px;
-  background: white;
+  align-items: center;
+  gap: 8px;
 }
 
-.dialogBar button {
-  min-height: 40px;
-  padding: 6px 12px;
-  border: 1px solid #cbd2d9;
-  border-radius: 8px;
-  background: white;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
+.shop .backButton {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 24px;
+  line-height: 1;
+}
+
+.shop .backButton:hover {
+  background: #edf3fb;
 }
 
 .dialog .shop {
   width: 100%;
   margin: 0;
-  padding-block-start: 0;
   border: 0;
+}
+
+.chargePackages {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.packageList,
+.packageDetails {
+  display: grid;
+  gap: 6px;
+}
+
+.packageOption {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #cbd2d9;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.packageOption:has(input:checked) {
+  border-color: #2f5d9e;
+  background: #edf3fb;
+}
+
+.packageOption input {
+  accent-color: #2f5d9e;
 }

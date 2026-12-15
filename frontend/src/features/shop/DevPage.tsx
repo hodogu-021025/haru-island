@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import { ShopPanel } from './MemberShop'
+import { ShopDialog } from './ShopDialog'
 import type { OwnedItem, ShopApi, ShopItem, Wallet } from './shopApi'
 
 const modes = ['sample', 'load-error', 'reject', 'lost-response', 'slow-response', 'empty'] as const
@@ -24,9 +25,17 @@ function createPreview(mode: Mode): ShopApi {
         ? []
         : [{ id: 1, amount: 70, reason: 'ADMIN_GRANT', itemId: null, createdAt }],
   }
-  const pendingFailures = new Set(mode === 'load-error' ? ['wallet', 'items', 'owned'] : [])
+  const pendingFailures = new Set(
+    mode === 'load-error' ? ['wallet', 'items', 'owned', 'packages'] : [],
+  )
   let rejectOnce = mode === 'reject'
   return {
+    async packages() {
+      if (pendingFailures.delete('packages')) throw new Error('충전 상품 조회 실패')
+      return mode === 'empty'
+        ? []
+        : [{ id: 1, name: '조개 100개', currencyAmount: 100, price: 1000 }]
+    },
     async wallet() {
       if (pendingFailures.delete('wallet')) throw new Error('지갑 조회 실패')
       return { ...wallet, recentEntries: [...wallet.recentEntries] }
@@ -87,21 +96,21 @@ export function DevPage() {
 
 export function ShopPreview({
   scenario,
-  render,
+  dialog,
 }: {
   scenario: string | null
-  render?: (panel: ReactNode) => ReactNode
+  dialog?: { open: boolean; onClose: () => void }
 }) {
   const mode = modes.find((value) => value === scenario) ?? 'sample'
-  return <ShopPreviewSession key={mode} mode={mode} render={render} />
+  return <ShopPreviewSession key={mode} mode={mode} dialog={dialog} />
 }
 
 function ShopPreviewSession({
   mode,
-  render,
+  dialog,
 }: {
   mode: Mode
-  render?: (panel: ReactNode) => ReactNode
+  dialog?: { open: boolean; onClose: () => void }
 }) {
   const [client] = useState(
     () =>
@@ -113,8 +122,12 @@ function ShopPreviewSession({
 
   return (
     <QueryClientProvider client={client}>
-      {render ? (
-        render(<ShopPanel userId="preview" api={api} />)
+      {dialog ? (
+        dialog.open && (
+          <ShopDialog onClose={dialog.onClose}>
+            <ShopPanel userId="preview" api={api} onClose={dialog.onClose} />
+          </ShopDialog>
+        )
       ) : (
         <main>
           <p>상점 미리보기 · 샘플 조개로 구매를 체험할 수 있어요.</p>
