@@ -63,7 +63,7 @@ export function useLocalChat(): void {
  *
  * 서버는 보낸 사람에게 돌려주지 않는다 (specs/chat.md). 그래서 여기서 내가 친 글을 그대로 내 말풍선으로 띄운다.
  * 내 화면에는 금칙어가 가려지지 않은 채 보이고, 받는 사람에게는 서버가 ***로 바꿔 보낸다.
- * 서버가 거부해도(너무 빨리 보냄 등) 내 말풍선은 이미 떠 있다. 거부는 /user/queue/errors로 오고 채팅창이 안내한다.
+ * 서버가 거부하면(너무 빨리 보냄 등) /user/queue/errors로 오고, 채팅창이 안내하면서 이미 띄운 내 말풍선을 지운다 (hideBubble).
  *
  * @param myUserId 내 회원 번호 (useMe().data.id). 내 아바타의 말풍선을 띄우는 데 쓴다
  */

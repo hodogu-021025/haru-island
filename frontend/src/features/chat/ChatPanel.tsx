@@ -5,6 +5,7 @@ import { publish, subscribe, useStompStatus } from '@/shared/ws'
 import type { ChatMessage } from './api'
 import { useChatMessages } from './queries'
 import { useChatLive } from './useChatLive'
+import { hideBubble } from './bubbleStore'
 import { sendLocalChat } from './useLocalChat'
 import styles from './ChatPanel.module.css'
 
@@ -44,8 +45,8 @@ function parseErrorCode(body: unknown): string | null {
  * - 내가 보낸 메시지도 서버가 섬 채널로 돌려준 것을 그린다. 보내자마자 미리 그리지 않는다 (금칙어가 ***로 바뀌어 온다).
  * - 입력칸 왼쪽 버튼으로 [전체]와 [근처]를 오간다. [근처]는 가까이 있는 사람에게만 말풍선으로 보낸다 (sendLocalChat).
  *   저장하지 않는 메시지라 목록에는 남지 않고, 아바타 머리 위에만 뜬다 (useBubble).
- * - 보내지 못하면 "보내지 못했습니다"만 알리고 화면은 그대로 둔다 (specs/errors.md). 연결이 없을 때와 서버가 거부했을 때 모두.
- *   안내는 다시 쓰기 시작하면 지운다.
+ * - 보내지 못하면 "보내지 못했습니다"를 알린다 (specs/errors.md). 연결이 없을 때와 서버가 거부했을 때 모두. 안내는 다시 쓰기
+ *   시작하면 지운다. [근처]로 보낸 말이 거부되면 이미 띄운 내 말풍선도 지운다 (다른 사람에게 간 것처럼 보이지 않게).
  * - 접어 둔(visible=false) 동안 온 메시지는 펼칠 때 맨 아래로 내린다 (맨 아래를 보고 있었으면).
  * - 너무 빨리 보내서 거부되면(TOO_MANY_REQUESTS) 10초 동안 입력을 잠갔다가 풀고, 안내도 그때 지운다.
  *   전체 채팅과 근접 말풍선은 서버에서 같은 한도를 나눠 쓴다.
@@ -66,6 +67,11 @@ export function ChatPanel({
   visible?: boolean
 }) {
   const myUserId = useMe().data?.id ?? null
+  // 에러 큐 구독 안에서 쓴다. 구독을 내 번호가 바뀔 때마다 다시 걸지 않게 ref로 읽는다.
+  const myUserIdRef = useRef(myUserId)
+  useEffect(() => {
+    myUserIdRef.current = myUserId
+  }, [myUserId])
   const messages = useChatMessages(islandId)
   useChatLive(islandId)
   const started = useStompStatus((state) => state.status !== 'idle')
@@ -75,6 +81,9 @@ export function ChatPanel({
   const [notice, setNotice] = useState<string | null>(null)
   const [locked, setLocked] = useState(false)
   const lastSentAtRef = useRef(0)
+  // 마지막으로 [근처]로 보낸 시각. 그 뒤 REJECT_WINDOW_MS 안에 거부가 오면 이미 띄운 내 말풍선도 지운다.
+  // 마지막으로 보낸 곳만 보면 [근처] 다음 바로 [전체]를 보냈을 때 [근처]의 늦은 거부를 놓친다.
+  const lastLocalSentAtRef = useRef(0)
   // 잠기기 직전에 입력칸에 초점이 있었는지. 있었을 때만 풀릴 때 돌려준다.
   const refocusOnUnlockRef = useRef(false)
   const listRef = useRef<HTMLOListElement>(null)
@@ -135,6 +144,12 @@ export function ChatPanel({
     return subscribe(ERROR_QUEUE, (body) => {
       const code = parseErrorCode(body)
       if (code === null || Date.now() - lastSentAtRef.current > REJECT_WINDOW_MS) return
+      if (
+        myUserIdRef.current !== null &&
+        Date.now() - lastLocalSentAtRef.current <= REJECT_WINDOW_MS
+      ) {
+        hideBubble(myUserIdRef.current)
+      }
       if (code !== 'TOO_MANY_REQUESTS') {
         setNotice(SEND_FAILED)
         return
@@ -176,6 +191,7 @@ export function ChatPanel({
       return
     }
     lastSentAtRef.current = Date.now()
+    if (mode === 'local') lastLocalSentAtRef.current = lastSentAtRef.current
     stickRef.current = true
     setNotice(null)
     setDraft('')
