@@ -64,7 +64,7 @@ class IslandPresenceNearbyTest {
     }
 
     @Test
-    @DisplayName("들어온 뒤 아직 움직이지 않은 사람은 위치를 몰라 넣지 않고, 한 번 움직이면 넣는다")
+    @DisplayName("첫 위치를 아직 보내지 않은 사람은 서버가 위치를 몰라 넣지 않고, 위치가 오면 넣는다")
     void skipsUsersWithoutPose() {
         at(1L, HOME, 0, 0);
         presence.enter(2L, HOME, LOOK);
@@ -76,7 +76,7 @@ class IslandPresenceNearbyTest {
     }
 
     @Test
-    @DisplayName("보낸 사람이 그 섬에 없거나 아직 움직이지 않아 위치를 모르면 빈 목록이다")
+    @DisplayName("보낸 사람이 그 섬에 없거나 첫 위치를 아직 보내지 않아 위치를 모르면 빈 목록이다")
     void emptyWhenSenderNotPlaced() {
         at(2L, HOME, 0, 0);
         presence.enter(1L, HOME, LOOK);
