@@ -66,6 +66,16 @@ export function ShopIcon() {
 }
 
 /** 로그아웃: 문에서 나가는 화살표 */
+/** 관리자 화면: 방패 */
+export function AdminIcon() {
+  return (
+    <Icon>
+      <path d="M12 3.5 5 6v5.5c0 4.2 2.9 7.3 7 9 4.1-1.7 7-4.8 7-9V6l-7-2.5Z" {...stroke} />
+      <path d="m9 12 2.2 2.2L15 10.5" {...stroke} />
+    </Icon>
+  )
+}
+
 export function LogoutIcon() {
   return (
     <Icon>

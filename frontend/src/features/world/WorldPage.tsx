@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { MemberInquiryModal, MemberNoticeModal, MemberSupportMenu } from '@/features/admin'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
 import {
@@ -14,7 +15,7 @@ import { useStompStatus } from '@/shared/ws'
 import { HaruLoader } from '@/shared/ui'
 import { AvatarPicker } from './AvatarPicker'
 import { RailItem } from './RailItem'
-import { CalendarIcon, IslandIcon, LogoutIcon } from './railIcons'
+import { AdminIcon, CalendarIcon, IslandIcon, LogoutIcon } from './railIcons'
 import { useServerLook } from './avatar/useServerLook'
 import { useLookStore, type LookChange } from './avatar/lookStore'
 import { useCurrentIsland } from './currentIsland'
@@ -305,6 +306,13 @@ export function WorldPage() {
             setOpenWindow({ kind: 'shop' })
           }}
         />
+        {me?.role === 'ADMIN' && (
+          <RailItem label="관리자 화면">
+            <Link to="/admin" className={styles.railButton} aria-label="관리자 화면">
+              <AdminIcon />
+            </Link>
+          </RailItem>
+        )}
         <RailItem label="로그아웃" className={styles.railLogout}>
           <button
             type="button"

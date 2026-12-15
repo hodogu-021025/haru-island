@@ -82,7 +82,12 @@ function AdminLayout({
     <div className={styles.shell}>
       <header className={styles.topbar}>
         <span className={styles.brand}>하루섬 관리자</span>
-        <span className={styles.me}>{nickname}</span>
+        <span className={styles.me}>
+          {nickname}
+          <Link to="/" className={styles.homeLink}>
+            섬으로
+          </Link>
+        </span>
       </header>
 
       <nav className={styles.nav} aria-label="관리자 메뉴">
