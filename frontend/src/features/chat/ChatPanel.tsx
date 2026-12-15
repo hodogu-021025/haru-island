@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMe } from '@/features/auth'
+import { HaruLoader } from '@/shared/ui'
 import { publish, subscribe, useStompStatus } from '@/shared/ws'
 import type { ChatMessage } from './api'
 import { useChatMessages } from './queries'
@@ -153,7 +154,11 @@ export function ChatPanel({ islandId }: { islandId: number | null }) {
   return (
     <section className={styles.panel} aria-label="섬 채팅">
       <ol ref={listRef} className={styles.list} onScroll={onScroll} aria-live="polite">
-        {islandId !== null && messages.isPending && <li className={styles.info}>불러오는 중…</li>}
+        {islandId !== null && messages.isPending && (
+          <li className={styles.info}>
+            <HaruLoader label="채팅 기록을 불러오는 중" />
+          </li>
+        )}
         {messages.isError && <li className={styles.info}>채팅 기록을 불러오지 못했습니다</li>}
         {items?.length === 0 && <li className={styles.info}>아직 메시지가 없습니다</li>}
         {items?.map((message) => (
