@@ -10,6 +10,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
@@ -34,7 +35,8 @@ class IslandPresenceNearbyTest {
     @BeforeEach
     void setUp() {
         scheduler.initialize();
-        presence = new IslandPresence(mock(SimpMessageSendingOperations.class), scheduler);
+        presence = new IslandPresence(
+                mock(SimpMessageSendingOperations.class), scheduler, mock(ApplicationEventPublisher.class));
     }
 
     @AfterEach
