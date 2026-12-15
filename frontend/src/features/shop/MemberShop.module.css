@@ -336,3 +336,7 @@
 .packageOption input {
   accent-color: #2f5d9e;
 }
+
+.paymentAmount {
+  text-align: end;
+}
