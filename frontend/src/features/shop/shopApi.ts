@@ -51,17 +51,10 @@ export const shopApi = {
   async confirmCharge(input: { paymentKey: string; orderId: string; amount: number }) {
     return (await apiClient.post<{ currencyAmount: number }>('/payments/confirm', input)).data
   },
-  async payments() {
-    return (
-      await apiClient.get<{
-        items: { orderId: string; status: string; amount: number; currencyAmount: number }[]
-      }>('/payments/me')
-    ).data.items
-  },
   async packages() {
     return (await apiClient.get<{ items: ChargePackage[] }>('/shop/packages')).data.items
   },
-  async listPayments(signal: AbortSignal) {
+  async listPayments(signal?: AbortSignal) {
     return (await apiClient.get<{ items: MemberPayment[] }>('/payments/me', { signal })).data.items
   },
   async wallet() {
@@ -84,4 +77,7 @@ export const shopApi = {
   },
 }
 
-export type ShopApi = Pick<typeof shopApi, 'packages' | 'wallet' | 'items' | 'owned' | 'purchase'>
+export type ShopApi = Pick<
+  typeof shopApi,
+  'packages' | 'wallet' | 'items' | 'owned' | 'purchase' | 'listPayments'
+>

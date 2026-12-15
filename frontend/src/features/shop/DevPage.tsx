@@ -45,7 +45,7 @@ function createPreview(mode: Mode): ShopApi {
     },
     async listPayments(signal) {
       await Promise.resolve()
-      signal.throwIfAborted()
+      signal?.throwIfAborted()
       if (pendingFailures.delete('payments')) throw new Error('결제 내역 조회 실패')
       if (mode === 'empty') return []
       return [

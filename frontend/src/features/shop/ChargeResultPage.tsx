@@ -25,7 +25,7 @@ export function ChargeSuccessPage() {
         return await shopApi.confirmCharge({ paymentKey, orderId, amount })
       } catch (cause) {
         if (getApiError(cause)?.code !== 'PAYMENT_ALREADY_PROCESSED') throw cause
-        const order = (await shopApi.payments()).find((entry) => entry.orderId === orderId)
+        const order = (await shopApi.listPayments()).find((entry) => entry.orderId === orderId)
         if (order?.status !== 'DONE' || order.amount !== amount) throw cause
         return { currencyAmount: order.currencyAmount }
       }
