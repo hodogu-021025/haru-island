@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMe, useRealtimeConnection, useSession } from '@/features/auth'
 import { useIsland, useMyIslands } from '@/features/island'
 import { publish, useStompStatus } from '@/shared/ws'
+import { AdminReports } from './AdminReports'
 import { useBubble } from './bubbleStore'
 import { ChatPanel } from './ChatPanel'
 import { ReportDialog, type ReportTarget } from './ReportDialog'
@@ -57,7 +58,8 @@ export function DevPage() {
 function SignedInChat() {
   useRealtimeConnection()
   useLocalChat()
-  const myUserId = useMe().data?.id ?? null
+  const me = useMe().data
+  const myUserId = me?.id ?? null
   // 3D 화면과 같은 섬을 고른다: 초대받은 섬(MEMBER)이 있으면 그 섬, 없으면 내 섬 (world/currentIsland).
   const islands = useMyIslands().data
   const islandId =
@@ -104,6 +106,12 @@ function SignedInChat() {
         채팅창에서 [전체]를 눌러 [근처]로 바꾸고 보내면 위에 4초 동안 뜬다.
       </p>
       <ChatPanel islandId={islandId} />
+      {me?.role === 'ADMIN' && (
+        <>
+          <h2>관리자 화면 (관리자 계정에만 보인다)</h2>
+          <AdminReports />
+        </>
+      )}
       {reportTarget !== null && (
         <ReportDialog target={reportTarget} onClose={() => setReportTarget(null)} />
       )}
