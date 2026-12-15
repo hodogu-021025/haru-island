@@ -5,6 +5,7 @@ import com.haruisland.world.service.DailyVisitors;
 import com.haruisland.world.service.IslandPresence;
 import com.haruisland.world.service.StompSessionRegistry;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,6 +28,12 @@ public class WorldFacade {
             WsCloseReason.ACCOUNT_SUSPENDED,
             WsCloseReason.FORCE_DISCONNECTED);
 
+    /**
+     * 근접 말풍선이 닿는 거리 (m). 땅 위 직선거리로 잰다. 지금 섬은 가로세로 28m라 섬 넓이의 약 4분의 1을 덮고, 아바타(키 약 1.8m)로 네다섯
+     * 걸음이다 (specs/world.md "근접 대상").
+     */
+    public static final double NEARBY_RADIUS_METERS = 8;
+
     private final StompSessionRegistry sessionRegistry;
     private final IslandPresence presence;
     private final DailyVisitors dailyVisitors;
@@ -41,6 +48,25 @@ public class WorldFacade {
      */
     public boolean isIn(Long userId, Long islandId) {
         return presence.isIn(userId, islandId);
+    }
+
+    /**
+     * 그 섬에서 그 사람 가까이({@value #NEARBY_RADIUS_METERS}m 안)에 있는 사람들의 회원 번호. 근접 말풍선을 받을 사람을 고를 때 쓴다
+     * (specs/chat.md "근접 말풍선은 서버가 대상을 고릅니다"). 클라이언트가 말한 위치가 아니라 서버 메모리의 마지막 위치로 판단한다 (specs/world.md).
+     *
+     * <ul>
+     *   <li>그 사람 자신은 넣지 않는다. 자기 말풍선은 부르는 쪽이 따로 보낸다.
+     *   <li>그 사람이 그 섬에 없거나, 들어온 뒤 아직 움직이지 않아 위치를 모르면 빈 목록이다.
+     *   <li>들어온 뒤 아직 움직이지 않은 다른 사람은 위치를 몰라 넣지 않는다. 한 번이라도 움직이면 들어간다.
+     *   <li>연결이 끊겨 퇴장 대기 중(5초 안)인 사람도 넣는다 ({@link #isIn}과 같은 기준).
+     * </ul>
+     *
+     * <p>메모리만 보고 DB는 보지 않아 메시지마다 불러도 된다. 순서는 정해져 있지 않다.
+     *
+     * <p>예: {@code for (Long to : worldFacade.nearbyUsers(senderId, islandId)) { 그 사람 개인 큐로 보내기 }}
+     */
+    public List<Long> nearbyUsers(Long userId, Long islandId) {
+        return presence.nearby(userId, islandId, NEARBY_RADIUS_METERS);
     }
 
     /**
