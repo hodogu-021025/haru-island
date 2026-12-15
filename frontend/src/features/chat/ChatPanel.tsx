@@ -38,7 +38,7 @@ function parseErrorCode(body: unknown): string | null {
 }
 
 /**
- * 섬의 전체 채팅창 (specs/chat.md). 3D 섬 화면에 붙인다: <ChatPanel islandId={지금 섬} />
+ * 섬의 전체 채팅창 (specs/chat.md). 3D 섬 화면에 붙인다: <ChatPanel islandId={지금 섬} className={크기} visible={펼쳤는지} />
  *
  * - 기록(최근 50개)을 불러오고, 그 뒤로는 실시간으로 받는다 (useChatLive). 둘 다 같은 캐시라 화면은 구분하지 않는다.
  * - 내가 보낸 메시지도 서버가 섬 채널로 돌려준 것을 그린다. 보내자마자 미리 그리지 않는다 (금칙어가 ***로 바뀌어 온다).
@@ -46,6 +46,7 @@ function parseErrorCode(body: unknown): string | null {
  *   저장하지 않는 메시지라 목록에는 남지 않고, 아바타 머리 위에만 뜬다 (useBubble).
  * - 보내지 못하면 "보내지 못했습니다"만 알리고 화면은 그대로 둔다 (specs/errors.md). 연결이 없을 때와 서버가 거부했을 때 모두.
  *   안내는 다시 쓰기 시작하면 지운다.
+ * - 접어 둔(visible=false) 동안 온 메시지는 펼칠 때 맨 아래로 내린다 (맨 아래를 보고 있었으면).
  * - 너무 빨리 보내서 거부되면(TOO_MANY_REQUESTS) 10초 동안 입력을 잠갔다가 풀고, 안내도 그때 지운다.
  *   전체 채팅과 근접 말풍선은 서버에서 같은 한도를 나눠 쓴다.
  * - 맨 아래를 보고 있을 때만 새 메시지를 따라 내려간다. 위로 올려 읽는 중이면 그대로 둔다.
@@ -53,7 +54,17 @@ function parseErrorCode(body: unknown): string | null {
  *
  * @param islandId 지금 들어가 있는 섬. null이면 섬 번호를 받는 중이라 아무것도 부르지 않는다
  */
-export function ChatPanel({ islandId }: { islandId: number | null }) {
+export function ChatPanel({
+  islandId,
+  className,
+  visible = true,
+}: {
+  islandId: number | null
+  /** 크기를 정하는 쪽(섬 화면)이 주는 클래스. 주면 기본 크기(360×320) 대신 그 클래스의 크기를 쓴다 */
+  className?: string
+  /** 부르는 쪽이 채팅창을 숨겨 두었으면(접음) false. 다시 보일 때 맨 아래로 내린다 */
+  visible?: boolean
+}) {
   const myUserId = useMe().data?.id ?? null
   const messages = useChatMessages(islandId)
   useChatLive(islandId)
@@ -79,6 +90,12 @@ export function ChatPanel({ islandId }: { islandId: number | null }) {
     const list = listRef.current
     if (list && stickRef.current) list.scrollTop = list.scrollHeight
   }, [lastId])
+
+  // 접어 둔(숨긴) 동안에는 목록의 높이가 0이라 위의 내려가기가 듣지 않는다. 다시 보이면 맨 아래로 내린다.
+  useEffect(() => {
+    const list = listRef.current
+    if (visible && list && stickRef.current) list.scrollTop = list.scrollHeight
+  }, [visible])
 
   // 잠기면 입력칸이 꺼져 초점을 잃는다. 잠기기 전에 쓰고 있었으면 풀릴 때 돌려준다.
   // 다만 잠긴 동안 키를 누르거나 화면을 눌렀으면(섬에서 걷기 등) 두어서, 걷던 키가 입력칸에 써지지 않게 한다. 걷는 동안에도 초점은
@@ -173,7 +190,7 @@ export function ChatPanel({ islandId }: { islandId: number | null }) {
         : '메시지 입력'
 
   return (
-    <section className={styles.panel} aria-label="섬 채팅">
+    <section className={`${styles.panel} ${className ?? styles.defaultSize}`} aria-label="섬 채팅">
       <ol ref={listRef} className={styles.list} onScroll={onScroll} aria-live="polite">
         {islandId !== null && messages.isPending && (
           <li className={styles.info}>
