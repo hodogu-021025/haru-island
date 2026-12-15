@@ -239,13 +239,14 @@ CloudFront 주소가 정해지면 서버 `.env`의 `APP_ALLOWED_ORIGINS`·`APP_F
 | `S3_BUCKET` | 프론트 버킷 이름 |
 | `CLOUDFRONT_DISTRIBUTION_ID` | CloudFront 배포 ID |
 
-저장소의 Settings → Secrets and variables → Actions → **Variables**에는 하나를 넣습니다.
+저장소의 Settings → Secrets and variables → Actions → **Variables**에는 아래 값을 넣습니다.
 
 | 이름 | 값 |
 |---|---|
 | `VITE_KAKAO_MAP_JS_KEY` | 카카오맵 JavaScript 키 (브라우저에 내려가는 공개용 키) |
+| `VITE_TOSS_TEST_CLIENT_KEY` | 토스 결제위젯 테스트 클라이언트 키 (브라우저에 내려가는 공개용 키) |
 
-앱이 쓰는 비밀값(DB 비밀번호, JWT 키 등)은 GitHub에 넣지 않습니다. 서버의 `.env`에만 있습니다.
+앱이 쓰는 비밀값(DB 비밀번호, JWT 키 등)은 GitHub에 넣지 않습니다. 서버의 `.env`에만 있습니다. 토스 테스트 결제 승인에는 같은 테스트 상점의 `TOSS_SECRET_KEY`를 서버의 `.env`에 설정합니다.
 
 Secret 값은 앞뒤 공백 없이 정확히 넣습니다. `CLOUDFRONT_DISTRIBUTION_ID`가 4의 정책에 넣은 ID와 한 글자라도 다르면, 배포 마지막 단계(캐시 무효화)가 `AccessDenied`로 실패합니다 (첫 배포 때 실제로 겪음. 서버와 S3는 이미 올라간 뒤라 서비스에는 영향이 없었음).
 

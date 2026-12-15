@@ -54,6 +54,18 @@ export const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import('@/features/world')).WorldPage }),
         HydrateFallback: IslandLoading,
       },
+      {
+        path: '/payments/checkout',
+        lazy: async () => ({ Component: (await import('@/features/shop')).ChargeWidgetPage }),
+      },
+      {
+        path: '/payments/success',
+        lazy: async () => ({ Component: (await import('@/features/shop')).ChargeSuccessPage }),
+      },
+      {
+        path: '/payments/fail',
+        lazy: async () => ({ Component: (await import('@/features/shop')).ChargeFailPage }),
+      },
       // 섬장이 보낸 초대 링크. 로그인하지 않았으면 로그인 화면으로 갔다가 이 주소로 돌아온다 (specs/island.md "초대 링크").
       // 링크를 받은 사람만 여는 화면이라 따로 나눠 받는다.
       {
