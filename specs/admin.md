@@ -165,7 +165,7 @@
 | GET | `/api/admin/members?query=&status=&before=&size=` · `/api/admin/members/{id}` | 회원 검색·목록(최근 가입 순, `query`는 닉네임 일부·대소문자 무시 또는 숫자면 회원 번호, 30자까지, 응답 `{items, hasMore}`) · 상세(없으면 404 `NOT_FOUND`) | 1 |
 | POST | `/api/admin/members/{id}/suspension` | 정지 `{days, reason}` → 회원 상세. `days`는 정수 1~365, `null`이면 기한 없는 정지. 사유는 한 줄 1~200자. 이미 정지 중이면 기한을 새 값으로 바꿈. 관리자(자기 자신 포함)면 403 `ADMIN_TARGET_FORBIDDEN`, 없으면 404, 탈퇴했으면 409 `MEMBER_WITHDRAWN` | 1 |
 | DELETE | `/api/admin/members/{id}/suspension` | 정지 해제 → 회원 상세. 정지 중이 아니어도 200 (이력은 남기지 않음). 없으면 404, 탈퇴했으면 409 `MEMBER_WITHDRAWN` | 1 |
-| GET | `/api/admin/reports?status=` | 신고 목록 | 1 |
+| GET | `/api/admin/reports?status=&before=&size=` | 신고 목록. 최근 것부터 `size`개와 `hasMore`를 주고, `before`(앞 쪽 마지막 신고 번호)로 다음 쪽을 받음. "미처리 먼저"는 화면이 `status=OPEN`을 먼저 부르는 것으로 품 (상태로 먼저 정렬하면 번호 순서가 깨져 다음 쪽을 집을 수 없음) | 1 |
 | POST | `/api/admin/reports/{id}/resolve` | 신고 처리 (`DISMISS` / `WARN` / `SUSPEND` + 정지 기간) | 1 |
 | GET | `/api/admin/inquiries?status=&before=&size=` | 문의 목록, 최근 것부터 (`status`를 비우면 전체, `size` 1~100·기본 20, 응답 `{items, hasMore}`) | 1 |
 | GET | `/api/admin/inquiries/{id}` | 문의 상세 (내용·답변, 쓴 회원, 답변한 관리자, 종료 사유) | 1 |
