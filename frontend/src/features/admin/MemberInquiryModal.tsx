@@ -114,11 +114,11 @@ export function MemberInquiryPanel({
         throw error
       }
     },
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: listKey })
-    },
+    // 실패해도 목록을 다시 불러온다: 응답만 못 받고 서버에는 저장됐을 수 있다. 그때 목록에 보이지 않으면 내용을 조금 바꿔 다시 써서
+    // 문의가 두 건 생긴다 (같은 내용의 재시도는 요청 번호가 막지만, 바꾼 내용은 새 문의다).
     onSettled: () => {
       submitting.current = false
+      void client.invalidateQueries({ queryKey: listKey })
     },
   })
   const items = list.data?.pages.flatMap((page) => page.items) ?? []

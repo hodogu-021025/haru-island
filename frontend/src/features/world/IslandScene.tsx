@@ -1,6 +1,7 @@
 import { Canvas } from '@react-three/fiber'
-import { Suspense, useRef } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { Group } from 'three'
+import { HaruLoader } from '@/shared/ui'
 import { preloadModels } from './assets'
 import type { AvatarLook } from './avatar/lookStore'
 import { MyAvatar } from './avatar/MyAvatar'
@@ -16,12 +17,21 @@ import { NoticeBoard } from './terrain/NoticeBoard'
 import { Ground, Props, Sea } from './terrain/Terrain'
 import { resolveIslandTheme } from './theme/islandThemes'
 import type { SpawnPlan } from './spawn'
+import styles from './IslandScene.module.css'
 
 /** memberNames를 넘기지 않았을 때. 매 렌더 새 객체를 만들지 않게 하나를 둔다. */
 const NO_NAMES: Record<number, string> = {}
 
+/** 섬과 내 아바타의 모델을 다 받아 처음 그려지면 알린다. 같은 Suspense 안에 두어 모델과 함께 나타난다. */
+function SceneReady({ onReady }: { onReady: () => void }) {
+  useEffect(onReady, [onReady])
+  return null
+}
+
 /**
  * 3D 섬 장면. 부모 요소의 크기를 가득 채운다.
+ *
+ * 섬과 내 아바타의 모델을 받는 동안에는 하늘색 바탕에 HARU 로더를 덮는다. 느린 연결에서 몇 초 동안 빈 화면만 보이지 않게 한다.
  *
  * 캘린더 게시판 앞에는 센서가 있어서, 아바타가 들어가면 interactionStore의 nearby가 'calendar'가 된다 (안내와 열기는 부르는 화면이 함).
  * AI 섬지기(keeper/IslandKeeper)는 산책 경로를 돌아다니고, 둘레의 센서에 들어가면 nearby가 'keeper'가 된다.
@@ -54,67 +64,78 @@ export function IslandScene({
   const avatarRef = useRef<Group>(null)
   useKeyboardInput()
   const colors = resolveIslandTheme(theme)
+  const [ready, setReady] = useState(false)
+  const markReady = useCallback(() => setReady(true), [])
 
   return (
-    <Canvas
-      // three 0.187은 PCFSoftShadowMap(R3F의 shadows 기본값)을 없애고 PCF로 바꿔 쓰며 경고를 낸다. 처음부터 PCF로 지정한다.
-      shadows="percentage"
-      dpr={[1, 1.5]}
-      camera={{
-        position: [CAMERA_OFFSET.x, CAMERA_OFFSET.y, CAMERA_OFFSET.z],
-        fov: 45,
-        near: 0.1,
-        far: 300,
-      }}
-    >
-      <color attach="background" args={[colors.sky]} />
-      <fog attach="fog" args={[colors.sky, 40, 120]} />
-      <hemisphereLight
-        args={[colors.ambient.sky, colors.ambient.ground, colors.ambient.intensity]}
-      />
-      <directionalLight
-        position={[12, 24, 8]}
-        color={colors.sun.color}
-        intensity={colors.sun.intensity}
-        castShadow
-        // 그림자 범위(±18m)에 1024면 한 칸이 약 3.5cm라 로우폴리에는 충분하다. 2048은 GPU 메모리만 4배(16MB) 쓴다.
-        shadow-mapSize={[1024, 1024]}
-        shadow-camera-left={-18}
-        shadow-camera-right={18}
-        shadow-camera-top={18}
-        shadow-camera-bottom={-18}
-        shadow-bias={-0.0005}
-      />
-      <Suspense fallback={null}>
-        <Ground />
-        <Props />
-        <NoticeBoard />
-        <MyAvatar
-          avatarRef={avatarRef}
-          character={look.character}
-          nickname={nickname}
-          spawn={spawn}
+    <>
+      <Canvas
+        // three 0.187은 PCFSoftShadowMap(R3F의 shadows 기본값)을 없애고 PCF로 바꿔 쓰며 경고를 낸다. 처음부터 PCF로 지정한다.
+        shadows="percentage"
+        dpr={[1, 1.5]}
+        camera={{
+          position: [CAMERA_OFFSET.x, CAMERA_OFFSET.y, CAMERA_OFFSET.z],
+          fov: 45,
+          near: 0.1,
+          far: 300,
+        }}
+      >
+        <color attach="background" args={[colors.sky]} />
+        <fog attach="fog" args={[colors.sky, 40, 120]} />
+        <hemisphereLight
+          args={[colors.ambient.sky, colors.ambient.ground, colors.ambient.intensity]}
         />
-      </Suspense>
-      {/* 펫은 따로 기다린다. 펫을 처음 데려올 때 모델을 받는 동안 섬과 아바타가 사라지지 않게 한다. */}
-      <Suspense fallback={null}>
-        {look.pet && <Pet name={look.pet} ownerRef={avatarRef} />}
-      </Suspense>
-      {/* 다른 사람들은 사람마다 따로 기다린다 (RemoteAvatars). */}
-      <RemoteAvatars nicknames={memberNames} />
-      <Sea color={colors.sea} />
-      {/* 섬지기 모델은 따로 기다린다. 받는 동안 섬과 아바타가 사라지지 않게 한다. */}
-      <Suspense fallback={null}>
-        <IslandKeeper avatarRef={avatarRef} />
-      </Suspense>
-      <ProximitySensor
-        id="calendar"
-        center={NOTICE_BOARD_SENSOR}
-        enterRadius={NOTICE_BOARD_SENSOR.enterRadius}
-        leaveRadius={NOTICE_BOARD_SENSOR.leaveRadius}
-        targetRef={avatarRef}
-      />
-      <FollowCamera targetRef={avatarRef} />
-    </Canvas>
+        <directionalLight
+          position={[12, 24, 8]}
+          color={colors.sun.color}
+          intensity={colors.sun.intensity}
+          castShadow
+          // 그림자 범위(±18m)에 1024면 한 칸이 약 3.5cm라 로우폴리에는 충분하다. 2048은 GPU 메모리만 4배(16MB) 쓴다.
+          shadow-mapSize={[1024, 1024]}
+          shadow-camera-left={-18}
+          shadow-camera-right={18}
+          shadow-camera-top={18}
+          shadow-camera-bottom={-18}
+          shadow-bias={-0.0005}
+        />
+        <Suspense fallback={null}>
+          <Ground />
+          <Props />
+          <NoticeBoard />
+          <MyAvatar
+            avatarRef={avatarRef}
+            character={look.character}
+            nickname={nickname}
+            spawn={spawn}
+          />
+          <SceneReady onReady={markReady} />
+        </Suspense>
+        {/* 펫은 따로 기다린다. 펫을 처음 데려올 때 모델을 받는 동안 섬과 아바타가 사라지지 않게 한다. */}
+        <Suspense fallback={null}>
+          {look.pet && <Pet name={look.pet} ownerRef={avatarRef} />}
+        </Suspense>
+        {/* 다른 사람들은 사람마다 따로 기다린다 (RemoteAvatars). */}
+        <RemoteAvatars nicknames={memberNames} />
+        <Sea color={colors.sea} />
+        {/* 섬지기 모델은 따로 기다린다. 받는 동안 섬과 아바타가 사라지지 않게 한다. */}
+        <Suspense fallback={null}>
+          <IslandKeeper avatarRef={avatarRef} />
+        </Suspense>
+        <ProximitySensor
+          id="calendar"
+          center={NOTICE_BOARD_SENSOR}
+          enterRadius={NOTICE_BOARD_SENSOR.enterRadius}
+          leaveRadius={NOTICE_BOARD_SENSOR.leaveRadius}
+          targetRef={avatarRef}
+        />
+        <FollowCamera targetRef={avatarRef} />
+      </Canvas>
+      {/* 캔버스 뒤에 두어야 그 위에 그려진다. 옆의 버튼들은 이 뒤에 오므로 가리지 않는다. */}
+      {!ready && (
+        <div className={styles.loading} style={{ background: colors.sky }}>
+          <HaruLoader label="섬을 불러오는 중" />
+        </div>
+      )}
+    </>
   )
 }
