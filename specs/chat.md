@@ -6,7 +6,7 @@
 |---|---|---|---|
 | 전체 채팅 | `/app/island/{islandId}/chat` | `/topic/island/{islandId}/chat` | DB 저장 (최근 내역은 입장 시 REST로 조회, [아래](#chat-history)) |
 | 근접 말풍선 | `/app/island/{islandId}/chat/local` | `/user/queue/chat/local` | **저장 안 함** |
-| 귓속말 | `/app/whisper` (`toUserId` 포함) | `/user/queue/whisper` | **저장 안 함**. 브라우저에 떠 있는 동안만 유지 |
+| 귓속말 | `/app/island/{islandId}/whisper` (`toUserId` 포함) | `/user/queue/whisper` | **저장 안 함**. 브라우저에 떠 있는 동안만 유지 |
 
 근접 말풍선과 귓속말은 **저장하지 않습니다.** DB 쓰기가 줄고, 사적인 대화를 서버에 남기지 않아 개인정보 관리 부담도 없습니다. 그래서 신고 대상도 저장되는 전체 채팅으로 한정했습니다 ([⑧ 관리자](admin.md#admin)).
 
@@ -42,6 +42,15 @@
 - `/user/queue/...`가 동작하려면 STOMP CONNECT 때 JWT로 사용자를 인증해 두어야 합니다 ([WebSocket 연결 인증](world.md) 참고)
 - `/topic/island/{islandId}/...`를 구독할 때 **그 섬의 멤버인지** 서버에서 확인합니다. 멤버가 아니면 `NOT_ISLAND_MEMBER`로 거부합니다
 - **보내는 것도 확인합니다.** 구독만 막으면 멤버가 아닌 사람이 `/app/island/{islandId}/chat`으로 남의 섬에 메시지를 보낼 수 있습니다. 서버는 `/app/island/{islandId}/...`로 온 메시지의 섬이 **보낸 사람이 지금 들어가 있는 섬**인지 확인하고, 아니면 `NOT_ISLAND_MEMBER`로 거부합니다 (구독 거부와 달리 **연결은 끊지 않고** `/user/queue/errors`로 보냅니다)
-- 귓속말은 **같은 섬에 접속 중인 사람에게만** 보낼 수 있습니다. `toUserId`만 알면 아무에게나 보낼 수 있게 두면 폐쇄형이 깨집니다
+- 귓속말은 **같은 섬에 접속 중인 사람에게만** 보낼 수 있습니다. `toUserId`만 알면 아무에게나 보낼 수 있게 두면 폐쇄형이 깨집니다. 주소가 `/app/island/{islandId}/whisper`라서 바로 위의 "보낸 사람이 지금 들어가 있는 섬인지" 확인이 그대로 걸리고, 받는 사람도 같은 섬에 있는지 함께 확인합니다 (서버는 한 사람을 한 섬에만 두므로, 둘 다 그 섬에 있다는 것이 "같은 섬에 있다"와 같은 뜻입니다)
+  - 받는 사람이 그 섬에 없으면 `NOT_FOUND`입니다. **없는 회원일 때도 같습니다.** 나누어 답하면 `toUserId`를 하나씩 넣어 보며 누가 어느 섬에 있는지 알아낼 수 있습니다
+  - 자기 자신에게는 보낼 수 없습니다 (`INVALID_INPUT`)
+  - 받는 사람에게만 보내고 **보낸 사람에게는 돌려주지 않습니다.** 저장하지 않으므로 화면이 자기가 친 글을 그대로 띄웁니다
+  - 저장하지 않아 `id`가 없고, 이 주소로는 귓속말만 오므로 `type`도 없습니다 (전체 채팅은 한 주소로 `MESSAGE`와 `BLINDED`가 같이 와서 `type`으로 구분합니다)
+
+    ```json
+    // /user/queue/whisper
+    { "fromUserId": 7, "fromNickname": "민수", "content": "안녕", "sentAt": "2026-12-15T11:15:00Z" }
+    ```
 
 **다른 기능이 쓰는 `ChatFacade` 메서드**: `countOpenReports()`(아직 처리하지 않은 신고 수. 섬을 가리지 않는 전체 수. 관리자 대시보드), `countWarnings(userId)`(그 회원이 받은 경고 수. 확인했는지와 상관없이 전부 세고, 경고가 없거나 없는 회원이면 `0`. 관리자 회원 상세).

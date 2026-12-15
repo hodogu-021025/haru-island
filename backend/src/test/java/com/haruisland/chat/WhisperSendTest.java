@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.haruisland.chat.dto.WhisperEvent;
@@ -39,7 +40,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
  * <p>들어가 있는지는 {@link WorldFacade#isIn}이 메모리로만 답하고 실제로 들어가려면 STOMP 세션이 있어야 해서, 여기서는
  * {@code WorldFacade}를 가짜로 두고 누가 들어가 있는지만 정해 준다 ({@link ChatSendTest}와 같은 방식).
  *
- * <p>호출 횟수는 사용자별로 세므로 테스트마다 다른 회원을 쓴다. 회원 번호는 이 클래스 전용 대역(76xx)이다.
+ * <p>호출 횟수는 사용자별로 세고, 보낸 사람을 확인한 <b>뒤</b>에 세므로 거절되는 요청도 횟수를 먹는다. 그래서 테스트마다 다른 회원을 쓴다. 회원
+ * 번호는 이 클래스 전용 대역(76xx)이다.
  */
 @IntegrationTest
 class WhisperSendTest {
@@ -49,13 +51,16 @@ class WhisperSendTest {
 
     static final long OWNER = 7601;
     static final long SENDER = 7602;
-    /** 귓속말을 받는 사람. 같은 섬에 들어가 있다. */
+    /** 귓속말을 받는 사람. 받기만 해서 호출 횟수를 쓰지 않으므로 여러 테스트가 같이 쓴다. */
     static final long LISTENER = 7603;
     /** 이 섬에 들어가 있지 않다 (isIn이 false). */
     static final long ELSEWHERE = 7604;
 
     static final long FLOODER = 7605;
     static final long CURSER = 7606;
+    static final long SELF_TALKER = 7607;
+    static final long SEEKER = 7608;
+    static final long PROBER = 7609;
     /** users 테이블에 아예 없는 번호. */
     static final long GHOST = 7698;
 
@@ -90,7 +95,7 @@ class WhisperSendTest {
                 Long.class,
                 OWNER);
         // 이 섬에 들어가 있는 사람들.
-        for (long id : List.of(SENDER, LISTENER, FLOODER, CURSER)) {
+        for (long id : List.of(SENDER, LISTENER, FLOODER, CURSER, SELF_TALKER, SEEKER, PROBER)) {
             insertUser(id, "섬원" + id);
             given(worldFacade.isIn(id, islandId)).willReturn(true);
         }
@@ -107,9 +112,9 @@ class WhisperSendTest {
     }
 
     @Test
-    @DisplayName("같은 섬에 있으면 받는 사람 개인 큐로만 가고, 저장하지는 않는다")
+    @DisplayName("같은 섬에 있으면 받는 사람 개인 큐로만 가고, 저장하지도 보낸 사람에게 돌려주지도 않는다")
     void sendsToListenerOnly() {
-        whisperService.send(SENDER, new WhisperSendRequest(LISTENER, islandId, "  둘만 아는 말  "));
+        whisperService.send(islandId, SENDER, new WhisperSendRequest(LISTENER, "  둘만 아는 말  "));
 
         ArgumentCaptor<WhisperEvent> captor = ArgumentCaptor.forClass(WhisperEvent.class);
         verify(messagingTemplate).convertAndSendToUser(eq(String.valueOf(LISTENER)), eq(QUEUE), captor.capture());
@@ -119,6 +124,9 @@ class WhisperSendTest {
         assertThat(sent.content()).isEqualTo("둘만 아는 말");
         assertThat(sent.sentAt()).isNotNull();
 
+        // 보낸 사람에게는 돌려주지 않는다 (화면이 자기가 친 글을 그대로 띄운다).
+        verify(messagingTemplate, never())
+                .convertAndSendToUser(eq(String.valueOf(SENDER)), any(String.class), any(Object.class));
         // 저장하지 않는다 (specs/chat.md "저장 안 함"). 섬 채널로 새어 나가지도 않는다.
         assertThat(savedCount()).isZero();
         verify(messagingTemplate, never()).convertAndSend(any(String.class), any(Object.class));
@@ -133,7 +141,7 @@ class WhisperSendTest {
                 OWNER);
         bannedWordFilter.reload();
 
-        whisperService.send(CURSER, new WhisperSendRequest(LISTENER, islandId, "이건 테스트금칙어 입니다"));
+        whisperService.send(islandId, CURSER, new WhisperSendRequest(LISTENER, "이건 테스트금칙어 입니다"));
 
         ArgumentCaptor<WhisperEvent> captor = ArgumentCaptor.forClass(WhisperEvent.class);
         verify(messagingTemplate).convertAndSendToUser(eq(String.valueOf(LISTENER)), eq(QUEUE), captor.capture());
@@ -143,7 +151,7 @@ class WhisperSendTest {
     @Test
     @DisplayName("자기 자신에게는 보낼 수 없다")
     void rejectsSelf() {
-        assertThatThrownBy(() -> whisperService.send(SENDER, new WhisperSendRequest(SENDER, islandId, "혼잣말")))
+        assertThatThrownBy(() -> whisperService.send(islandId, SELF_TALKER, new WhisperSendRequest(SELF_TALKER, "혼잣말")))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(CommonErrorCode.INVALID_INPUT);
@@ -154,7 +162,7 @@ class WhisperSendTest {
     @Test
     @DisplayName("보내는 사람이 그 섬에 들어가 있지 않으면 NOT_ISLAND_MEMBER")
     void rejectsSenderNotInIsland() {
-        assertThatThrownBy(() -> whisperService.send(ELSEWHERE, new WhisperSendRequest(LISTENER, islandId, "밖에서")))
+        assertThatThrownBy(() -> whisperService.send(islandId, ELSEWHERE, new WhisperSendRequest(LISTENER, "밖에서")))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(IslandErrorCode.NOT_ISLAND_MEMBER);
@@ -165,7 +173,7 @@ class WhisperSendTest {
     @Test
     @DisplayName("받는 사람이 그 섬에 없으면 NOT_FOUND")
     void rejectsListenerNotInIsland() {
-        assertThatThrownBy(() -> whisperService.send(SENDER, new WhisperSendRequest(ELSEWHERE, islandId, "거기 있어?")))
+        assertThatThrownBy(() -> whisperService.send(islandId, SEEKER, new WhisperSendRequest(ELSEWHERE, "거기 있어?")))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(CommonErrorCode.NOT_FOUND);
@@ -176,7 +184,7 @@ class WhisperSendTest {
     @Test
     @DisplayName("없는 회원에게 보내도 같은 NOT_FOUND 다 (누가 어느 섬에 있는지 알아낼 수 없다)")
     void hidesWhetherUserExists() {
-        assertThatThrownBy(() -> whisperService.send(SENDER, new WhisperSendRequest(GHOST, islandId, "누구세요")))
+        assertThatThrownBy(() -> whisperService.send(islandId, PROBER, new WhisperSendRequest(GHOST, "누구세요")))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(CommonErrorCode.NOT_FOUND);
@@ -189,15 +197,15 @@ class WhisperSendTest {
     void rateLimited() {
         int limit = rateLimits.chat().limit();
         for (int i = 0; i < limit; i++) {
-            whisperService.send(FLOODER, new WhisperSendRequest(LISTENER, islandId, "메시지 " + i));
+            whisperService.send(islandId, FLOODER, new WhisperSendRequest(LISTENER, "메시지 " + i));
         }
 
-        assertThatThrownBy(() -> whisperService.send(FLOODER, new WhisperSendRequest(LISTENER, islandId, "한 번 더")))
+        assertThatThrownBy(() -> whisperService.send(islandId, FLOODER, new WhisperSendRequest(LISTENER, "한 번 더")))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(CommonErrorCode.TOO_MANY_REQUESTS);
 
-        verify(messagingTemplate, org.mockito.Mockito.times(limit))
+        verify(messagingTemplate, times(limit))
                 .convertAndSendToUser(eq(String.valueOf(LISTENER)), eq(QUEUE), any(Object.class));
     }
 

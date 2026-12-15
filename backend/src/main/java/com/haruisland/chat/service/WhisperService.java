@@ -19,7 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 귓속말 (specs/chat.md). 받는 사람의 {@code /user/queue/whisper} 로만 보내고 <b>저장하지 않는다.</b>
  *
- * <p>같은 섬에 접속 중인 사람에게만 보낼 수 있다. {@code toUserId}만 알면 아무에게나 보낼 수 있게 두면 폐쇄형이 깨진다.
+ * <p>같은 섬에 접속 중인 사람에게만 보낼 수 있다. {@code toUserId}만 알면 아무에게나 보낼 수 있게 두면 폐쇄형이 깨진다. 서버는 한 사람을 한
+ * 섬에만 두므로, 보낸 사람과 받는 사람이 둘 다 이 섬에 있다는 것이 "같은 섬에 있다"와 같은 말이다.
  */
 @Service
 @RequiredArgsConstructor
@@ -45,24 +46,24 @@ public class WhisperService {
      * (경고 알림은 이미 저장된 뒤라 로그만 남기는 것과 다르다).
      */
     @Transactional(readOnly = true)
-    public void send(Long fromUserId, WhisperSendRequest request) {
+    public void send(Long islandId, Long fromUserId, WhisperSendRequest request) {
         Long toUserId = request.toUserId();
-        Long islandId = request.islandId();
 
         if (fromUserId.equals(toUserId)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT, "자기 자신에게는 귓속말을 보낼 수 없습니다");
         }
-        // 섬 번호는 본문으로 받지만, 둘 다 그 섬에 있는지 보므로 거짓으로 보내도 얻는 것이 없다 (WhisperSendRequest 설명).
         if (!worldFacade.isIn(fromUserId, islandId)) {
             throw new BusinessException(IslandErrorCode.NOT_ISLAND_MEMBER);
         }
+        // 보낸 사람을 확인한 바로 뒤에 센다 (전체 채팅과 같은 순서).
+        // 한도를 넘긴 사람에게는 받는 사람을 찾는 일조차 시키지 않는다.
+        rateLimiter.checkUser(RATE_LIMIT_NAME, fromUserId, rateLimits.chat());
+
         // 받는 사람이 그 섬에 없는 것과 아예 없는 회원인 것을 같은 코드로 답한다.
         // 나눠서 답하면 toUserId를 하나씩 넣어 보며 누가 어느 섬에 있는지 알아낼 수 있다.
         if (!worldFacade.isIn(toUserId, islandId)) {
             throw new BusinessException(CommonErrorCode.NOT_FOUND, "받는 사람이 이 섬에 없습니다");
         }
-
-        rateLimiter.checkUser(RATE_LIMIT_NAME, fromUserId, rateLimits.chat());
 
         User sender = chatUserRepository
                 .findById(fromUserId)
@@ -74,6 +75,7 @@ public class WhisperService {
                 bannedWordFilter.mask(request.content().strip()),
                 appTime.now());
 
+        // 보낸 사람에게는 돌려주지 않는다. 저장하지 않으므로 화면이 자기가 친 글을 그대로 띄우면 된다.
         messagingTemplate.convertAndSendToUser(String.valueOf(toUserId), DESTINATION, event);
     }
 }
