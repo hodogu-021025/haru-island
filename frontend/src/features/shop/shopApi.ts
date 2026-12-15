@@ -22,9 +22,14 @@ export type LedgerEntry = {
   createdAt: string
 }
 
+export type ChargePackage = { id: number; name: string; currencyAmount: number; price: number }
+
 export type Wallet = { balance: number; recentEntries: LedgerEntry[] }
 
 export const shopApi = {
+  async packages() {
+    return (await apiClient.get<{ items: ChargePackage[] }>('/shop/packages')).data.items
+  },
   async wallet() {
     return (await apiClient.get<Wallet>('/me/wallet')).data
   },

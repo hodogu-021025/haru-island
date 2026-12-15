@@ -4,12 +4,10 @@ import styles from './MemberShop.module.css'
 
 export function ShopDialog({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const closeButton = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     const element = dialog.current
     element?.showModal()
-    closeButton.current?.focus()
     return () => element?.close()
   }, [])
 
@@ -23,11 +21,6 @@ export function ShopDialog({ onClose, children }: { onClose: () => void; childre
         onClose()
       }}
     >
-      <div className={styles.dialogBar}>
-        <button ref={closeButton} type="button" onClick={onClose}>
-          닫기
-        </button>
-      </div>
       {children}
     </dialog>,
     document.body,
