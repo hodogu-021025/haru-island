@@ -65,7 +65,7 @@ export function ShopPanel({
     confirmationPanel.current = element
     element?.focus()
   }, [])
-  const purchaseTrigger = useRef<HTMLButtonElement>(null)
+  const shop = useRef<HTMLElement>(null)
   const itemsTab = useRef<HTMLButtonElement>(null)
   const purchase = useMutation({
     mutationKey: purchaseKey,
@@ -88,6 +88,7 @@ export function ShopPanel({
   })
   const changeTab = (next: typeof tab) => {
     setTab(next)
+    setPurchasedName('')
     setSelected(undefined)
     purchase.reset()
   }
@@ -140,9 +141,10 @@ export function ShopPanel({
           disabled={purchasePending}
           onClick={() => {
             setSelected(undefined)
-            const target = purchaseTrigger.current?.isConnected
-              ? purchaseTrigger.current
-              : itemsTab.current
+            const target =
+              shop.current?.querySelector<HTMLButtonElement>(
+                `[data-purchase-item="${selected.id}"]`,
+              ) ?? itemsTab.current
             target?.focus()
           }}
         >
@@ -170,7 +172,7 @@ export function ShopPanel({
   )
 
   return (
-    <section className={styles.shop} aria-label="상점">
+    <section ref={shop} className={styles.shop} aria-label="상점">
       <header className={styles.header}>
         <div className={styles.shopTitle}>
           {(charging || onClose) && (
@@ -302,8 +304,8 @@ export function ShopPanel({
                             className={styles.purchaseButton}
                             aria-label={`${item.name} 구매하기 · 조개 ${number.format(item.price)}개`}
                             disabled={purchasePending}
-                            onClick={(event) => {
-                              purchaseTrigger.current = event.currentTarget
+                            data-purchase-item={item.id}
+                            onClick={() => {
                               setPurchasedName('')
                               purchase.reset()
                               setSelected(item)
@@ -348,6 +350,7 @@ export function ShopPanel({
           )}
           {tab === 'history' && (
             <section aria-label="재화 내역">
+              <p>최근 20개 내역</p>
               {wallet.isPending && <HaruLoader label="재화 내역을 불러오는 중" />}
               {wallet.isSuccess && wallet.data.recentEntries.length === 0 && (
                 <p>아직 재화 내역이 없어요.</p>
