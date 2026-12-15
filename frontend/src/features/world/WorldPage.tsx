@@ -10,6 +10,7 @@ import {
   useIsland,
 } from '@/features/island'
 import { MemberShop, ShopDialog, type IslandThemeControl } from '@/features/shop'
+import { useStompStatus } from '@/shared/ws'
 import { HaruLoader } from '@/shared/ui'
 import { AvatarPicker } from './AvatarPicker'
 import { RailItem } from './RailItem'
@@ -85,9 +86,11 @@ export function WorldPage() {
   useNotifications()
   const memberNames = useMemberNames(island.islandId)
   // 섬 테마: 입장 스냅샷을 받은 뒤에는 실시간 값(스냅샷·THEME), 그 전에는 섬 목록의 값. 섬 번호가 다르면 앞 섬의 값이라 쓰지 않는다.
+  // 연결이 끊긴 동안에도 섬 목록의 값을 쓴다: 그동안은 THEME을 받지 못해, 내가 방금 적용한 테마가 화면에 반영되지 않는다.
   const liveTheme = useRemoteStore((state) => state.theme)
+  const realtimeConnected = useStompStatus((state) => state.status === 'connected')
   const theme =
-    liveTheme && liveTheme.islandId === island.islandId
+    realtimeConnected && liveTheme && liveTheme.islandId === island.islandId
       ? liveTheme.name
       : (island.current?.theme ?? null)
   // 내 정보를 받는 중이면 undefined: 그동안은 처음 자리를 정하지 않고 좌표도 보내지 않는다.
