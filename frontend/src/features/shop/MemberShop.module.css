@@ -372,3 +372,7 @@
   color: #41566c;
   font-size: 14px;
 }
+
+.paymentAmount {
+  text-align: end;
+}

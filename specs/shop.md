@@ -57,7 +57,7 @@
   - 조회한 결제의 주문 번호가 이 주문과 다르면(다른 주문의 결제 키를 보낸 경우) 결과를 모르는 것으로 봅니다. 그 결제가 거절된 것이지 이 주문이 거절된 것은 아니라서, 주문을 FAILED로 바꾸지 않고 READY로 둡니다.
   - 승인 대기 중 회원 탈퇴로 지갑이 없어졌으면 재화를 지급하지 않고 주문을 `CANCEL_REQUIRED`로 남깁니다. 응답은 취소 확인이 필요한 502입니다. 운영자는 관리자 결제 목록에서 상태를 골라 주문 번호로 토스에서 승인 여부와 취소를 확인합니다. 취소를 자동으로 요청하거나 주문에 반영하는 흐름은 별도로 다룹니다.
   - **결제 수단은 카드(간편결제 포함)만** 엽니다. 가상계좌는 입금 전까지 토스 상태가 `WAITING_FOR_DEPOSIT`이라 승인 시점에 재화를 넣을 수 없고, 입금 알림(웹훅)도 받지 않기 때문입니다.
-- **내 결제 내역** (`GET /api/payments/me`): `{ items: [{ orderId, packageName, amount, currencyAmount, status, approvedAt, canceledAt, createdAt }] }`, 최근 50개, 최신순. 결제창만 열고 끝낸 READY 주문은 빼고 보여 줍니다.
+- **내 결제 내역** (`GET /api/payments/me`): `{ items: [{ orderId, packageName, amount, currencyAmount, status, approvedAt, canceledAt, createdAt }] }`, 최근 50개, 최신순. 결제창만 열고 끝낸 READY 주문은 빼고 보여 줍니다. 상점의 [결제 내역]에서 상품명, 원화 결제 금액, 상태와 날짜를 확인합니다.
 
 ## 아이템 구매 (재화 사용)
 

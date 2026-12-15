@@ -26,6 +26,17 @@ export type ChargePackage = { id: number; name: string; currencyAmount: number; 
 
 export type Wallet = { balance: number; recentEntries: LedgerEntry[] }
 
+export type MemberPayment = {
+  orderId: string
+  packageName: string
+  amount: number
+  currencyAmount: number
+  status: string
+  approvedAt: string | null
+  canceledAt: string | null
+  createdAt: string
+}
+
 export const shopApi = {
   async createOrder(packageId: number, signal: AbortSignal) {
     return (
@@ -49,6 +60,9 @@ export const shopApi = {
   },
   async packages() {
     return (await apiClient.get<{ items: ChargePackage[] }>('/shop/packages')).data.items
+  },
+  async listPayments(signal: AbortSignal) {
+    return (await apiClient.get<{ items: MemberPayment[] }>('/payments/me', { signal })).data.items
   },
   async wallet() {
     return (await apiClient.get<Wallet>('/me/wallet')).data
