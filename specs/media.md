@@ -32,8 +32,15 @@
 
 <a id="lv-token"></a>
 ## 토큰 발급 (Spring Boot)
-- LiveKit 서버 SDK로 발급합니다. `identity`는 `userId`, 방 이름과 권한(발행·구독)을 담고, 유효기간은 짧게 둡니다.
-- 열린 공간 방 토큰은 `POST /api/livekit/islands/{islandId}/token`으로 받습니다. 서버는 요청한 사람이 **지금 그 섬에 들어가 있을 때만**([섬 입장](island.md#island-enter)) 발급합니다. 방 이름을 프론트가 정하게 두면 남의 섬 방 토큰을 받을 수 있으므로, 방 이름은 서버가 `islandId`로 만듭니다.
+- 토큰은 LiveKit 서버 SDK(`AccessToken.toJwt()`)와 같은 모양의 JWT를 **로그인 토큰과 같은 jjwt로** 만듭니다 (`media/service/LiveKitTokenIssuer`). SDK는 쓰지 않습니다: SDK가 끌어오는 okhttp 5가 Gemini 클라이언트가 쓰는 okhttp 4를 바꾸고, 필요한 것은 토큰 하나와 내보내기 요청 하나뿐이기 때문입니다.
+  - HS256, API Secret으로 서명. `iss` = API Key, `sub` = `userId`(글자), `exp` = 발급 + 10분(`app.livekit.token-ttl`), `video` = `{ room, roomJoin: true, canPublish: true, canSubscribe: true }`
+  - `nbf`는 넣지 않습니다 (SDK 기본값과 같음). 우리 서버 시계가 LiveKit보다 조금 빠르면 막 만든 토큰이 "아직 유효하지 않음"으로 거부될 수 있습니다.
+  - 유효기간은 방에 들어갈 때만 확인하므로, 이미 들어간 사람은 10분이 지나도 끊기지 않습니다. 다시 들어갈 때는 토큰을 새로 받습니다.
+- 열린 공간 방 토큰은 `POST /api/livekit/islands/{islandId}/token`으로 받습니다. 응답은 `{ url, token, roomName }`이고, 저장하는 것이 없어 200입니다.
+  - 서버는 요청한 사람이 **지금 그 섬에 들어가 있을 때만**([섬 입장](island.md#island-enter), `WorldFacade.isIn`) 발급합니다. 아니면 섬 멤버여도 403 `NOT_ISLAND_MEMBER`입니다 (지금 들어가 있지 않은 섬으로 채팅 보내기와 같은 기준). 프론트는 섬 입장 스냅샷을 받은 뒤에 요청합니다.
+  - 방 이름은 서버가 `island-{islandId}`로 만듭니다. 프론트가 정하게 두면 남의 섬 방 토큰을 받을 수 있습니다.
+  - LiveKit 주소·키·비밀값 중 하나라도 없거나 비밀값이 32바이트보다 짧으면 앱은 뜨고, 이 요청만 섬을 보기 전에 503 `MEDIA_UNAVAILABLE`입니다. 프론트는 음성·화상 버튼만 끄고 섬은 그대로 씁니다. 음성·화상을 시험하지 않는 팀원은 비워 두면 됩니다 (`.env.example`).
+  - LiveKit Cloud 무료 플랜은 한도(한 달 참가 5,000분, 동시 100명, 한 계정의 무료 프로젝트 전체가 나눠 씀)를 넘으면 LiveKit이 새 접속을 거부합니다. 이때는 토큰 발급은 되고 접속에서 실패하므로, 프론트는 접속 실패도 같은 안내로 처리합니다.
 - **서버가 WebSocket을 닫는 모든 경우에 LiveKit 방에서도 내보냅니다.** 정지, 강제 로그아웃, 강제 접속 종료, 섬에서 나감·내보내짐, 탈퇴 때 WebSocket만 닫으면 이미 받은 LiveKit 토큰으로 음성 방에 계속 남아 있을 수 있습니다. [퇴장 확정 처리](world.md#presence) 한 곳에서 `removeParticipant`까지 함께 부릅니다.
 - LiveKit API Key / Secret은 저장소에 올리지 않고 환경변수로 관리합니다.
 
