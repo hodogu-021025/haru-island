@@ -72,6 +72,7 @@
 
 - 다른 섬의 일정 번호로 수정·삭제하면 `404 NOT_FOUND`, 그 섬의 멤버가 아니면 `403 NOT_ISLAND_MEMBER`입니다.
 - 조회 기간은 `to`가 `from`보다 늦고 62일 이하여야 하며, 아니면 `400 INVALID_INPUT`입니다.
+- 일정 만들기는 한 사람이 1분에 30번까지이고, 넘으면 `429 TOO_MANY_REQUESTS`입니다 ([호출 횟수 제한](rate-limit.md)). 한 섬원이 일정을 쏟아 내 섬 전체의 실시간 알림과 캘린더 조회를 무겁게 하지 않게 합니다.
 
 ## 실시간 갱신
 1. 누군가 일정을 추가/수정/삭제 → REST `POST / PATCH / DELETE /api/islands/{islandId}/schedules`
