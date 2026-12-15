@@ -197,6 +197,7 @@ export function ShopPanel({
               className={styles.backButton}
               aria-label={charging ? '상점으로 돌아가기' : '섬으로 돌아가기'}
               title={charging ? '상점으로 돌아가기' : '섬으로 돌아가기'}
+              disabled={purchasePending}
               onClick={() => {
                 if (charging) {
                   setCharging(false)

@@ -14,6 +14,8 @@ import com.haruisland.calendar.repository.TripRepository;
 import com.haruisland.calendar.service.CalendarChangePublisher.CalendarChangedEvent;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
+import com.haruisland.common.ratelimit.RateLimitProperties;
+import com.haruisland.common.ratelimit.RateLimiter;
 import com.haruisland.island.IslandFacade;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
@@ -46,6 +48,8 @@ public class TripService {
     private final IslandFacade islandFacade;
     private final EntityManager entityManager;
     private final ApplicationEventPublisher events;
+    private final RateLimiter rateLimiter;
+    private final RateLimitProperties rateLimits;
 
     /** 기간과 겹치는 여행 (캘린더 띠). 장소는 담지 않는다. */
     @Transactional(readOnly = true)
@@ -63,6 +67,8 @@ public class TripService {
     public TripResponse create(Long islandId, Long userId, TripRequest request) {
         islandFacade.requireMember(islandId, userId);
         validatePeriod(request.startDate(), request.endDate());
+        // 실제로 만들 수 있을 때만 센다 (일정 만들기와 같음).
+        rateLimiter.checkUser("trip-create", userId, rateLimits.tripCreate());
         // 만든 사람은 로그인한 사람이다. 회원 조회는 로그인 기능의 일이라 id로 참조만 만든다 (users 외래 키가 존재를 보장).
         User author = entityManager.getReference(User.class, userId);
         Trip trip = Trip.plan(islandId, author, request.title(), request.startDate(), request.endDate());

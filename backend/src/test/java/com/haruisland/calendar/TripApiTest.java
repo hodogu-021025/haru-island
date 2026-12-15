@@ -14,12 +14,14 @@ import com.haruisland.calendar.service.ScheduleService;
 import com.haruisland.common.security.AuthUser;
 import com.haruisland.common.security.Role;
 import com.haruisland.support.IntegrationTest;
+import com.haruisland.support.RateLimitReset;
 import com.jayway.jsonpath.JsonPath;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -54,11 +56,16 @@ class TripApiTest {
     @Autowired
     JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    StringRedisTemplate redisTemplate;
+
     long islandId;
     String base;
 
     @BeforeEach
     void createIsland() {
+        // 같은 회원으로 여러 번 만드는 테스트가 모여도 호출 횟수 한도에 걸리지 않게, 지난 테스트의 횟수를 지운다.
+        RateLimitReset.clear(redisTemplate, "trip-create");
         insertUser(OWNER, "섬장");
         insertUser(MEMBER, "섬원");
         insertUser(OTHER, "다른섬원");

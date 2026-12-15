@@ -3,6 +3,7 @@ import type { Schedule } from './api'
 import { addDays, formatDate } from './scheduleForm'
 import styles from './UpcomingSchedules.module.css'
 import { toDateString } from '@/shared/lib'
+import { HaruLoader } from '@/shared/ui'
 
 /** 오늘부터 며칠 앞까지 보여 줄지 */
 export const UPCOMING_DAYS = 14
@@ -113,7 +114,7 @@ export function UpcomingSchedules({
       {loadFailed ? (
         <p className={styles.empty}>일정을 불러오지 못했어요.</p>
       ) : !schedules ? (
-        <p className={styles.empty}>불러오는 중…</p>
+        <HaruLoader label="다가오는 일정을 불러오는 중" />
       ) : groups.length === 0 ? (
         <p className={styles.empty}>앞으로 2주 동안 잡힌 일정이 없어요.</p>
       ) : (
