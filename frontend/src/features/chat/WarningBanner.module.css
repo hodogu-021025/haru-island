@@ -1,0 +1,68 @@
+/*
+ * 경고 배너. 섬 관리 창의 주의 색(--isle-amber 계열, IslandModal.module.css)과 같은 값을 쓴다.
+ * 놓을 자리(위치)는 잡지 않는다. 붙이는 쪽이 정한다.
+ */
+
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: min(480px, 100%);
+  padding: 12px 14px;
+  border: 1px solid #c47a26;
+  border-radius: 14px;
+  background: #fbf0e0;
+  color: #2b2925;
+  font-size: 0.9375rem;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  color: #8a5414;
+}
+
+.count {
+  font-weight: 400;
+}
+
+.reason {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
+
+.hint {
+  margin: 4px 0 0;
+  color: #6b665c;
+  font-size: 0.8125rem;
+}
+
+.error {
+  margin: 4px 0 0;
+  color: #b4463c;
+  font-size: 0.8125rem;
+}
+
+.confirmButton {
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 10px;
+  background: #c47a26;
+  color: #fff;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.confirmButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

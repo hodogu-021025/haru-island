@@ -54,3 +54,30 @@ export type ReportRequest = {
 export async function createReport(request: ReportRequest): Promise<void> {
   await apiClient.post('/reports', request)
 }
+
+/**
+ * 내가 받은 경고 (specs/admin.md "내 경고").
+ * 누가 신고했는지, 어느 신고 때문인지는 서버가 주지 않는다 (신고한 사람에게 되갚는 일을 막으려고).
+ */
+export type MyWarning = {
+  id: number
+  /** 관리자가 쓴 사유 */
+  reason: string
+  /** 확인한 시각 (ISO). 아직 확인하지 않았으면 null */
+  confirmedAt: string | null
+  /** ISO 시각 */
+  createdAt: string
+}
+
+/** 아직 확인하지 않은 내 경고, 최근 것부터. 배너가 이것을 띄운다. */
+export async function fetchUnconfirmedWarnings(): Promise<MyWarning[]> {
+  const { data } = await apiClient.get<{ items: MyWarning[] }>('/me/warnings', {
+    params: { unconfirmed: true },
+  })
+  return data.items
+}
+
+/** 경고를 확인한다. 경고가 없어지는 것은 아니고 배너만 사라진다. */
+export async function confirmWarning(id: number): Promise<void> {
+  await apiClient.post(`/me/warnings/${id}/confirm`)
+}
