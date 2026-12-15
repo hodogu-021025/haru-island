@@ -42,9 +42,11 @@ export function parseLocalChat(body: unknown): LocalChat | null {
  * 받을 사람은 서버가 고른다 (8m 안, specs/chat.md "근접 말풍선은 서버가 대상을 고릅니다"). 화면은 거리를 따지지 않고 온 것을 그대로 띄운다.
  * 저장하지 않는 메시지라 끊긴 사이에 온 것은 다시 받을 수 없고, 다시 받을 필요도 없다 (4초 뒤 사라지는 글이다).
  * 로그아웃(stopStomp)하면 구독이 지워지므로, 연결이 다시 시작되면(idle을 벗어나면) 다시 구독한다.
- * 화면을 떠나면 떠 있던 말풍선을 모두 지운다.
+ * 화면을 떠나거나 섬을 옮기면 떠 있던 말풍선을 모두 지운다 (앞 섬 사람의 말이 새 섬에 남지 않게).
+ *
+ * @param islandId 지금 들어가 있는 섬. 바뀌면 말풍선을 지운다
  */
-export function useLocalChat(): void {
+export function useLocalChat(islandId: number | null): void {
   const started = useStompStatus((state) => state.status !== 'idle')
 
   useEffect(() => {
@@ -55,7 +57,7 @@ export function useLocalChat(): void {
     })
   }, [started])
 
-  useEffect(() => clearBubbles, [])
+  useEffect(() => clearBubbles, [islandId])
 }
 
 /**

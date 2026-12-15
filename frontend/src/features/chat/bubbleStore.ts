@@ -52,7 +52,7 @@ export function showBubble(userId: number, text: string): void {
   )
 }
 
-/** 떠 있는 말풍선을 모두 지운다. 섬 화면을 떠날 때 부른다. */
+/** 떠 있는 말풍선을 모두 지운다. 섬 화면을 떠나거나 섬을 옮길 때 부른다. */
 export function clearBubbles(): void {
   for (const reserved of timers.values()) window.clearTimeout(reserved)
   timers.clear()

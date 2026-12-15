@@ -52,12 +52,12 @@ export function DevPage() {
  */
 function SignedInChat() {
   useRealtimeConnection()
-  useLocalChat()
   const myUserId = useMe().data?.id ?? null
   // 3D 화면과 같은 섬을 고른다: 초대받은 섬(MEMBER)이 있으면 그 섬, 없으면 내 섬 (world/currentIsland).
   const islands = useMyIslands().data
   const islandId =
     (islands?.find((island) => island.role === 'MEMBER') ?? islands?.[0])?.islandId ?? null
+  useLocalChat(islandId)
   const members = useIsland(islandId).data?.members ?? []
   const status = useStompStatus((state) => state.status)
   const connectionId = useStompStatus((state) =>

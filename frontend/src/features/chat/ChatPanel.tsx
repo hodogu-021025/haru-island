@@ -47,7 +47,7 @@ function parseErrorCode(body: unknown): string | null {
  *   저장하지 않는 메시지라 목록에는 남지 않고, 아바타 머리 위에만 뜬다 (useBubble).
  * - 보내지 못하면 "보내지 못했습니다"를 알린다 (specs/errors.md). 연결이 없을 때와 서버가 거부했을 때 모두. 안내는 다시 쓰기
  *   시작하면 지운다. [근처]로 보낸 말이 거부되면 이미 띄운 내 말풍선도 지운다 (다른 사람에게 간 것처럼 보이지 않게).
- * - 접어 둔(visible=false) 동안 온 메시지는 펼칠 때 맨 아래로 내린다 (맨 아래를 보고 있었으면).
+ * - 섬을 옮기면 쓰던 글과 안내를 비운다. 접어 둔(visible=false) 동안 온 메시지는 펼칠 때 맨 아래로 내린다 (맨 아래를 보고 있었으면).
  * - 너무 빨리 보내서 거부되면(TOO_MANY_REQUESTS) 10초 동안 입력을 잠갔다가 풀고, 안내도 그때 지운다.
  *   전체 채팅과 근접 말풍선은 서버에서 같은 한도를 나눠 쓴다.
  * - 맨 아래를 보고 있을 때만 새 메시지를 따라 내려간다. 위로 올려 읽는 중이면 그대로 둔다.
@@ -92,8 +92,21 @@ export function ChatPanel({
   const unlockTimerRef = useRef<number | null>(null)
   const wasLockedRef = useRef(false)
 
+  // 섬을 옮기면 쓰던 글과 안내를 비운다: 앞 섬에 쓰던 말이 새 섬으로 나가지 않게 한다. 10초 잠금은 서버가 사람 단위로 세므로 둔다.
+  const [shownIsland, setShownIsland] = useState(islandId)
+  if (shownIsland !== islandId) {
+    setShownIsland(islandId)
+    setDraft('')
+    setNotice(null)
+  }
+
   const items = messages.data
   const lastId = items?.[items.length - 1]?.id
+
+  // 새 섬의 목록은 맨 아래부터 따라간다. 앞 섬에서 위로 올려 읽던 상태가 남으면 새 섬 목록이 내려가지 않는다.
+  useEffect(() => {
+    stickRef.current = true
+  }, [islandId])
 
   useEffect(() => {
     const list = listRef.current
