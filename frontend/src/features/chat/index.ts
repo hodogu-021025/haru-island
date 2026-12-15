@@ -1,5 +1,5 @@
 /**
- * 채팅창, 말풍선, 신고, 경고 배너, 관리자 신고 화면.
+ * 채팅창, 말풍선, 신고, 경고 배너, 관리자 신고·채팅 관리 화면.
  *
  * 다른 기능은 이 파일이 내보낸 것만 쓴다 (import ... from '@/features/chat').
  * 이 폴더 안의 다른 파일을 밖에서 직접 가져오면 ESLint가 막는다.
@@ -14,7 +14,9 @@
  *
  * 관리자 화면에 붙이는 법 (features/admin/sections.tsx 의 element):
  * - [신고] 메뉴: <AdminReports />
+ * - [채팅 관리] 메뉴: <AdminChatManagement />
  */
+export { AdminChatManagement } from './AdminChatManagement'
 export { AdminReports } from './AdminReports'
 export { useBubble } from './bubbleStore'
 export { ChatPanel } from './ChatPanel'

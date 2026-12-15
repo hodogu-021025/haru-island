@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMe, useRealtimeConnection, useSession } from '@/features/auth'
 import { useIsland, useMyIslands } from '@/features/island'
 import { publish, useStompStatus } from '@/shared/ws'
+import { AdminChatManagement } from './AdminChatManagement'
 import { AdminReports } from './AdminReports'
 import { useBubble } from './bubbleStore'
 import { ChatPanel } from './ChatPanel'
@@ -110,6 +111,7 @@ function SignedInChat() {
         <>
           <h2>관리자 화면 (관리자 계정에만 보인다)</h2>
           <AdminReports />
+          <AdminChatManagement />
         </>
       )}
       {reportTarget !== null && (

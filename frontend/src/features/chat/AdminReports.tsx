@@ -9,6 +9,7 @@ import type {
 } from './adminApi'
 import { useAdminReports, useResolveReport } from './adminQueries'
 import type { ReportReason } from './api'
+import { BlindMessageButton } from './BlindMessageButton'
 import styles from './AdminScreens.module.css'
 
 /** 화면에 보이는 사유 이름 (specs/admin.md "신고 사유"). */
@@ -64,6 +65,7 @@ function resultMessage(id: number, result: ReportResolveResult): string {
  *
  * - 처음에는 미처리 신고만 보여 준다 (specs "미처리 먼저"). [전체]를 누르면 처리한 것도 본다.
  * - 메시지 신고는 신고하는 순간 복사해 둔 원문을 보여 준다. 원본이 지워지거나 가려져도 처리할 수 있다.
+ *   [이 메시지 가리기]도 여기 붙는다 (BlindMessageButton). 가리기는 신고 처리와 따로라, 처리 전에도 뒤에도 할 수 있다.
  * - 처리는 기각·경고·정지 중 하나이고 사유가 꼭 있어야 한다. 경고의 사유는 받는 사람에게 그대로 보인다.
  * - 처리 요청은 이 컴포넌트가 들고 있다. 처리된 신고는 미처리 목록에서 빠져 그 줄이 사라지는데,
  *   줄 안에서 요청을 들고 있으면 끝났을 때 결과를 알릴 곳이 없어진다.
@@ -136,6 +138,9 @@ export function AdminReports() {
         {items.map((report) => (
           <li key={report.id} className={styles.card}>
             <ReportSummary report={report} />
+            {report.targetType === 'CHAT_MESSAGE' && (
+              <BlindMessageButton messageId={report.targetId} label="이 메시지 가리기" />
+            )}
             {report.status === 'OPEN' && resolvingId !== report.id && (
               <button type="button" className={styles.button} onClick={() => start(report.id)}>
                 처리하기
@@ -193,7 +198,7 @@ function ReportSummary({ report }: { report: AdminReport }) {
           </div>
         ) : (
           <div>
-            <dt>신고된 메시지 (신고할 때 복사해 둔 원문)</dt>
+            <dt>신고된 메시지 {report.targetId}번 (신고할 때 복사해 둔 원문)</dt>
             <dd className={styles.quote}>{report.copiedContent}</dd>
           </div>
         )}
