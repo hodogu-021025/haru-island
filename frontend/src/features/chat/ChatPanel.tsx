@@ -64,6 +64,8 @@ export function ChatPanel({ islandId }: { islandId: number | null }) {
   const [notice, setNotice] = useState<string | null>(null)
   const [locked, setLocked] = useState(false)
   const lastSentAtRef = useRef(0)
+  // 잠기기 직전에 입력칸에 초점이 있었는지. 있었을 때만 풀릴 때 돌려준다.
+  const refocusOnUnlockRef = useRef(false)
   const listRef = useRef<HTMLOListElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const stickRef = useRef(true)
@@ -78,9 +80,27 @@ export function ChatPanel({ islandId }: { islandId: number | null }) {
     if (list && stickRef.current) list.scrollTop = list.scrollHeight
   }, [lastId])
 
-  // 잠겼던 입력칸은 초점을 잃는다. 풀리면 바로 이어 쓸 수 있게 초점을 돌려준다.
+  // 잠기면 입력칸이 꺼져 초점을 잃는다. 잠기기 전에 쓰고 있었으면 풀릴 때 돌려준다.
+  // 다만 잠긴 동안 키를 누르거나 화면을 눌렀으면(섬에서 걷기 등) 두어서, 걷던 키가 입력칸에 써지지 않게 한다. 걷는 동안에도 초점은
+  // 페이지 본문에 있어서 초점만으로는 가릴 수 없다.
   useEffect(() => {
-    if (!locked && wasLockedRef.current) inputRef.current?.focus()
+    if (!locked) return
+    const keepFocusWhereItIs = () => {
+      refocusOnUnlockRef.current = false
+    }
+    window.addEventListener('keydown', keepFocusWhereItIs)
+    window.addEventListener('pointerdown', keepFocusWhereItIs)
+    return () => {
+      window.removeEventListener('keydown', keepFocusWhereItIs)
+      window.removeEventListener('pointerdown', keepFocusWhereItIs)
+    }
+  }, [locked])
+
+  useEffect(() => {
+    if (!locked && wasLockedRef.current && refocusOnUnlockRef.current) {
+      const active = document.activeElement
+      if (active === null || active === document.body) inputRef.current?.focus()
+    }
     wasLockedRef.current = locked
   }, [locked])
 
@@ -104,6 +124,7 @@ export function ChatPanel({ islandId }: { islandId: number | null }) {
       }
       // 연달아 거부되면(한꺼번에 여러 개를 보냈을 때) 마지막 거부부터 다시 센다.
       setNotice(TOO_FAST)
+      refocusOnUnlockRef.current = document.activeElement === inputRef.current
       setLocked(true)
       if (unlockTimerRef.current !== null) window.clearTimeout(unlockTimerRef.current)
       unlockTimerRef.current = window.setTimeout(() => {
