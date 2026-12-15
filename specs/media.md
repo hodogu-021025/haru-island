@@ -41,7 +41,13 @@
   - 방 이름은 서버가 `island-{islandId}`로 만듭니다. 프론트가 정하게 두면 남의 섬 방 토큰을 받을 수 있습니다.
   - LiveKit 주소·키·비밀값 중 하나라도 없거나 비밀값이 32바이트보다 짧으면 앱은 뜨고, 이 요청만 섬을 보기 전에 503 `MEDIA_UNAVAILABLE`입니다. 프론트는 음성·화상 버튼만 끄고 섬은 그대로 씁니다. 음성·화상을 시험하지 않는 팀원은 비워 두면 됩니다 (`.env.example`).
   - LiveKit Cloud 무료 플랜은 한도(한 달 참가 5,000분, 동시 100명, 한 계정의 무료 프로젝트 전체가 나눠 씀)를 넘으면 LiveKit이 새 접속을 거부합니다. 이때는 토큰 발급은 되고 접속에서 실패하므로, 프론트는 접속 실패도 같은 안내로 처리합니다.
-- **서버가 WebSocket을 닫는 모든 경우에 LiveKit 방에서도 내보냅니다.** 정지, 강제 로그아웃, 강제 접속 종료, 섬에서 나감·내보내짐, 탈퇴 때 WebSocket만 닫으면 이미 받은 LiveKit 토큰으로 음성 방에 계속 남아 있을 수 있습니다. [퇴장 확정 처리](world.md#presence) 한 곳에서 `removeParticipant`까지 함께 부릅니다.
+- **섬에서 퇴장이 확정되면 그 섬의 LiveKit 방에서도 내보냅니다.** 정지, 강제 로그아웃, 강제 접속 종료, 섬에서 나감·내보내짐, 탈퇴 때 WebSocket만 닫으면 이미 받은 LiveKit 토큰으로 음성 방에 계속 남아 있을 수 있습니다.
+  - [퇴장 확정 처리](world.md#presence) 한 곳(서버가 닫음, 5초 퇴장 대기 끝, 다른 섬으로 옮김)에서 `IslandLeftEvent(userId, islandId)`를 내고, media가 받아 `island-{islandId}` 방에서 내보냅니다 (`media/service/IslandLeftListener`). 5초 안에 다시 붙으면 퇴장이 아니어서 내보내지 않습니다.
+  - 요청은 SDK의 `RoomServiceClient.removeParticipant`와 같습니다: `POST https://{LiveKit 호스트}/twirp/livekit.RoomService/RemoveParticipant`, 본문 `{ "room": "island-4", "identity": "7" }`, 헤더 `Authorization: Bearer {토큰}`. 토큰은 위와 같은 방식으로 만들되 `sub` 없이 `video` = `{ room, roomAdmin: true }`(그 방 하나의 관리 권한)입니다. 주소는 `LIVEKIT_URL`의 `wss://`를 `https://`로 바꿔 씁니다 (`media/client/LiveKitRoomClient`).
+  - 퇴장 이벤트는 접속자 목록의 잠금 안에서 오므로, 리스너는 이 기능의 작은 스레드(1~2개, 대기 100개)에 넘기기만 합니다. 그 자리에서 LiveKit 응답을 기다리면 모든 섬의 입장·이동이 멈춥니다. 대기가 가득 차면 버리고 WARN 로그를 남깁니다.
+  - 보내기 직전에 `WorldFacade.isIn`으로 그 사람이 그 섬에 다시 들어와 있는지 봅니다. 들어와 있으면 보내지 않습니다. 늦게 도착한 내보내기가 다시 들어와 새로 붙은 음성 연결을 끊지 않게 하려는 것입니다. 확인과 요청 사이의 아주 짧은 틈은 남습니다.
+  - 방에 없으면(404, 음성을 켜지 않은 사람이 대부분) 조용히 넘어가고, 그 밖의 실패·시간 초과(연결 3초, 응답 5초)는 WARN 로그만 남깁니다. 퇴장은 이미 끝났으므로 되돌리지 않습니다. LiveKit 설정이 없으면 아무것도 하지 않습니다.
+  - **남은 것**: 내보내도 손에 쥔 토큰(최대 10분)으로 바로 다시 들어오는 것은 막지 못합니다. 정지된 사람이 최대 10분 동안 음성 방에 다시 붙을 수 있는 틈입니다. LiveKit 요청의 `revokeTokenTs`(그 시각 전에 발급된 토큰 무효화)로 막을 수 있는지 확인한 뒤 따로 붙입니다. 프라이빗 존 방에서 내보내기는 존을 만들 때 같은 방식으로 붙입니다.
 - LiveKit API Key / Secret은 저장소에 올리지 않고 환경변수로 관리합니다.
 
 <a id="lv-ops"></a>
