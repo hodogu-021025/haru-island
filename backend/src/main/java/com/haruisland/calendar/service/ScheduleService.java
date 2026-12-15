@@ -11,6 +11,8 @@ import com.haruisland.calendar.repository.ScheduleRepository;
 import com.haruisland.calendar.service.CalendarChangePublisher.CalendarChangedEvent;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
+import com.haruisland.common.ratelimit.RateLimitProperties;
+import com.haruisland.common.ratelimit.RateLimiter;
 import com.haruisland.common.time.AppTime;
 import com.haruisland.island.IslandFacade;
 import jakarta.persistence.EntityManager;
@@ -46,6 +48,8 @@ public class ScheduleService {
     private final AppTime appTime;
     private final EntityManager entityManager;
     private final ApplicationEventPublisher events;
+    private final RateLimiter rateLimiter;
+    private final RateLimitProperties rateLimits;
 
     @Transactional(readOnly = true)
     public ScheduleListResponse list(Long islandId, Long userId, LocalDate from, LocalDate to) {
@@ -77,6 +81,8 @@ public class ScheduleService {
     public ScheduleResponse create(Long islandId, Long userId, ScheduleRequest request) {
         islandFacade.requireMember(islandId, userId);
         validatePeriod(request);
+        // 실제로 만들 수 있을 때만 센다: 섬원이 아니거나 입력이 틀린 요청까지 세면, 고쳐서 다시 보낸 정상 요청이 429를 받는다.
+        rateLimiter.checkUser("schedule-create", userId, rateLimits.scheduleCreate());
         // 작성자는 로그인한 사람이다. 회원 조회는 로그인 기능의 일이라, 여기서는 id로 참조만 만든다 (users 외래 키가 존재를 보장).
         User author = entityManager.getReference(User.class, userId);
         Schedule schedule = Boolean.TRUE.equals(request.allDay())
