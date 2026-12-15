@@ -13,6 +13,11 @@ app:
   toss:
     # 가짜 키. 토스를 부르는 부분은 테스트에서 @MockitoBean으로 바꾼다.
     secret-key: test_gsk_dummy
+  livekit:
+    # 가짜 주소와 키. 토큰을 만들기만 하고 LiveKit에는 접속하지 않는다. 비밀값은 HS256에 필요한 32바이트 이상.
+    url: wss://test.livekit.invalid
+    api-key: test-livekit-key
+    api-secret: test-livekit-secret-0123456789-abcdefghij
 
 spring:
   ai:

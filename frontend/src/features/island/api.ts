@@ -86,6 +86,14 @@ export async function fetchIsland(islandId: number): Promise<IslandDetail> {
   return data
 }
 
+/**
+ * 섬 테마 적용 (섬장만, 상점에서 산 테마만). itemId가 null이면 기본 테마로 되돌린다.
+ * 섬장이 아니면 403 NOT_ISLAND_OWNER, 갖지 않은 테마면 404 NOT_FOUND. 바뀌면 서버가 그 섬에 THEME을 보내 접속한 사람 화면이 바로 바뀐다.
+ */
+export async function applyIslandTheme(islandId: number, itemId: number | null): Promise<void> {
+  await apiClient.put(`/islands/${islandId}/theme`, { itemId })
+}
+
 export async function leaveIsland(islandId: number): Promise<void> {
   await apiClient.delete(`/islands/${islandId}/members/me`)
 }

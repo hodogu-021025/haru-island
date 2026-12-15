@@ -13,4 +13,6 @@ export { InviteCountBadge } from './InviteCountBadge'
 export { InviteLinkPage } from './InviteLinkPage'
 /** 섬 목록(섬 입장 전에 섬 번호를 알 때)과 섬 정보·멤버(3D가 다른 사람 아바타의 이름표에 멤버 닉네임을 씀) */
 export { useMyIslands, useIsland, islandKeys } from './queries'
+/** 섬 테마 적용 (섬장만). 상점의 보유 아이템에서 산 테마를 내 섬에 적용할 때 섬 화면이 상점에 넘겨 준다. */
+export { useApplyIslandTheme } from './queries'
 export type { MyIsland, IslandRole } from './api'
