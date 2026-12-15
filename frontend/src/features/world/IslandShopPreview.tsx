@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ShopDialog, ShopPreview } from '@/features/shop'
+import { ShopPreview } from '@/features/shop'
 import { IslandShopButton } from './IslandShopButton'
 import styles from './WorldPage.module.css'
 
@@ -21,12 +21,7 @@ export function IslandShopPreview({ scenario }: { scenario: string | null }) {
           }}
         />
       </div>
-      <ShopPreview
-        scenario={scenario}
-        render={(panel) =>
-          open ? <ShopDialog onClose={() => setOpen(false)}>{panel}</ShopDialog> : null
-        }
-      />
+      <ShopPreview scenario={scenario} dialog={{ open, onClose: () => setOpen(false) }} />
     </>
   )
 }

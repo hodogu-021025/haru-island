@@ -174,6 +174,41 @@ public class IslandPresence {
         }
     }
 
+    /**
+     * 그 섬에서 그 사람으로부터 땅 위 거리(x·z)가 반경 이하인 사람들. 근접 말풍선을 받을 사람을 고를 때 쓴다.
+     *
+     * <ul>
+     *   <li>그 사람 자신은 넣지 않는다.
+     *   <li>그 사람이 그 섬에 없거나, 들어온 뒤 첫 위치를 아직 보내지 않아 서버가 위치를 모르면 빈 목록이다.
+     *   <li>첫 위치를 아직 보내지 않은 다른 사람도 넣지 않는다. 반경 밖일 수도 있는 사람에게 보내지 않으려는 것이다.
+     *   <li>연결이 끊겨 퇴장 대기 중(5초 안)인 사람도 넣는다. {@link #isIn}과 같은 기준이다.
+     * </ul>
+     *
+     * @param radiusMeters 이 거리까지 넣는다 (같으면 넣음)
+     */
+    public List<Long> nearby(Long userId, Long islandId, double radiusMeters) {
+        synchronized (this) {
+            Present me = present.get(userId);
+            if (me == null || !me.islandId().equals(islandId) || me.pose() == null) {
+                return List.of();
+            }
+            double limit = radiusMeters * radiusMeters;
+            return present.entrySet().stream()
+                    .filter(entry -> !entry.getKey().equals(userId))
+                    .filter(entry -> entry.getValue().islandId().equals(islandId))
+                    .filter(entry -> entry.getValue().pose() != null)
+                    .filter(entry -> squaredDistance(me.pose(), entry.getValue().pose()) <= limit)
+                    .map(Map.Entry::getKey)
+                    .toList();
+        }
+    }
+
+    private static double squaredDistance(Pose a, Pose b) {
+        double dx = a.x() - b.x();
+        double dz = a.z() - b.z();
+        return dx * dx + dz * dz;
+    }
+
     /** 연결이 끊겼다. 섬에 들어가 있었으면 5초 뒤 퇴장시킨다. 이미 기다리는 중이면 처음부터 다시 센다. */
     public void startLeaveTimer(Long userId) {
         synchronized (this) {
