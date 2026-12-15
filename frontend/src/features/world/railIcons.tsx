@@ -65,6 +65,19 @@ export function ShopIcon() {
   )
 }
 
+/** 섬 채팅: 말풍선 */
+export function ChatIcon() {
+  return (
+    <Icon>
+      <path
+        d="M5.5 5h13A2.5 2.5 0 0 1 21 7.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 3.5V17h-1A2.5 2.5 0 0 1 3 14.5v-7A2.5 2.5 0 0 1 5.5 5Z"
+        {...stroke}
+      />
+      <path d="M7.5 10h9M7.5 13h6" {...stroke} />
+    </Icon>
+  )
+}
+
 /** 관리자 화면: 방패 */
 export function AdminIcon() {
   return (

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { MemberInquiryModal, MemberNoticeModal, MemberSupportMenu } from '@/features/admin'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
+import { ChatPanel, useLocalChat } from '@/features/chat'
 import {
   InviteCountBadge,
   IslandModal,
@@ -15,7 +16,7 @@ import { useStompStatus } from '@/shared/ws'
 import { HaruLoader } from '@/shared/ui'
 import { AvatarPicker } from './AvatarPicker'
 import { RailItem } from './RailItem'
-import { AdminIcon, CalendarIcon, IslandIcon, LogoutIcon } from './railIcons'
+import { AdminIcon, CalendarIcon, ChatIcon, IslandIcon, LogoutIcon } from './railIcons'
 import { useServerLook } from './avatar/useServerLook'
 import { useLookStore, type LookChange } from './avatar/lookStore'
 import { useCurrentIsland } from './currentIsland'
@@ -84,6 +85,8 @@ export function WorldPage() {
     [queryClient],
   )
   useIslandSync(island.islandId, loseIsland)
+  // 가까운 사람의 말풍선은 채팅창을 접어 두어도 받는다.
+  useLocalChat(island.islandId)
   useNotifications()
   const memberNames = useMemberNames(island.islandId)
   // 섬 테마: 입장 스냅샷을 받은 뒤에는 실시간 값(스냅샷·THEME), 그 전에는 섬 목록의 값. 섬 번호가 다르면 앞 섬의 값이라 쓰지 않는다.
@@ -194,6 +197,8 @@ export function WorldPage() {
   )
   const nearSensor = useInteractionStore((state) => state.nearby !== null)
   const [joystickUsed, setJoystickUsed] = useState(readJoystickUsed)
+  // 채팅창: 마우스가 있는 화면에서는 펼친 채로, 휴대폰처럼 좁거나 터치뿐인 화면에서는 접은 채로 시작한다 (섬을 가리지 않게).
+  const [chatOpen, setChatOpen] = useState(readChatOpenAtStart)
   const markJoystickUsed = useCallback(() => {
     setJoystickUsed(true)
     rememberJoystickUsed()
@@ -234,10 +239,11 @@ export function WorldPage() {
   const error = logoutError ?? server.error ?? islandError
 
   return (
-    <main className={styles.page}>
+    <main className={styles.page} data-chat-open={chatOpen && island.islandId !== null}>
       <IslandScene
         look={look}
         nickname={nickname}
+        myUserId={me?.id ?? null}
         memberNames={memberNames}
         spawn={spawn}
         theme={theme}
@@ -260,6 +266,19 @@ export function WorldPage() {
             aria-label="캘린더"
           >
             <CalendarIcon />
+          </button>
+        </RailItem>
+        <RailItem label="섬 채팅">
+          <button
+            type="button"
+            className={styles.railButton}
+            onClick={() => setChatOpen((open) => !open)}
+            disabled={island.islandId === null}
+            aria-label="섬 채팅"
+            aria-expanded={chatOpen}
+            aria-controls="island-chat"
+          >
+            <ChatIcon />
           </button>
         </RailItem>
         <RailItem label="섬 관리">
@@ -334,6 +353,15 @@ export function WorldPage() {
           </button>
         </RailItem>
       </div>
+      {/*
+        접어도 붙여 둔다(hidden): 보낸 직후 접어도 거부 안내와 10초 잠금을 놓치지 않고, 쓰던 글과 읽던 자리도 남는다.
+        창이 떠 있는 동안에는 뒤의 다른 버튼처럼 inert로 막는다.
+      */}
+      {island.islandId !== null && (
+        <div id="island-chat" className={styles.chat} hidden={!chatOpen} inert={windowOpen}>
+          <ChatPanel islandId={island.islandId} className={styles.chatPanel} visible={chatOpen} />
+        </div>
+      )}
       <div className={styles.status}>
         <p className={styles.hint}>WASD 또는 방향키로 이동</p>
         {/* 섬이 둘일 때만 지금 섬을 알려 준다. [섬 이동]을 눌러도 초점은 버튼에 남아서, 바뀐 섬을 화면 낭독기가 읽게 한다. */}
@@ -386,6 +414,11 @@ export function WorldPage() {
       )}
     </main>
   )
+}
+
+/** 채팅창을 펼친 채로 시작할지. 마우스가 있고 넓은 화면이면 펼치고, 휴대폰처럼 좁거나 터치뿐이면 접는다. */
+function readChatOpenAtStart(): boolean {
+  return window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 720px)').matches
 }
 
 /** 터치 조이스틱을 한 번이라도 썼는지 이 브라우저에 기억하는 키. 쓰고 나면 "화면을 끌어서 움직여요"를 다시 띄우지 않는다. */
