@@ -105,6 +105,22 @@ class BannedWordFilterTest {
         assertThat(filter.mask("bad ugly")).isEqualTo("bad ***");
     }
 
+    @Test
+    @DisplayName("contains: 금칙어가 낱말 안에 끼어 있어도, 대소문자가 달라도 찾는다")
+    void containsFindsWordAnywhere() {
+        BannedWordFilter filter = filterWith("bad", "바보");
+
+        assertThat(filter.contains("SuperBadGuy")).isTrue();
+        assertThat(filter.contains("왕바보1")).isTrue();
+    }
+
+    @Test
+    @DisplayName("contains: 금칙어가 없거나 등록된 금칙어가 하나도 없으면 거짓이다")
+    void containsIsFalseForCleanContent() {
+        assertThat(filterWith("bad").contains("하루섬지기")).isFalse();
+        assertThat(filterWith().contains("bad")).isFalse();
+    }
+
     private BannedWordFilter filterWith(String... words) {
         given(repository.findAllByOrderByWordAsc())
                 .willReturn(Stream.of(words)
