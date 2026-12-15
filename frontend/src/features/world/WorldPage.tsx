@@ -2,8 +2,14 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MemberInquiryModal, MemberNoticeModal, MemberSupportMenu } from '@/features/admin'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
-import { InviteCountBadge, IslandModal, islandKeys, useIsland } from '@/features/island'
-import { MemberShop, ShopDialog } from '@/features/shop'
+import {
+  InviteCountBadge,
+  IslandModal,
+  islandKeys,
+  useApplyIslandTheme,
+  useIsland,
+} from '@/features/island'
+import { MemberShop, ShopDialog, type IslandThemeControl } from '@/features/shop'
 import { HaruLoader } from '@/shared/ui'
 import { AvatarPicker } from './AvatarPicker'
 import { RailItem } from './RailItem'
@@ -89,6 +95,21 @@ export function WorldPage() {
   // 섬이 둘이면 다른 섬의 멤버 목록도 미리 받아 둔다. [섬 이동] 뒤 사람들은 실시간으로 바로 오는데 목록을 그때 받으면, 받는 동안
   // 이름표 없이 보이고 처음 자리도 늦게 정해진다. 같은 캐시라 옮긴 뒤 useMemberNames·useSpawnPoint가 바로 쓴다.
   useIsland(island.other?.islandId ?? null)
+  // 상점에서 산 테마는 내 섬(내가 섬장인 섬)에만 적용한다. 초대받은 섬에 있을 때도 내 섬이 바뀐다.
+  const ownIsland = [island.current, island.other].find((item) => item?.role === 'OWNER') ?? null
+  const applyTheme = useApplyIslandTheme()
+  const applyThemeAsync = applyTheme.mutateAsync
+  const islandTheme = useMemo<IslandThemeControl | undefined>(
+    () =>
+      ownIsland
+        ? {
+            islandName: ownIsland.name,
+            appliedThemeCode: ownIsland.theme,
+            apply: (itemId) => applyThemeAsync({ islandId: ownIsland.islandId, itemId }),
+          }
+        : undefined,
+    [ownIsland, applyThemeAsync],
+  )
   const [openWindow, setOpenWindow] = useState<OpenWindow | null>(null)
   const openCalendar = useCallback(
     (request: CalendarRequest = {}) => setOpenWindow({ kind: 'calendar', ...request }),
@@ -345,7 +366,7 @@ export function WorldPage() {
       <MemberInquiryModal open={openWindow?.kind === 'inquiries'} onClose={closeInquiries} />
       {openWindow?.kind === 'shop' && me && (
         <ShopDialog onClose={closeShop}>
-          <MemberShop userId={me.id} onClose={closeShop} />
+          <MemberShop userId={me.id} onClose={closeShop} islandTheme={islandTheme} />
         </ShopDialog>
       )}
     </main>
