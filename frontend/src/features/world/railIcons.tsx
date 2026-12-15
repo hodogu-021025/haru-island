@@ -65,7 +65,6 @@ export function ShopIcon() {
   )
 }
 
-/** 로그아웃: 문에서 나가는 화살표 */
 /** 관리자 화면: 방패 */
 export function AdminIcon() {
   return (
@@ -76,6 +75,7 @@ export function AdminIcon() {
   )
 }
 
+/** 로그아웃: 문에서 나가는 화살표 */
 export function LogoutIcon() {
   return (
     <Icon>
