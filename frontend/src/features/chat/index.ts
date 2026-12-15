@@ -12,4 +12,4 @@
 export { useBubble } from './bubbleStore'
 export { ChatPanel } from './ChatPanel'
 export { DevPage } from './DevPage'
-export { sendLocalChat, useLocalChat } from './useLocalChat'
+export { useLocalChat } from './useLocalChat'

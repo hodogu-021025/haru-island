@@ -6,7 +6,7 @@ import { clearBubbles, showBubble } from './bubbleStore'
 const LOCAL_CHAT_QUEUE = '/user/queue/chat/local'
 
 /** 받은 근접 말풍선 (서버의 LocalChatEvent). 이 주소로는 근접 말풍선만 와서 type이 없고, 저장하지 않아 id도 없다. */
-export type LocalChat = {
+type LocalChat = {
   fromUserId: number
   /** 탈퇴했으면 "탈퇴한 사용자" */
   fromNickname: string
@@ -17,7 +17,7 @@ export type LocalChat = {
 }
 
 /** 서버가 보낸 JSON에서 근접 말풍선을 꺼낸다. 모양이 틀리면 null (버린다). */
-export function parseLocalChat(body: unknown): LocalChat | null {
+function parseLocalChat(body: unknown): LocalChat | null {
   if (typeof body !== 'object' || body === null) return null
   const fields = body as Record<string, unknown>
   if (

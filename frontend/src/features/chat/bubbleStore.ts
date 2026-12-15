@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
 /** 말풍선을 띄워 두는 시간 (specs/chat.md "약 4초 동안만 마운트"). */
-export const BUBBLE_DURATION_MS = 4000
+const BUBBLE_DURATION_MS = 4000
 
 type BubbleState = {
   /** userId → 지금 떠 있는 말풍선의 글. 떠 있지 않으면 키가 없다 */

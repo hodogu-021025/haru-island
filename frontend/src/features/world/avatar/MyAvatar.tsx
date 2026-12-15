@@ -60,7 +60,7 @@ export function MyAvatar({
   const placedKeyRef = useRef<number | null>(null)
   const { model, play } = useCharacter(character)
   const headTop = useMemo(() => headTopOf(model, CHARACTER_SCALE), [model])
-  // 내가 [근처]로 보낸 말. 서버가 돌려주지 않아서 채팅창이 보내는 즉시 내 번호로 띄운다 (chat의 sendLocalChat).
+  // 내가 [근처]로 보낸 말. 서버가 돌려주지 않아서 채팅창이 보내는 즉시 내 번호로 띄운다.
   const bubble = useBubble(myUserId)
 
   // 우선순위 -1: 카메라(0)보다 먼저 움직여서 카메라가 이번 프레임 위치를 따라가게 한다. 같은 우선순위면 먼저 붙은 순서대로 도는데,
