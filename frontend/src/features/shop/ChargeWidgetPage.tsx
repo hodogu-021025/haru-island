@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import type { TossPaymentsWidgets } from '@tosspayments/tosspayments-sdk'
+import { HaruLoader } from '@/shared/ui'
 import { canOpenTestCheckout, testWidgetKey } from './checkout'
 import type { shopApi } from './shopApi'
 import styles from './MemberShop.module.css'
@@ -11,6 +12,7 @@ function widgetErrorCode(error: unknown) {
 }
 
 type Order = Awaited<ReturnType<typeof shopApi.createOrder>>
+const widgetTimeoutMs = 60_000
 const number = new Intl.NumberFormat('ko-KR')
 const sample = { orderId: 'preview', orderName: '조개 100개', amount: 1000, currencyAmount: 100 }
 
@@ -47,7 +49,7 @@ export function ChargeWidgetPage({ preview = false }: { preview?: boolean }) {
       setTimedOut(true)
       setLoading(false)
       setMessage('토스 결제수단을 불러오지 못했어요. 다시 불러와도 새 주문은 만들어지지 않아요.')
-    }, 15_000)
+    }, widgetTimeoutMs)
     current.signal.addEventListener('abort', () => window.clearTimeout(timeout), { once: true })
     run.current = current
     setLoading(true)
@@ -114,7 +116,11 @@ export function ChargeWidgetPage({ preview = false }: { preview?: boolean }) {
       })
     } catch (error) {
       const code = widgetErrorCode(error)
-      setMessage(`결제를 시작하지 못했어요.${code ? ` (${code})` : ''}`)
+      setMessage(
+        code === 'USER_CANCEL'
+          ? '결제를 취소했어요.'
+          : `결제를 시작하지 못했어요.${code ? ` (${code})` : ''}`,
+      )
     } finally {
       setPaying(false)
     }
@@ -172,7 +178,11 @@ export function ChargeWidgetPage({ preview = false }: { preview?: boolean }) {
               disabled={loading}
               onClick={() => void open()}
             >
-              {loading ? '결제수단 불러오는 중…' : '토스 테스트 결제창 열기'}
+              {loading ? (
+                <HaruLoader size="inline" tone="onColor" label="결제수단과 약관을 불러오는 중" />
+              ) : (
+                '토스 테스트 결제창 열기'
+              )}
             </button>
           )}
           <div id="toss-payment-methods" />
@@ -184,7 +194,11 @@ export function ChargeWidgetPage({ preview = false }: { preview?: boolean }) {
               disabled={paying}
               onClick={() => void pay()}
             >
-              {paying ? '결제 요청 중…' : '토스로 테스트 결제하기'}
+              {paying ? (
+                <HaruLoader size="inline" tone="onColor" label="결제 요청 중" />
+              ) : (
+                '토스로 테스트 결제하기'
+              )}
             </button>
           )}
         </>

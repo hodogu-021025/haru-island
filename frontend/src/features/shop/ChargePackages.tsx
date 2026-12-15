@@ -134,11 +134,13 @@ export function ChargePackages({
                 } else checkout.mutate(selected)
               }}
             >
-              {checkout.isPending
-                ? '결제창 여는 중…'
-                : userId === 'preview'
-                  ? '토스 결제창 미리보기'
-                  : '토스 테스트 결제'}
+              {checkout.isPending ? (
+                <HaruLoader size="inline" tone="onColor" label="결제 주문을 만드는 중" />
+              ) : userId === 'preview' ? (
+                '토스 결제창 미리보기'
+              ) : (
+                '토스 테스트 결제'
+              )}
             </button>
           ) : (
             <p>
