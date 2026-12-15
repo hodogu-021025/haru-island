@@ -108,9 +108,6 @@ function AdminLayout({
                       aria-current={section.key === current.key ? 'page' : undefined}
                     >
                       {section.label}
-                      {section.priority > 1 && (
-                        <span className={styles.navBadge}>{section.priority}순위</span>
-                      )}
                     </Link>
                   </li>
                 ))}

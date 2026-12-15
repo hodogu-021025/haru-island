@@ -94,13 +94,6 @@
   font-weight: 600;
 }
 
-.navBadge {
-  flex-shrink: 0;
-  font-size: 0.6875rem;
-  font-weight: 500;
-  color: #7b8794;
-}
-
 .homeLink {
   margin-left: 12px;
   color: #2f5d9e;
