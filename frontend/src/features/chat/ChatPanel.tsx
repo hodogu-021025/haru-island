@@ -4,6 +4,7 @@ import { publish, subscribe, useStompStatus } from '@/shared/ws'
 import type { ChatMessage } from './api'
 import { useChatMessages } from './queries'
 import { useChatLive } from './useChatLive'
+import { sendLocalChat } from './useLocalChat'
 import styles from './ChatPanel.module.css'
 
 /** 서버의 글자 수 제한과 같다 (ChatMessage.CONTENT_MAX_LENGTH). */
@@ -25,6 +26,9 @@ const SEND_FAILED = '보내지 못했습니다'
 const TOO_FAST = '너무 빨리 보내고 있습니다. 10초 뒤에 다시 쓸 수 있습니다'
 const TIME = new Intl.DateTimeFormat('ko-KR', { timeStyle: 'short' })
 
+/** 누구에게 보낼지. all은 섬 전체(저장됨), local은 가까이 있는 사람에게만 말풍선으로(저장 안 됨). */
+type SendMode = 'all' | 'local'
+
 /** `/user/queue/errors`의 에러 코드. 모양이 다르면 null. */
 function parseErrorCode(body: unknown): string | null {
   if (typeof body !== 'object' || body === null) return null
@@ -37,9 +41,12 @@ function parseErrorCode(body: unknown): string | null {
  *
  * - 기록(최근 50개)을 불러오고, 그 뒤로는 실시간으로 받는다 (useChatLive). 둘 다 같은 캐시라 화면은 구분하지 않는다.
  * - 내가 보낸 메시지도 서버가 섬 채널로 돌려준 것을 그린다. 보내자마자 미리 그리지 않는다 (금칙어가 ***로 바뀌어 온다).
+ * - 입력칸 왼쪽 버튼으로 [전체]와 [근처]를 오간다. [근처]는 가까이 있는 사람에게만 말풍선으로 보낸다 (sendLocalChat).
+ *   저장하지 않는 메시지라 목록에는 남지 않고, 아바타 머리 위에만 뜬다 (useBubble).
  * - 보내지 못하면 "보내지 못했습니다"만 알리고 화면은 그대로 둔다 (specs/errors.md). 연결이 없을 때와 서버가 거부했을 때 모두.
  *   안내는 다시 쓰기 시작하면 지운다.
  * - 너무 빨리 보내서 거부되면(TOO_MANY_REQUESTS) 10초 동안 입력을 잠갔다가 풀고, 안내도 그때 지운다.
+ *   전체 채팅과 근접 말풍선은 서버에서 같은 한도를 나눠 쓴다.
  * - 맨 아래를 보고 있을 때만 새 메시지를 따라 내려간다. 위로 올려 읽는 중이면 그대로 둔다.
  * - 입력칸에 쓰는 동안 아바타는 움직이지 않는다 (world의 isTyping이 입력칸의 키를 거른다).
  *
@@ -52,6 +59,7 @@ export function ChatPanel({ islandId }: { islandId: number | null }) {
   const started = useStompStatus((state) => state.status !== 'idle')
   const connected = useStompStatus((state) => state.status === 'connected')
   const [draft, setDraft] = useState('')
+  const [mode, setMode] = useState<SendMode>('all')
   const [notice, setNotice] = useState<string | null>(null)
   const [locked, setLocked] = useState(false)
   const lastSentAtRef = useRef(0)
@@ -119,8 +127,12 @@ export function ChatPanel({ islandId }: { islandId: number | null }) {
   const send = (event: FormEvent) => {
     event.preventDefault()
     const content = draft.trim()
-    if (content === '' || islandId === null || locked) return
-    if (!publish(`/app/island/${islandId}/chat`, { content })) {
+    if (content === '' || islandId === null || myUserId === null || locked) return
+    const sent =
+      mode === 'local'
+        ? sendLocalChat(islandId, myUserId, content)
+        : publish(`/app/island/${islandId}/chat`, { content })
+    if (!sent) {
       setNotice(SEND_FAILED)
       return
     }
@@ -130,7 +142,13 @@ export function ChatPanel({ islandId }: { islandId: number | null }) {
     setDraft('')
   }
 
-  const placeholder = locked ? '잠시 뒤에 쓸 수 있습니다' : connected ? '메시지 입력' : '연결 중…'
+  const placeholder = locked
+    ? '잠시 뒤에 쓸 수 있습니다'
+    : !connected
+      ? '연결 중…'
+      : mode === 'local'
+        ? '가까이 있는 사람에게'
+        : '메시지 입력'
 
   return (
     <section className={styles.panel} aria-label="섬 채팅">
@@ -148,6 +166,18 @@ export function ChatPanel({ islandId }: { islandId: number | null }) {
         </p>
       )}
       <form className={styles.form} onSubmit={send}>
+        <button
+          type="button"
+          className={styles.modeButton}
+          onClick={() => setMode(mode === 'all' ? 'local' : 'all')}
+          aria-label={
+            mode === 'all'
+              ? '지금 전체에게 보냄. 누르면 가까이 있는 사람에게만'
+              : '지금 가까이 있는 사람에게만 보냄. 누르면 전체에게'
+          }
+        >
+          {mode === 'all' ? '전체' : '근처'}
+        </button>
         <input
           ref={inputRef}
           className={styles.input}
@@ -155,7 +185,7 @@ export function ChatPanel({ islandId }: { islandId: number | null }) {
           onChange={(event) => changeDraft(event.target.value)}
           maxLength={MAX_LENGTH}
           placeholder={placeholder}
-          aria-label="채팅 메시지"
+          aria-label={mode === 'all' ? '채팅 메시지' : '근접 말풍선'}
           autoComplete="off"
           disabled={locked}
         />

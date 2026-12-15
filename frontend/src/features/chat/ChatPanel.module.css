@@ -104,3 +104,18 @@
   background: #f0f4f8;
   color: #7b8794;
 }
+
+.modeButton {
+  flex-shrink: 0;
+  padding: 8px 10px;
+  border: 1px solid #cbd2d9;
+  border-radius: 8px;
+  background: #fff;
+  color: #3e4c59;
+  font: inherit;
+  cursor: pointer;
+}
+
+.modeButton:hover {
+  background: #f0f4f8;
+}
