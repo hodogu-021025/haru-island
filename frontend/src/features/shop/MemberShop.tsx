@@ -7,9 +7,10 @@ import sunsetImage from './assets/sunset.jpg'
 import { shopApi, type ShopApi, type ShopItem, type Wallet } from './shopApi'
 import styles from './MemberShop.module.css'
 import { ChargePackages } from './ChargePackages'
+import { OwnedItems, type IslandThemeControl } from './OwnedItems'
+import { dateFormat, focusOnMount } from './shared'
 
 const number = new Intl.NumberFormat('ko-KR')
-const date = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium' })
 const themePreviews = new Map([
   ['sunset', { image: sunsetImage, description: '주황빛 하늘과 노을이 비치는 바다' }],
   ['night', { image: nightImage, description: '남색 하늘과 달빛이 비치는 바다' }],
@@ -23,22 +24,37 @@ const reasons: Record<string, string> = {
   ADMIN_REVOKE: '조개 회수',
 }
 
-function focusOnMount(element: HTMLElement | null) {
-  element?.focus()
-}
-
-export function MemberShop({ userId, onClose }: { userId: number; onClose: () => void }) {
-  return <ShopPanel key={userId} userId={userId} api={shopApi} onClose={onClose} />
+export function MemberShop({
+  userId,
+  onClose,
+  islandTheme,
+}: {
+  userId: number
+  onClose: () => void
+  islandTheme?: IslandThemeControl
+}) {
+  return (
+    <ShopPanel
+      key={userId}
+      userId={userId}
+      api={shopApi}
+      onClose={onClose}
+      islandTheme={islandTheme}
+    />
+  )
 }
 
 export function ShopPanel({
   userId,
   api,
   onClose,
+  islandTheme,
 }: {
   userId: number | 'preview'
   api: ShopApi
   onClose?: () => void
+  /** 넘기면 보유 아이템의 테마를 내 섬에 적용할 수 있다 */
+  islandTheme?: IslandThemeControl
 }) {
   const client = useQueryClient()
   const key = ['member-shop', userId] as const
@@ -336,14 +352,14 @@ export function ShopPanel({
                 </p>
               )}
               {owned.isSuccess && owned.data.length === 0 && <p>보유한 아이템이 없어요.</p>}
-              <ul className={styles.rows}>
-                {owned.data?.map((item) => (
-                  <li key={item.itemId}>
-                    <strong>{item.name}</strong>
-                    <span>{date.format(new Date(item.purchasedAt))} 구매</span>
-                  </li>
-                ))}
-              </ul>
+              {owned.isSuccess && (
+                <OwnedItems
+                  items={owned.data}
+                  islandTheme={islandTheme}
+                  disabled={purchasePending}
+                  onFailure={() => void owned.refetch()}
+                />
+              )}
             </section>
           )}
           {tab === 'history' && (
@@ -357,7 +373,7 @@ export function ShopPanel({
                   <li key={entry.id}>
                     <div>
                       <strong>{reasons[entry.reason] ?? '재화 변경'}</strong>
-                      <span>{date.format(new Date(entry.createdAt))}</span>
+                      <span>{dateFormat.format(new Date(entry.createdAt))}</span>
                     </div>
                     <strong data-credit={entry.amount > 0}>
                       {entry.amount > 0 && '+'}
