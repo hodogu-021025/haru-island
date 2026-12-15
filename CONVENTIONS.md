@@ -88,7 +88,7 @@ npm run typecheck && npm run lint
 | 대시보드 숫자 | donggu1121(섬 수), kpj9218(오늘 접속자), weenybeeny03(미처리 신고), Leedong77(미처리 문의), DOHYEON0330(AI 호출) | DOHYEON0330(대시보드) |
 | 섬 테마 | Leedong77(구매) → donggu1121(적용 API) | 팀장(3D에 색 입히기) |
 | 탈퇴 때 지우기 | donggu1121(내 섬), Leedong77(지갑·아이템), fhxjzk(하루 기록) | 팀장(탈퇴) |
-| 호출 횟수 제한 | donggu1121 | 팀장(로그인·가입), donggu1121(초대 링크), weenybeeny03(채팅·신고), DOHYEON0330(AI), Leedong77(문의) |
+| 호출 횟수 제한 | donggu1121 | 팀장(로그인·가입), donggu1121(초대 링크), weenybeeny03(채팅·신고), DOHYEON0330(AI), Leedong77(문의), fhxjzk(일정·여행 만들기) |
 
 <a id="integration"></a>
 ### 3D 연동 지점 (팀장)
