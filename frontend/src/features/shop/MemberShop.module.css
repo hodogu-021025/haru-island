@@ -171,6 +171,24 @@
   font-size: 0.875rem;
 }
 
+.ownedList:focus {
+  outline: none;
+}
+
+.ownedHint {
+  margin-top: 12px;
+  color: #52606d;
+  font-size: 0.875rem;
+}
+
+.appliedBadge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e3f4ec;
+  color: #17654d;
+  font-size: 0.875rem;
+}
+
 .rows [data-credit='true'] {
   color: #17654d;
 }
