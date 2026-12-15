@@ -68,6 +68,8 @@ export const UNAVAILABLE_NOTICE = '지금은 음성·화상을 쓸 수 없어요
 let room: Room | null = null
 /** 들어가기·나오기를 부를 때마다 1씩 는다. 토큰을 기다리는 사이 섬을 옮겼으면 앞의 들어가기를 버린다. */
 let generation = 0
+/** 지금 들어가 있어야 하는 섬 (useIslandMedia가 준 번호). 나오면 null. [다시 연결]이 이 섬으로 다시 들어간다 */
+let joinedIsland: number | null = null
 /** 마지막으로 정한 "듣는 사람". 5m와 6m 사이에서 앞 상태를 이어 가는 데 쓴다 */
 let hearing: ReadonlySet<number> = new Set()
 /** 마지막으로 정한 영상 순서와 볼륨. 새 사람이 트랙을 올리면 이 결정대로 바로 맞춘다 */
@@ -78,9 +80,10 @@ let audioHolder: HTMLElement | null = null
 /** 소리 트랙마다 붙인 <audio>. 구독을 끊을 때 이것을 지운다 */
 const audioElements = new Map<RemoteTrack, HTMLMediaElement>()
 
-/** 이 섬의 방에 들어간다. 이미 그 방이면 그대로 두고, 다른 섬의 방이면 나온 뒤 들어간다. */
+/** 이 섬의 방에 들어간다. 들어가 있던 방이 있으면 나온 뒤 들어간다. */
 export async function joinIslandMedia(islandId: number): Promise<void> {
   const mine = ++generation
+  joinedIsland = islandId
   await leaveRoom()
   if (mine !== generation) return
   useMediaStore.setState({ ...INITIAL, status: 'connecting' })
@@ -94,8 +97,9 @@ export async function joinIslandMedia(islandId: number): Promise<void> {
     await next.connect(url, token, { autoSubscribe: false })
   } catch (error) {
     if (mine !== generation) return
-    await leaveRoom()
+    // 상태를 먼저 바꾸고 방을 정리한다. 정리를 기다린 뒤에 바꾸면, 그사이 새로 들어간 방의 상태를 덮는다.
     useMediaStore.setState({ ...INITIAL, status: 'unavailable', notice: joinFailedNotice(error) })
+    await leaveRoom()
     return
   }
   if (mine !== generation) {
@@ -108,8 +112,21 @@ export async function joinIslandMedia(islandId: number): Promise<void> {
 /** 방에서 나온다 (섬에서 나갈 때, 화면이 사라질 때). 마이크·카메라도 끈다. */
 export async function leaveIslandMedia(): Promise<void> {
   generation++
-  await leaveRoom()
+  joinedIsland = null
+  // 상태를 먼저 비우고 방을 끊는다. 섬을 옮기면 바로 다음 섬의 들어가기가 불리는데, 끊기를 기다린 뒤에 비우면
+  // 앞 방이 늦게 끊길 때 이미 connected가 된 새 방의 상태를 idle로 덮는다.
   useMediaStore.setState(INITIAL)
+  await leaveRoom()
+}
+
+/**
+ * 들어가지 못했거나(unavailable) 끊긴(disconnected) 방에 다시 들어간다 ([다시 연결]). 잠깐의 네트워크 문제로 실패해도
+ * 섬을 옮기지 않고 다시 해 볼 수 있다. 섬에 들어가 있지 않거나 이미 연결 중이면 아무것도 하지 않는다.
+ */
+export function retryIslandMedia(): void {
+  const { status } = useMediaStore.getState()
+  if (joinedIsland === null || (status !== 'unavailable' && status !== 'disconnected')) return
+  void joinIslandMedia(joinedIsland)
 }
 
 /**
