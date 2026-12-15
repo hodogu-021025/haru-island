@@ -1,7 +1,9 @@
 package com.haruisland.chat.controller;
 
 import com.haruisland.chat.dto.ChatSendRequest;
+import com.haruisland.chat.dto.WhisperSendRequest;
 import com.haruisland.chat.service.ChatMessageService;
+import com.haruisland.chat.service.WhisperService;
 import com.haruisland.common.websocket.StompPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -19,11 +21,19 @@ import org.springframework.stereotype.Controller;
 public class ChatStompController {
 
     private final ChatMessageService chatMessageService;
+    private final WhisperService whisperService;
 
     /** 전체 채팅 보내기. 저장한 뒤 {@code /topic/island/{islandId}/chat} 으로 그 섬에 뿌린다. */
     @MessageMapping("/island/{islandId}/chat")
     public void send(
             @DestinationVariable Long islandId, @Payload @Valid ChatSendRequest request, StompPrincipal principal) {
         chatMessageService.send(islandId, principal.user().userId(), request);
+    }
+
+    /** 귓속말 보내기. 같은 섬에 있는 받는 사람의 {@code /user/queue/whisper} 로만 간다. 저장하지 않는다. */
+    @MessageMapping("/island/{islandId}/whisper")
+    public void whisper(
+            @DestinationVariable Long islandId, @Payload @Valid WhisperSendRequest request, StompPrincipal principal) {
+        whisperService.send(islandId, principal.user().userId(), request);
     }
 }
