@@ -2,6 +2,7 @@ package com.haruisland.media.service;
 
 import com.haruisland.common.time.AppTime;
 import com.haruisland.media.config.LiveKitProperties;
+import io.jsonwebtoken.JwtBuilder;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import io.jsonwebtoken.security.WeakKeyException;
@@ -62,22 +63,34 @@ public class LiveKitTokenIssuer {
      * @throws IllegalStateException 설정이 없어 만들 수 없음 ({@link #isReady}를 먼저 본다)
      */
     public String issue(Long userId, String roomName) {
+        return sign(
+                Jwts.builder().subject(String.valueOf(userId)),
+                Map.of(
+                        "room", roomName,
+                        "roomJoin", true,
+                        "canPublish", true,
+                        "canSubscribe", true));
+    }
+
+    /**
+     * 서버가 LiveKit 서버 API(방에서 내보내기 등)를 부를 때 쓰는 토큰. 그 방 하나를 관리할 수 있다({@code roomAdmin}). SDK의
+     * {@code RoomServiceClient}가 만드는 것과 같고, 방에 들어가는 사람이 아니라서 identity가 없다.
+     *
+     * @throws IllegalStateException 설정이 없어 만들 수 없음 ({@link #isReady}를 먼저 본다)
+     */
+    public String issueRoomAdmin(String roomName) {
+        return sign(Jwts.builder(), Map.of("room", roomName, "roomAdmin", true));
+    }
+
+    private String sign(JwtBuilder builder, Map<String, Object> videoGrant) {
         if (signingKey == null) {
             throw new IllegalStateException("LiveKit 설정이 없어 토큰을 만들 수 없습니다");
         }
         // JWT의 시각은 초 단위라 여기서 자른다.
         Instant expiresAt = appTime.now().truncatedTo(ChronoUnit.SECONDS).plus(properties.tokenTtl());
-        return Jwts.builder()
-                .issuer(properties.apiKey())
-                .subject(String.valueOf(userId))
+        return builder.issuer(properties.apiKey())
                 .expiration(Date.from(expiresAt))
-                .claim(
-                        "video",
-                        Map.of(
-                                "room", roomName,
-                                "roomJoin", true,
-                                "canPublish", true,
-                                "canSubscribe", true))
+                .claim("video", videoGrant)
                 .signWith(signingKey, Jwts.SIG.HS256)
                 .compact();
     }
