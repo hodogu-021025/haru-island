@@ -1,0 +1,106 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: min(360px, 100%);
+  height: 320px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 92%);
+  box-shadow: 0 8px 24px rgb(15 23 42 / 18%);
+  /* 한국어 단어 중간에서 줄이 바뀌지 않게 한다. */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 14px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.info {
+  margin: auto 0;
+  color: #52606d;
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.line {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.sender {
+  margin-right: 6px;
+  color: #3e4c59;
+  font-weight: 600;
+}
+
+.mine .sender {
+  color: #2563eb;
+}
+
+.content {
+  color: #1f2933;
+  white-space: pre-wrap;
+}
+
+.blinded {
+  color: #7b8794;
+  font-style: italic;
+}
+
+.time {
+  margin-left: 6px;
+  color: #7b8794;
+  font-size: 0.75rem;
+}
+
+.notice {
+  margin: 0;
+  padding: 6px 14px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 0.8125rem;
+}
+
+.form {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid #e4e7eb;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #cbd2d9;
+  border-radius: 8px;
+  font: inherit;
+}
+
+.sendButton {
+  padding: 8px 14px;
+  border: none;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sendButton:disabled {
+  background: #cbd2d9;
+  cursor: not-allowed;
+}
+
+.input:disabled {
+  background: #f0f4f8;
+  color: #7b8794;
+}
