@@ -196,7 +196,7 @@ export function MemberInquiryPanel({
           event.currentTarget.querySelector('select:open')
         )
           return
-        // A second native cancel event can be non-cancelable in Chromium.
+        // Chromium에서는 연속으로 발생한 두 번째 cancel 이벤트의 기본 동작을 막지 못할 수 있다.
         event.preventDefault()
         event.stopPropagation()
         if (!event.repeat) dismiss()

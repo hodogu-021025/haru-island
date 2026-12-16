@@ -342,7 +342,8 @@ class AdminWalletApiTest {
         for (int i = 0; i < 2; i++) {
             grantWithRequestId(adminId, userId, 70, requestId)
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.balance").value(100));
+                    .andExpect(jsonPath("$.balance").value(100))
+                    .andExpect(jsonPath("$.replayed").value(i > 0));
         }
         grantWithRequestId(adminId, userId, 10, requestId)
                 .andExpect(status().isConflict())

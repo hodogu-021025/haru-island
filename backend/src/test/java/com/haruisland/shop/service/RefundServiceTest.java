@@ -14,11 +14,13 @@ import com.haruisland.shop.domain.Payment;
 import com.haruisland.shop.domain.PaymentStatus;
 import com.haruisland.shop.repository.PaymentRepository;
 import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class RefundServiceTest {
 
     @Test
+    @DisplayName("다른 환불이 진행 중이어도 늦은 요청은 원래 시도의 멱등키를 쓴다")
     void lateRequestUsesItsOriginalAttemptEvenIfAnotherAttemptIsRefunding() {
         var repository = mock(PaymentRepository.class);
         var toss = mock(TossPaymentsClient.class);
