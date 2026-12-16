@@ -35,6 +35,8 @@ let lastSentAt = 0
 let lastRotY = 0
 /** 직전 프레임의 방향. 돌기를 멈췄는지 볼 때 쓴다. null이면 아직 프레임이 없었다. */
 let prevFrameRotY: number | null = null
+/** 이 섬에서 마지막으로 알린 내 위치 (보냈는지와 상관없이 매 프레임). 섬에 들어가기 전이거나 아직 프레임이 없었으면 null */
+let myPosition: { x: number; z: number } | null = null
 
 /**
  * 보낼 때마다 1씩 는다. 페이지를 연 시각(ms)에서 시작한다.
@@ -61,6 +63,7 @@ export function reportMyPose(pose: MyPose, now = performance.now()): void {
     prevFrameRotY !== null && angleBetween(pose.rotY, prevFrameRotY) < TURN_SETTLED_RAD
   prevFrameRotY = pose.rotY
   if (islandId === null) return
+  myPosition = { x: pose.x, z: pose.z }
   const changed = pose.animState !== lastAnimState
   if (!changed) {
     if (now - lastSentAt < SEND_INTERVAL_MS) return
@@ -95,6 +98,15 @@ export function resendMyPose(): void {
 
 /** 섬에 들어갔다 (스냅샷을 받음). 다음 프레임에 지금 자리를 한 번 보낸다. null이면 섬을 떠나 보내지 않는다. */
 export function setReportIsland(next: number | null): void {
+  if (next !== islandId) myPosition = null
   islandId = next
   lastAnimState = null
+}
+
+/**
+ * 들어가 있는 섬에서 마지막으로 알린 내 위치 (땅 위 x·z). 섬에 들어가기 전이거나, 들어간 뒤 아직 프레임이 없었으면 null.
+ * 좌표를 보내지 못하는 동안(연결이 끊김)에도 매 프레임 바뀐다. 가까운 사람의 음성·화상을 고르는 데 쓴다 (useIslandVoice).
+ */
+export function getMyPosition(): { x: number; z: number } | null {
+  return myPosition
 }

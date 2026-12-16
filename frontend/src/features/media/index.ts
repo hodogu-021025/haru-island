@@ -5,8 +5,9 @@
  * 이 폴더 안의 다른 파일을 밖에서 직접 가져오면 ESLint가 막는다.
  *
  * 섬 화면(3D 쪽)이 붙이는 법:
- * - 섬 입장 스냅샷을 받은 섬 번호로 useIslandMedia(islandId)를 부른다. 나가면 null.
- * - PROXIMITY_INTERVAL_MS(0.3초)마다 updateProximity(내 위치, userId → 위치)를 부른다. 좌표는 읽기만 한다.
+ * - world/sync의 useIslandVoice()를 한 번 부른다. 아래 두 가지(방에 들어가기, 0.3초마다 거리)를 대신 해 준다.
+ *   - 섬 입장 스냅샷을 받은 섬 번호로 useIslandMedia(islandId)를 부른다. 나가면 null.
+ *   - PROXIMITY_INTERVAL_MS(0.3초)마다 updateProximity(내 위치, userId → 위치)를 부른다. 좌표는 읽기만 한다.
  * - MediaControls(마이크·카메라 버튼)와 VideoGrid(가까운 사람 영상)를 원하는 자리에 둔다.
  */
 export { DevPage } from './DevPage'
