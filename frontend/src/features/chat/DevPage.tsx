@@ -6,6 +6,7 @@ import { useBubble } from './bubbleStore'
 import { ChatPanel } from './ChatPanel'
 import { ReportDialog, type ReportTarget } from './ReportDialog'
 import { useLocalChat } from './useLocalChat'
+import { WarningBanner } from './WarningBanner'
 
 /** 섬 입장이 처리된 뒤에 자리를 보내려고 두는 틈. 서버는 받은 순서를 지키지 않아, 입장보다 먼저 닿은 자리는 버려진다. */
 const STAND_DELAY_MS = 500
@@ -36,7 +37,7 @@ export function DevPage() {
   const signedIn = useSession((state) => state.status === 'authenticated')
   return (
     <main style={{ padding: 24 }}>
-      <h1>채팅 개발 화면 (전체 채팅·근접 말풍선·신고)</h1>
+      <h1>채팅 개발 화면 (전체 채팅·근접 말풍선·신고·경고)</h1>
       {signedIn ? (
         <SignedInChat />
       ) : (
@@ -77,6 +78,7 @@ function SignedInChat() {
 
   return (
     <>
+      <WarningBanner />
       <p>
         섬 번호: {islandId ?? '받는 중'} · 연결: {status}
       </p>
