@@ -31,3 +31,26 @@ export async function fetchChatMessages(islandId: number, before?: number): Prom
   )
   return data.items
 }
+
+/** 신고 대상 종류 (specs/admin.md "신고 대상은 저장되는 것만"). 근접 말풍선과 귓속말은 저장하지 않아 신고할 수 없다. */
+export type ReportTargetType = 'USER' | 'CHAT_MESSAGE'
+
+/** 신고 사유. 서버의 고정 목록과 같다 (ReportReason). */
+export type ReportReason = 'ABUSE' | 'SPAM' | 'SEXUAL' | 'IMPERSONATION' | 'ETC'
+
+/** 신고 설명의 글자 수 제한. 서버와 같다 (Report.DESCRIPTION_MAX_LENGTH). */
+export const REPORT_DESCRIPTION_MAX_LENGTH = 500
+
+export type ReportRequest = {
+  targetType: ReportTargetType
+  /** 회원 신고면 회원 id, 메시지 신고면 메시지 id */
+  targetId: number
+  reason: ReportReason
+  /** 선택. 비워 두면 보내지 않는다 */
+  description?: string
+}
+
+/** 신고를 넣는다. 고치거나 취소할 수 없다. 같은 대상을 다시 신고하면 409 ALREADY_REPORTED. */
+export async function createReport(request: ReportRequest): Promise<void> {
+  await apiClient.post('/reports', request)
+}

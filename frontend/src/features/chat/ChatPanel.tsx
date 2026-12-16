@@ -3,6 +3,7 @@ import { useMe } from '@/features/auth'
 import { publish, subscribe, useStompStatus } from '@/shared/ws'
 import type { ChatMessage } from './api'
 import { useChatMessages } from './queries'
+import { ReportDialog, type ReportTarget } from './ReportDialog'
 import { useChatLive } from './useChatLive'
 import { sendLocalChat } from './useLocalChat'
 import styles from './ChatPanel.module.css'
@@ -43,6 +44,8 @@ function parseErrorCode(body: unknown): string | null {
  * - 내가 보낸 메시지도 서버가 섬 채널로 돌려준 것을 그린다. 보내자마자 미리 그리지 않는다 (금칙어가 ***로 바뀌어 온다).
  * - 입력칸 왼쪽 버튼으로 [전체]와 [근처]를 오간다. [근처]는 가까이 있는 사람에게만 말풍선으로 보낸다 (sendLocalChat).
  *   저장하지 않는 메시지라 목록에는 남지 않고, 아바타 머리 위에만 뜬다 (useBubble).
+ * - 다른 사람의 메시지에는 [신고]가 붙는다 (ReportDialog). 내 메시지와 관리자가 가린 메시지에는 없다.
+ *   자기 자신은 신고할 수 없고(서버가 거부), 가린 메시지는 이미 처리된 것이다.
  * - 보내지 못하면 "보내지 못했습니다"만 알리고 화면은 그대로 둔다 (specs/errors.md). 연결이 없을 때와 서버가 거부했을 때 모두.
  *   안내는 다시 쓰기 시작하면 지운다.
  * - 너무 빨리 보내서 거부되면(TOO_MANY_REQUESTS) 10초 동안 입력을 잠갔다가 풀고, 안내도 그때 지운다.
@@ -62,6 +65,7 @@ export function ChatPanel({ islandId }: { islandId: number | null }) {
   const [mode, setMode] = useState<SendMode>('all')
   const [notice, setNotice] = useState<string | null>(null)
   const [locked, setLocked] = useState(false)
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null)
   const lastSentAtRef = useRef(0)
   const listRef = useRef<HTMLOListElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -157,7 +161,18 @@ export function ChatPanel({ islandId }: { islandId: number | null }) {
         {messages.isError && <li className={styles.info}>채팅 기록을 불러오지 못했습니다</li>}
         {items?.length === 0 && <li className={styles.info}>아직 메시지가 없습니다</li>}
         {items?.map((message) => (
-          <ChatLine key={message.id} message={message} mine={message.senderId === myUserId} />
+          <ChatLine
+            key={message.id}
+            message={message}
+            mine={message.senderId === myUserId}
+            onReport={() =>
+              setReportTarget({
+                type: 'CHAT_MESSAGE',
+                id: message.id,
+                label: `${message.senderName}: ${message.content}`,
+              })
+            }
+          />
         ))}
       </ol>
       {notice !== null && (
@@ -197,11 +212,23 @@ export function ChatPanel({ islandId }: { islandId: number | null }) {
           보내기
         </button>
       </form>
+      {reportTarget !== null && (
+        <ReportDialog target={reportTarget} onClose={() => setReportTarget(null)} />
+      )}
     </section>
   )
 }
 
-function ChatLine({ message, mine }: { message: ChatMessage; mine: boolean }) {
+/** 메시지 한 줄. 남이 쓴, 가려지지 않은 메시지에만 [신고]를 단다. */
+function ChatLine({
+  message,
+  mine,
+  onReport,
+}: {
+  message: ChatMessage
+  mine: boolean
+  onReport: () => void
+}) {
   return (
     <li className={mine ? `${styles.line} ${styles.mine}` : styles.line}>
       <span className={styles.sender}>{message.senderName}</span>
@@ -209,6 +236,16 @@ function ChatLine({ message, mine }: { message: ChatMessage; mine: boolean }) {
       <time className={styles.time} dateTime={message.sentAt}>
         {TIME.format(new Date(message.sentAt))}
       </time>
+      {!mine && !message.blinded && (
+        <button
+          type="button"
+          className={styles.reportButton}
+          onClick={onReport}
+          aria-label={`${message.senderName}님의 메시지 신고`}
+        >
+          신고
+        </button>
+      )}
     </li>
   )
 }

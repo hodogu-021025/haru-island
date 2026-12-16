@@ -1,9 +1,10 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useMe, useRealtimeConnection, useSession } from '@/features/auth'
 import { useIsland, useMyIslands } from '@/features/island'
 import { publish, useStompStatus } from '@/shared/ws'
 import { useBubble } from './bubbleStore'
 import { ChatPanel } from './ChatPanel'
+import { ReportDialog, type ReportTarget } from './ReportDialog'
 import { useLocalChat } from './useLocalChat'
 
 /** 섬 입장이 처리된 뒤에 자리를 보내려고 두는 틈. 서버는 받은 순서를 지키지 않아, 입장보다 먼저 닿은 자리는 버려진다. */
@@ -35,7 +36,7 @@ export function DevPage() {
   const signedIn = useSession((state) => state.status === 'authenticated')
   return (
     <main style={{ padding: 24 }}>
-      <h1>채팅 개발 화면 (전체 채팅·근접 말풍선)</h1>
+      <h1>채팅 개발 화면 (전체 채팅·근접 말풍선·신고)</h1>
       {signedIn ? (
         <SignedInChat />
       ) : (
@@ -49,6 +50,8 @@ export function DevPage() {
  * 서버는 "지금 들어가 있는 섬"으로 보낸 채팅만 받는다 (specs/chat.md). 3D 화면이 하는 섬 입장(/app/island/{id}/enter)을
  * 여기서 대신 보낸다. 다시 연결되면 서버가 입장을 잊으므로 connectionId가 바뀔 때마다 다시 보낸다.
  * 입장 뒤에는 자리도 한 번 보낸다 (standAtCenter).
+ *
+ * 메시지 신고는 채팅창 안에 있다. 사용자 신고는 3D에 붙일 곳이 정해지기 전이라 섬 멤버 줄의 버튼으로 열어 본다.
  */
 function SignedInChat() {
   useRealtimeConnection()
@@ -63,6 +66,7 @@ function SignedInChat() {
   const connectionId = useStompStatus((state) =>
     state.status === 'connected' ? state.connectionId : 0,
   )
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null)
 
   useEffect(() => {
     if (islandId === null || connectionId === 0) return
@@ -83,6 +87,11 @@ function SignedInChat() {
             key={member.userId}
             userId={member.userId}
             nickname={member.userId === myUserId ? `${member.nickname} (나)` : member.nickname}
+            onReport={
+              member.userId === myUserId
+                ? null
+                : () => setReportTarget({ type: 'USER', id: member.userId, label: member.nickname })
+            }
           />
         ))}
       </ul>
@@ -93,12 +102,23 @@ function SignedInChat() {
         채팅창에서 [전체]를 눌러 [근처]로 바꾸고 보내면 위에 4초 동안 뜬다.
       </p>
       <ChatPanel islandId={islandId} />
+      {reportTarget !== null && (
+        <ReportDialog target={reportTarget} onClose={() => setReportTarget(null)} />
+      )}
     </>
   )
 }
 
-/** 3D에서는 아바타가 이렇게 쓴다: 글이 있을 때만 말풍선을 그린다. */
-function BubbleRow({ userId, nickname }: { userId: number; nickname: string }) {
+/** 3D에서는 아바타가 이렇게 쓴다: 글이 있을 때만 말풍선을 그린다. 나 자신은 신고할 수 없어 버튼이 없다. */
+function BubbleRow({
+  userId,
+  nickname,
+  onReport,
+}: {
+  userId: number
+  nickname: string
+  onReport: (() => void) | null
+}) {
   const text = useBubble(userId)
   return (
     <li>
@@ -107,6 +127,11 @@ function BubbleRow({ userId, nickname }: { userId: number; nickname: string }) {
         <span style={{ color: '#7b8794' }}>(말풍선 없음)</span>
       ) : (
         <strong>{text}</strong>
+      )}{' '}
+      {onReport !== null && (
+        <button type="button" onClick={onReport}>
+          사용자 신고
+        </button>
       )}
     </li>
   )
