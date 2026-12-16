@@ -9,6 +9,7 @@ import {
 import { AdminLoading } from './AdminLoading'
 import { IslandLoading } from './IslandLoading'
 import { NotFoundPage } from './NotFoundPage'
+import { PaymentLoading } from './PaymentLoading'
 
 /**
  * 기능별 개발용 화면. 개발 서버에서만 붙고 배포 빌드에는 들어가지 않는다.
@@ -57,14 +58,17 @@ export const router = createBrowserRouter([
       {
         path: '/payments/checkout',
         lazy: async () => ({ Component: (await import('@/features/shop')).ChargeWidgetPage }),
+        HydrateFallback: PaymentLoading,
       },
       {
         path: '/payments/success',
         lazy: async () => ({ Component: (await import('@/features/shop')).ChargeSuccessPage }),
+        HydrateFallback: PaymentLoading,
       },
       {
         path: '/payments/fail',
         lazy: async () => ({ Component: (await import('@/features/shop')).ChargeFailPage }),
+        HydrateFallback: PaymentLoading,
       },
       // 섬장이 보낸 초대 링크. 로그인하지 않았으면 로그인 화면으로 갔다가 이 주소로 돌아온다 (specs/island.md "초대 링크").
       // 링크를 받은 사람만 여는 화면이라 따로 나눠 받는다.
