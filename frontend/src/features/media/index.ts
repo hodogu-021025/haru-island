@@ -3,5 +3,15 @@
  *
  * 다른 기능은 이 파일이 내보낸 것만 쓴다 (import ... from '@/features/media').
  * 이 폴더 안의 다른 파일을 밖에서 직접 가져오면 ESLint가 막는다.
+ *
+ * 섬 화면(3D 쪽)이 붙이는 법:
+ * - 섬 입장 스냅샷을 받은 섬 번호로 useIslandMedia(islandId)를 부른다. 나가면 null.
+ * - PROXIMITY_INTERVAL_MS(0.3초)마다 updateProximity(내 위치, userId → 위치)를 부른다. 좌표는 읽기만 한다.
+ * - MediaControls(마이크·카메라 버튼)와 VideoGrid(가까운 사람 영상)를 원하는 자리에 둔다.
  */
 export { DevPage } from './DevPage'
+export { MediaControls } from './MediaControls'
+export type { GroundPoint } from './proximity'
+export { PROXIMITY_INTERVAL_MS, updateProximity } from './room'
+export { useIslandMedia } from './useIslandMedia'
+export { VideoGrid } from './VideoGrid'
