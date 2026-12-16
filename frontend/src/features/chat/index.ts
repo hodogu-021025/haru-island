@@ -1,5 +1,5 @@
 /**
- * 채팅창, 말풍선, 신고.
+ * 채팅창, 말풍선, 신고, 경고 배너.
  *
  * 다른 기능은 이 파일이 내보낸 것만 쓴다 (import ... from '@/features/chat').
  * 이 폴더 안의 다른 파일을 밖에서 직접 가져오면 ESLint가 막는다.
@@ -10,9 +10,11 @@
  * - 말풍선 그리기: 아바타마다 const text = useBubble(userId) → null이 아닐 때만 <Html>{text}</Html>
  * - 사용자 신고: 열 때만 그린다
  *   {target !== null && <ReportDialog target={{ type: 'USER', id: 회원 id, label: 닉네임 }} onClose={닫기} />}
+ * - 경고 배너: 로그인한 화면에 <WarningBanner /> 를 하나 둔다. 경고가 없으면 아무것도 그리지 않는다. 위치는 붙이는 쪽이 잡는다
  */
 export { useBubble } from './bubbleStore'
 export { ChatPanel } from './ChatPanel'
 export { DevPage } from './DevPage'
 export { ReportDialog, type ReportTarget } from './ReportDialog'
 export { useLocalChat } from './useLocalChat'
+export { WarningBanner } from './WarningBanner'

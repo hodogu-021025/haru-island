@@ -16,10 +16,10 @@ export interface Position {
 }
 
 /** 걷는 속도 (m/s). */
-export const WALK_SPEED = 4
+const WALK_SPEED = 4
 
 /** 한 프레임에 계산할 최대 시간 (초). 탭을 오래 비웠다 돌아오면 첫 프레임 간격이 몇 초가 되어 순간이동하는 것을 막는다. */
-export const MAX_FRAME_DELTA = 0.1
+const MAX_FRAME_DELTA = 0.1
 
 /** 길이가 1을 넘지 않게 한다. 대각선(→↑)을 누르면 √2가 되어 더 빨리 걷는 것을 막는다. */
 export function clampInput(x: number, y: number): MoveInput {

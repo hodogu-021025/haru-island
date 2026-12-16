@@ -7,6 +7,7 @@ import {
   SignupPage,
 } from '@/features/auth'
 import { AdminLoading } from './AdminLoading'
+import { ErrorPage } from './ErrorPage'
 import { IslandLoading } from './IslandLoading'
 import { NotFoundPage } from './NotFoundPage'
 
@@ -34,7 +35,7 @@ const devRoutes: RouteObject[] = import.meta.env.DEV ? await loadDevRoutes() : [
  *
  * 배포에서는 CloudFront Function이 확장자 없는 주소를 index.html로 바꿔서, 이 주소들로 새로고침해도 404가 나지 않는다.
  */
-export const router = createBrowserRouter([
+const routes: RouteObject[] = [
   { path: '/login', element: <LoginPage /> },
   { path: '/signup', element: <SignupPage /> },
   // 구글 로그인에서 돌아오는 화면. 서버가 로그인한 계정은 callback, 처음 온 구글 계정은 nickname으로 보낸다.
@@ -84,4 +85,7 @@ export const router = createBrowserRouter([
   },
   ...devRoutes,
   { path: '*', element: <NotFoundPage /> },
-])
+]
+
+/** 모든 화면의 오류를 한 곳에서 받는다. 없으면 화면을 그리다 난 오류에 React Router의 영어 기본 화면이 뜬다. */
+export const router = createBrowserRouter([{ errorElement: <ErrorPage />, children: routes }])

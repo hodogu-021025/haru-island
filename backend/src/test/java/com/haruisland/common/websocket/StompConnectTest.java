@@ -161,6 +161,22 @@ class StompConnectTest {
         assertThat(reply).startsWith("CONNECTED");
     }
 
+    @Test
+    @DisplayName("이미 인증한 연결에 다른 토큰으로 다시 CONNECT하면 받지 않는다")
+    void rejectsSecondConnectOnSameConnection() throws Exception {
+        given(verifier.verify("good-token")).willReturn(new VerifiedToken(new AuthUser(7L, Role.USER), EXPIRES_AT));
+        given(verifier.verify("other-token")).willReturn(new VerifiedToken(new AuthUser(8L, Role.USER), EXPIRES_AT));
+
+        List<String> replies = repliesTo(
+                "CONNECT\naccept-version:1.2\nhost:localhost\nAuthorization:Bearer good-token\n\n\0",
+                "CONNECT\naccept-version:1.2\nhost:localhost\nAuthorization:Bearer other-token\n\n\0");
+
+        assertThat(replies.get(0)).startsWith("CONNECTED");
+        // Spring이 막는다 ("Session already exists"라서 사유는 INTERNAL_ERROR). 받아 주게 바뀌면 연결의 주인만 다른 계정이 되고 연결
+        // 목록은 처음 계정에 남아, 새 계정이 섬에서 내보내져도 이 연결을 끊지 못한다. 그때는 인터셉터에서 막아야 한다.
+        assertThat(replies.get(1)).startsWith("ERROR");
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(
             strings = {

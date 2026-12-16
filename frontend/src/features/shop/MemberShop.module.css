@@ -104,6 +104,27 @@
   font-weight: 700;
 }
 
+@media (width < 480px) {
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .tabs button {
+    min-height: 44px;
+    padding-inline: 2px;
+    font-size: 0.875rem;
+  }
+}
+
+@media (width < 360px) {
+  .tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .shop .primary {
   border-color: #2f5d9e;
   color: white;
@@ -171,7 +192,8 @@
   font-size: 0.875rem;
 }
 
-.ownedList:focus {
+.ownedList:focus,
+.shop .chargePackages h2:focus {
   outline: none;
 }
 

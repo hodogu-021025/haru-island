@@ -7,7 +7,7 @@ export const KEEPER_SPEED = 0.8
 /** 경로의 점마다 서서 쉬는 시간 (초). */
 const PAUSE_SECONDS = 2
 
-export type KeeperPose = {
+type KeeperPose = {
   x: number
   z: number
   /** 바라보는 y축 회전 (라디안, 정면 +z). 쉬는 동안은 다음에 걸어갈 쪽을 본다. */

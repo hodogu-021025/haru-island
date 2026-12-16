@@ -155,8 +155,6 @@ export async function fetchAdminMember(id: number): Promise<AdminMemberDetail> {
   return data
 }
 
-/** 정지 기간을 고르는 목록의 최대 일수. 서버 검증(1~365)과 같다. */
-export const SUSPENSION_MAX_DAYS = 365
 /** 정지 사유 최대 글자 수. 서버 검증과 같다. */
 export const SUSPENSION_REASON_MAX_LENGTH = 200
 

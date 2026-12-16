@@ -4,7 +4,7 @@ import type { Group, Object3D } from 'three'
 import { enterSensor, leaveSensor, type InteractionId } from './interactionStore'
 
 /** 센서의 가운데: 고정된 땅 위의 점, 또는 움직이는 물체(섬지기)의 ref. ref면 매 프레임 그 물체의 위치를 읽는다. */
-export type SensorCenter = { x: number; z: number } | RefObject<Object3D | null>
+type SensorCenter = { x: number; z: number } | RefObject<Object3D | null>
 
 /**
  * 땅 위의 한 점(또는 움직이는 물체)을 중심으로 한 원형 센서. 대상(내 아바타)이 enterRadius 안에 들어오면 들어간 것으로, leaveRadius 밖으로 나가면

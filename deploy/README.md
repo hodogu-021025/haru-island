@@ -143,7 +143,7 @@ sudo chmod 600 .env
 sudo cut -d= -f1 .env   # 이름만 확인
 ```
 
-나머지 값(`DB_URL`, `APP_ALLOWED_ORIGINS`, `APP_FRONT_BASE_URL`, 구글·토스 키)은 RDS와 CloudFront를 만든 뒤 덧붙입니다 (`deploy/.env.example`). 손으로 고칠 때는 `sudo dnf install -y nano` 뒤 `sudo nano .env`를 씁니다.
+나머지 값(`DB_URL`, `APP_ALLOWED_ORIGINS`, `APP_FRONT_BASE_URL`, 구글·토스·Gemini·LiveKit 키)은 RDS와 CloudFront를 만든 뒤 덧붙입니다 (`deploy/.env.example`). 손으로 고칠 때는 `sudo dnf install -y nano` 뒤 `sudo nano .env`를 씁니다.
 
 ### 3. CloudFront
 
@@ -316,6 +316,9 @@ sudo docker run --rm -it --env-file .env postgres:18-alpine sh -c \
 | API 응답 헤더가 `X-Cache: Miss from cloudfront`다 | EC2로 가는 경로의 캐시 끄기 |
 | EC2 주소로 직접 부르면 연결되지 않거나 403이고, `/actuator/health`는 배포 주소에서 열리지 않는다 | 보안 그룹, 원본 비밀 헤더 |
 | 여행 탭의 카카오맵, AI 섬지기가 동작한다 | 카카오 사이트 도메인, `VITE_KAKAO_MAP_JS_KEY`, `GEMINI_API_KEY` |
+| 상점에서 조개 충전을 누르면 토스 결제창이 뜨고, 테스트 결제 뒤 조개가 들어온다 | `VITE_TOSS_TEST_CLIENT_KEY`(저장소 변수), 서버 `.env`의 `TOSS_SECRET_KEY`(같은 테스트 상점의 키). 거절되면 앱 로그의 "토스가 결제 승인을 거절함"에 토스 코드가 남습니다 |
+| 음성·화상 토큰 요청이 503 `MEDIA_UNAVAILABLE`이 아니다 | 서버 `.env`의 `LIVEKIT_URL`·`LIVEKIT_API_KEY`·`LIVEKIT_API_SECRET` |
+| 로그인을 연달아 틀려도 다른 사람까지 429가 되지 않는다 | CloudFront 원본 요청 정책의 `CloudFront-Viewer-Address`. 빠지면 앱 로그에 "헤더가 없거나 IP 형식이 아님" 경고가 한 번 남습니다 |
 
 그다음 **되돌리기가 실제로 되는지** 한 번 확인합니다. 일부러 뜨지 않는 버전을 올려서 워크플로가 실패로 끝나고 서비스는 앞 버전으로 살아 있는지 봅니다. 마이그레이션이 하나 추가된 버전으로도 해 봅니다 (DB는 되돌아가지 않으므로, 앞 버전이 새 스키마 위에서 도는지 확인).
 

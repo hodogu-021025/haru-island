@@ -7,7 +7,7 @@
 import type { PetAnimState } from './usePet'
 import { facingToward, slideStep, type Position } from '../movement'
 
-export const PET_FOLLOW = {
+const PET_FOLLOW = {
   /** 주인에서 펫이 서는 자리까지의 거리 (m). */
   slotDistance: 1.3,
   /** 쉬고 있다가 주인이 이보다 멀어지면 따라가기 시작한다 (m). slotDistance보다 커야 자리에 선 뒤 바로 다시 걷지 않는다. */
@@ -87,7 +87,7 @@ function slotAt(owner: Position, ownerFacing: number, angle: number, radius: num
  * 펫이 설 자리. 주인 둘레의 후보 중 설 수 있는 곳(낭떠러지가 아닌 곳)을 고른다. 좌우 한 쌍이면 펫에 가까운 쪽을 먼저 봐서, 주인이 돌
  * 때마다 펫이 반대편으로 건너가지 않게 한다.
  */
-export function chooseSlot(
+function chooseSlot(
   owner: Position,
   ownerFacing: number,
   pet: Position,

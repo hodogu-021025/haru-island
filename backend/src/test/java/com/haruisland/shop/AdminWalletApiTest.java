@@ -258,6 +258,8 @@ class AdminWalletApiTest {
         adjust("revoke", adminId, userId, -1, "사유").andExpect(status().isBadRequest());
         adjust("grant", adminId, userId, 1_000_001, "사유").andExpect(status().isBadRequest());
         adjust("grant", adminId, userId, 10, "   ").andExpect(status().isBadRequest());
+        // 전각 공백(U+3000)만 적은 사유. 앞뒤를 떼면 빈 글이 되어 조치 이력에 사유 없이 남는다.
+        adjust("grant", adminId, userId, 10, "\u3000\u3000").andExpect(status().isBadRequest());
         adjust("grant", adminId, userId, 10, "가".repeat(201)).andExpect(status().isBadRequest());
         mockMvc.perform(post("/api/admin/members/{id}/wallet/grant", userId)
                         .with(loggedInAs(adminId, Role.ADMIN))
@@ -300,10 +302,8 @@ class AdminWalletApiTest {
                     ready.countDown();
                     start.await();
                     try {
-                        return "OK:"
-                                + adminWalletService
-                                        .revoke(adminId, userId, 80, "사유", requestId)
-                                        .balance();
+                        var result = adminWalletService.revoke(adminId, userId, 80, "사유", requestId);
+                        return "OK:" + result.balance() + ":" + result.replayed();
                     } catch (BusinessException e) {
                         return e.getErrorCode().code();
                     }
@@ -317,7 +317,8 @@ class AdminWalletApiTest {
                 outcomes.add(result.get(10, TimeUnit.SECONDS));
             }
 
-            assertThat(outcomes).containsExactlyInAnyOrder("OK:20", replay ? "OK:20" : "INSUFFICIENT_BALANCE");
+            assertThat(outcomes)
+                    .containsExactlyInAnyOrder("OK:20:false", replay ? "OK:20:true" : "INSUFFICIENT_BALANCE");
             assertThat(balanceOf(userId)).isEqualTo(20L);
             assertThat(ledgerOf(userId)).containsExactly("ADMIN_REVOKE:-80");
             assertThat(actionsOf(userId)).hasSize(1);
@@ -342,7 +343,8 @@ class AdminWalletApiTest {
         for (int i = 0; i < 2; i++) {
             grantWithRequestId(adminId, userId, 70, requestId)
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.balance").value(100));
+                    .andExpect(jsonPath("$.balance").value(100))
+                    .andExpect(jsonPath("$.replayed").value(i > 0));
         }
         grantWithRequestId(adminId, userId, 10, requestId)
                 .andExpect(status().isConflict())

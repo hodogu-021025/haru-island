@@ -9,7 +9,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.haruisland.auth.domain.User;
 import com.haruisland.auth.repository.UserRepository;
+import com.haruisland.chat.service.BannedWordFilter;
 import com.haruisland.support.IntegrationTest;
+import com.haruisland.support.TestBannedWords;
 import java.text.Normalizer;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
@@ -45,6 +47,9 @@ class SignupApiTest {
 
     @Autowired
     JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    BannedWordFilter bannedWordFilter;
 
     // ---------------------------------------------------------------- 가입
 
@@ -246,6 +251,50 @@ class SignupApiTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("nickname"));
+    }
+
+    @Test
+    @DisplayName("금칙어가 든 닉네임은 대소문자가 달라도, 낱말 안에 끼어 있어도 400이고 가입하지 않는다")
+    void rejectsNicknameWithBannedWord() throws Exception {
+        TestBannedWords.with(jdbcTemplate, bannedWordFilter, "nogood", () -> {
+            for (String nickname : new String[] {"NoGood" + SEQ.incrementAndGet(), "하루nOgOoD섬"}) {
+                String email = uniqueEmail();
+                signUp(email, "password1!", nickname)
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                        .andExpect(jsonPath("$.fieldErrors.length()").value(1))
+                        .andExpect(jsonPath("$.fieldErrors[0].field").value("nickname"))
+                        .andExpect(jsonPath("$.fieldErrors[0].message").value("닉네임에 쓸 수 없는 말이 들어 있습니다"));
+                assertThat(userRepository.findByEmail(email)).as(nickname).isEmpty();
+            }
+        });
+    }
+
+    @Test
+    @DisplayName("금칙어를 지우면 그 말이 든 닉네임으로 다시 가입할 수 있다 (서버를 다시 띄우지 않아도)")
+    void acceptsNicknameAfterBannedWordRemoved() throws Exception {
+        String nickname = "착한나쁜말" + SEQ.incrementAndGet();
+        TestBannedWords.with(
+                jdbcTemplate,
+                bannedWordFilter,
+                "나쁜말",
+                () -> signUp(uniqueEmail(), "password1!", nickname).andExpect(status().isBadRequest()));
+
+        signUp(uniqueEmail(), "password1!", nickname).andExpect(status().isCreated());
+    }
+
+    @Test
+    @DisplayName("닉네임 중복 확인도 금칙어가 들어 있으면 가입과 같은 400과 문구를 준다 (입력하는 동안 미리 알림)")
+    void checkNicknameRejectsBannedWord() throws Exception {
+        TestBannedWords.with(
+                jdbcTemplate,
+                bannedWordFilter,
+                "nogood",
+                () -> checkNickname("NOGOOD하루")
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                        .andExpect(jsonPath("$.fieldErrors[0].field").value("nickname"))
+                        .andExpect(jsonPath("$.fieldErrors[0].message").value("닉네임에 쓸 수 없는 말이 들어 있습니다")));
     }
 
     @Test

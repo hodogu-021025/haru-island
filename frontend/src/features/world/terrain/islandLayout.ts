@@ -71,7 +71,7 @@ export function canStandAt(x: number, z: number) {
   )
 }
 
-export interface PropPlacement {
+interface PropPlacement {
   model: ModelName
   /** 땅 위의 위치 (m). */
   x: number

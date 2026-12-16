@@ -58,6 +58,11 @@ public class RefundRecorder {
         if (status == PaymentStatus.CANCELED) {
             throw new BusinessException(ShopErrorCode.REFUND_NOT_ALLOWED, "이미 환불한 결제입니다");
         }
+        if (status == PaymentStatus.CANCEL_REQUIRED) {
+            // 토스에서는 승인됐을 수 있는 결제다. "승인되지 않은 결제"라고 답하면 돈이 나가지 않은 것으로 읽힌다.
+            throw new BusinessException(
+                    ShopErrorCode.REFUND_NOT_ALLOWED, "재화를 지급하지 않은 결제입니다. 토스 상점관리자에서 주문 번호로 직접 취소해 주세요");
+        }
         if (status != PaymentStatus.DONE) {
             throw new BusinessException(ShopErrorCode.REFUND_NOT_ALLOWED, "승인되지 않은 결제는 환불할 수 없습니다");
         }

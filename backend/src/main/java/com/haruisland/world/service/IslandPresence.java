@@ -64,8 +64,8 @@ public class IslandPresence {
     /**
      * userId → 이동 중계에 남은 횟수. 이 객체로 잠그고 쓴다.
      *
-     * <p>섬을 옮길 때는 지우지 않고, 섬을 아주 떠날 때({@link #leaveNow}, 5초 퇴장 대기 끝)만 지운다. 옮길 때 지우면 두 섬을 번갈아
-     * 들어가는 것만으로 남은 횟수가 매번 가득 차서 제한을 피할 수 있다.
+     * <p>섬을 옮기거나 섬 화면을 떠날 때({@link #leave})는 지우지 않고, 연결이 끝날 때({@link #leaveNow}, 5초 퇴장 대기 끝)만 지운다.
+     * 그때 지우면 두 섬을 번갈아 들어가거나 나갔다 들어오는 것만으로 남은 횟수가 매번 가득 차서 제한을 피할 수 있다.
      */
     private final Map<Long, MoveBudget> moveBudgets = new HashMap<>();
 
@@ -209,10 +209,14 @@ public class IslandPresence {
         return dx * dx + dz * dz;
     }
 
-    /** 연결이 끊겼다. 섬에 들어가 있었으면 5초 뒤 퇴장시킨다. 이미 기다리는 중이면 처음부터 다시 센다. */
+    /**
+     * 연결이 끊겼다. 섬에 들어가 있었으면 5초 뒤 퇴장시킨다. 이미 기다리는 중이면 처음부터 다시 센다.
+     *
+     * <p>섬 화면을 떠난 뒤({@link #leave}) 끊겼으면 섬에는 없고 이동 남은 횟수만 있다. 이때도 5초 뒤에 지운다.
+     */
     public void startLeaveTimer(Long userId) {
         synchronized (this) {
-            if (!present.containsKey(userId)) {
+            if (!present.containsKey(userId) && !moveBudgets.containsKey(userId)) {
                 return;
             }
             cancelLeaveTimerLocked(userId);
@@ -229,6 +233,19 @@ public class IslandPresence {
     public void cancelLeaveTimer(Long userId) {
         synchronized (this) {
             cancelLeaveTimerLocked(userId);
+        }
+    }
+
+    /**
+     * 사용자가 섬 화면을 떠났다 (연결은 그대로). 기다리지 않고 바로 퇴장시킨다. 섬에 없으면 아무것도 하지 않는다.
+     *
+     * <p>이동 남은 횟수는 지우지 않는다. 지우면 퇴장과 입장을 번갈아 보내는 것만으로 제한을 피할 수 있다 ({@link #moveBudgets}). 남은
+     * 횟수는 연결이 끊긴 뒤 {@link #startLeaveTimer}가 지운다.
+     */
+    public void leave(Long userId) {
+        synchronized (this) {
+            cancelLeaveTimerLocked(userId);
+            publishLeave(userId, remove(userId));
         }
     }
 

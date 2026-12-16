@@ -50,13 +50,13 @@ public class AdminWalletService {
         rejectSelf(adminId, userId);
         Wallet wallet = lockWallet(userId);
         if (isReplay(adminId, requestId, userId, amount, reason)) {
-            return new AdminWalletResponse(userId, wallet.getBalance());
+            return new AdminWalletResponse(userId, wallet.getBalance(), true);
         }
         wallet.charge(amount);
         Long actionId =
                 adminFacade.recordAction(adminId, AdminActionType.CURRENCY_GRANT, AdminTargetType.USER, userId, reason);
         currencyLedgerRepository.save(CurrencyLedger.adminGrant(userId, amount, actionId));
-        return new AdminWalletResponse(userId, wallet.getBalance());
+        return new AdminWalletResponse(userId, wallet.getBalance(), false);
     }
 
     /**
@@ -71,7 +71,7 @@ public class AdminWalletService {
         rejectSelf(adminId, userId);
         Wallet wallet = lockWallet(userId);
         if (isReplay(adminId, requestId, userId, -amount, reason)) {
-            return new AdminWalletResponse(userId, wallet.getBalance());
+            return new AdminWalletResponse(userId, wallet.getBalance(), true);
         }
         if (!wallet.canAfford(amount)) {
             throw new BusinessException(
@@ -81,7 +81,7 @@ public class AdminWalletService {
         Long actionId = adminFacade.recordAction(
                 adminId, AdminActionType.CURRENCY_REVOKE, AdminTargetType.USER, userId, reason);
         currencyLedgerRepository.save(CurrencyLedger.adminRevoke(userId, amount, actionId));
-        return new AdminWalletResponse(userId, wallet.getBalance());
+        return new AdminWalletResponse(userId, wallet.getBalance(), false);
     }
 
     /**

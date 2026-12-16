@@ -7,7 +7,7 @@
  * 풀·나무 색은 바꾸지 않는다. 조명 색이 바뀌면 그 색도 따라 분위기가 바뀐다.
  * 해(directionalLight)의 위치도 바꾸지 않는다: 위치를 바꾸면 그림자 범위와 보정값을 테마마다 다시 맞춰야 한다.
  */
-export interface IslandTheme {
+interface IslandTheme {
   /** 하늘(배경)과 안개 색. 안개를 하늘과 같은 색으로 두어 먼 바다가 하늘에 녹아들게 한다. */
   sky: string
   /** 바다 색 */
@@ -19,7 +19,7 @@ export interface IslandTheme {
 }
 
 /** 테마를 적용하지 않은 섬 (서버의 테마가 null). */
-export const DEFAULT_THEME: IslandTheme = {
+const DEFAULT_THEME: IslandTheme = {
   sky: '#9fdcf7',
   sea: '#4fb3d9',
   ambient: { sky: '#ffffff', ground: '#6b8f4e', intensity: 1.2 },

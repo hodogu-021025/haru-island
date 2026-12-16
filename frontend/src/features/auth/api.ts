@@ -40,7 +40,7 @@ export async function updateMyAvatar(avatar: MyAvatar): Promise<MyAvatar> {
  */
 
 /** 로그인·재발급 응답. accessTokenExpiresAt은 UTC ISO 시각이다. */
-export type TokenResponse = {
+type TokenResponse = {
   accessToken: string
   accessTokenExpiresAt: string
 }
@@ -66,7 +66,7 @@ function toGrant(data: TokenResponse, dateHeader: unknown): TokenGrant {
  */
 const REFRESH_TIMEOUT_MS = 3_000
 
-export type SignupInput = {
+type SignupInput = {
   email: string
   password: string
   nickname: string

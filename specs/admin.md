@@ -179,7 +179,7 @@
 | GET | `/api/admin/payments?userId=&status=&before=&size=` | 결제 목록, 최신순 → `{items, hasMore}`. 한 줄은 `{id, orderId, userId, nickname, packageName, amount, currencyAmount, status, approvedAt, canceledAt, createdAt}` (결제 키는 주지 않음). `status`를 주지 않으면 `READY`(결제창만 열고 끝낸 주문)는 빼고, `REFUNDING`은 "환불 확인 필요", `CANCEL_REQUIRED`는 "수동 취소 필요"로 표시. 수동 취소 대상은 주문 번호로 토스에서 확인. `before`는 이전 페이지 마지막 id, `size` 1~100·기본 50 | 2 |
 | POST | `/api/admin/payments/{id}/refund` | 환불 `{reason}` (재화 회수 포함) → `{paymentId, status}` (`CANCELED`, 토스 결과를 모르면 `REFUNDING`) | 2 |
 | GET | `/api/admin/members/{id}/wallet?before=&size=` | 회원 재화 잔액·내역 → `{userId, balance, entries, hasMore}`. 내역은 최신순 `{id, amount, reason, paymentId, itemId, adminActionId, createdAt}` (관련 결제·아이템·조치 id). 지갑이 없으면(없는 회원, 탈퇴한 회원) 404. `before`·`size`는 결제 목록과 같음 | 2 |
-| POST | `/api/admin/members/{id}/wallet/grant` · `/revoke` | 재화 지급 · 회수 `{amount, reason, requestId?}` (수량은 정수 1~1,000,000, 사유 1~200자, 요청 번호는 UUID) → `{userId, balance}`. 같은 관리자가 같은 번호와 내용으로 다시 요청하면 잔액만 다시 돌려줌. 같은 번호로 내용이 다르면 409 `CONFLICT`, 잔액보다 많이 회수하면 409 `INSUFFICIENT_BALANCE`, 지갑이 없으면 404 | 2 |
+| POST | `/api/admin/members/{id}/wallet/grant` · `/revoke` | 재화 지급 · 회수 `{amount, reason, requestId?}` (수량은 정수 1~1,000,000, 사유 1~200자, 요청 번호는 UUID) → `{userId, balance, replayed}`. 처음 반영하면 `replayed: false`. 같은 관리자가 같은 번호와 내용으로 다시 요청하면 현재 잔액과 `replayed: true`를 돌려주며 재화는 다시 반영하지 않음. 같은 번호로 내용이 다르면 409 `CONFLICT`, 잔액보다 많이 회수하면 409 `INSUFFICIENT_BALANCE`, 지갑이 없으면 404 | 2 |
 | POST | `/api/admin/chat-messages/{id}/blind` | 메시지 가리기 | 2 |
 | GET · POST | `/api/admin/banned-words` | 금칙어 목록 · 등록 | 2 |
 | DELETE | `/api/admin/banned-words/{id}` | 금칙어 삭제 | 2 |

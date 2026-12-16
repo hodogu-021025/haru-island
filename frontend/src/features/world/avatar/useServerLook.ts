@@ -35,5 +35,8 @@ export function useServerLook(enabled: boolean) {
         ? (getApiError(update.error)?.message ?? '저장하지 못했어요.')
         : null
 
-  return { look, change, saving: update.isPending, loading: enabled && me.isPending, error }
+  // 내 정보를 받지 못했을 때만 준다. 받지 못하면 섬에 들어가지 않아(useIslandSync) 혼자 있는 섬이 보이는데, 새로고침 말고는 방법이 없었다.
+  const retry = enabled && me.isError && !me.isFetching ? () => void me.refetch() : null
+
+  return { look, change, saving: update.isPending, loading: enabled && me.isPending, error, retry }
 }
