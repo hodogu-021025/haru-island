@@ -43,12 +43,12 @@ Content-Type: application/json
 |---|---|---|
 | `email` | 이메일 형식, 254자 이하, **영문·숫자·기호만**(ASCII). 앞뒤 공백은 지우고 소문자로 저장 | `400 INVALID_INPUT` |
 | `password` | 8~20자, **UTF-8로 72바이트 이하** (이모지는 한 글자에 4바이트라 18자까지) | `400 INVALID_INPUT` |
-| `nickname` | 2~12자, **완성형 한글·영문·숫자만** (공백, 특수문자, 이모지, 자모만 있는 글자 불가). 앞뒤 공백은 지움 | `400 INVALID_INPUT` |
+| `nickname` | 2~12자, **완성형 한글·영문·숫자만** (공백, 특수문자, 이모지, 자모만 있는 글자 불가), **금칙어가 들어 있지 않음**. 앞뒤 공백은 지움 | `400 INVALID_INPUT` |
 
 - 가입은 토큰을 주지 않습니다. 프론트는 가입에 성공하면 이어서 로그인 API를 부릅니다.
 - 이메일은 대소문자를 구분하지 않습니다 (`Minsu@Example.com`으로 가입하면 `minsu@example.com`으로 로그인). 닉네임도 대소문자만 다르면 같은 닉네임으로 봅니다. 화면에는 입력한 모양 그대로 보입니다.
 - 가입하면 같은 트랜잭션에서 내 섬과 지갑이 생깁니다 ([users.md의 가입 이벤트](users.md#signup-event)). 이 중 하나라도 실패하면 가입도 취소되고 `500 INTERNAL_ERROR`입니다.
-- 금칙어 검사는 채팅의 금칙어 기능이 생기면 붙입니다.
+- 금칙어는 관리자가 등록한 목록([⑧ 관리자](admin.md#admin) "금칙어")으로 확인합니다. 채팅과 같이 대소문자를 구분하지 않고, 낱말 안에 끼어 있어도 걸립니다 (`ChatFacade.containsBannedWord`). 채팅은 가려서 보여 주지만 닉네임은 가릴 수 없어 받지 않습니다. 형식 오류와 같이 `fieldErrors[0].field`가 `nickname`이고 문구는 "닉네임에 쓸 수 없는 말이 들어 있습니다"입니다. 금칙어를 나중에 등록해도 이미 가입한 회원의 닉네임은 그대로 둡니다 (닉네임 변경 기능은 범위 밖).
 
 <a id="check-nickname"></a>
 ### 닉네임 중복 확인
@@ -60,7 +60,7 @@ GET /api/auth/check-nickname?nickname=하루섬
 { "available": true }
 ```
 
-- 형식이 틀린 닉네임은 `400 INVALID_INPUT`입니다 (`fieldErrors[0].field`가 `nickname`). 가입과 같은 규칙입니다.
+- 형식이 틀리거나 금칙어가 든 닉네임은 `400 INVALID_INPUT`입니다 (`fieldErrors[0].field`가 `nickname`). 가입과 같은 규칙입니다.
 - 입력하는 동안 보여 주는 안내용입니다. 확인한 뒤 가입하기 전에 다른 사람이 먼저 가져갈 수 있으므로, 가입 API가 다시 확인해서 `409 DUPLICATE_NICKNAME`을 줄 수 있습니다.
 - 이메일 중복 확인 API는 없습니다. 가입 여부를 알아내는 통로가 하나 더 생기기 때문입니다. 이메일 중복은 가입할 때 `409 DUPLICATE_EMAIL`로 알려 줍니다.
 

@@ -13,7 +13,9 @@ import com.haruisland.auth.domain.User;
 import com.haruisland.auth.repository.OAuthSignupTicketStore;
 import com.haruisland.auth.repository.SocialAccountRepository;
 import com.haruisland.auth.repository.UserRepository;
+import com.haruisland.chat.service.BannedWordFilter;
 import com.haruisland.support.IntegrationTest;
+import com.haruisland.support.TestBannedWords;
 import com.haruisland.support.TestUsers;
 import jakarta.servlet.http.Cookie;
 import java.util.ArrayList;
@@ -74,6 +76,9 @@ class OAuthSignupApiTest {
 
     @Autowired
     StringRedisTemplate redisTemplate;
+
+    @Autowired
+    BannedWordFilter bannedWordFilter;
 
     /** 이 테스트는 실제로 커밋하므로, 만든 회원(닉네임 앞 글자로 찾음)과 섬·지갑·구글 계정을 지운다. */
     @AfterEach
@@ -181,6 +186,25 @@ class OAuthSignupApiTest {
         mockMvc.perform(signUp(ticket, taken.toLowerCase()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("DUPLICATE_NICKNAME"));
+
+        mockMvc.perform(signUp(ticket, uniqueNickname())).andExpect(status().isCreated());
+    }
+
+    @Test
+    @DisplayName("금칙어가 든 닉네임은 400이고 회원을 만들지 않는다. 티켓은 남아 있어 다른 닉네임으로 다시 가입할 수 있다")
+    void rejectsNicknameWithBannedWord() throws Exception {
+        String ticket = ticketStore.save(new GoogleIdentity(uniqueSub(), null));
+
+        TestBannedWords.with(
+                jdbcTemplate,
+                bannedWordFilter,
+                "nogood",
+                () -> mockMvc.perform(signUp(ticket, NICKNAME_PREFIX + "NoGood"))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                        .andExpect(jsonPath("$.fieldErrors[0].field").value("nickname"))
+                        .andExpect(jsonPath("$.fieldErrors[0].message").value("닉네임에 쓸 수 없는 말이 들어 있습니다")));
+        assertThat(userRepository.existsByNickname(NICKNAME_PREFIX + "NoGood")).isFalse();
 
         mockMvc.perform(signUp(ticket, uniqueNickname())).andExpect(status().isCreated());
     }
