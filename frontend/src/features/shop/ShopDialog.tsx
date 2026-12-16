@@ -23,7 +23,9 @@ export function ShopDialog({ onClose, children }: { onClose: () => void; childre
       className={styles.dialog}
       aria-label="상점"
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+        // 안쪽 화면이 이미 처리한 Esc(충전 화면에서 상점으로 돌아가기 등)는 창을 닫지 않는다.
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented)
+          return
         // 구매 중에 Esc를 연달아 누르면 Chromium은 두 번째 닫기(cancel)를 막지 못한다. 키에서 막아 닫기 요청이 생기지 않게 한다.
         event.preventDefault()
         event.stopPropagation()
