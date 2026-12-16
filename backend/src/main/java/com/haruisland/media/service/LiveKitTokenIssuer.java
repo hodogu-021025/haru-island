@@ -24,12 +24,15 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>{@code iss}: API Key. LiveKit은 이것으로 어느 Secret으로 확인할지 고른다
  *   <li>{@code sub}: identity. 회원 번호를 글자로 넣는다. 같은 방에 같은 identity가 다시 들어오면 LiveKit이 앞 연결을 내보낸다
+ *   <li>{@code iat}: 만든 시각. LiveKit이 토큰 무효화를 켰을 때 "내보낸 시각보다 먼저 받은 토큰인지"를 이것으로 본다. 없으면 무조건 무효로 봐서, 나갔다가
+ *       다시 들어온 사람이 새 토큰으로도 한동안 못 들어간다 (LiveKit {@code auth.go} {@code isTokenRevoked}). LiveKit은 {@code iat}를 유효성 검사에
+ *       쓰지 않아서 시계가 조금 틀려도 거부되지 않는다
  *   <li>{@code exp}: 만료 시각
  *   <li>{@code video}: 할 수 있는 일. 이 방({@code room})에 들어가기, 내 소리·영상 내보내기, 남의 것 받기
  * </ul>
  *
- * <p>{@code nbf}(이 시각부터 유효)는 넣지 않는다 (SDK 기본값과 같음). 우리 서버 시계가 LiveKit보다 조금 빠르면 막 만든 토큰이 "아직 유효하지 않음"으로
- * 거부될 수 있다.
+ * <p>{@code nbf}(이 시각부터 유효)는 넣지 않는다 (SDK 기본값과 같음). 무효화 검사는 {@code nbf}가 없으면 {@code iat}를 보므로 더 얻는 것이 없고,
+ * 우리 서버 시계가 LiveKit보다 1분 넘게 빠르면 막 만든 토큰이 "아직 유효하지 않음"으로 거부된다.
  */
 @Slf4j
 @Component
@@ -97,9 +100,10 @@ public class LiveKitTokenIssuer {
             throw new IllegalStateException("LiveKit 설정이 없어 토큰을 만들 수 없습니다");
         }
         // JWT의 시각은 초 단위라 여기서 자른다.
-        Instant expiresAt = appTime.now().truncatedTo(ChronoUnit.SECONDS).plus(properties.tokenTtl());
+        Instant issuedAt = appTime.now().truncatedTo(ChronoUnit.SECONDS);
         return builder.issuer(properties.apiKey())
-                .expiration(Date.from(expiresAt))
+                .issuedAt(Date.from(issuedAt))
+                .expiration(Date.from(issuedAt.plus(properties.tokenTtl())))
                 .claim("video", videoGrant)
                 .signWith(signingKey, Jwts.SIG.HS256)
                 .compact();
