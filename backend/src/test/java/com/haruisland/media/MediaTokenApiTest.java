@@ -75,7 +75,7 @@ class MediaTokenApiTest {
         String body = mockMvc.perform(
                         post("/api/livekit/islands/{islandId}/token", ISLAND_ID).with(loggedInAs(USER_ID)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.url").value("wss://test.livekit.invalid"))
+                .andExpect(jsonPath("$.url").value("ws://127.0.0.1:9"))
                 .andExpect(jsonPath("$.roomName").value("island-4"))
                 .andReturn()
                 .getResponse()

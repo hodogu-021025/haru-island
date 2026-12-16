@@ -1,6 +1,7 @@
 package com.haruisland.world.service;
 
 import com.haruisland.auth.AvatarLook;
+import com.haruisland.world.IslandLeftEvent;
 import com.haruisland.world.dto.Pose;
 import com.haruisland.world.dto.PresenceEvent;
 import com.haruisland.world.dto.PresentUser;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ScheduledFuture;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Component;
@@ -67,11 +69,17 @@ public class IslandPresence {
      */
     private final Map<Long, MoveBudget> moveBudgets = new HashMap<>();
 
+    /** 퇴장이 확정되면 {@link IslandLeftEvent}를 낸다 (음성·화상 방에서 내보내기 등). */
+    private final ApplicationEventPublisher events;
+
     /** 퇴장 대기는 STOMP heartbeat에 쓰는 스케줄러를 같이 쓴다. */
     public IslandPresence(
-            SimpMessageSendingOperations messaging, @Qualifier("messageBrokerTaskScheduler") TaskScheduler scheduler) {
+            SimpMessageSendingOperations messaging,
+            @Qualifier("messageBrokerTaskScheduler") TaskScheduler scheduler,
+            ApplicationEventPublisher events) {
         this.messaging = messaging;
         this.scheduler = scheduler;
+        this.events = events;
     }
 
     /**
@@ -295,10 +303,16 @@ public class IslandPresence {
         }
     }
 
-    /** 지운 사람이 있으면 그 섬에 {@code LEAVE}를 보낸다. 잠금 안에서 부른다. */
+    /**
+     * 지운 사람이 있으면 그 섬에 {@code LEAVE}를 보내고 {@link IslandLeftEvent}를 낸다. 잠금 안에서 부른다.
+     *
+     * <p>퇴장이 확정되는 곳(서버가 끊음, 5초 대기 끝, 다른 섬으로 옮김)이 모두 여기를 지나므로 이벤트도 여기서 한 번만 낸다. 받는 쪽은 잠금 안에서
+     * 불리므로 오래 걸리는 일을 다른 스레드로 넘긴다.
+     */
     private void publishLeave(Long userId, Present removed) {
         if (removed != null) {
             messaging.convertAndSend(presenceTopic(removed.islandId()), PresenceEvent.leave(userId));
+            events.publishEvent(new IslandLeftEvent(userId, removed.islandId()));
         }
     }
 
