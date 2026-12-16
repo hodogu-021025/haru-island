@@ -82,6 +82,16 @@ public class LiveKitTokenIssuer {
         return sign(Jwts.builder(), Map.of("room", roomName, "roomAdmin", true));
     }
 
+    /**
+     * 서버가 LiveKit에 열린 방 목록을 물을 때 쓰는 토큰 ({@code roomList}). 방 목록만 볼 수 있고 어느 방도 관리하거나 들어갈 수 없다. SDK의
+     * {@code RoomServiceClient.listRooms}가 만드는 것과 같다.
+     *
+     * @throws IllegalStateException 설정이 없어 만들 수 없음 ({@link #isReady}를 먼저 본다)
+     */
+    public String issueRoomList() {
+        return sign(Jwts.builder(), Map.of("roomList", true));
+    }
+
     private String sign(JwtBuilder builder, Map<String, Object> videoGrant) {
         if (signingKey == null) {
             throw new IllegalStateException("LiveKit 설정이 없어 토큰을 만들 수 없습니다");

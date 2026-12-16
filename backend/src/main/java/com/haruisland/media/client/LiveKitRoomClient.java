@@ -4,6 +4,7 @@ import com.haruisland.media.config.LiveKitProperties;
 import com.haruisland.media.service.LiveKitTokenIssuer;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,11 +17,11 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 /**
- * LiveKit 서버 API를 부른다 (specs/media.md "토큰 발급"). 지금은 방에서 내보내기 하나뿐이다.
+ * LiveKit 서버 API를 부른다 (specs/media.md "토큰 발급", "남은 사람 정리"). 방에서 내보내기, 열린 방 목록, 방의 참가자 목록.
  *
- * <p>LiveKit 서버 API는 Twirp(HTTP POST + JSON)다: {@code POST {주소}/twirp/livekit.RoomService/RemoveParticipant}, 본문
- * {@code {"room", "identity"}}, 헤더 {@code Authorization: Bearer {그 방의 roomAdmin 토큰}}. SDK의 {@code RoomServiceClient}와 같은
- * 요청을 보내되, SDK를 넣지 않으려고(Gemini의 okhttp 버전이 바뀜) 직접 만든다.
+ * <p>LiveKit 서버 API는 Twirp(HTTP POST + JSON)다: {@code POST {주소}/twirp/livekit.RoomService/{메서드}}, 헤더
+ * {@code Authorization: Bearer {그 일에 맞는 권한의 토큰}}. SDK의 {@code RoomServiceClient}와 같은 요청을 보내되, SDK를 넣지
+ * 않으려고(Gemini의 okhttp 버전이 바뀜) 직접 만든다.
  *
  * <p>브라우저가 쓰는 주소는 {@code wss://}라서 서버 API는 같은 호스트의 {@code https://}로 부른다 ({@code ws://}는 {@code http://}).
  */
@@ -29,6 +30,8 @@ import org.springframework.web.client.RestClientException;
 public class LiveKitRoomClient {
 
     static final String REMOVE_PARTICIPANT_PATH = "/twirp/livekit.RoomService/RemoveParticipant";
+    static final String LIST_ROOMS_PATH = "/twirp/livekit.RoomService/ListRooms";
+    static final String LIST_PARTICIPANTS_PATH = "/twirp/livekit.RoomService/ListParticipants";
 
     /** LiveKit이 늦어도 내보내기 스레드가 오래 묶이지 않게 짧게 둔다. 실패하면 로그만 남긴다. */
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
@@ -86,6 +89,50 @@ public class LiveKitRoomClient {
             log.warn("LiveKit 방에서 내보내지 못했습니다 (room={}, userId={})", roomName, userId, e);
         }
     }
+
+    /**
+     * 이 LiveKit 프로젝트에 지금 열린 방 전부. 본문 {@code {}}(이름으로 거르지 않음), 헤더는 {@code roomList} 토큰.
+     *
+     * @throws IllegalStateException LiveKit 설정이 없음 ({@link LiveKitTokenIssuer#isReady}를 먼저 본다)
+     * @throws RestClientException LiveKit이 실패했거나 응답하지 않음. 부르는 쪽이 이번 차례를 건너뛴다
+     */
+    public List<LiveKitRoom> listRooms() {
+        ListRoomsResponse response = restClient
+                .post()
+                .uri(apiBaseUrl(properties.url()) + LIST_ROOMS_PATH)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenIssuer.issueRoomList())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of())
+                .retrieve()
+                .body(ListRoomsResponse.class);
+        return response == null || response.rooms() == null ? List.of() : response.rooms();
+    }
+
+    /**
+     * 그 방에 지금 있는 참가자 전부. 본문 {@code {"room"}}, 헤더는 그 방의 {@code roomAdmin} 토큰. 그 사이 방이 닫혔으면(404) 빈 목록.
+     *
+     * @throws IllegalStateException LiveKit 설정이 없음 ({@link LiveKitTokenIssuer#isReady}를 먼저 본다)
+     * @throws RestClientException LiveKit이 실패했거나 응답하지 않음
+     */
+    public List<LiveKitParticipant> listParticipants(String roomName) {
+        try {
+            ListParticipantsResponse response = restClient
+                    .post()
+                    .uri(apiBaseUrl(properties.url()) + LIST_PARTICIPANTS_PATH)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenIssuer.issueRoomAdmin(roomName))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("room", roomName))
+                    .retrieve()
+                    .body(ListParticipantsResponse.class);
+            return response == null || response.participants() == null ? List.of() : response.participants();
+        } catch (HttpClientErrorException.NotFound e) {
+            return List.of();
+        }
+    }
+
+    private record ListRoomsResponse(List<LiveKitRoom> rooms) {}
+
+    private record ListParticipantsResponse(List<LiveKitParticipant> participants) {}
 
     /** {@code wss://host} → {@code https://host}, {@code ws://host} → {@code http://host}. 끝의 {@code /}는 뺀다. */
     static String apiBaseUrl(String url) {
