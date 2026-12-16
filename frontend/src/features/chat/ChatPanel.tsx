@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type SubmitEvent } from 'react'
 import { useMe } from '@/features/auth'
+import { HaruLoader } from '@/shared/ui'
 import { publish, subscribe, useStompStatus } from '@/shared/ws'
 import type { ChatMessage } from './api'
 import { useChatMessages } from './queries'
 import { ReportDialog, type ReportTarget } from './ReportDialog'
 import { useChatLive } from './useChatLive'
+import { hideBubble } from './bubbleStore'
 import { sendLocalChat } from './useLocalChat'
 import styles from './ChatPanel.module.css'
 
@@ -38,7 +40,7 @@ function parseErrorCode(body: unknown): string | null {
 }
 
 /**
- * 섬의 전체 채팅창 (specs/chat.md). 3D 섬 화면에 붙인다: <ChatPanel islandId={지금 섬} />
+ * 섬의 전체 채팅창 (specs/chat.md). 3D 섬 화면에 붙인다: <ChatPanel islandId={지금 섬} className={크기} visible={펼쳤는지} />
  *
  * - 기록(최근 50개)을 불러오고, 그 뒤로는 실시간으로 받는다 (useChatLive). 둘 다 같은 캐시라 화면은 구분하지 않는다.
  * - 내가 보낸 메시지도 서버가 섬 채널로 돌려준 것을 그린다. 보내자마자 미리 그리지 않는다 (금칙어가 ***로 바뀌어 온다).
@@ -46,8 +48,9 @@ function parseErrorCode(body: unknown): string | null {
  *   저장하지 않는 메시지라 목록에는 남지 않고, 아바타 머리 위에만 뜬다 (useBubble).
  * - 다른 사람의 메시지에는 [신고]가 붙는다 (ReportDialog). 내 메시지와 관리자가 가린 메시지에는 없다.
  *   자기 자신은 신고할 수 없고(서버가 거부), 가린 메시지는 이미 처리된 것이다.
- * - 보내지 못하면 "보내지 못했습니다"만 알리고 화면은 그대로 둔다 (specs/errors.md). 연결이 없을 때와 서버가 거부했을 때 모두.
- *   안내는 다시 쓰기 시작하면 지운다.
+ * - 보내지 못하면 "보내지 못했습니다"를 알린다 (specs/errors.md). 연결이 없을 때와 서버가 거부했을 때 모두. 안내는 다시 쓰기
+ *   시작하면 지운다. [근처]로 보낸 말이 거부되면 이미 띄운 내 말풍선도 지운다 (다른 사람에게 간 것처럼 보이지 않게).
+ * - 섬을 옮기면 쓰던 글과 안내를 비운다. 접어 둔(visible=false) 동안 온 메시지는 펼칠 때 맨 아래로 내린다 (맨 아래를 보고 있었으면).
  * - 너무 빨리 보내서 거부되면(TOO_MANY_REQUESTS) 10초 동안 입력을 잠갔다가 풀고, 안내도 그때 지운다.
  *   전체 채팅과 근접 말풍선은 서버에서 같은 한도를 나눠 쓴다.
  * - 맨 아래를 보고 있을 때만 새 메시지를 따라 내려간다. 위로 올려 읽는 중이면 그대로 둔다.
@@ -55,7 +58,17 @@ function parseErrorCode(body: unknown): string | null {
  *
  * @param islandId 지금 들어가 있는 섬. null이면 섬 번호를 받는 중이라 아무것도 부르지 않는다
  */
-export function ChatPanel({ islandId }: { islandId: number | null }) {
+export function ChatPanel({
+  islandId,
+  className,
+  visible = true,
+}: {
+  islandId: number | null
+  /** 크기를 정하는 쪽(섬 화면)이 주는 클래스. 주면 기본 크기(360×320) 대신 그 클래스의 크기를 쓴다 */
+  className?: string
+  /** 부르는 쪽이 채팅창을 숨겨 두었으면(접음) false. 다시 보일 때 맨 아래로 내린다 */
+  visible?: boolean
+}) {
   const myUserId = useMe().data?.id ?? null
   const messages = useChatMessages(islandId)
   useChatLive(islandId)
@@ -67,23 +80,65 @@ export function ChatPanel({ islandId }: { islandId: number | null }) {
   const [locked, setLocked] = useState(false)
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null)
   const lastSentAtRef = useRef(0)
+  // 마지막으로 [근처]로 보낸 시각. 그 뒤 REJECT_WINDOW_MS 안에 거부가 오면 이미 띄운 내 말풍선도 지운다.
+  // 마지막으로 보낸 곳만 보면 [근처] 다음 바로 [전체]를 보냈을 때 [근처]의 늦은 거부를 놓친다.
+  const lastLocalSentAtRef = useRef(0)
+  // 잠기기 직전에 입력칸에 초점이 있었는지. 있었을 때만 풀릴 때 돌려준다.
+  const refocusOnUnlockRef = useRef(false)
   const listRef = useRef<HTMLOListElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const stickRef = useRef(true)
   const unlockTimerRef = useRef<number | null>(null)
   const wasLockedRef = useRef(false)
 
+  // 섬을 옮기면 쓰던 글과 안내를 비운다: 앞 섬에 쓰던 말이 새 섬으로 나가지 않게 한다. 10초 잠금은 서버가 사람 단위로 세므로 둔다.
+  const [shownIsland, setShownIsland] = useState(islandId)
+  if (shownIsland !== islandId) {
+    setShownIsland(islandId)
+    setDraft('')
+    setNotice(null)
+  }
+
   const items = messages.data
   const lastId = items?.[items.length - 1]?.id
+
+  // 새 섬의 목록은 맨 아래부터 따라간다. 앞 섬에서 위로 올려 읽던 상태가 남으면 새 섬 목록이 내려가지 않는다.
+  useEffect(() => {
+    stickRef.current = true
+  }, [islandId])
 
   useEffect(() => {
     const list = listRef.current
     if (list && stickRef.current) list.scrollTop = list.scrollHeight
   }, [lastId])
 
-  // 잠겼던 입력칸은 초점을 잃는다. 풀리면 바로 이어 쓸 수 있게 초점을 돌려준다.
+  // 접어 둔(숨긴) 동안에는 목록의 높이가 0이라 위의 내려가기가 듣지 않는다. 다시 보이면 맨 아래로 내린다.
   useEffect(() => {
-    if (!locked && wasLockedRef.current) inputRef.current?.focus()
+    const list = listRef.current
+    if (visible && list && stickRef.current) list.scrollTop = list.scrollHeight
+  }, [visible])
+
+  // 잠기면 입력칸이 꺼져 초점을 잃는다. 잠기기 전에 쓰고 있었으면 풀릴 때 돌려준다.
+  // 다만 잠긴 동안 키를 누르거나 화면을 눌렀으면(섬에서 걷기 등) 두어서, 걷던 키가 입력칸에 써지지 않게 한다. 걷는 동안에도 초점은
+  // 페이지 본문에 있어서 초점만으로는 가릴 수 없다.
+  useEffect(() => {
+    if (!locked) return
+    const keepFocusWhereItIs = () => {
+      refocusOnUnlockRef.current = false
+    }
+    window.addEventListener('keydown', keepFocusWhereItIs)
+    window.addEventListener('pointerdown', keepFocusWhereItIs)
+    return () => {
+      window.removeEventListener('keydown', keepFocusWhereItIs)
+      window.removeEventListener('pointerdown', keepFocusWhereItIs)
+    }
+  }, [locked])
+
+  useEffect(() => {
+    if (!locked && wasLockedRef.current && refocusOnUnlockRef.current) {
+      const active = document.activeElement
+      if (active === null || active === document.body) inputRef.current?.focus()
+    }
     wasLockedRef.current = locked
   }, [locked])
 
@@ -96,25 +151,32 @@ export function ChatPanel({ islandId }: { islandId: number | null }) {
   )
 
   // 서버는 보내기를 거부해도 연결을 끊지 않고 에러 큐로 알린다 (specs/chat.md).
+  // Effect Event라 구독은 연결이 시작될 때 한 번만 걸고, 받을 때마다 그때의 내 번호를 읽는다.
+  const onError = useEffectEvent((body: unknown) => {
+    const code = parseErrorCode(body)
+    if (code === null || Date.now() - lastSentAtRef.current > REJECT_WINDOW_MS) return
+    if (myUserId !== null && Date.now() - lastLocalSentAtRef.current <= REJECT_WINDOW_MS) {
+      hideBubble(myUserId)
+    }
+    if (code !== 'TOO_MANY_REQUESTS') {
+      setNotice(SEND_FAILED)
+      return
+    }
+    // 연달아 거부되면(한꺼번에 여러 개를 보냈을 때) 마지막 거부부터 다시 센다.
+    setNotice(TOO_FAST)
+    refocusOnUnlockRef.current = document.activeElement === inputRef.current
+    setLocked(true)
+    if (unlockTimerRef.current !== null) window.clearTimeout(unlockTimerRef.current)
+    unlockTimerRef.current = window.setTimeout(() => {
+      unlockTimerRef.current = null
+      setLocked(false)
+      setNotice(null)
+    }, COOLDOWN_MS)
+  })
+
   useEffect(() => {
     if (!started) return
-    return subscribe(ERROR_QUEUE, (body) => {
-      const code = parseErrorCode(body)
-      if (code === null || Date.now() - lastSentAtRef.current > REJECT_WINDOW_MS) return
-      if (code !== 'TOO_MANY_REQUESTS') {
-        setNotice(SEND_FAILED)
-        return
-      }
-      // 연달아 거부되면(한꺼번에 여러 개를 보냈을 때) 마지막 거부부터 다시 센다.
-      setNotice(TOO_FAST)
-      setLocked(true)
-      if (unlockTimerRef.current !== null) window.clearTimeout(unlockTimerRef.current)
-      unlockTimerRef.current = window.setTimeout(() => {
-        unlockTimerRef.current = null
-        setLocked(false)
-        setNotice(null)
-      }, COOLDOWN_MS)
-    })
+    return subscribe(ERROR_QUEUE, (body) => onError(body))
   }, [started])
 
   const onScroll = () => {
@@ -128,7 +190,7 @@ export function ChatPanel({ islandId }: { islandId: number | null }) {
     setNotice(null)
   }
 
-  const send = (event: FormEvent) => {
+  const send = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
     const content = draft.trim()
     if (content === '' || islandId === null || myUserId === null || locked) return
@@ -141,6 +203,7 @@ export function ChatPanel({ islandId }: { islandId: number | null }) {
       return
     }
     lastSentAtRef.current = Date.now()
+    if (mode === 'local') lastLocalSentAtRef.current = lastSentAtRef.current
     stickRef.current = true
     setNotice(null)
     setDraft('')
@@ -155,9 +218,13 @@ export function ChatPanel({ islandId }: { islandId: number | null }) {
         : '메시지 입력'
 
   return (
-    <section className={styles.panel} aria-label="섬 채팅">
+    <section className={`${styles.panel} ${className ?? styles.defaultSize}`} aria-label="섬 채팅">
       <ol ref={listRef} className={styles.list} onScroll={onScroll} aria-live="polite">
-        {islandId !== null && messages.isPending && <li className={styles.info}>불러오는 중…</li>}
+        {islandId !== null && messages.isPending && (
+          <li className={styles.info}>
+            <HaruLoader label="채팅 기록을 불러오는 중" />
+          </li>
+        )}
         {messages.isError && <li className={styles.info}>채팅 기록을 불러오지 못했습니다</li>}
         {items?.length === 0 && <li className={styles.info}>아직 메시지가 없습니다</li>}
         {items?.map((message) => (

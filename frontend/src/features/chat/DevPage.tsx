@@ -28,7 +28,7 @@ function standAtCenter(islandId: number): void {
 }
 
 /**
- * 개발용 화면 (http://localhost:5173/dev/chat). 3D에 붙기 전까지 이 기능의 화면을 여기서 띄워 보며 개발한다.
+ * 개발용 화면 (http://localhost:5173/dev/chat). 3D 섬 없이 채팅창과 말풍선만 띄워 보며 개발한다.
  * 개발 서버에서만 열리고 배포 빌드에는 주소가 없다.
  *
  * 먼저 /login 에서 로그인한 뒤 연다. 로그인돼 있으면 실시간 연결을 시작하고 초대받은 섬이 있으면 그 섬, 없으면 내 섬의 채팅을 띄운다.
@@ -58,13 +58,13 @@ export function DevPage() {
  */
 function SignedInChat() {
   useRealtimeConnection()
-  useLocalChat()
   const me = useMe().data
   const myUserId = me?.id ?? null
   // 3D 화면과 같은 섬을 고른다: 초대받은 섬(MEMBER)이 있으면 그 섬, 없으면 내 섬 (world/currentIsland).
   const islands = useMyIslands().data
   const islandId =
     (islands?.find((island) => island.role === 'MEMBER') ?? islands?.[0])?.islandId ?? null
+  useLocalChat(islandId)
   const members = useIsland(islandId).data?.members ?? []
   const status = useStompStatus((state) => state.status)
   const connectionId = useStompStatus((state) =>

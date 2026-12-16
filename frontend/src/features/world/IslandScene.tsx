@@ -50,12 +50,15 @@ function SceneReady({ onReady }: { onReady: () => void }) {
 export function IslandScene({
   look,
   nickname = null,
+  myUserId = null,
   theme = null,
   memberNames = NO_NAMES,
   spawn = null,
 }: {
   look: AvatarLook
   nickname?: string | null
+  /** 내 회원 번호. 내 머리 위 근접 말풍선을 읽는 데 쓴다. 없으면(로그인 전) 말풍선을 띄우지 않는다 */
+  myUserId?: number | null
   theme?: string | null
   memberNames?: Record<number, string>
   spawn?: SpawnPlan | null
@@ -106,6 +109,7 @@ export function IslandScene({
             avatarRef={avatarRef}
             character={look.character}
             nickname={nickname}
+            myUserId={myUserId}
             spawn={spawn}
           />
           <SceneReady onReady={markReady} />
