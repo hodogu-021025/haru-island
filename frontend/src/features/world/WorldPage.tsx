@@ -11,6 +11,7 @@ import {
   useApplyIslandTheme,
   useIsland,
 } from '@/features/island'
+import { MediaControls, VideoGrid } from '@/features/media'
 import { MemberShop, ShopDialog, type IslandThemeControl } from '@/features/shop'
 import { useStompStatus } from '@/shared/ws'
 import { HaruLoader } from '@/shared/ui'
@@ -34,6 +35,7 @@ import { useMemberNames } from './memberNames'
 import { useSpawnPoint } from './spawn'
 import { RealtimeNotice } from './RealtimeNotice'
 import { useIslandSync } from './sync/useIslandSync'
+import { useIslandVoice } from './sync/useIslandVoice'
 import { useNotifications } from './sync/useNotifications'
 import { useRemoteStore } from './sync/remoteStore'
 import styles from './WorldPage.module.css'
@@ -85,6 +87,8 @@ export function WorldPage() {
     [queryClient],
   )
   useIslandSync(island.islandId, loseIsland)
+  // 섬 입장 스냅샷을 받은 섬의 근접 음성·화상 방에 들어가고, 0.3초마다 거리를 넘긴다 (specs/media.md). 마이크·카메라는 꺼진 채로 들어간다.
+  useIslandVoice()
   // 가까운 사람의 말풍선은 채팅창을 접어 두어도 받는다.
   useLocalChat(island.islandId)
   useNotifications()
@@ -378,6 +382,18 @@ export function WorldPage() {
           <p className={styles.islandName} aria-live="polite">
             {island.current.name}에 있어요
           </p>
+        )}
+        {/*
+          근접 음성·화상 (features/media): 마이크·카메라 버튼과 안내, 그 아래 가까운 사람 영상(최대 5명, 받는 영상이 없으면 그리지 않음).
+          가운데나 아래에 두면 좁은 화면에서 캐릭터 고르기·AI 섬지기·채팅창과 겹쳐서 이 줄에 쌓는다. 창이 떠 있는 동안에는 inert로 막는다.
+        */}
+        {island.islandId !== null && (
+          <div className={styles.media} inert={windowOpen}>
+            <MediaControls />
+            <div className={styles.videos}>
+              <VideoGrid nameOf={(userId) => memberNames[userId] ?? '섬 멤버'} />
+            </div>
+          </div>
         )}
         <RealtimeNotice />
         {error && (
