@@ -19,6 +19,7 @@ import com.haruisland.ai.service.AiCallException;
 import com.haruisland.ai.service.LlmScheduleDraft;
 import com.haruisland.ai.service.ScheduleDraftLlm;
 import com.haruisland.common.error.BusinessException;
+import com.haruisland.common.ratelimit.RateLimitProperties;
 import com.haruisland.common.security.WithAuthUser;
 import com.haruisland.island.IslandFacade;
 import com.haruisland.island.domain.IslandErrorCode;
@@ -59,6 +60,9 @@ class ScheduleDraftApiTest {
 
     @Autowired
     StringRedisTemplate redisTemplate;
+
+    @Autowired
+    RateLimitProperties rateLimits;
 
     @MockitoBean
     ScheduleDraftLlm llm;
@@ -197,10 +201,34 @@ class ScheduleDraftApiTest {
 
         requestDraft("내일 오후 3시 치과")
                 .andExpect(status().isTooManyRequests())
-                .andExpect(jsonPath("$.code").value("TOO_MANY_REQUESTS"));
+                .andExpect(jsonPath("$.code").value("TOO_MANY_REQUESTS"))
+                .andExpect(jsonPath("$.message").value("AI 섬지기에게 너무 자주 물어봤어요. 1분 뒤에 다시 해 주세요."));
 
         verify(llm, times(5)).draft(anyString(), any());
-        assertThat(lastCall()).containsEntry("result", "RATE_LIMITED");
+        assertThat(lastCall())
+                .containsEntry("result", "RATE_LIMITED")
+                .containsEntry("failure_type", "TOO_MANY_REQUESTS")
+                .containsEntry("failure_message", "사용자별 1분 제한");
+    }
+
+    @Test
+    @WithAuthUser(userId = USER_ID)
+    @DisplayName("사용자별 하루 횟수를 다 쓰면 429이고, 내일 다시 쓰라고 안내하며 LLM을 부르지 않는다")
+    void rateLimitedPerDay() throws Exception {
+        int perDay = rateLimits.aiPerDay();
+        // 오늘(한국 날짜 2026-12-04) 이미 하루 횟수를 다 썼다고 둔다.
+        redisTemplate.opsForValue().set("rate:ai-day:user:" + USER_ID + ":20261204", String.valueOf(perDay));
+
+        requestDraft("내일 치과")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("TOO_MANY_REQUESTS"))
+                .andExpect(jsonPath("$.message").value("오늘 AI 섬지기를 " + perDay + "번 모두 썼어요. 내일 다시 이용해 주세요."));
+
+        verify(llm, never()).draft(anyString(), any());
+        assertThat(lastCall())
+                .containsEntry("result", "RATE_LIMITED")
+                .containsEntry("failure_type", "TOO_MANY_REQUESTS")
+                .containsEntry("failure_message", "사용자별 하루 제한");
     }
 
     @Test

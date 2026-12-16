@@ -6,6 +6,7 @@ import com.haruisland.ai.domain.AiCallResult;
 import com.haruisland.ai.domain.AiErrorCode;
 import com.haruisland.ai.domain.AiFailure;
 import com.haruisland.common.error.BusinessException;
+import com.haruisland.common.error.CommonErrorCode;
 import com.haruisland.common.ratelimit.RateLimitProperties;
 import com.haruisland.common.ratelimit.RateLimiter;
 import com.haruisland.island.IslandFacade;
@@ -32,6 +33,11 @@ public class AiCallGuard {
 
     static final String RATE_LIMIT_PER_DAY = "ai-day";
 
+    /**
+     * 1분 제한에 걸렸을 때 문구. 공통 문구("잠시 후 다시 시도해 주세요")를 그대로 써도 되지만, 하루 제한과 구분되게 기다릴 시간을 알려 준다.
+     */
+    static final String PER_MINUTE_MESSAGE = "AI 섬지기에게 너무 자주 물어봤어요. 1분 뒤에 다시 해 주세요.";
+
     private final IslandFacade islandFacade;
     private final RateLimiter rateLimiter;
     private final RateLimitProperties rateLimits;
@@ -51,16 +57,13 @@ public class AiCallGuard {
 
         try {
             rateLimiter.checkUser(RATE_LIMIT_PER_MINUTE, userId, rateLimits.aiPerMinute());
+        } catch (BusinessException e) {
+            throw rateLimited(islandId, userId, kind, startedAt, e, "사용자별 1분 제한", PER_MINUTE_MESSAGE);
+        }
+        try {
             rateLimiter.checkUserDaily(RATE_LIMIT_PER_DAY, userId, rateLimits.aiPerDay());
         } catch (BusinessException e) {
-            record(AiCall.failure(
-                    userId,
-                    islandId,
-                    kind,
-                    AiCallResult.RATE_LIMITED,
-                    AiFailure.of(e.getErrorCode().code(), "사용자별 호출 제한"),
-                    elapsedMs(startedAt)));
-            throw e;
+            throw rateLimited(islandId, userId, kind, startedAt, e, "사용자별 하루 제한", perDayMessage());
         }
 
         acquireDailyQuota(islandId, userId, kind, startedAt);
@@ -98,6 +101,35 @@ public class AiCallGuard {
         }
         record(AiCall.failure(userId, islandId, kind, AiCallResult.QUOTA_EXCEEDED, failure, elapsedMs(startedAt)));
         throw new BusinessException(AiErrorCode.AI_UNAVAILABLE);
+    }
+
+    /**
+     * 사용자별 호출 제한에 걸린 호출을 기록하고, 사용자에게 보일 문구로 바꾼 예외를 돌려준다. 코드는 그대로
+     * {@code 429 TOO_MANY_REQUESTS}다. 하루 제한은 "잠시 후"가 아니라 내일까지 기다려야 해서 문구를 나눈다.
+     */
+    private BusinessException rateLimited(
+            Long islandId,
+            Long userId,
+            AiCallKind kind,
+            long startedAt,
+            BusinessException cause,
+            String failureMessage,
+            String userMessage) {
+        record(AiCall.failure(
+                userId,
+                islandId,
+                kind,
+                AiCallResult.RATE_LIMITED,
+                AiFailure.of(cause.getErrorCode().code(), failureMessage),
+                elapsedMs(startedAt)));
+        if (cause.getErrorCode() != CommonErrorCode.TOO_MANY_REQUESTS) {
+            return cause;
+        }
+        return new BusinessException(CommonErrorCode.TOO_MANY_REQUESTS, userMessage);
+    }
+
+    private String perDayMessage() {
+        return "오늘 AI 섬지기를 " + rateLimits.aiPerDay() + "번 모두 썼어요. 내일 다시 이용해 주세요.";
     }
 
     /** 기록을 남기지 못해도 사용자 응답은 그대로 준다. 기록은 통계용이다. */
