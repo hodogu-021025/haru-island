@@ -16,7 +16,8 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       REDIS_HOST: redis
       # 1GB 인스턴스 기준. 힙 밖에 스레드·메타스페이스 메모리가 더 들어서 아래 mem_limit을 힙보다 크게 둔다.
-      JAVA_TOOL_OPTIONS: -Xms256m -Xmx512m
+      # ExitOnOutOfMemoryError: 힙이 모자라면 프로세스를 끝낸다. 끄지 않으면 JVM이 멈춘 채 "실행 중"으로 남아 아래 restart가 듣지 않는다.
+      JAVA_TOOL_OPTIONS: -Xms256m -Xmx512m -XX:+ExitOnOutOfMemoryError
       # 서버 코드는 시각을 Asia/Seoul로 명시해 다루므로 동작과는 관계없고, 로그에 찍히는 시각만 한국 시간이 된다.
       TZ: Asia/Seoul
     ports:
@@ -25,6 +26,9 @@ services:
     depends_on:
       - redis
     restart: always
+    # 다시 올릴 때 하던 요청을 마칠 시간. 기본 10초면 토스 승인(최대 35초)을 기다리던 요청이 끊겨, 승인됐는데 기록이 남지 않을 수 있다.
+    # 앱이 기다리는 시간(application-prod.yml의 timeout-per-shutdown-phase 35초)보다 길게 둔다.
+    stop_grace_period: 40s
     mem_limit: 700m
     logging: &logging
       # Docker 기본 설정은 로그를 끝없이 쌓아서 작은 디스크가 가득 차면 서버가 멈춘다.
