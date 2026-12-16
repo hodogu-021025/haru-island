@@ -31,13 +31,16 @@ import org.springframework.web.client.RestClientException;
  * <p>접속자 목록이 이 서버의 메모리에 있으므로 <b>서버가 한 대일 때</b>만 맞다. 여러 대로 늘리면 다른 서버에 붙은 사람을 내보내게 되니, 접속자 목록을
  * 함께 보는 방법부터 정해야 한다 (specs/world.md 세션 매핑과 같은 문제).
  *
+ * <p>같은 이유로 <b>운영 서버에서만 켠다</b> ({@code app.livekit.reconcile.enabled}, 기본은 꺼짐). 운영과 같은 LiveKit 키로 로컬 서버를 띄우면, 로컬의
+ * 접속자 목록에는 운영 사용자가 없으므로 켜 두면 운영 방의 사람을 모두 내보낸다.
+ *
  * <p>공용 스케줄러(스레드 하나)에서 돈다. LiveKit이 느리면 요청마다 최대 5초 걸리고 그동안 다른 {@code @Scheduled} 작업이 기다린다. 친구끼리 쓰는 섬이라
  * 음성이 켜진 방이 적어서 따로 스레드를 두지 않았다. {@code fixedDelay}라 앞 정리가 끝나야 다음 차례를 센다.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
-@ConditionalOnProperty(name = "app.livekit.reconcile.enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(name = "app.livekit.reconcile.enabled", havingValue = "true")
 public class LiveKitRoomReconciler {
 
     private final LiveKitTokenIssuer tokenIssuer;

@@ -19,6 +19,8 @@ services:
       JAVA_TOOL_OPTIONS: -Xms256m -Xmx512m
       # 서버 코드는 시각을 Asia/Seoul로 명시해 다루므로 동작과는 관계없고, 로그에 찍히는 시각만 한국 시간이 된다.
       TZ: Asia/Seoul
+      # LiveKit 방에 남은 사람 정리는 운영에서만 켠다 (specs/media.md "남은 사람 정리"). 같은 키로 띄운 다른 서버가 켜면 운영 사용자를 내보낸다.
+      LIVEKIT_RECONCILE_ENABLED: "true"
     ports:
       # CloudFront가 EC2의 80으로 들어온다 (HTTP, 보안 그룹이 CloudFront에서 온 요청만 받음).
       - "${APP_PORT:-80}:8080"
