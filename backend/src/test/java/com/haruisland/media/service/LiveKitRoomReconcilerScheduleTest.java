@@ -18,7 +18,7 @@ import org.springframework.scheduling.config.FixedDelayTask;
 
 /**
  * 정리 작업이 설정대로 등록되는지 (specs/media.md "남은 사람 정리"). application.yml과 같은 모양의 값({@code 1m}, {@code 2m})을 스케줄러가 읽는지,
- * 끄면 빈 자체가 없는지 본다. 테스트 설정은 정리를 꺼 두므로 앱 전체를 띄우는 테스트로는 이것을 알 수 없다.
+ * 켜지 않으면(기본) 빈 자체가 없는지 본다. 테스트 설정은 정리를 꺼 두므로 앱 전체를 띄우는 테스트로는 이것을 알 수 없다.
  */
 class LiveKitRoomReconcilerScheduleTest {
 
@@ -45,9 +45,9 @@ class LiveKitRoomReconcilerScheduleTest {
     }
 
     @Test
-    @DisplayName("설정을 적지 않아도 켜진다 (운영 기본값)")
-    void enabledWhenMissing() {
-        runner.run(context -> assertThat(context).hasNotFailed().hasSingleBean(LiveKitRoomReconciler.class));
+    @DisplayName("설정을 적지 않으면 꺼진다 (운영에서만 켬)")
+    void absentWhenMissing() {
+        runner.run(context -> assertThat(context).hasNotFailed().doesNotHaveBean(LiveKitRoomReconciler.class));
     }
 
     @Test
