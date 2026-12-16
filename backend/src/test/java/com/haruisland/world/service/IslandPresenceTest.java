@@ -427,6 +427,67 @@ class IslandPresenceTest {
     }
 
     @Test
+    @DisplayName("섬 화면을 떠났다고 알리면(/app/island/leave) 연결은 그대로 두고 바로 LEAVE가 가며, 다시 들어올 수 있다")
+    void leaveMessageLeavesImmediatelyAndKeepsConnection() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        enterAndWait(aliceClient, alice, home);
+        RawStompClient bobClient = connect(bob);
+        watch(bobClient, presence(home));
+
+        aliceClient.sendJson("/app/island/leave", "{}");
+
+        String leave = bobClient.nextMessage(presence(home), Duration.ofSeconds(2));
+        assertThat(JsonPath.<String>read(leave, "$.type")).isEqualTo("LEAVE");
+        assertThat(worldFacade.isIn(alice, home)).isFalse();
+        assertThat(aliceClient.isOpen()).isTrue();
+
+        // 섬 화면으로 돌아오면 같은 연결로 다시 들어간다.
+        aliceClient.sendJson(enter(home), "{}");
+        assertThat(JsonPath.<String>read(bobClient.nextMessage(presence(home)), "$.type"))
+                .isEqualTo("JOIN");
+        assertThat(worldFacade.isIn(alice, home)).isTrue();
+    }
+
+    @Test
+    @DisplayName("섬 화면을 떠났다 다시 들어와도 이동 남은 횟수는 가득 차지 않는다 (퇴장·입장을 번갈아 보내 제한을 피하지 못함)")
+    void leavingAndReenteringKeepsMoveBudget() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        enterAndWait(aliceClient, alice, home);
+        RawStompClient bobClient = connect(bob);
+        watch(bobClient, move(home));
+        watch(bobClient, presence(home));
+        int perSecond = IslandPresence.MOVE_PER_SECOND;
+
+        // 시계를 멈춰 남은 횟수가 시간으로 다시 차지 않게 한다 (switchingIslandsKeepsMoveBudget과 같음).
+        Clock realClock = brokerScheduler.getClock();
+        brokerScheduler.setClock(Clock.fixed(realClock.instant(), realClock.getZone()));
+        try {
+            for (int seq = 1; seq <= perSecond; seq++) {
+                aliceClient.sendJson(sendMove(home), pose(seq, seq));
+            }
+            int relayedBefore = 0;
+            while (bobClient.nextMessage(move(home), QUIET) != null) {
+                relayedBefore++;
+            }
+            aliceClient.sendJson("/app/island/leave", "{}");
+            assertThat(JsonPath.<String>read(bobClient.nextMessage(presence(home)), "$.type"))
+                    .isEqualTo("LEAVE");
+            aliceClient.sendJson(enter(home), "{}");
+            assertThat(JsonPath.<String>read(bobClient.nextMessage(presence(home)), "$.type"))
+                    .isEqualTo("JOIN");
+
+            for (int seq = 1; seq <= perSecond; seq++) {
+                aliceClient.sendJson(sendMove(home), pose(100 + seq, seq));
+            }
+
+            assertThat(relayedBefore).isEqualTo(perSecond);
+            assertThat(bobClient.nextMessage(move(home), QUIET)).isNull();
+        } finally {
+            brokerScheduler.setClock(realClock);
+        }
+    }
+
+    @Test
     @DisplayName("섬 접근이 없어졌을 때 그 섬에 들어가 있으면 4006으로 닫고 바로 LEAVE가 간다")
     void revokeClosesWhenInThatIsland() throws Exception {
         RawStompClient aliceClient = connect(alice);

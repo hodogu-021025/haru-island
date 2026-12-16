@@ -38,6 +38,25 @@ async function isStillMember(islandId: number): Promise<boolean> {
   }
 }
 
+/** 섬 화면을 떠났다고 알리는 주소 (specs/world.md 퇴장). 본문은 {}. */
+const LEAVE_DESTINATION = '/app/island/leave'
+/** 지금 붙어 있는 섬 화면 수. 0이 되면 섬 화면을 떠난 것이다. */
+let mountedScreens = 0
+/** 섬 화면 밖에 있는 동안 연결을 지켜보는 것을 멈추는 함수. 섬 화면이 있으면 null. */
+let stopWatchingAway: (() => void) | null = null
+
+/**
+ * 섬 화면을 떠났다고 알린다. 연결이 끊긴 순간에 떠나면 보내지지 않는데, 5초 안에 다시 붙으면 서버가 퇴장 대기를 취소해 아바타가 남는다.
+ * 그래서 섬 화면으로 돌아올 때까지는 연결이 새로 맺어질 때마다 한 번 더 보낸다 (섬에 없으면 서버는 아무 일도 하지 않는다).
+ */
+function announceAway(): void {
+  publish(LEAVE_DESTINATION, {})
+  stopWatchingAway?.()
+  stopWatchingAway = useStompStatus.subscribe((state, previous) => {
+    if (state.connectionId !== previous.connectionId) publish(LEAVE_DESTINATION, {})
+  })
+}
+
 /**
  * 이 섬의 실시간 접속자와 좌표를 맞춘다 (specs/world.md, specs/island.md 섬 입장). 섬 화면에 하나만 붙인다.
  *
@@ -53,6 +72,9 @@ async function isStillMember(islandId: number): Promise<boolean> {
  *     ISLAND_REMOVED 알림은 연결을 닫으면 오지 않기 때문이다.
  *   - 에러 큐의 NOT_ISLAND_MEMBER: 채팅 보내기 거부도 같은 코드로 오므로(specs/chat.md), 스냅샷을 기다리는 동안 온 것만 보고
  *     내 섬 목록에 그 섬이 없을 때만 부른다. 스냅샷을 받은 뒤 내보내지면 4006이 온다.
+ *
+ * - 섬 화면을 떠나면(관리자 화면·결제 화면으로 이동) 서버에 퇴장을 알린다. 실시간 연결은 화면을 옮겨도 유지되어서, 알리지 않으면
+ *   다른 사람 화면에 멈춘 내 아바타가 남는다. 탭을 닫거나 새로고침할 때는 연결이 끊겨 서버가 5초 뒤 퇴장시킨다.
  *
  * @param islandId 들어갈 섬. null이면 아무 섬에도 들어가지 않는다 (섬 번호를 받는 중)
  */
@@ -83,6 +105,21 @@ export function useIslandSync(islandId: number | null, onAccessLost: () => void)
   useEffect(() => {
     loseAccessRef.current = loseAccess
   })
+
+  // 섬 화면을 떠나면 서버에 알린다. 개발 모드(StrictMode)는 화면을 붙였다 바로 뗐다 다시 붙이는데, 그때 퇴장을 보내면 뒤따르는
+  // 입장과 순서가 바뀌어 처리될 수 있다 (서버는 한 연결의 메시지를 여러 스레드로 나눠 처리한다). 그래서 한 박자 늦춰, 그사이
+  // 화면이 다시 붙지 않았을 때만 보낸다.
+  useEffect(() => {
+    mountedScreens += 1
+    stopWatchingAway?.()
+    stopWatchingAway = null
+    return () => {
+      mountedScreens -= 1
+      window.setTimeout(() => {
+        if (mountedScreens === 0) announceAway()
+      }, 0)
+    }
+  }, [])
 
   // 섬이 바뀌거나 화면이 사라지면 다른 사람 목록을 비우고 좌표를 보내지 않는다.
   useEffect(() => {
