@@ -300,10 +300,8 @@ class AdminWalletApiTest {
                     ready.countDown();
                     start.await();
                     try {
-                        return "OK:"
-                                + adminWalletService
-                                        .revoke(adminId, userId, 80, "사유", requestId)
-                                        .balance();
+                        var result = adminWalletService.revoke(adminId, userId, 80, "사유", requestId);
+                        return "OK:" + result.balance() + ":" + result.replayed();
                     } catch (BusinessException e) {
                         return e.getErrorCode().code();
                     }
@@ -317,7 +315,8 @@ class AdminWalletApiTest {
                 outcomes.add(result.get(10, TimeUnit.SECONDS));
             }
 
-            assertThat(outcomes).containsExactlyInAnyOrder("OK:20", replay ? "OK:20" : "INSUFFICIENT_BALANCE");
+            assertThat(outcomes)
+                    .containsExactlyInAnyOrder("OK:20:false", replay ? "OK:20:true" : "INSUFFICIENT_BALANCE");
             assertThat(balanceOf(userId)).isEqualTo(20L);
             assertThat(ledgerOf(userId)).containsExactly("ADMIN_REVOKE:-80");
             assertThat(actionsOf(userId)).hasSize(1);
