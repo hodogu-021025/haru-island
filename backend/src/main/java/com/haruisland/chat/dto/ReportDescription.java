@@ -10,7 +10,6 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
-import java.util.Set;
 
 /**
  * 신고 설명 규칙: 앞뒤 공백을 뺀 뒤 {@link Report#DESCRIPTION_MAX_LENGTH}자 이하, 줄바꿈·탭 말고는 제어 문자 없음, 글자 방향을 바꾸는 문자
@@ -47,9 +46,6 @@ public @interface ReportDescription {
 
     class Validator implements ConstraintValidator<ReportDescription, String> {
 
-        /** 글자(Lo)로 분류되지만 화면에 아무것도 그리지 않는 한글 채움 문자와 빈 점자. */
-        private static final Set<Integer> BLANK_LETTERS = Set.of(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800);
-
         private boolean required;
 
         @Override
@@ -66,37 +62,13 @@ public @interface ReportDescription {
             if (description.isEmpty()) {
                 return !required;
             }
-            if (description.codePoints().allMatch(Validator::isInvisible)) {
+            if (description.codePoints().allMatch(TextCharacters::isInvisible)) {
                 return false;
             }
-            if (description.codePoints().anyMatch(Validator::isForbidden)) {
+            if (description.codePoints().anyMatch(TextCharacters::isForbidden)) {
                 return false;
             }
             return description.codePointCount(0, description.length()) <= Report.DESCRIPTION_MAX_LENGTH;
-        }
-
-        /** 공백·서식 문자(Cf)·채움 문자처럼 화면에 보이는 것이 없는 글자. */
-        private static boolean isInvisible(int codePoint) {
-            return Character.isWhitespace(codePoint)
-                    || Character.isSpaceChar(codePoint)
-                    || Character.getType(codePoint) == Character.FORMAT
-                    || BLANK_LETTERS.contains(codePoint);
-        }
-
-        /** 글자 방향을 바꾸는 문자와, 줄바꿈·탭을 뺀 제어 문자(NUL, 백스페이스, ESC 등)를 막는다. */
-        private static boolean isForbidden(int codePoint) {
-            if (isDirectionControl(codePoint)) {
-                return true;
-            }
-            if (!Character.isISOControl(codePoint)) {
-                return false;
-            }
-            return codePoint != '\n' && codePoint != '\r' && codePoint != '\t';
-        }
-
-        /** 글자 방향을 바꾸는 문자: 방향 끼워 넣기·덮어쓰기(U+202A~U+202E)와 방향 떼어 놓기(U+2066~U+2069). */
-        private static boolean isDirectionControl(int codePoint) {
-            return (codePoint >= 0x202A && codePoint <= 0x202E) || (codePoint >= 0x2066 && codePoint <= 0x2069);
         }
     }
 }

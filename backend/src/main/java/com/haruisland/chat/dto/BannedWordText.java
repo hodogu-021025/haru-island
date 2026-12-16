@@ -10,7 +10,6 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
-import java.util.Set;
 
 /**
  * 금칙어 규칙: 저장할 모양({@link BannedWord#normalize})으로 바꾼 뒤 1자 이상 {@link BannedWord#WORD_MAX_LENGTH}자 이하이고, 보이지
@@ -39,9 +38,6 @@ public @interface BannedWordText {
 
     class Validator implements ConstraintValidator<BannedWordText, String> {
 
-        /** 글자로 분류되지만 화면에 아무것도 그리지 않는 한글 채움 문자와 빈 점자 ({@code admin.dto.PlainText}와 같은 목록). */
-        private static final Set<Integer> BLANK_LETTERS = Set.of(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800);
-
         @Override
         public boolean isValid(String value, ConstraintValidatorContext context) {
             if (value == null) {
@@ -63,11 +59,7 @@ public @interface BannedWordText {
             if (codePoint == ' ') {
                 return false;
             }
-            return Character.isWhitespace(codePoint)
-                    || Character.isSpaceChar(codePoint)
-                    || Character.isISOControl(codePoint)
-                    || Character.getType(codePoint) == Character.FORMAT
-                    || BLANK_LETTERS.contains(codePoint);
+            return TextCharacters.isInvisible(codePoint) || Character.isISOControl(codePoint);
         }
     }
 }
