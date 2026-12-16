@@ -229,9 +229,11 @@ export function WorldPage() {
     }
   }
   const islandError = island.failed
-    ? '섬 정보를 불러오지 못해 캘린더, 섬 관리, AI 섬지기를 열 수 없어요. 새로고침해 주세요.'
+    ? '섬 정보를 불러오지 못해 캘린더, 섬 관리, AI 섬지기를 열 수 없어요.'
     : null
   const error = logoutError ?? server.error ?? islandError
+  // 보이는 오류와 같은 것을 다시 받는다. 둘 다 실패했으면 내 정보를 받은 뒤 섬 목록의 오류와 버튼이 이어서 보인다.
+  const retry = logoutError ? null : server.error ? server.retry : island.retry
 
   return (
     <main className={styles.page}>
@@ -346,6 +348,11 @@ export function WorldPage() {
         {error && (
           <p className={styles.error} role="alert">
             {error}
+            {retry && (
+              <button type="button" className={styles.errorRetry} onClick={retry}>
+                다시 시도
+              </button>
+            )}
           </p>
         )}
       </div>
