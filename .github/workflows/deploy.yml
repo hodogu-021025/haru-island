@@ -71,6 +71,18 @@ jobs:
     permissions:
       contents: read
     steps:
+      # 프론트 빌드에 넣는 공개 키가 비어 있으면 서버를 바꾸기 전에 멈춥니다. 비어도 빌드는 통과해서, 배포는 성공으로 끝나고
+      # 지도나 결제창만 열리지 않게 됩니다 (deploy/README.md "저장소 변수").
+      - name: 프론트 빌드 변수 확인
+        env:
+          VITE_KAKAO_MAP_JS_KEY: ${{ vars.VITE_KAKAO_MAP_JS_KEY }}
+          VITE_TOSS_TEST_CLIENT_KEY: ${{ vars.VITE_TOSS_TEST_CLIENT_KEY }}
+        run: |
+          missing=0
+          [ -n "$VITE_KAKAO_MAP_JS_KEY" ] || { echo "::error::저장소 변수 VITE_KAKAO_MAP_JS_KEY가 비어 있습니다"; missing=1; }
+          [ -n "$VITE_TOSS_TEST_CLIENT_KEY" ] || { echo "::error::저장소 변수 VITE_TOSS_TEST_CLIENT_KEY가 비어 있습니다"; missing=1; }
+          [ "$missing" = 0 ]
+
       - uses: aws-actions/configure-aws-credentials@v6
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
