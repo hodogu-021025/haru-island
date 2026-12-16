@@ -350,6 +350,12 @@ class RefundApiTest {
         refund(adminId, ready, "사유")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("승인되지 않은 결제는 환불할 수 없습니다"));
+        // 토스에서는 승인됐을 수 있는 결제라 "승인되지 않은 결제"라고 답하지 않는다.
+        long cancelRequired = insertPayment(readyUser, "CANCEL_REQUIRED");
+        refund(adminId, cancelRequired, "사유")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("REFUND_NOT_ALLOWED"))
+                .andExpect(jsonPath("$.message").value("재화를 지급하지 않은 결제입니다. 토스 상점관리자에서 주문 번호로 직접 취소해 주세요"));
         long failed = insertPayment(readyUser, "FAILED");
         refund(adminId, failed, "사유").andExpect(status().isConflict());
         long canceled = insertPayment(readyUser, "CANCELED");

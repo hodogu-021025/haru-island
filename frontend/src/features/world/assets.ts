@@ -44,7 +44,7 @@ const PET_BASE = '/models/kenney-cube-pets'
 /** 펫 고르기 화면에 보여 줄 키트의 미리보기 그림. */
 const PET_PREVIEW_BASE = '/images/kenney-cube-pets'
 
-export const MODELS = {
+const MODELS = {
   blockGrassLarge: `${TERRAIN_BASE}/block-grass-large.glb`,
   tree: `${TERRAIN_BASE}/tree.glb`,
   treePine: `${TERRAIN_BASE}/tree-pine.glb`,

@@ -37,6 +37,9 @@ export type MemberPayment = {
   createdAt: string
 }
 
+/** 결제 승인 응답을 기다리는 시간. 서버가 토스를 기다리는 30초보다 길게 둔다. 서버가 승인 결과를 몰라 조회까지 하면 더 걸릴 수 있는데, 그때는 화면이 [다시 확인]을 안내한다. */
+const CONFIRM_TIMEOUT_MS = 40_000
+
 export const shopApi = {
   async createOrder(packageId: number, signal: AbortSignal) {
     return (
@@ -49,7 +52,13 @@ export const shopApi = {
     ).data
   },
   async confirmCharge(input: { paymentKey: string; orderId: string; amount: number }) {
-    return (await apiClient.post<{ currencyAmount: number }>('/payments/confirm', input)).data
+    // 서버는 토스의 답을 30초까지 기다린다 (application.yml app.toss.read-timeout). 기본 10초로 끊으면 서버는 승인을 처리하는
+    // 중인데 화면에는 실패로 보인다.
+    return (
+      await apiClient.post<{ currencyAmount: number }>('/payments/confirm', input, {
+        timeout: CONFIRM_TIMEOUT_MS,
+      })
+    ).data
   },
   async packages() {
     return (await apiClient.get<{ items: ChargePackage[] }>('/shop/packages')).data.items

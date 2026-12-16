@@ -7,6 +7,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.text.Normalizer;
 import java.util.Locale;
 import java.util.Objects;
 import lombok.AccessLevel;
@@ -54,12 +55,13 @@ public class BannedWord extends BaseTimeEntity {
     }
 
     /**
-     * 저장하고 찾을 때 쓰는 모양으로 바꾼다: 앞뒤 공백을 빼고 소문자로.
+     * 저장하고 찾을 때 쓰는 모양으로 바꾼다: 앞뒤 공백을 빼고, 자모로 풀어 쓴 한글은 합치고(NFC), 소문자로.
      *
      * <p>등록할 때와 이미 있는 말인지 물을 때 같은 메서드를 써야 "Fuck"과 "fuck"이 같은 말이 된다. {@code Locale.ROOT}를 주지 않으면
      * 서버 언어 설정에 따라 결과가 달라진다 (터키어 설정에서는 I가 점 없는 ı로 바뀐다).
      */
     public static String normalize(String word) {
-        return Objects.requireNonNull(word, "word").strip().toLowerCase(Locale.ROOT);
+        return Normalizer.normalize(Objects.requireNonNull(word, "word").strip(), Normalizer.Form.NFC)
+                .toLowerCase(Locale.ROOT);
     }
 }

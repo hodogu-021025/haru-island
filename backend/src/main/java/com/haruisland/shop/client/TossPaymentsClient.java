@@ -97,6 +97,12 @@ public class TossPaymentsClient {
             if (NOT_REJECTED_CODES.contains(error.code()) || e.getStatusCode().value() == 429) {
                 return new TossResult.Unknown(error.code());
             }
+            // 거절 사유는 여기서만 알 수 있다. 남기지 않으면 키를 잘못 넣었을 때(UNAUTHORIZED_KEY) 모든 충전이 실패하는데 로그에 흔적이 없다.
+            log.warn(
+                    "토스가 결제 승인을 거절함: orderId={}, status={}, code={}",
+                    orderId,
+                    e.getStatusCode().value(),
+                    error.code());
             return new TossResult.Rejected(error.code(), error.message());
         } catch (RestClientException e) {
             log.warn("토스 결제 승인 결과를 모름: {}", e.getClass().getSimpleName()); // 예외 메시지에는 요청 주소(결제 키)가 들어 있어 남기지 않는다
@@ -165,6 +171,7 @@ public class TossPaymentsClient {
                     || e.getStatusCode().value() == 429) {
                 return new TossCancelResult.Unknown(error.code());
             }
+            log.warn("토스가 결제 취소를 거절함: status={}, code={}", e.getStatusCode().value(), error.code());
             return new TossCancelResult.Rejected(error.code(), error.message());
         } catch (RestClientException e) {
             log.warn("토스 결제 취소 결과를 모름: {}", e.getClass().getSimpleName()); // 예외 메시지에는 요청 주소(결제 키)가 들어 있어 남기지 않는다

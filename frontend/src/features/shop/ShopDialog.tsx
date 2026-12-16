@@ -22,9 +22,22 @@ export function ShopDialog({ onClose, children }: { onClose: () => void; childre
       ref={dialog}
       className={styles.dialog}
       aria-label="상점"
+      onKeyDown={(event) => {
+        // 안쪽 화면이 이미 처리한 Esc(충전 화면에서 상점으로 돌아가기 등)는 창을 닫지 않는다.
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented)
+          return
+        // 구매 중에 Esc를 연달아 누르면 Chromium은 두 번째 닫기(cancel)를 막지 못한다. 키에서 막아 닫기 요청이 생기지 않게 한다.
+        event.preventDefault()
+        event.stopPropagation()
+        if (!purchasing && !event.repeat) onClose()
+      }}
       onCancel={(event) => {
         event.preventDefault()
         if (!purchasing) onClose()
+      }}
+      // 그래도 브라우저가 창을 닫았으면 화면 상태도 닫는다. 창만 닫히면 섬의 버튼과 이동이 잠긴 채 남는다.
+      onClose={(event) => {
+        if (!event.currentTarget.open) onClose()
       }}
     >
       {children}

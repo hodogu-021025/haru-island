@@ -258,6 +258,8 @@ class AdminWalletApiTest {
         adjust("revoke", adminId, userId, -1, "사유").andExpect(status().isBadRequest());
         adjust("grant", adminId, userId, 1_000_001, "사유").andExpect(status().isBadRequest());
         adjust("grant", adminId, userId, 10, "   ").andExpect(status().isBadRequest());
+        // 전각 공백(U+3000)만 적은 사유. 앞뒤를 떼면 빈 글이 되어 조치 이력에 사유 없이 남는다.
+        adjust("grant", adminId, userId, 10, "\u3000\u3000").andExpect(status().isBadRequest());
         adjust("grant", adminId, userId, 10, "가".repeat(201)).andExpect(status().isBadRequest());
         mockMvc.perform(post("/api/admin/members/{id}/wallet/grant", userId)
                         .with(loggedInAs(adminId, Role.ADMIN))

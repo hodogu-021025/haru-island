@@ -4,6 +4,7 @@ import com.haruisland.common.websocket.StompPrincipal;
 import com.haruisland.world.dto.Pose;
 import com.haruisland.world.service.IslandEnterService;
 import com.haruisland.world.service.IslandPresence;
+import com.haruisland.world.service.StompSessionRegistry;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
@@ -23,6 +24,7 @@ public class IslandStompController {
 
     private final IslandEnterService enterService;
     private final IslandPresence presence;
+    private final StompSessionRegistry registry;
 
     /** 섬 입장. 응답은 {@code /user/queue/island/snapshot}, 다른 사람에게는 presence 채널의 {@code JOIN}. */
     @MessageMapping("/island/{islandId}/enter")
@@ -31,6 +33,17 @@ public class IslandStompController {
             @Header(SimpMessageHeaderAccessor.SESSION_ID_HEADER) String sessionId,
             StompPrincipal principal) {
         enterService.enter(principal.user().userId(), sessionId, islandId);
+    }
+
+    /**
+     * 섬 화면을 떠났다 (관리자 화면·결제 화면으로 이동). 기다리지 않고 바로 퇴장시켜 다른 사람에게 {@code LEAVE}를 보낸다.
+     *
+     * <p>실시간 연결은 화면을 옮겨도 유지되므로(사용자당 연결 하나), 이 메시지가 없으면 서버는 계속 섬에 있는 것으로 본다: 다른 사람 화면에
+     * 멈춘 아바타가 남고, 근접 말풍선·음성 방의 대상에도 남는다. 섬에 없으면 아무 일도 하지 않는다.
+     */
+    @MessageMapping("/island/leave")
+    public void leave(@Header(SimpMessageHeaderAccessor.SESSION_ID_HEADER) String sessionId, StompPrincipal principal) {
+        registry.leaveIfCurrent(principal.user().userId(), sessionId);
     }
 
     /** 내 위치. 지금 들어가 있는 섬이면 {@code /topic/island/{islandId}/move}로 userId를 붙여 중계한다. */

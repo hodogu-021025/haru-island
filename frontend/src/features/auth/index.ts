@@ -18,4 +18,4 @@ export {
   useRealtimeConnection,
   watchRealtimeSession,
 } from './realtime'
-export { signOutNow, startAuth, stompAuth, useSession, type AuthStatus } from './session'
+export { signOutNow, startAuth, useSession } from './session'

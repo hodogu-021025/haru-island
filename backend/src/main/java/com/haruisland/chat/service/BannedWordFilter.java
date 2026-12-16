@@ -2,6 +2,7 @@ package com.haruisland.chat.service;
 
 import com.haruisland.chat.domain.BannedWord;
 import com.haruisland.chat.repository.BannedWordRepository;
+import java.text.Normalizer;
 import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -40,12 +41,16 @@ public class BannedWordFilter {
      *
      * <p>글자 사이에 낀 <b>폭 없는 글자</b>(U+200B 같은 서식 문자)는 건너뛰고 맞춘다. 화면에는 금칙어 그대로 보이는데 가려지지 않는 것을
      * 막는다. 걸리면 끼워 넣은 글자까지 한꺼번에 {@link #MASK}로 바꾼다.
+     *
+     * <p>한글을 자모로 풀어 쓴 글(NFD)은 화면에는 같은 글자로 보이는데 글자 단위로는 다르다. 그래서 합친 모양(NFC)으로 바꿔 놓고
+     * 찾는다. 금칙어가 있으면 돌려주는 글도 합친 모양이다 (보이는 글자는 같다).
      */
     public String mask(String content) {
         List<String> current = words();
         if (current.isEmpty()) {
             return content;
         }
+        content = composed(content);
 
         StringBuilder masked = new StringBuilder(content.length());
         int at = 0;
@@ -69,6 +74,7 @@ public class BannedWordFilter {
      */
     public boolean contains(String content) {
         List<String> current = words();
+        content = composed(content);
         for (int at = 0; at < content.length(); at++) {
             if (matchEnd(content, at, current) >= 0) {
                 return true;
@@ -85,11 +91,20 @@ public class BannedWordFilter {
     public synchronized void reload() {
         words = bannedWordRepository.findAllByOrderByWordAsc().stream()
                 .map(BannedWord::getWord)
+                // 합친 모양이 아닌 채 저장된 말이 있어도 맞게 한다 (등록할 때도 합친다. BannedWord.normalize).
+                .map(BannedWordFilter::composed)
                 // 빈 말은 DB의 CHECK가 막지만, 들어오면 mask가 제자리에서 맴돌게 되므로 여기서도 거른다.
                 .filter(word -> !word.isEmpty())
                 // 긴 것부터 본다. "bad"와 "badword"가 둘 다 있을 때 "badword"가 "***word"로 남지 않게 한다.
                 .sorted(Comparator.comparingInt(String::length).reversed())
                 .toList();
+    }
+
+    /** 자모로 풀어 쓴 한글을 합친 모양(NFC)으로. 이미 합친 글은 그대로 돌려준다. */
+    private static String composed(String text) {
+        return Normalizer.isNormalized(text, Normalizer.Form.NFC)
+                ? text
+                : Normalizer.normalize(text, Normalizer.Form.NFC);
     }
 
     private List<String> words() {

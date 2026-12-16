@@ -6,7 +6,7 @@ import { STOPPED } from './inputStore'
  */
 
 /** 손잡이를 이만큼(px) 끌면 최대 속도다. 손잡이 그림도 이 반지름 밖으로 나가지 않는다. */
-export const JOYSTICK_RADIUS = 50
+const JOYSTICK_RADIUS = 50
 
 /** 반지름의 이 비율보다 덜 끌면 걷지 않는다. 손가락을 얹기만 해도 떨려서 아바타가 꿈틀대는 것을 막는다. */
 const DEAD_ZONE = 0.15
