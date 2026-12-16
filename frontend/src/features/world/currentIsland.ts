@@ -23,7 +23,7 @@ type Choice = {
 const useChoiceStore = create<{ choice: Choice | null }>(() => ({ choice: null }))
 
 /** 지금 섬과, 옮겨 갈 수 있는 다른 섬. */
-export type CurrentIsland = {
+type CurrentIsland = {
   /** 받는 중이거나 받지 못했으면 null (섬 기능 버튼을 잠근다) */
   islandId: number | null
   /** 지금 섬. 받기 전에는 null */

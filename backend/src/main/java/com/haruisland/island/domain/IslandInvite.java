@@ -67,10 +67,6 @@ public class IslandInvite extends BaseTimeEntity {
         return status == InviteStatus.PENDING && now.isBefore(expiresAt);
     }
 
-    public boolean isPending() {
-        return status == InviteStatus.PENDING;
-    }
-
     public void accept() {
         this.status = InviteStatus.ACCEPTED;
     }

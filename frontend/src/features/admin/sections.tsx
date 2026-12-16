@@ -108,8 +108,6 @@ export const adminSections: AdminSection[] = [
   },
 ]
 
-export const DEFAULT_SECTION_KEY = 'dashboard'
-
 export function findSection(key: string | null): AdminSection {
   const found = adminSections.find((section) => section.key === key)
   // 목록 맨 앞은 항상 대시보드다.

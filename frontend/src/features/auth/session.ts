@@ -28,7 +28,7 @@ import {
 export type AuthStatus = 'unknown' | 'authenticated' | 'anonymous'
 
 /** 로그인 화면에 보여 줄 "왜 로그인 화면으로 왔는지". 처음 들어온 사람에게는 없다. */
-export type AuthNotice = {
+type AuthNotice = {
   kind: 'expired' | 'suspended' | 'reused' | 'other-device'
   message: string
 }
