@@ -119,6 +119,13 @@ app:
     api-secret: ${LIVEKIT_API_SECRET:}
     # 방에 들어갈 때만 확인하므로 짧게 둔다. 이미 들어간 사람은 지나도 끊기지 않는다.
     token-ttl: 10m
+    # 남은 사람 정리 (specs/media.md): 섬에는 없는데 LiveKit 방에 남은 사람을 주기마다 내보낸다.
+    reconcile:
+      enabled: true
+      # 정리 주기. 앞 정리가 끝난 뒤부터 센다.
+      interval: 1m
+      # 서버가 켜진 뒤 첫 정리까지. 다시 켜지면 접속자 목록이 비어 있으니, 사람들이 다시 붙을 시간을 준다.
+      start-delay: 2m
 
   # AI 섬지기 (specs/ai.md)
   ai:

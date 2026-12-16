@@ -19,6 +19,9 @@ app:
     url: ws://127.0.0.1:9
     api-key: test-livekit-key
     api-secret: test-livekit-secret-0123456789-abcdefghij
+    # 정리 작업은 끈다. 켜 두면 전체 테스트가 2분을 넘을 때 위 닫힌 포트로 방 목록을 물어 WARN이 찍힌다. 정리는 단위 테스트로 본다.
+    reconcile:
+      enabled: false
 
 spring:
   ai:
