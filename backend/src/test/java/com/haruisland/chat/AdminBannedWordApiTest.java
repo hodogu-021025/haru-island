@@ -42,6 +42,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -73,6 +74,9 @@ class AdminBannedWordApiTest {
 
     @Autowired
     BannedWordFilter bannedWordFilter;
+
+    @Autowired
+    TransactionTemplate transactionTemplate;
 
     /** 이 테스트가 만든 회원. 끝나면 이 회원들이 남긴 것을 모두 지운다. */
     final List<Long> users = new ArrayList<>();
@@ -228,23 +232,110 @@ class AdminBannedWordApiTest {
     @Test
     @DisplayName("두 요청이 동시에 같은 말을 등록해도 하나만 들어가고, 다른 쪽은 409 CONFLICT 다")
     void concurrentRegisterKeepsOne() throws Exception {
+        List<String> outcomes = raceTwice(() -> {
+            bannedWordService.register(admin, "testrace");
+            return "OK";
+        });
+
+        // 먼저 거르는 쪽(existsByWord)에 걸리든 DB unique에 걸리든 응답은 같다.
+        assertThat(outcomes).containsExactlyInAnyOrder("OK", "CONFLICT");
+        assertThat(words()).containsExactly("testrace");
+        assertThat(actions()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("등록이 되돌려지면 메모리의 목록에도 남지 않는다 (커밋 전에 다시 읽으면 없는 말이 계속 가려진다)")
+    void rolledBackRegisterIsNotMasked() {
+        transactionTemplate.executeWithoutResult(status -> {
+            bannedWordService.register(admin, "testrollback");
+            status.setRollbackOnly();
+        });
+
+        assertThat(words()).isEmpty();
+        assertThat(chatFacade.containsBannedWord("testrollback")).isFalse();
+    }
+
+    @Test
+    @DisplayName("삭제가 되돌려지면 메모리의 목록에서도 빠지지 않는다 (커밋 전에 다시 읽으면 있는 말이 안 가려진다)")
+    void rolledBackDeleteIsStillMasked() throws Exception {
+        long id = idOf(register(admin, Role.ADMIN, "teststays").andExpect(status().isCreated()));
+
+        transactionTemplate.executeWithoutResult(status -> {
+            bannedWordService.delete(admin, id);
+            status.setRollbackOnly();
+        });
+
+        assertThat(words()).containsExactly("teststays");
+        assertThat(chatFacade.containsBannedWord("teststays")).isTrue();
+    }
+
+    @Test
+    @DisplayName("두 요청이 동시에 같은 금칙어를 지워도 한 번만 지우고, 다른 쪽은 404 NOT_FOUND 다 (500이 아니다)")
+    void concurrentDeleteRecordsOnce() throws Exception {
+        long id = idOf(register(admin, Role.ADMIN, "testtwice").andExpect(status().isCreated()));
+
+        List<String> outcomes = raceTwice(() -> {
+            bannedWordService.delete(admin, id);
+            return "OK";
+        });
+
+        // 뒤의 요청은 앞의 것이 끝날 때까지 기다렸다가 "없음"을 본다. 잠그지 않으면 지울 행이 없다는 예외가 나서 여기까지 오지 못한다.
+        assertThat(outcomes).containsExactlyInAnyOrder("OK", "NOT_FOUND");
+        assertThat(words()).isEmpty();
+        assertThat(actions())
+                .containsExactly("BANNED_WORD_ADD:" + id + ":testtwice", "BANNED_WORD_DELETE:" + id + ":testtwice");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("blankWords")
+    @DisplayName("비어 있는 말은 '금칙어를 입력해 주세요' 하나만 나간다 (두 검사가 함께 걸려 문구가 두 개 나가지 않는다)")
+    void blankWordHasOneMessage(String name, String word) throws Exception {
+        register(admin, Role.ADMIN, word)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.length()").value(1))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("word"))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("금칙어를 입력해 주세요"));
+    }
+
+    static Stream<Arguments> blankWords() {
+        return Stream.of(
+                Arguments.of("값 없음", null),
+                Arguments.of("빈 값", ""),
+                Arguments.of("공백만", "   "),
+                Arguments.of("전각 공백만 (U+3000)", "\u3000"));
+    }
+
+    @Test
+    @DisplayName("보이지 않는 글자만 있는 말도 문구가 하나만 나간다 (비어 있는 말과는 다른 문구다)")
+    void invisibleWordHasOneMessage() throws Exception {
+        register(admin, Role.ADMIN, "\u200B")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.length()").value(1))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("금칙어는 50자 이하여야 하고, 보이지 않는 문자는 쓸 수 없습니다"));
+    }
+
+    /**
+     * 같은 일을 두 스레드가 동시에 하게 하고 각각의 결과를 돌려준다. 성공하면 그 일이 돌려준 값, {@link BusinessException}이면 그 에러 코드다.
+     *
+     * <p>그 밖의 예외는 잡지 않는다. 500이 될 예외가 나면 테스트가 실패해야 한다.
+     */
+    private List<String> raceTwice(Callable<String> action) throws Exception {
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
             CountDownLatch ready = new CountDownLatch(2);
             CountDownLatch start = new CountDownLatch(1);
             List<Future<String>> results = new ArrayList<>();
             for (int i = 0; i < 2; i++) {
-                Callable<String> register = () -> {
+                Callable<String> task = () -> {
                     ready.countDown();
                     start.await();
                     try {
-                        bannedWordService.register(admin, "testrace");
-                        return "OK";
+                        return action.call();
                     } catch (BusinessException e) {
                         return e.getErrorCode().code();
                     }
                 };
-                results.add(executor.submit(register));
+                results.add(executor.submit(task));
             }
             ready.await(5, TimeUnit.SECONDS);
             start.countDown();
@@ -253,11 +344,7 @@ class AdminBannedWordApiTest {
             for (Future<String> result : results) {
                 outcomes.add(result.get(10, TimeUnit.SECONDS));
             }
-
-            // 먼저 거르는 쪽(existsByWord)에 걸리든 DB unique에 걸리든 응답은 같다.
-            assertThat(outcomes).containsExactlyInAnyOrder("OK", "CONFLICT");
-            assertThat(words()).containsExactly("testrace");
-            assertThat(actions()).hasSize(1);
+            return outcomes;
         } finally {
             executor.shutdownNow();
         }
