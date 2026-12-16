@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { MemberInquiryModal, MemberNoticeModal, MemberSupportMenu } from '@/features/admin'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
+import { WarningBanner } from '@/features/chat'
 import {
   InviteCountBadge,
   IslandModal,
@@ -337,6 +338,13 @@ export function WorldPage() {
         </RailItem>
       </div>
       <div className={styles.status}>
+        {/*
+          받은 경고는 [확인]을 눌러야 사라지므로 맨 위에 둔다 (specs/admin.md "경고"). 확인하지 않은 경고가 없으면 아무것도 그리지 않는다.
+          창이 떠 있는 동안에는 다른 뒤쪽 버튼처럼 inert로 막는다.
+        */}
+        <div className={styles.warning} inert={windowOpen}>
+          <WarningBanner />
+        </div>
         <p className={styles.hint}>WASD 또는 방향키로 이동</p>
         {/* 섬이 둘일 때만 지금 섬을 알려 준다. [섬 이동]을 눌러도 초점은 버튼에 남아서, 바뀐 섬을 화면 낭독기가 읽게 한다. */}
         {island.other && island.current && (
