@@ -85,7 +85,9 @@ app:
     invite-link: { limit: 20, window: 1m }    # 초대 링크 조회, IP당
     invite: { limit: 10, window: 1m }         # 닉네임 초대 보내기 (새 초대만), 사용자당
     ai-per-minute: { limit: 5, window: 1m }   # AI 초안·조회, 사용자당
-    ai-per-day: 50                            # AI 초안·조회, 사용자당 하루 (한국 날짜)
+    # 조회는 Gemini 요청이 2번이라 한 사람이 서버 전체 한도(app.ai.daily-limit 200)를 최대 20까지 쓴다. 50이던 때는 두 사람이
+    # 조회만 반복하면 그날 모두가 503이었다.
+    ai-per-day: 10                            # AI 초안·조회, 사용자당 하루 (한국 날짜)
     report: { limit: 10, window: 1h }         # 신고 작성, 사용자당
     inquiry: { limit: 10, window: 1h }        # 문의 작성, 사용자당
     payment-order: { limit: 10, window: 1m }  # 재화 충전 주문 만들기, 사용자당

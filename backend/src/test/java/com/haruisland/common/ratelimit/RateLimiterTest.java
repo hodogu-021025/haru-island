@@ -293,7 +293,7 @@ class RateLimiterTest {
         assertThat(limits.inviteLink()).isEqualTo(new RateLimit(20, Duration.ofMinutes(1)));
         assertThat(limits.invite()).isEqualTo(new RateLimit(10, Duration.ofMinutes(1)));
         assertThat(limits.aiPerMinute()).isEqualTo(new RateLimit(5, Duration.ofMinutes(1)));
-        assertThat(limits.aiPerDay()).isEqualTo(50);
+        assertThat(limits.aiPerDay()).isEqualTo(10);
         assertThat(limits.report()).isEqualTo(new RateLimit(10, Duration.ofHours(1)));
         assertThat(limits.inquiry()).isEqualTo(new RateLimit(10, Duration.ofHours(1)));
         assertThat(limits.paymentOrder()).isEqualTo(new RateLimit(10, Duration.ofMinutes(1)));
