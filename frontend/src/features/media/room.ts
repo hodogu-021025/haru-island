@@ -1,0 +1,343 @@
+import {
+  DisconnectReason,
+  type LocalVideoTrack,
+  type RemoteParticipant,
+  type RemoteTrack,
+  type RemoteVideoTrack,
+  Room,
+  RoomEvent,
+  Track,
+} from 'livekit-client'
+import { create } from 'zustand'
+import { getApiError } from '@/shared/api'
+import { fetchIslandMediaToken } from './api'
+import {
+  decideProximity,
+  groundDistance,
+  type GroundPoint,
+  type ProximityDecision,
+} from './proximity'
+
+/**
+ * 섬 열린 공간의 LiveKit 방 (specs/media.md "열린 공간: 거리 기반 연결").
+ *
+ * - 한 번에 한 방에만 들어간다. 섬을 옮기면 앞 방에서 나온 뒤 새 방에 들어간다.
+ * - autoSubscribe를 끄고 들어가서 처음에는 아무것도 받지 않는다. 누구를 들을지는 updateProximity가 정한다.
+ * - 마이크·카메라는 꺼진 채로 들어간다. 사용자가 버튼을 눌러야 켠다.
+ */
+
+export type MediaStatus =
+  /** 섬에 들어가지 않았다 */
+  | 'idle'
+  | 'connecting'
+  | 'connected'
+  /** 서버에 설정이 없거나 LiveKit이 받아 주지 않는다. 버튼만 끄고 섬은 그대로 쓴다 */
+  | 'unavailable'
+  /** 들어갔다가 끊겼다 (방에서 내보내짐, 네트워크). 같은 섬에 다시 들어가면 새로 잇는다 */
+  | 'disconnected'
+
+type MediaState = {
+  status: MediaStatus
+  /** 사용자에게 보여 줄 안내. 없으면 null */
+  notice: string | null
+  micOn: boolean
+  cameraOn: boolean
+  /** 브라우저가 자동 재생을 막아 소리가 나지 않는다. 사용자가 한 번 눌러야 풀린다 (startAudio) */
+  audioBlocked: boolean
+  /** 받는 영상. 가까운 순서. 화면은 이 순서로 그린다 */
+  videos: { userId: number; track: RemoteVideoTrack }[]
+  /** 내 카메라 미리 보기 */
+  myVideo: LocalVideoTrack | null
+}
+
+const INITIAL: MediaState = {
+  status: 'idle',
+  notice: null,
+  micOn: false,
+  cameraOn: false,
+  audioBlocked: false,
+  videos: [],
+  myVideo: null,
+}
+
+/** 음성·화상 상태. 화면은 읽기만 하고, 바꾸는 것은 이 파일의 함수다. */
+export const useMediaStore = create<MediaState>(() => INITIAL)
+
+export const UNAVAILABLE_NOTICE = '지금은 음성·화상을 쓸 수 없어요'
+
+let room: Room | null = null
+/** 들어가기·나오기를 부를 때마다 1씩 는다. 토큰을 기다리는 사이 섬을 옮겼으면 앞의 들어가기를 버린다. */
+let generation = 0
+/** 지금 들어가 있어야 하는 섬 (useIslandMedia가 준 번호). 나오면 null. [다시 연결]이 이 섬으로 다시 들어간다 */
+let joinedIsland: number | null = null
+/** 마지막으로 정한 "듣는 사람". 5m와 6m 사이에서 앞 상태를 이어 가는 데 쓴다 */
+let hearing: ReadonlySet<number> = new Set()
+/** 마지막으로 정한 영상 순서와 볼륨. 새 사람이 트랙을 올리면 이 결정대로 바로 맞춘다 */
+let videoOrder: number[] = []
+let volumes: ReadonlyMap<number, number> = new Map()
+/** 받는 소리를 재생하는 <audio>를 넣어 두는 곳. 화면에는 보이지 않는다 */
+let audioHolder: HTMLElement | null = null
+/** 소리 트랙마다 붙인 <audio>. 구독을 끊을 때 이것을 지운다 */
+const audioElements = new Map<RemoteTrack, HTMLMediaElement>()
+
+/** 이 섬의 방에 들어간다. 들어가 있던 방이 있으면 나온 뒤 들어간다. */
+export async function joinIslandMedia(islandId: number): Promise<void> {
+  const mine = ++generation
+  joinedIsland = islandId
+  await leaveRoom()
+  if (mine !== generation) return
+  useMediaStore.setState({ ...INITIAL, status: 'connecting' })
+
+  let next: Room
+  try {
+    const { url, token } = await fetchIslandMediaToken(islandId)
+    if (mine !== generation) return
+    next = createRoom()
+    room = next
+    await next.connect(url, token, { autoSubscribe: false })
+  } catch (error) {
+    if (mine !== generation) return
+    // 상태를 먼저 바꾸고 방을 정리한다. 정리를 기다린 뒤에 바꾸면, 그사이 새로 들어간 방의 상태를 덮는다.
+    useMediaStore.setState({ ...INITIAL, status: 'unavailable', notice: joinFailedNotice(error) })
+    await leaveRoom()
+    return
+  }
+  if (mine !== generation) {
+    await next.disconnect()
+    return
+  }
+  useMediaStore.setState({ status: 'connected', audioBlocked: !next.canPlaybackAudio })
+}
+
+/** 방에서 나온다 (섬에서 나갈 때, 화면이 사라질 때). 마이크·카메라도 끈다. */
+export async function leaveIslandMedia(): Promise<void> {
+  generation++
+  joinedIsland = null
+  // 상태를 먼저 비우고 방을 끊는다. 섬을 옮기면 바로 다음 섬의 들어가기가 불리는데, 끊기를 기다린 뒤에 비우면
+  // 앞 방이 늦게 끊길 때 이미 connected가 된 새 방의 상태를 idle로 덮는다.
+  useMediaStore.setState(INITIAL)
+  await leaveRoom()
+}
+
+/**
+ * 들어가지 못했거나(unavailable) 끊긴(disconnected) 방에 다시 들어간다 ([다시 연결]). 잠깐의 네트워크 문제로 실패해도
+ * 섬을 옮기지 않고 다시 해 볼 수 있다. 섬에 들어가 있지 않거나 이미 연결 중이면 아무것도 하지 않는다.
+ */
+export function retryIslandMedia(): void {
+  const { status } = useMediaStore.getState()
+  if (joinedIsland === null || (status !== 'unavailable' && status !== 'disconnected')) return
+  void joinIslandMedia(joinedIsland)
+}
+
+/**
+ * 거리를 보고 누구를 듣고 볼지 맞춘다. 섬 화면이 0.3초마다(PROXIMITY_INTERVAL_MS) 부른다.
+ *
+ * @param me 내 아바타 위치
+ * @param others userId → 그 사람의 위치. 위치를 모르는 사람은 넣지 않는다 (듣지 않음)
+ * @returns 정한 결과. 방에 들어가 있지 않아도 계산해 둔다 (들어가면 그대로 맞춤). 화면에 쓸 일은 없고 개발 화면이 보여 준다
+ */
+export function updateProximity(
+  me: GroundPoint,
+  others: ReadonlyMap<number, GroundPoint>,
+): ProximityDecision {
+  const distances = new Map<number, number>()
+  for (const [userId, point] of others) distances.set(userId, groundDistance(me, point))
+  const decision = decideProximity(hearing, distances)
+  hearing = decision.hearing
+  volumes = decision.volumes
+  videoOrder = decision.videos
+  if (room) {
+    for (const participant of room.remoteParticipants.values()) applyTo(participant)
+    syncVideos()
+  }
+  return decision
+}
+
+/** 거리를 다시 볼 간격. 매 프레임 하지 않는다 (specs/media.md) */
+export const PROXIMITY_INTERVAL_MS = 300
+
+/** 마이크를 켜고 끈다. 사용자가 누른 순간이라 막혀 있던 소리 재생도 함께 푼다. */
+export async function setMicrophone(on: boolean): Promise<void> {
+  const current = room
+  if (!current || useMediaStore.getState().status !== 'connected') return
+  void unblockAudio()
+  try {
+    await current.localParticipant.setMicrophoneEnabled(on)
+    if (current === room) useMediaStore.setState({ micOn: on, notice: null })
+  } catch (error) {
+    if (current === room)
+      useMediaStore.setState({ micOn: false, notice: deviceNotice(error, '마이크') })
+  }
+}
+
+/** 카메라를 켜고 끈다. */
+export async function setCamera(on: boolean): Promise<void> {
+  const current = room
+  if (!current || useMediaStore.getState().status !== 'connected') return
+  void unblockAudio()
+  try {
+    const publication = await current.localParticipant.setCameraEnabled(on)
+    if (current !== room) return
+    const track = on ? ((publication?.videoTrack as LocalVideoTrack | undefined) ?? null) : null
+    useMediaStore.setState({ cameraOn: on, myVideo: track, notice: null })
+  } catch (error) {
+    if (current === room) {
+      useMediaStore.setState({
+        cameraOn: false,
+        myVideo: null,
+        notice: deviceNotice(error, '카메라'),
+      })
+    }
+  }
+}
+
+/** 브라우저가 막은 소리 재생을 푼다. 사용자가 무언가를 누른 순간에만 성공한다. */
+export async function unblockAudio(): Promise<void> {
+  const current = room
+  if (!current) return
+  try {
+    await current.startAudio()
+  } catch {
+    // 누른 순간이 아니면 실패한다. 다음에 누를 때 다시 해 본다.
+  }
+  if (current === room) useMediaStore.setState({ audioBlocked: !current.canPlaybackAudio })
+}
+
+function createRoom(): Room {
+  // adaptiveStream: 화면에 작게 그리는 영상은 작은 해상도로 받는다. dynacast: 아무도 받지 않는 화질은 올리지 않는다.
+  const next = new Room({ adaptiveStream: true, dynacast: true })
+  next
+    .on(RoomEvent.TrackPublished, (_publication, participant) => {
+      if (next === room) applyTo(participant)
+    })
+    .on(RoomEvent.TrackSubscribed, (track, _publication, participant) => {
+      if (next === room) onSubscribed(track, participant)
+    })
+    .on(RoomEvent.TrackUnsubscribed, (track) => {
+      detachAudio(track)
+      if (next === room) syncVideos()
+    })
+    .on(RoomEvent.ParticipantDisconnected, () => {
+      if (next === room) syncVideos()
+    })
+    .on(RoomEvent.AudioPlaybackStatusChanged, () => {
+      if (next === room) useMediaStore.setState({ audioBlocked: !next.canPlaybackAudio })
+    })
+    .on(RoomEvent.Disconnected, (reason) => {
+      if (next !== room) return
+      room = null
+      clearAudio()
+      // 내가 나간 것(CLIENT_INITIATED)은 leaveIslandMedia가 상태를 정리한다.
+      if (reason === DisconnectReason.CLIENT_INITIATED) return
+      useMediaStore.setState({
+        ...INITIAL,
+        status: 'disconnected',
+        notice: disconnectedNotice(reason),
+      })
+    })
+  return next
+}
+
+/** 한 사람의 트랙을 지금 결정대로 받거나 끊고, 볼륨을 맞춘다. */
+function applyTo(participant: RemoteParticipant): void {
+  const userId = Number(participant.identity)
+  const hear = hearing.has(userId)
+  const see = videoOrder.includes(userId)
+  for (const publication of participant.trackPublications.values()) {
+    const want = publication.kind === Track.Kind.Audio ? hear : see
+    // 같은 값을 다시 보내면 서버에 요청이 매번 간다. 바뀔 때만 보낸다.
+    if (publication.isDesired !== want) publication.setSubscribed(want)
+  }
+  const volume = volumes.get(userId)
+  if (hear && volume !== undefined) participant.setVolume(volume)
+}
+
+function onSubscribed(track: RemoteTrack, participant: RemoteParticipant): void {
+  if (track.kind === Track.Kind.Audio) {
+    // 소리는 <audio>에 붙여야 난다. 볼륨(setVolume)은 붙인 요소에 걸린다.
+    const element = track.attach()
+    audioElements.set(track, element)
+    getAudioHolder().appendChild(element)
+    const volume = volumes.get(Number(participant.identity))
+    if (volume !== undefined) participant.setVolume(volume)
+    return
+  }
+  syncVideos()
+}
+
+/** 받고 있는 영상을 가까운 순서로 화면 상태에 옮긴다. */
+function syncVideos(): void {
+  const current = room
+  if (!current) return
+  const videos: MediaState['videos'] = []
+  for (const userId of videoOrder) {
+    const participant = current.remoteParticipants.get(String(userId))
+    const track = participant?.getTrackPublication(Track.Source.Camera)?.videoTrack
+    if (track) videos.push({ userId, track: track as RemoteVideoTrack })
+  }
+  const before = useMediaStore.getState().videos
+  const same =
+    before.length === videos.length &&
+    before.every((v, i) => v.userId === videos[i]?.userId && v.track === videos[i]?.track)
+  if (!same) useMediaStore.setState({ videos })
+}
+
+async function leaveRoom(): Promise<void> {
+  const current = room
+  room = null
+  hearing = new Set()
+  videoOrder = []
+  volumes = new Map()
+  clearAudio()
+  if (current) await current.disconnect()
+}
+
+function getAudioHolder(): HTMLElement {
+  if (!audioHolder) {
+    audioHolder = document.createElement('div')
+    audioHolder.hidden = true
+    document.body.appendChild(audioHolder)
+  }
+  return audioHolder
+}
+
+/**
+ * 구독을 끊은 소리의 <audio>를 지운다. 라이브러리가 이 이벤트 전에 이미 떼어 두어서 track.detach()는 빈 목록을 준다.
+ * 그래서 붙일 때 기억해 둔 요소를 지운다 (기억하지 않으면 다가갔다 멀어질 때마다 빈 <audio>가 쌓인다).
+ */
+function detachAudio(track: RemoteTrack): void {
+  const element = audioElements.get(track)
+  if (!element) return
+  audioElements.delete(track)
+  track.detach(element)
+  element.remove()
+}
+
+function clearAudio(): void {
+  for (const [track, element] of audioElements) track.detach(element)
+  audioElements.clear()
+  audioHolder?.replaceChildren()
+}
+
+function joinFailedNotice(error: unknown): string {
+  if (getApiError(error)?.code === 'NOT_ISLAND_MEMBER')
+    return '이 섬의 음성·화상에 들어갈 수 없어요'
+  // 서버에 설정이 없음(503 MEDIA_UNAVAILABLE), 서버가 응답하지 않음, 토큰은 받았는데 LiveKit이 받아 주지 않음(무료 한도 초과 등)
+  return UNAVAILABLE_NOTICE
+}
+
+function disconnectedNotice(reason: DisconnectReason | undefined): string {
+  if (reason === DisconnectReason.PARTICIPANT_REMOVED) return '섬에서 나가 음성·화상이 끊겼어요'
+  if (reason === DisconnectReason.DUPLICATE_IDENTITY) {
+    return '다른 탭에서 음성·화상에 들어가 여기는 끊었어요'
+  }
+  return '음성·화상 연결이 끊겼어요'
+}
+
+function deviceNotice(error: unknown, device: '마이크' | '카메라'): string {
+  const name = error instanceof Error ? error.name : ''
+  if (name === 'NotAllowedError') return `${device} 권한을 허용해 주세요`
+  if (name === 'NotFoundError') return `${device}를 찾지 못했어요`
+  if (name === 'NotReadableError') return `${device}를 다른 프로그램이 쓰고 있어요`
+  return `${device}를 켜지 못했어요`
+}

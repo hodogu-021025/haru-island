@@ -7,6 +7,7 @@ import sunsetImage from './assets/sunset.jpg'
 import { shopApi, type ShopApi, type ShopItem, type Wallet } from './shopApi'
 import styles from './MemberShop.module.css'
 import { ChargePackages } from './ChargePackages'
+import { MemberPaymentHistory } from './MemberPaymentHistory'
 import { OwnedItems, type IslandThemeControl } from './OwnedItems'
 import { dateFormat, focusOnMount } from './shared'
 
@@ -72,7 +73,7 @@ export function ShopPanel({
   const wallet = useQuery({ queryKey: [...key, 'wallet'], queryFn: api.wallet })
   const items = useQuery({ queryKey: [...key, 'items'], queryFn: api.items })
   const owned = useQuery({ queryKey: [...key, 'owned'], queryFn: api.owned })
-  const [tab, setTab] = useState<'items' | 'owned' | 'history'>('items')
+  const [tab, setTab] = useState<'items' | 'owned' | 'history' | 'payments'>('items')
   const [selected, setSelected] = useState<ShopItem>()
   const [purchasedName, setPurchasedName] = useState('')
   const submitting = useRef(false)
@@ -220,7 +221,12 @@ export function ShopPanel({
           )}
           <h1>{charging ? '조개 충전' : '상점'}</h1>
         </div>
-        {!charging && (
+        {charging ? (
+          <p className={styles.balanceAmount}>
+            보유 조개
+            <strong>{wallet.data ? `${number.format(wallet.data.balance)}개` : '—'}</strong>
+          </p>
+        ) : (
           <button
             ref={balanceCard}
             type="button"
@@ -276,6 +282,14 @@ export function ShopPanel({
               onClick={() => changeTab('history')}
             >
               재화 내역
+            </button>
+            <button
+              type="button"
+              aria-pressed={tab === 'payments'}
+              disabled={purchasePending}
+              onClick={() => changeTab('payments')}
+            >
+              결제 내역
             </button>
           </nav>
           {purchasedName && (
@@ -364,6 +378,9 @@ export function ShopPanel({
                 />
               )}
             </section>
+          )}
+          {tab === 'payments' && (
+            <MemberPaymentHistory userId={userId} loadPayments={api.listPayments} />
           )}
           {tab === 'history' && (
             <section aria-label="재화 내역">

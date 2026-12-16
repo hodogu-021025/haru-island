@@ -41,7 +41,7 @@ class ShopCatalogApiTest {
 
     @Test
     @WithAuthUser
-    @DisplayName("패키지 목록은 처음 넣은 '조개 100개 = 1,000원'을 포함하고, 판매하지 않는 패키지는 빼고 보여 준다")
+    @DisplayName("충전 상품 4개를 가격순으로 보여 주고, 판매하지 않는 상품은 뺀다")
     void listPackages() throws Exception {
         jdbcTemplate.update(
                 "INSERT INTO currency_packages (name, currency_amount, price, on_sale, created_at, updated_at)"
@@ -49,9 +49,8 @@ class ShopCatalogApiTest {
 
         mockMvc.perform(get("/api/shop/packages"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[?(@.name == '조개 100개')].currencyAmount")
-                        .value(100))
-                .andExpect(jsonPath("$.items[?(@.name == '조개 100개')].price").value(1000))
+                .andExpect(jsonPath("$.items[*].currencyAmount", contains(30, 50, 100, 200)))
+                .andExpect(jsonPath("$.items[*].price", contains(300, 500, 1000, 2000)))
                 .andExpect(jsonPath("$.items[*].name", not(hasItem("판매 끝난 패키지"))));
     }
 

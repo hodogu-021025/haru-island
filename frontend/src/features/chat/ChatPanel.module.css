@@ -123,3 +123,19 @@
 .modeButton:hover {
   background: #f0f4f8;
 }
+
+.reportButton {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: #9aa5b1;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.reportButton:hover {
+  color: #b4463c;
+  text-decoration: underline;
+}

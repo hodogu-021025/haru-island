@@ -1,0 +1,167 @@
+/*
+ * 신고 창. 섬 관리 창(IslandModal.module.css)과 같은 톤: 따뜻한 흰 바탕, 가는 선.
+ * 색 이름과 값은 그 창의 --isle-* 변수와 같게 둔다.
+ */
+
+.backdrop {
+  --isle-ink: #2b2925;
+  --isle-ink-2: #6b665c;
+  --isle-line: #ebe5d9;
+  --isle-surface: #fffdf9;
+  --isle-surface-2: #f8f4ec;
+  --isle-accent: #3d7a52;
+  --isle-accent-hover: #336947;
+  --isle-danger: #b4463c;
+  --isle-danger-soft: #fbecea;
+  --isle-radius-small: 10px;
+  --isle-focus: 0 0 0 3px rgb(61 122 82 / 28%);
+
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(24 32 28 / 38%);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(400px, 100%);
+  max-height: calc(100vh - 32px);
+  padding: 20px;
+  overflow-y: auto;
+  border-radius: 20px;
+  background: var(--isle-surface);
+  box-shadow: 0 24px 60px rgb(24 32 28 / 28%);
+  color: var(--isle-ink);
+  font-size: 0.9375rem;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.panel:focus {
+  outline: none;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.target {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--isle-radius-small);
+  background: var(--isle-surface-2);
+  color: var(--isle-ink-2);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.reasons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.legend {
+  padding: 0;
+  color: var(--isle-ink-2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.reason {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.textarea {
+  padding: 8px 10px;
+  border: 1px solid var(--isle-line);
+  border-radius: var(--isle-radius-small);
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+.textarea:focus-visible {
+  outline: none;
+  box-shadow: var(--isle-focus);
+}
+
+.error {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--isle-radius-small);
+  background: var(--isle-danger-soft);
+  color: var(--isle-danger);
+}
+
+.done {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.primaryButton,
+.secondaryButton,
+.dangerButton {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--isle-radius-small);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primaryButton {
+  background: var(--isle-accent);
+  color: #fff;
+}
+
+.primaryButton:hover {
+  background: var(--isle-accent-hover);
+}
+
+.secondaryButton {
+  border-color: var(--isle-line);
+  background: #fff;
+  color: var(--isle-ink);
+}
+
+.dangerButton {
+  background: var(--isle-danger);
+  color: #fff;
+}
+
+.dangerButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

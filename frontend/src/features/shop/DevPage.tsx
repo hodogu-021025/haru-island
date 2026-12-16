@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import { ShopPanel } from './MemberShop'
+import { ChargeWidgetPage } from './ChargeWidgetPage'
 import { ShopDialog } from './ShopDialog'
 import type { IslandThemeControl } from './OwnedItems'
 import type { OwnedItem, ShopApi, ShopItem, Wallet } from './shopApi'
@@ -27,7 +28,7 @@ function createPreview(mode: Mode): ShopApi {
         : [{ id: 1, amount: 70, reason: 'ADMIN_GRANT', itemId: null, createdAt }],
   }
   const pendingFailures = new Set(
-    mode === 'load-error' ? ['wallet', 'items', 'owned', 'packages'] : [],
+    mode === 'load-error' ? ['wallet', 'items', 'owned', 'packages', 'payments'] : [],
   )
   let rejectOnce = mode === 'reject'
   return {
@@ -35,7 +36,50 @@ function createPreview(mode: Mode): ShopApi {
       if (pendingFailures.delete('packages')) throw new Error('충전 상품 조회 실패')
       return mode === 'empty'
         ? []
-        : [{ id: 1, name: '조개 100개', currencyAmount: 100, price: 1000 }]
+        : [30, 50, 100, 200].map((currencyAmount) => ({
+            id: currencyAmount,
+            name: `조개 ${currencyAmount}개`,
+            currencyAmount,
+            price: currencyAmount * 10,
+          }))
+    },
+    async listPayments(signal) {
+      await Promise.resolve()
+      signal?.throwIfAborted()
+      if (pendingFailures.delete('payments')) throw new Error('결제 내역 조회 실패')
+      if (mode === 'empty') return []
+      return [
+        {
+          orderId: 'preview-3',
+          packageName: '조개 100개',
+          amount: 1000,
+          currencyAmount: 100,
+          status: 'DONE',
+          createdAt,
+          approvedAt: createdAt,
+          canceledAt: null,
+        },
+        {
+          orderId: 'preview-2',
+          packageName: '조개 50개',
+          amount: 500,
+          currencyAmount: 50,
+          status: 'CANCELED',
+          createdAt: '2026-12-13T00:00:00Z',
+          approvedAt: '2026-12-13T00:00:00Z',
+          canceledAt: '2026-12-14T00:00:00Z',
+        },
+        {
+          orderId: 'preview-1',
+          packageName: '조개 30개',
+          amount: 300,
+          currencyAmount: 30,
+          status: 'FAILED',
+          createdAt: '2026-12-12T00:00:00Z',
+          approvedAt: null,
+          canceledAt: null,
+        },
+      ]
     },
     async wallet() {
       if (pendingFailures.delete('wallet')) throw new Error('지갑 조회 실패')
@@ -92,6 +136,7 @@ function createPreview(mode: Mode): ShopApi {
 
 export function DevPage() {
   const [params] = useSearchParams()
+  if (params.get('widget') === '1') return <ChargeWidgetPage preview />
   return <ShopPreview scenario={params.get('preview')} />
 }
 

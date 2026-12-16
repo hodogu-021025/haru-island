@@ -239,7 +239,7 @@ class AdminReportResolveApiTest {
         pileWarnings(suspendAfter() - 1);
         suspendUntil(target, Instant.now().plus(Duration.ofHours(1)));
         long reportId = insertOpenReport(target);
-        Instant before = Instant.now();
+        Instant before = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
         resolve(reportId, """
                 {"action": "WARN", "reason": "또 욕설"}""")
@@ -259,7 +259,7 @@ class AdminReportResolveApiTest {
     @DisplayName("정지하면 요청한 기간만큼 막힌다")
     void suspends() throws Exception {
         long reportId = insertOpenReport(target);
-        Instant before = Instant.now();
+        Instant before = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
         resolve(reportId, """
                 {"action": "SUSPEND", "reason": "도배", "suspendDays": 7}""")

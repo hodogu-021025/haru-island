@@ -140,6 +140,7 @@ jobs:
       - name: 빌드
         env:
           VITE_KAKAO_MAP_JS_KEY: ${{ vars.VITE_KAKAO_MAP_JS_KEY }}
+          VITE_TOSS_TEST_CLIENT_KEY: ${{ vars.VITE_TOSS_TEST_CLIENT_KEY }}
         run: npm run build
 
       - uses: aws-actions/configure-aws-credentials@v6

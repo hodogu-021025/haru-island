@@ -65,12 +65,13 @@ public class BannedWordService {
     /**
      * 금칙어를 지운다.
      *
-     * @throws BusinessException 없는 금칙어면 {@code 404 NOT_FOUND}
+     * @throws BusinessException 없는 금칙어면 {@code 404 NOT_FOUND}. 다른 관리자가 방금 지운 경우도 같다
      */
     @Transactional
     public void delete(Long adminId, Long id) {
+        // 잠그고 읽는다. 동시에 같은 말을 지우는 뒤의 요청은 앞의 것이 끝난 뒤 "없음"을 보고 404가 된다 (이력도 한 번만 남는다).
         BannedWord bannedWord = bannedWordRepository
-                .findById(id)
+                .findByIdForUpdate(id)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.NOT_FOUND, "금칙어를 찾을 수 없습니다"));
         bannedWordRepository.delete(bannedWord);
 
