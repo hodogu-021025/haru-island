@@ -132,6 +132,25 @@ class BannedWordFilterTest {
     }
 
     @Test
+    @DisplayName("한글을 자모로 풀어 써도(NFD) 가린다. 화면에는 같은 글자로 보인다")
+    void masksDecomposedHangul() {
+        BannedWordFilter filter = filterWith("바보");
+        String decomposed = java.text.Normalizer.normalize("바보", java.text.Normalizer.Form.NFD);
+
+        assertThat(decomposed).isNotEqualTo("바보");
+        assertThat(filter.mask("야 이 " + decomposed + "야")).isEqualTo("야 이 ***야");
+        assertThat(filter.contains("왕" + decomposed)).isTrue();
+    }
+
+    @Test
+    @DisplayName("자모로 풀어 쓴 채 저장된 금칙어도 맞춘다")
+    void matchesWordStoredDecomposed() {
+        BannedWordFilter filter = filterWith(java.text.Normalizer.normalize("바보", java.text.Normalizer.Form.NFD));
+
+        assertThat(filter.mask("이 바보야")).isEqualTo("이 ***야");
+    }
+
+    @Test
     @DisplayName("contains: 금칙어가 낱말 안에 끼어 있어도, 대소문자가 달라도 찾는다")
     void containsFindsWordAnywhere() {
         BannedWordFilter filter = filterWith("bad", "바보");
