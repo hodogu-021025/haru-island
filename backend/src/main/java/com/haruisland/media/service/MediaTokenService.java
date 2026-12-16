@@ -37,8 +37,36 @@ public class MediaTokenService {
         return new MediaTokenResponse(tokenIssuer.url(), tokenIssuer.issue(userId, roomName), roomName);
     }
 
+    private static final String ISLAND_ROOM_PREFIX = "island-";
+
     /** 섬의 열린 공간 방 이름. */
     static String islandRoom(Long islandId) {
-        return "island-" + islandId;
+        return ISLAND_ROOM_PREFIX + islandId;
+    }
+
+    /**
+     * {@link #islandRoom}의 반대: 방 이름이 섬의 열린 공간 방이면 그 섬 번호, 아니면 null ({@code island-9} → 9). 다른 방(앞으로 생길 프라이빗 존
+     * 방, 우리가 만들지 않은 방)은 null이다.
+     */
+    static Long islandIdOf(String roomName) {
+        if (roomName == null || !roomName.startsWith(ISLAND_ROOM_PREFIX)) {
+            return null;
+        }
+        return positiveNumberOf(roomName.substring(ISLAND_ROOM_PREFIX.length()));
+    }
+
+    /** 앞에 0이나 부호 없이 숫자만 있는 양수면 그 값, 아니면 null. 토큰의 identity(회원 번호)를 읽을 때도 쓴다. */
+    static Long positiveNumberOf(String text) {
+        if (text == null
+                || text.isEmpty()
+                || text.startsWith("0")
+                || !text.chars().allMatch(c -> c >= '0' && c <= '9')) {
+            return null;
+        }
+        try {
+            return Long.parseLong(text);
+        } catch (NumberFormatException e) {
+            return null; // long보다 큼
+        }
     }
 }

@@ -85,6 +85,7 @@ class MediaTokenApiTest {
         assertThat(claims.getIssuer()).isEqualTo("test-livekit-key");
         assertThat(claims.getSubject()).isEqualTo(String.valueOf(USER_ID));
         assertThat(claims.getExpiration().toInstant()).isEqualTo(NOW.plus(Duration.ofMinutes(10)));
+        assertThat(claims.getIssuedAt().toInstant()).isEqualTo(NOW);
         assertThat(claims.getNotBefore()).isNull();
         assertThat(claims.get("video", Map.class))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
