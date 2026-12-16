@@ -82,14 +82,19 @@ export const paymentApi = {
     userId: number,
     input: WalletAdjustment,
     adminId?: number,
-  ): Promise<{ userId: number; balance: number }> {
+  ): Promise<{ userId: number; balance: number; replayed?: boolean }> {
     const { kind, amount, reason } = input
     const request = await reserveWalletAdjustment(adminId, userId, input)
     try {
-      const { data } = await apiClient.post<{ userId: number; balance: number }>(
-        `/admin/members/${userId}/wallet/${kind}`,
-        { amount, reason, requestId: request.requestId },
-      )
+      const { data } = await apiClient.post<{
+        userId: number
+        balance: number
+        replayed?: boolean
+      }>(`/admin/members/${userId}/wallet/${kind}`, {
+        amount,
+        reason,
+        requestId: request.requestId,
+      })
       request.forget()
       return data
     } catch (error) {

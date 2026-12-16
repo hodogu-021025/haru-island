@@ -537,7 +537,11 @@ function WalletDetail({ api, memberId }: { api: PaymentApi; memberId: number }) 
                   )}
             </p>
           )}
-          {adjust.isSuccess && <p role="status">재화 내역을 반영했어요.</p>}
+          {adjust.isSuccess && (
+            <p role="status">
+              {adjust.data.replayed ? '이미 반영된 요청이에요.' : '재화 내역을 반영했어요.'}
+            </p>
+          )}
           <h4 className={common.subTitle}>재화 내역</h4>
           {entries.length > 0 ? (
             <ul className={styles.list}>

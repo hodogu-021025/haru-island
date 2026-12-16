@@ -189,7 +189,16 @@ export function ShopPanel({
   )
 
   return (
-    <section ref={shop} className={styles.shop} aria-label="상점">
+    <section
+      ref={shop}
+      className={styles.shop}
+      aria-label="상점"
+      onKeyDown={(event) => {
+        if (!charging || event.key !== 'Escape') return
+        event.preventDefault()
+        setCharging(false)
+      }}
+    >
       <header className={styles.header}>
         <div className={styles.shopTitle}>
           {(charging || onClose) && (
@@ -245,7 +254,7 @@ export function ShopPanel({
           </button>
         )}
       </header>
-      {!charging && wallet.isError && (
+      {!charging && tab !== 'history' && wallet.isError && (
         <p role="alert">
           조개 잔액을 불러오지 못했어요.{' '}
           <button type="button" onClick={() => void wallet.refetch()}>
@@ -386,6 +395,18 @@ export function ShopPanel({
             <section aria-label="재화 내역">
               <p>최근 20개 내역</p>
               {wallet.isPending && <HaruLoader label="재화 내역을 불러오는 중" />}
+              {wallet.isError && (
+                <div className={styles.notice}>
+                  <p role="alert">재화 내역을 불러오지 못했어요.</p>
+                  <button
+                    type="button"
+                    disabled={wallet.isFetching}
+                    onClick={() => void wallet.refetch()}
+                  >
+                    다시 시도
+                  </button>
+                </div>
+              )}
               {wallet.isSuccess && wallet.data.recentEntries.length === 0 && (
                 <p>아직 재화 내역이 없어요.</p>
               )}
