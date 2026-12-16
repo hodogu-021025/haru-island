@@ -37,7 +37,8 @@
 배포 환경에서는 모든 요청이 CloudFront를 거쳐 들어오므로, `request.getRemoteAddr()`는 사용자 IP가 아니라 **CloudFront 서버의 IP**입니다. 이 값으로 제한하면 여러 사용자가 같은 IP로 묶여 함께 429를 받습니다. `X-Forwarded-For`의 첫 값은 사용자가 마음대로 넣을 수 있어서 쓰지 않습니다.
 - CloudFront 원본 요청 정책에 **`CloudFront-Viewer-Address`** 헤더를 추가하고, 이 헤더의 IP를 호출 제한 키로 씁니다.
 - 헤더 값은 `IP:포트` 형식입니다 (예: `203.0.113.7:46532`, IPv6는 `2001:db8::1:46532`). **헤더 값을 그대로 키로 쓰면 안 됩니다.** 포트는 요청마다 바뀌므로 같은 사람이 매번 다른 키가 되어 호출 제한이 전혀 걸리지 않습니다. **마지막 `:` 앞부분만** 잘라 IP로 쓰고(IPv6에도 `:`가 들어 있어 첫 `:`에서 자르면 안 됨), 앞뒤에 `[]`가 있으면 벗겨 냅니다. 잘라 낸 값이 IP 형식이 아니면 `getRemoteAddr()`를 씁니다.
-- 이 헤더는 **원본 비밀 헤더 검사를 통과한 요청에서만** 믿습니다. 로컬(Vite proxy)처럼 헤더가 없으면 `getRemoteAddr()`를 씁니다.
+- **IPv6는 주소 하나가 아니라 앞 64비트(`/64`)로 묶어 셉니다** (키 모양 `2001:db8:0:1::/64`). 통신사는 가입자에게 `/64`를 통째로 주므로, 주소마다 따로 세면 한 사람이 그 안에서 주소를 바꿔 가며 IP당 제한과 로그인 실패 차단을 계속 피할 수 있고 제한 키도 끝없이 생깁니다. IPv4는 그대로 씁니다.
+- 이 헤더는 **원본 비밀 헤더 검사를 통과한 요청에서만** 믿습니다. 로컬(Vite proxy)처럼 헤더가 없으면 `getRemoteAddr()`를 씁니다. 검사를 통과했는데 헤더가 없으면(원본 요청 정책에서 빠짐) 모든 사용자가 CloudFront IP 하나로 세어지므로 WARN 로그를 한 번 남깁니다.
 - <a id="origin-secret"></a>**원본 비밀 헤더 검사** (`common`의 `OriginSecretFilter`, 배포 인프라 담당):
   - CloudFront 원본 설정에 사용자 지정 헤더 **`X-Origin-Secret: <비밀값>`**을 붙입니다. 비밀값은 EC2 `.env`의 `ORIGIN_SECRET`(32자 이상, `openssl rand -base64 48`)과 같게 두고 저장소에는 올리지 않습니다.
   - 필터가 이 헤더를 비밀값과 상수 시간으로 비교해(두 값을 SHA-256으로 바꾼 뒤 `MessageDigest.isEqual`, 길이도 드러나지 않게), 맞으면 요청 속성 `ClientIpResolver.TRUSTED_PROXY_ATTRIBUTE`를 넣습니다. `ClientIpResolver`는 이 속성이 있을 때만 `CloudFront-Viewer-Address`를 씁니다.
