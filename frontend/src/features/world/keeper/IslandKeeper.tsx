@@ -48,6 +48,9 @@ function greetingFor(nickname: string | null): string {
   return nickname ? `${nickname}님 안녕하세요!` : '안녕하세요!'
 }
 
+/** 내 아바타가 이만큼보다 더 가까워졌으면 섬지기 쪽으로 걸어온 것으로 본다 (m, 한 프레임). 서 있을 때의 계산 오차는 넘지 않는다. */
+const APPROACH_EPSILON = 0.0001
+
 /**
  * 내 아바타가 섬지기 곁에 있는지. 대화 센서(ProximitySensor)와 같은 거리로, 들어갈 때는 enterRadius 안, 나올 때는 leaveRadius 밖에서
  * 바꾼다 (경계에서 깜빡이지 않게). 센서는 [F] 안내를 위해 가장 나중에 들어간 센서 하나만 알려 주므로(게시판과 겹치면 게시판일 수 있음)
@@ -62,10 +65,12 @@ function isNear(wasNear: boolean, distance: number): boolean {
  * (keeperPath.ts). 서버가 위치를 보내지 않아 섬원 모두 거의 같은 자리에서 본다.
  *
  * 둘레에 센서가 따라다녀서, 내 아바타가 다가가면 interactionStore의 nearby가 'keeper'가 된다 (안내와 AI 창 열기는 부르는 화면이 함).
- * 내가 곁에 있는 동안(센서 거리)과 말을 걸어 AI 창을 연 동안(keeperTalk.ts)은 내 화면에서만 멈춰 나를 바라보고, 멀어지거나 창이 닫히면
- * 계산된 자리로 뛰어 돌아간다. 곁에 오면 "(닉네임)님 안녕하세요!" 말풍선을 4초 띄운다 (GREET_AGAIN_AFTER_MS 안에 다시 오면 띄우지 않음).
+ * 내가 섬지기 쪽으로 걸어 곁(센서 거리)에 오면 "(닉네임)님 안녕하세요!" 말풍선을 4초 띄우고(GREET_AGAIN_AFTER_MS 안에 다시 오면 띄우지
+ * 않음), 곁에 있는 동안 내 화면에서만 멈춰 나를 바라본다. 말을 걸어 AI 창을 연 동안(keeperTalk.ts)도 같다. 멀어지면 계산된 자리로
+ * 뛰어 돌아간다. 가만히 서 있는 내 곁을 섬지기가 지나가는 것은 다가간 것으로 치지 않는다: 산책길 가까이 서 있기만 해도(처음 서는 자리
+ * 하나가 산책길에서 1.4m) 섬지기가 옆에 멈춰 서 버리지 않게 한다.
  * 다른 사람 화면에서는 계속 걷고 인사도 보이지 않는다 (서버로 보내지 않음).
- * 섬지기는 막히지 않고, 내 아바타가 섬지기에게 막히거나 밀려 비켜선다 (keeperRef를 MyAvatar가 읽음).
+ * 섬지기는 막히지 않고, 내 아바타가 섬지기에게 막히거나 걸어오는 섬지기에 밀려 비켜선다 (keeperRef를 MyAvatar가 읽음).
  *
  * 좌표는 ref에 두고 매 프레임 직접 바꾼다 (CONVENTIONS: 매 프레임 바뀌는 값은 React 상태로 다루지 않음).
  */
@@ -83,10 +88,14 @@ export function IslandKeeper({
   const { model, play } = usePet(KEEPER_MODEL)
   const headTop = useMemo(() => headTopOf(model, KEEPER_SCALE), [model])
   const placedRef = useRef(false)
-  // 나를 보고 멈춰 있다가(곁에 옴, 대화) 계산된 자리로 돌아가는 중인지. 그 뒤에는 멀어도 뛰어 돌아간다.
+  // 나를 보고 멈춰 있다가(내가 다가옴, 대화) 계산된 자리로 돌아가는 중인지. 그 뒤에는 멀어도 뛰어 돌아간다.
   const returningRef = useRef(false)
   // 내가 곁에 있는지 (isNear). 매 프레임 바뀔 수 있어 ref에 둔다.
   const nearRef = useRef(false)
+  // 내가 다가와 곁에 있는지 (인사하고 멈춰 나를 보는 중). 곁을 떠나면 풀린다.
+  const engagedRef = useRef(false)
+  // 앞 프레임의 내 자리. 내가 섬지기 쪽으로 걸어왔는지 재는 데 쓴다.
+  const avatarBeforeRef = useRef<{ x: number; z: number } | null>(null)
   // 마지막으로 인사한 시각 (performance.now()). 아직 인사하지 않았으면 null.
   const greetedAtRef = useRef<number | null>(null)
   const greetingTimerRef = useRef<number | undefined>(undefined)
@@ -120,14 +129,27 @@ export function IslandKeeper({
 
     const avatar = avatarRef.current
     if (avatar) {
-      const wasNear = nearRef.current
-      nearRef.current = isNear(
-        wasNear,
-        Math.hypot(avatar.position.x - group.position.x, avatar.position.z - group.position.z),
+      const distance = Math.hypot(
+        avatar.position.x - group.position.x,
+        avatar.position.z - group.position.z,
       )
-      if (nearRef.current && !wasNear) greet(performance.now())
+      nearRef.current = isNear(nearRef.current, distance)
+      // 섬지기의 지금 자리를 기준으로 앞 프레임의 내 자리와 비교해서, 섬지기가 아니라 내가 움직여 가까워졌는지 본다.
+      const before = avatarBeforeRef.current
+      const approaching =
+        before !== null &&
+        distance <
+          Math.hypot(before.x - group.position.x, before.z - group.position.z) - APPROACH_EPSILON
+      if (!nearRef.current) {
+        engagedRef.current = false
+      } else if (!engagedRef.current && (approaching || isTalkingToKeeper())) {
+        // 말을 건 것도 다가온 것으로 친다: 창을 닫은 뒤에도 곁에 있으면 계속 나를 본다.
+        engagedRef.current = true
+        if (approaching) greet(performance.now())
+      }
+      avatarBeforeRef.current = { x: avatar.position.x, z: avatar.position.z }
     }
-    if ((isTalkingToKeeper() || nearRef.current) && avatar) {
+    if ((isTalkingToKeeper() || engagedRef.current) && avatar) {
       const toAvatar = facingToward(
         avatar.position.x - group.position.x,
         avatar.position.z - group.position.z,
