@@ -116,6 +116,12 @@ export const KEEPER_PATH: readonly { x: number; z: number }[] = [
 /** 섬지기 센서: 섬지기를 따라다니며, 이 반지름 안에 들어오면 `[F] 섬지기와 대화`를 띄운다 (나가는 기준은 NOTICE_BOARD_SENSOR와 같은 방식). */
 export const KEEPER_SENSOR = { enterRadius: 1.8, leaveRadius: 2.2 } as const
 
+/**
+ * 섬지기 몸통의 반지름 (m). 모델 몸통이 가로세로 약 0.76m(1.26m × KEEPER_SCALE 0.6)라 그만큼 둔다. 아바타는 섬지기 중심에서 이것과 AVATAR_RADIUS를 더한 만큼 떨어져 선다 (avatar/bodies.ts).
+ * 대화 센서(KEEPER_SENSOR.enterRadius)보다 훨씬 안쪽이라 다가가 말을 걸 수 있다.
+ */
+export const KEEPER_RADIUS = 0.4
+
 /** 처음 서는 자리가 섬 가운데에서 떨어진 거리 (m). */
 const SPAWN_RADIUS = 3
 
@@ -161,7 +167,7 @@ export const PROPS: readonly PropPlacement[] = [
 ]
 
 /** 아바타 몸통의 반지름 (m). 막힌 자리에서 이만큼 떨어져 선다. 땅 끝의 EDGE_MARGIN과 비슷하게 둔다. */
-const AVATAR_RADIUS = 0.35
+export const AVATAR_RADIUS = 0.35
 
 /**
  * 땅 위에서 본 막힌 모양 (m, 소품의 위치·회전 기준). 둥근 것은 원, 길쭉한 것은 상자다.

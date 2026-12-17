@@ -6,8 +6,10 @@ import { CHARACTER_SCALE, type CharacterName } from '../assets'
 import { isWindowOpen, STOPPED, useInputStore } from '../input/inputStore'
 import { dampAngle, facingAngle, frameDelta, stepPosition } from '../movement'
 import type { SpawnPlan } from '../spawn'
+import { useRemoteStore } from '../sync/remoteStore'
 import { reportMyPose, resendMyPose } from '../sync/reportMyPose'
-import { canStandAt, isOnGround } from '../terrain/islandLayout'
+import { AVATAR_RADIUS, canStandAt, isOnGround, KEEPER_RADIUS } from '../terrain/islandLayout'
+import { type Body, clearOfBodies, pushOutOf } from './bodies'
 import { headTopOf } from './headTop'
 import { Nameplate } from './Nameplate'
 import { SpeechBubble } from './SpeechBubble'
@@ -18,6 +20,28 @@ const TURN_SMOOTHING = 14
 
 /** 이만큼보다 덜 움직였으면 멈춘 것으로 본다 (m). 땅 끝에 막혀 제자리걸음하지 않게 한다. */
 const MOVED_EPSILON = 0.0001
+
+/**
+ * 같은 섬 다른 사람들의 몸. 서버에서 받은 마지막 좌표를 쓴다. 들어와서 아직 좌표가 오지 않은 사람(seq -1)은 섬 가운데에 임시로
+ * 그려지는 것이라 막지 않는다.
+ */
+/** 섬지기가 한 프레임 사이 걸어간 방향 (길이 1). 거의 안 움직였으면 null. */
+function keeperHeading(
+  before: { x: number; z: number } | null,
+  now: { x: number; z: number },
+): { x: number; z: number } | null {
+  if (!before) return null
+  const dx = now.x - before.x
+  const dz = now.z - before.z
+  const length = Math.hypot(dx, dz)
+  return length > MOVED_EPSILON ? { x: dx / length, z: dz / length } : null
+}
+
+function remoteBodies(): Body[] {
+  return Object.values(useRemoteStore.getState().poses)
+    .filter((pose) => pose.seq >= 0)
+    .map((pose) => ({ x: pose.x, z: pose.z, radius: AVATAR_RADIUS }))
+}
 
 /**
  * 내 아바타. 이동 입력(moveInput)을 매 프레임 읽어 움직인다.
@@ -41,12 +65,15 @@ const MOVED_EPSILON = 0.0001
  */
 export function MyAvatar({
   avatarRef,
+  keeperRef = null,
   character: chosen,
   nickname,
   myUserId = null,
   spawn = null,
 }: {
   avatarRef: RefObject<Group | null>
+  /** 섬지기의 group. 섬지기에게 막히고, 걸어오는 섬지기에게 밀려 비켜선다. null이면 섬지기가 없다 */
+  keeperRef?: RefObject<Group | null> | null
   character: CharacterName
   /** 머리 위에 띄울 닉네임. null이면 이름표를 그리지 않는다 (로그인 전) */
   nickname: string | null
@@ -58,6 +85,8 @@ export function MyAvatar({
   const character = useDeferredValue(chosen)
   // 마지막으로 처음 자리를 정한 섬. 같은 섬이면 다시 옮기지 않는다.
   const placedKeyRef = useRef<number | null>(null)
+  // 앞 프레임의 섬지기 자리. 섬지기가 걸어가는 방향을 재서, 앞에 선 내 아바타를 옆으로 비켜서게 한다.
+  const keeperBeforeRef = useRef<{ x: number; z: number } | null>(null)
   const { model, play } = useCharacter(character)
   const headTop = useMemo(() => headTopOf(model, CHARACTER_SCALE), [model])
   // 내가 [근처]로 보낸 말. 서버가 돌려주지 않아서 채팅창이 보내는 즉시 내 번호로 띄운다.
@@ -83,12 +112,27 @@ export function MyAvatar({
 
     const from = { x: avatar.position.x, z: avatar.position.z }
     // 막힌 자리 안에 서 있으면(소품 자리가 바뀌기 전에 서 있던 곳 등) 땅만 보고 걷게 해서 갇히지 않고 걸어 나오게 한다.
-    const to = stepPosition(
-      from,
-      input,
-      delta,
-      canStandAt(from.x, from.z) ? canStandAt : isOnGround,
-    )
+    const ground = canStandAt(from.x, from.z) ? canStandAt : isOnGround
+    // 다른 섬원과 섬지기에게도 막힌다 (specs/world.md "다른 섬원·섬지기와 겹치지 않기").
+    const people = remoteBodies()
+    const keeper = keeperRef?.current
+    const keeperBody = keeper
+      ? { x: keeper.position.x, z: keeper.position.z, radius: KEEPER_RADIUS }
+      : null
+    const free = clearOfBodies(from, keeperBody ? [...people, keeperBody] : people)
+    const stepped = stepPosition(from, input, delta, (x, z) => ground(x, z) && free(x, z))
+    // 섬지기는 모든 화면에서 같은 길을 걸어야 해서 멈추지 않는다. 걸어오는 섬지기에 겹치면 내가 비켜선다.
+    // 밀린 자리도 보내므로 다른 사람 화면에서도 비켜선 것으로 보인다. 밀 때도 나무·땅 끝·다른 섬원은 넘지 않는다.
+    const clearOfPeople = clearOfBodies(stepped, people)
+    const to = keeperBody
+      ? pushOutOf(
+          stepped,
+          keeperBody,
+          keeperHeading(keeperBeforeRef.current, keeperBody),
+          (x, z) => ground(x, z) && clearOfPeople(x, z),
+        )
+      : stepped
+    keeperBeforeRef.current = keeperBody && { x: keeperBody.x, z: keeperBody.z }
     const moved = Math.hypot(to.x - from.x, to.z - from.z) > MOVED_EPSILON
     avatar.position.x = to.x
     avatar.position.z = to.z
