@@ -201,8 +201,28 @@ export function WorldPage() {
   )
   const nearSensor = useInteractionStore((state) => state.nearby !== null)
   const [joystickUsed, setJoystickUsed] = useState(readJoystickUsed)
-  // 채팅창: 마우스가 있는 화면에서는 펼친 채로, 휴대폰처럼 좁거나 터치뿐인 화면에서는 접은 채로 시작한다 (섬을 가리지 않게).
-  const [chatOpen, setChatOpen] = useState(readChatOpenAtStart)
+  // 채팅창: 섬을 가리지 않게 접은 채로 시작한다 (마우스가 있는 넓은 화면도 같다). [섬 채팅] 버튼이나 Enter로 펼친다.
+  const [chatOpen, setChatOpen] = useState(false)
+  const closeChat = useCallback(() => setChatOpen(false), [])
+  // Enter로 펼칠 때마다 1씩 늘린다. 채팅창은 이 값이 바뀔 때 입력칸에 초점을 준다 (버튼으로 펼칠 때는 주지 않음).
+  const [chatFocusRequest, setChatFocusRequest] = useState(0)
+  const hasIsland = island.islandId !== null
+  // 걷는 중에 Enter를 누르면 채팅창을 펼치고 입력칸에 초점을 준다 (specs/chat.md "섬 화면에서"). 창이 떠 있으면 듣지 않는다.
+  // 빈 칸의 Enter로 접을 때 그 Enter가 여기까지 올라온다. 그때는 초점이 이미 빠져 있어서, 지금 초점이 있는 곳이 아니라
+  // 키를 누른 곳(event.target)을 봐야 접자마자 다시 펼쳐지지 않는다.
+  useEffect(() => {
+    if (windowOpen || !hasIsland) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || event.repeat || event.isComposing || event.defaultPrevented)
+        return
+      if (event.target instanceof Element && event.target.closest(ENTER_USED_HERE) !== null) return
+      event.preventDefault()
+      setChatOpen(true)
+      setChatFocusRequest((request) => request + 1)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [windowOpen, hasIsland])
   const markJoystickUsed = useCallback(() => {
     setJoystickUsed(true)
     rememberJoystickUsed()
@@ -365,7 +385,13 @@ export function WorldPage() {
       */}
       {island.islandId !== null && (
         <div id="island-chat" className={styles.chat} hidden={!chatOpen} inert={windowOpen}>
-          <ChatPanel islandId={island.islandId} className={styles.chatPanel} visible={chatOpen} />
+          <ChatPanel
+            islandId={island.islandId}
+            className={styles.chatPanel}
+            visible={chatOpen}
+            focusRequest={chatFocusRequest}
+            onClose={closeChat}
+          />
         </div>
       )}
       <div className={styles.status}>
@@ -376,7 +402,7 @@ export function WorldPage() {
         <div className={styles.warning} inert={windowOpen}>
           <WarningBanner />
         </div>
-        <p className={styles.hint}>WASD 또는 방향키로 이동</p>
+        <p className={styles.hint}>WASD 또는 방향키로 이동{hasIsland && ' · Enter로 채팅'}</p>
         {/* 섬이 둘일 때만 지금 섬을 알려 준다. [섬 이동]을 눌러도 초점은 버튼에 남아서, 바뀐 섬을 화면 낭독기가 읽게 한다. */}
         {island.other && island.current && (
           <p className={styles.islandName} aria-live="polite">
@@ -446,10 +472,8 @@ export function WorldPage() {
   )
 }
 
-/** 채팅창을 펼친 채로 시작할지. 마우스가 있고 넓은 화면이면 펼치고, 휴대폰처럼 좁거나 터치뿐이면 접는다. */
-function readChatOpenAtStart(): boolean {
-  return window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 720px)').matches
-}
+/** Enter를 이미 쓰는 곳. 여기서 누른 Enter는 채팅창을 여는 데 쓰지 않는다 (글쓰기, 버튼·링크 누르기, 떠 있는 창). */
+const ENTER_USED_HERE = 'input, textarea, select, button, a, [contenteditable], [aria-modal="true"]'
 
 /** 터치 조이스틱을 한 번이라도 썼는지 이 브라우저에 기억하는 키. 쓰고 나면 "화면을 끌어서 움직여요"를 다시 띄우지 않는다. */
 const JOYSTICK_USED_KEY = 'haru.world.joystick-used.v1'
