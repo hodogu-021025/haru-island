@@ -7,6 +7,7 @@ import { AdminReports } from './AdminReports'
 import { useBubble } from './bubbleStore'
 import { ChatPanel } from './ChatPanel'
 import { ReportDialog, type ReportTarget } from './ReportDialog'
+import { useTyping } from './typingStore'
 import { useLocalChat } from './useLocalChat'
 import { WarningBanner } from './WarningBanner'
 
@@ -125,7 +126,8 @@ function SignedInChat() {
         <button type="button" onClick={() => islandId !== null && standAtCenter(islandId)}>
           자리 다시 보내기 (0, 0)
         </button>{' '}
-        채팅창에서 [전체]를 눌러 [근처]로 바꾸고 보내면 위에 4초 동안 뜬다.
+        채팅창에서 [전체]를 눌러 [근처]로 바꾸고 보내면 위에 4초 동안 뜬다. 입력칸에 글을 쓰는
+        동안에는 "• • •"가 뜬다 (나와, 같은 화면을 연 가까운 사람에게).
       </p>
       <p>
         <button
@@ -162,7 +164,10 @@ function SignedInChat() {
   )
 }
 
-/** 3D에서는 아바타가 이렇게 쓴다: 글이 있을 때만 말풍선을 그린다. 나 자신은 신고할 수 없어 버튼이 없다. */
+/**
+ * 3D에서는 아바타가 이렇게 쓴다: 글이 있을 때만 말풍선을 그리고, 말풍선이 없고 쓰는 중이면 "• • •"를 그린다 (진짜 말풍선이 먼저).
+ * 나 자신은 신고할 수 없어 버튼이 없다.
+ */
 function BubbleRow({
   userId,
   nickname,
@@ -173,11 +178,16 @@ function BubbleRow({
   onReport: (() => void) | null
 }) {
   const text = useBubble(userId)
+  const typing = useTyping(userId)
   return (
     <li>
       {nickname}:{' '}
       {text === null ? (
-        <span style={{ color: '#7b8794' }}>(말풍선 없음)</span>
+        typing ? (
+          <strong>• • • (쓰는 중)</strong>
+        ) : (
+          <span style={{ color: '#7b8794' }}>(말풍선 없음)</span>
+        )
       ) : (
         <strong>{text}</strong>
       )}{' '}
