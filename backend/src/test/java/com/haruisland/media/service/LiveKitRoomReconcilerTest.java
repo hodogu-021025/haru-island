@@ -1,6 +1,7 @@
 package com.haruisland.media.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
@@ -211,6 +212,28 @@ class LiveKitRoomReconcilerTest {
                         "LiveKit 방의 참가자를 받지 못해 이 방은 건너뜁니다 (room=island-4): timeout",
                         "LiveKit이 다시 응답할 때까지 이어지는 정리 실패는 DEBUG로만 남깁니다");
         assertThat(lines(Level.DEBUG)).containsExactly("LiveKit 방의 참가자를 받지 못해 이 방은 건너뜁니다 (room=island-4): timeout");
+        assertThat(lines(Level.INFO)).containsExactly("LiveKit이 다시 응답해 정리를 이어 갑니다 (2번 이어서 실패한 뒤)");
+    }
+
+    @Test
+    @DisplayName("실패가 이어지던 중 모르는 예외가 나도 회복으로 보지 않는다 (INFO 없음, 다음 실패는 DEBUG)")
+    void unknownExceptionKeepsFailureState() {
+        LiveKitRoomReconciler reconciler = reconciler(true);
+        given(roomClient.listRooms())
+                .willThrow(new ResourceAccessException("timeout"))
+                .willThrow(new IllegalStateException("응답을 읽지 못함"))
+                .willThrow(new ResourceAccessException("timeout"))
+                .willReturn(List.of());
+
+        reconciler.reconcile();
+        assertThatThrownBy(reconciler::reconcile).isInstanceOf(IllegalStateException.class);
+        reconciler.reconcile();
+        reconciler.reconcile();
+
+        assertThat(lines(Level.WARN))
+                .containsExactly(
+                        "LiveKit 방 목록을 받지 못해 이번 정리를 건너뜁니다: timeout", "LiveKit이 다시 응답할 때까지 이어지는 정리 실패는 DEBUG로만 남깁니다");
+        assertThat(lines(Level.DEBUG)).containsExactly("LiveKit 방 목록을 받지 못해 이번 정리를 건너뜁니다: timeout");
         assertThat(lines(Level.INFO)).containsExactly("LiveKit이 다시 응답해 정리를 이어 갑니다 (2번 이어서 실패한 뒤)");
     }
 
