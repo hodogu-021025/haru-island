@@ -1,0 +1,90 @@
+/*
+ * 받은 경고 창. 같은 [더보기]에서 여는 공지·문의 창(features/admin의 MemberInquiryModal.module.css)과 같은 톤:
+ * 흰 바탕, 푸른 회색 글자, 가는 선. 다른 기능의 CSS는 가져올 수 없어 색과 치수를 같은 값으로 적는다.
+ * 목록 하나뿐이라 폭은 그 창(840px)보다 좁게 둔다.
+ */
+
+.dialog {
+  width: min(480px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid #d9e2ec;
+  border-radius: 16px;
+  color: #243b53;
+  background: #fff;
+}
+
+.dialog::backdrop {
+  background: rgb(15 23 42 / 55%);
+}
+
+.dialog :is(h2, p) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dialog h2 {
+  font-size: 1.2rem;
+}
+
+.dialog button {
+  border: 1px solid #cbd2d9;
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: inherit;
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.dialog :focus-visible {
+  outline: 2px solid #2f5d9e;
+  outline-offset: 2px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #e4e7eb;
+}
+
+.body {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 16px 18px;
+}
+
+.summary {
+  color: #486581;
+}
+
+.summary strong {
+  color: #243b53;
+}
+
+.list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #e4e7eb;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.list time {
+  color: #627d98;
+}

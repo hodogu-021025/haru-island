@@ -81,3 +81,22 @@ export async function fetchUnconfirmedWarnings(): Promise<MyWarning[]> {
 export async function confirmWarning(id: number): Promise<void> {
   await apiClient.post(`/me/warnings/${id}/confirm`)
 }
+
+/**
+ * 내가 받은 경고 전부와 자동 정지 기준 (specs/admin.md "내 경고"). "받은 경고" 창이 이것을 보여 준다.
+ * 기준은 서버 설정값이라 서버가 목록과 함께 준다.
+ */
+export type MyWarningList = {
+  /** 최근 것부터. 확인한 것도 들어 있다 */
+  items: MyWarning[]
+  /** 경고가 이 수에 닿으면 자동으로 정지된다 */
+  suspendAfter: number
+  /** 자동 정지 기간 (일) */
+  suspendDays: number
+}
+
+/** 내가 받은 경고 전부(최근 것부터)와 자동 정지 기준. */
+export async function fetchMyWarnings(): Promise<MyWarningList> {
+  const { data } = await apiClient.get<MyWarningList>('/me/warnings')
+  return data
+}
