@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useMemo, useRef, useState, type RefObject } from 'react'
 import type { Group } from 'three'
 import { PET_SCALE, type PetName } from '../assets'
 import { headTopOf } from '../avatar/headTop'
@@ -34,15 +34,6 @@ const ON_PATH_DISTANCE = 0.05
 /** 몸을 도는 빠르기. */
 const TURN_SMOOTHING = 8
 
-/** 인사 말풍선을 띄워 두는 시간 (ms). 아바타 근접 말풍선(chat의 bubbleStore)과 같은 4초다. */
-const GREETING_MS = 4000
-
-/**
- * 인사한 뒤 이 시간 안에 다시 다가오면 인사하지 않는다 (ms). 센서 언저리를 오가거나 잠깐 물러섰다 오면서 같은 인사를 거듭 띄우지 않게 한다.
- * 다가와 있는 동안 섬지기는 멈춰 나를 보고 있으므로 인사를 다시 하지 않아도 어색하지 않다.
- */
-const GREET_AGAIN_AFTER_MS = 20_000
-
 /** 섬지기가 건네는 인사. 닉네임이 없으면(로그인 전 개발 화면) 이름 없이 인사한다. */
 function greetingFor(nickname: string | null): string {
   return nickname ? `${nickname}님 안녕하세요!` : '안녕하세요!'
@@ -65,8 +56,8 @@ function isNear(wasNear: boolean, distance: number): boolean {
  * (keeperPath.ts). 서버가 위치를 보내지 않아 섬원 모두 거의 같은 자리에서 본다.
  *
  * 둘레에 센서가 따라다녀서, 내 아바타가 다가가면 interactionStore의 nearby가 'keeper'가 된다 (안내와 AI 창 열기는 부르는 화면이 함).
- * 내가 섬지기 쪽으로 걸어 곁(센서 거리)에 오면 "(닉네임)님 안녕하세요!" 말풍선을 4초 띄우고(GREET_AGAIN_AFTER_MS 안에 다시 오면 띄우지
- * 않음), 곁에 있는 동안 내 화면에서만 멈춰 나를 바라본다. 말을 걸어 AI 창을 연 동안(keeperTalk.ts)도 같다. 멀어지면 계산된 자리로
+ * 내가 섬지기 쪽으로 걸어 곁(센서 거리)에 오면, 곁에 있는 동안 "(닉네임)님 안녕하세요!" 말풍선을 띄우고 내 화면에서만 멈춰 나를
+ * 바라본다. 곁을 떠나면 말풍선이 사라지고, 다시 다가오면 다시 인사한다 (들어가고 나오는 거리가 달라 경계에서 깜빡이지 않음). 말을 걸어 AI 창을 연 동안(keeperTalk.ts)도 같다. 멀어지면 계산된 자리로
  * 뛰어 돌아간다. 가만히 서 있는 내 곁을 섬지기가 지나가는 것은 다가간 것으로 치지 않는다: 산책길 가까이 서 있기만 해도(처음 서는 자리
  * 하나가 산책길에서 1.4m) 섬지기가 옆에 멈춰 서 버리지 않게 한다.
  * 다른 사람 화면에서는 계속 걷고 인사도 보이지 않는다 (서버로 보내지 않음).
@@ -94,25 +85,10 @@ export function IslandKeeper({
   const nearRef = useRef(false)
   // 내가 다가와 곁에 있는지 (인사하고 멈춰 나를 보는 중). 곁을 떠나면 풀린다.
   const engagedRef = useRef(false)
+  // 인사 말풍선을 띄웠는지. engagedRef와 같이 바뀌고, 바뀔 때만 set해서 매 프레임 다시 그리지 않는다.
+  const [greeting, setGreeting] = useState(false)
   // 앞 프레임의 내 자리. 내가 섬지기 쪽으로 걸어왔는지 재는 데 쓴다.
   const avatarBeforeRef = useRef<{ x: number; z: number } | null>(null)
-  // 마지막으로 인사한 시각 (performance.now()). 아직 인사하지 않았으면 null.
-  const greetedAtRef = useRef<number | null>(null)
-  const greetingTimerRef = useRef<number | undefined>(undefined)
-  // 머리 위에 띄운 인사. 곁에 들어올 때만 바뀌어서 매 프레임 다시 그리지 않는다.
-  const [greeting, setGreeting] = useState<string | null>(null)
-
-  useEffect(() => () => window.clearTimeout(greetingTimerRef.current), [])
-
-  /** 인사 말풍선을 띄우고 GREETING_MS 뒤 지운다. 최근에 인사했으면 하지 않는다. */
-  const greet = (now: number) => {
-    const greetedAt = greetedAtRef.current
-    if (greetedAt !== null && now - greetedAt < GREET_AGAIN_AFTER_MS) return
-    greetedAtRef.current = now
-    setGreeting(greetingFor(nickname))
-    window.clearTimeout(greetingTimerRef.current)
-    greetingTimerRef.current = window.setTimeout(() => setGreeting(null), GREETING_MS)
-  }
 
   useFrame((_, rawDelta) => {
     const group = groupRef.current
@@ -140,13 +116,14 @@ export function IslandKeeper({
         before !== null &&
         distance <
           Math.hypot(before.x - group.position.x, before.z - group.position.z) - APPROACH_EPSILON
+      const wasEngaged = engagedRef.current
       if (!nearRef.current) {
         engagedRef.current = false
-      } else if (!engagedRef.current && (approaching || isTalkingToKeeper())) {
-        // 말을 건 것도 다가온 것으로 친다: 창을 닫은 뒤에도 곁에 있으면 계속 나를 본다.
+      } else if (!wasEngaged && (approaching || isTalkingToKeeper())) {
+        // 말을 건 것도 다가온 것으로 친다: 창을 닫은 뒤에도 곁에 있으면 계속 나를 보고 인사를 띄운다.
         engagedRef.current = true
-        if (approaching) greet(performance.now())
       }
+      if (engagedRef.current !== wasEngaged) setGreeting(engagedRef.current)
       avatarBeforeRef.current = { x: avatar.position.x, z: avatar.position.z }
     }
     if ((isTalkingToKeeper() || engagedRef.current) && avatar) {
@@ -186,7 +163,7 @@ export function IslandKeeper({
       <group ref={groupRef}>
         <primitive object={model} scale={KEEPER_SCALE} />
         <Nameplate nickname="AI 섬지기" headTop={headTop} />
-        <SpeechBubble text={greeting} headTop={headTop} />
+        <SpeechBubble text={greeting ? greetingFor(nickname) : null} headTop={headTop} />
       </group>
       <ProximitySensor
         id="keeper"
