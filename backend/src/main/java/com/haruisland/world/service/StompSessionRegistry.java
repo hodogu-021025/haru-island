@@ -219,6 +219,19 @@ public class StompSessionRegistry {
     }
 
     /**
+     * 사용자가 섬 화면을 떠났다. 지금 연결에서 온 것일 때만 바로 퇴장시키고, 연결은 그대로 둔다. 다른 탭에 밀려난 연결이 보낸 퇴장이 늦게
+     * 처리되어, 새 탭에서 막 들어온 섬에서 내보내는 일이 없게 한다.
+     */
+    public void leaveIfCurrent(Long userId, String sessionId) {
+        current.computeIfPresent(userId, (id, mapped) -> {
+            if (mapped.sessionId().equals(sessionId)) {
+                presence.leave(userId);
+            }
+            return mapped;
+        });
+    }
+
+    /**
      * 만료된 연결을 닫는다. 매핑은 여기서 지우지 않고 끊김 처리({@link #onDisconnect})에 맡긴다. 재발급 뒤 곧 다시 붙는 연결이라
      * 일반 끊김처럼 다뤄야 섬 퇴장·입장 알림이 깜빡이지 않는다.
      *

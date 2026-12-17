@@ -70,7 +70,9 @@ class PurchaseApiTest {
         long userId = insertUserWithBalance(100);
         long sunsetId = themeId("sunset");
 
-        mockMvc.perform(post("/api/shop/items/{itemId}/purchase", sunsetId).with(loggedInAs(userId)))
+        mockMvc.perform(post("/api/shop/items/{itemId}/purchase", sunsetId)
+                        .param("expectedPrice", "50")
+                        .with(loggedInAs(userId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.itemId").value(sunsetId))
                 .andExpect(jsonPath("$.balance").value(50));
@@ -91,6 +93,26 @@ class PurchaseApiTest {
                 .andExpect(jsonPath("$.recentEntries[0].itemId").value(sunsetId));
         mockMvc.perform(get("/api/shop/items").with(loggedInAs(userId)))
                 .andExpect(jsonPath("$.items[?(@.assetKey == 'sunset')].owned").value(true));
+    }
+
+    @Test
+    @DisplayName("확인한 가격이 현재 가격과 다르면 재화를 차감하지 않는다")
+    void rejectsChangedPrice() throws Exception {
+        long userId = insertUserWithBalance(100);
+        long sunsetId = themeId("sunset");
+
+        mockMvc.perform(post("/api/shop/items/{itemId}/purchase", sunsetId)
+                        .param("expectedPrice", "40")
+                        .with(loggedInAs(userId)))
+                .andExpect(status().isConflict());
+
+        assertThat(balanceOf(userId)).isEqualTo(100L);
+        assertThat(ownedItemIds(userId)).isEmpty();
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM currency_ledger WHERE user_id = ? AND reason = 'PURCHASE'",
+                        Integer.class,
+                        userId))
+                .isZero();
     }
 
     @Test
@@ -169,7 +191,7 @@ class PurchaseApiTest {
                     ready.countDown();
                     start.await();
                     try {
-                        purchaseService.purchase(userId, itemId);
+                        purchaseService.purchase(userId, itemId, null);
                         return "OK";
                     } catch (BusinessException e) {
                         return e.getErrorCode().code();

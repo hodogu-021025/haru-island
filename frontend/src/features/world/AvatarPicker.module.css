@@ -1,5 +1,7 @@
 .picker {
   position: absolute;
+  /* 휴대폰에서 펼친 채팅창(오른쪽 아래, 화면 너비 거의 전체)이 위로 펼쳐지는 목록을 덮지 않게 그보다 위 층에 둔다. 창(z-index 100)보다는 아래. */
+  z-index: 1;
   left: 16px;
   bottom: 16px;
   display: flex;

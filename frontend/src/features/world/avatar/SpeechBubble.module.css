@@ -1,0 +1,49 @@
+/*
+ * 근접 말풍선. drei Html은 이 요소의 왼쪽 위를 머리 위 점에 둔다. 가운데 아래 꼭지가 그 점에 오도록 왼쪽으로 반, 위로 전부 옮긴다.
+ * 이름표(흰색 92% 알약, 진한 글자)와 같은 색으로 맞춘다.
+ */
+.bubble {
+  position: relative;
+  width: max-content;
+  max-width: 220px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 96%);
+  box-shadow: 0 2px 8px rgb(15 23 42 / 18%);
+  color: #1f2933;
+  font-size: 14px;
+  line-height: 1.45;
+  /* 한국어 단어 중간에서 줄이 바뀌지 않게 하고, 띄어쓰기 없는 긴 글자는 칸 안에서 끊는다. */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  transform: translate(-50%, calc(-100% - 8px));
+  animation: pop 160ms ease-out;
+  user-select: none;
+}
+
+/* 아래 꼭지 */
+.bubble::after {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  background: inherit;
+  content: '';
+  transform: translateX(-50%) rotate(45deg);
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-100% - 2px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble {
+    animation: none;
+  }
+}

@@ -7,8 +7,10 @@ import {
   SignupPage,
 } from '@/features/auth'
 import { AdminLoading } from './AdminLoading'
+import { ErrorPage } from './ErrorPage'
 import { IslandLoading } from './IslandLoading'
 import { NotFoundPage } from './NotFoundPage'
+import { PaymentLoading } from './PaymentLoading'
 
 /**
  * 기능별 개발용 화면. 개발 서버에서만 붙고 배포 빌드에는 들어가지 않는다.
@@ -34,7 +36,7 @@ const devRoutes: RouteObject[] = import.meta.env.DEV ? await loadDevRoutes() : [
  *
  * 배포에서는 CloudFront Function이 확장자 없는 주소를 index.html로 바꿔서, 이 주소들로 새로고침해도 404가 나지 않는다.
  */
-export const router = createBrowserRouter([
+const routes: RouteObject[] = [
   { path: '/login', element: <LoginPage /> },
   { path: '/signup', element: <SignupPage /> },
   // 구글 로그인에서 돌아오는 화면. 서버가 로그인한 계정은 callback, 처음 온 구글 계정은 nickname으로 보낸다.
@@ -54,6 +56,21 @@ export const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import('@/features/world')).WorldPage }),
         HydrateFallback: IslandLoading,
       },
+      {
+        path: '/payments/checkout',
+        lazy: async () => ({ Component: (await import('@/features/shop')).ChargeWidgetPage }),
+        HydrateFallback: PaymentLoading,
+      },
+      {
+        path: '/payments/success',
+        lazy: async () => ({ Component: (await import('@/features/shop')).ChargeSuccessPage }),
+        HydrateFallback: PaymentLoading,
+      },
+      {
+        path: '/payments/fail',
+        lazy: async () => ({ Component: (await import('@/features/shop')).ChargeFailPage }),
+        HydrateFallback: PaymentLoading,
+      },
       // 섬장이 보낸 초대 링크. 로그인하지 않았으면 로그인 화면으로 갔다가 이 주소로 돌아온다 (specs/island.md "초대 링크").
       // 링크를 받은 사람만 여는 화면이라 따로 나눠 받는다.
       {
@@ -72,4 +89,7 @@ export const router = createBrowserRouter([
   },
   ...devRoutes,
   { path: '*', element: <NotFoundPage /> },
-])
+]
+
+/** 모든 화면의 오류를 한 곳에서 받는다. 없으면 화면을 그리다 난 오류에 React Router의 영어 기본 화면이 뜬다. */
+export const router = createBrowserRouter([{ errorElement: <ErrorPage />, children: routes }])

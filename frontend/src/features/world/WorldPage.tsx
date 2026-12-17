@@ -1,9 +1,23 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router'
+import { MemberInquiryModal, MemberNoticeModal, MemberSupportMenu } from '@/features/admin'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
-import { InviteCountBadge, IslandModal, islandKeys, useIsland } from '@/features/island'
+import { ChatPanel, useLocalChat, WarningBanner } from '@/features/chat'
+import {
+  InviteCountBadge,
+  IslandModal,
+  islandKeys,
+  useApplyIslandTheme,
+  useIsland,
+} from '@/features/island'
+import { MediaControls, VideoGrid } from '@/features/media'
+import { MemberShop, ShopDialog, type IslandThemeControl } from '@/features/shop'
+import { useStompStatus } from '@/shared/ws'
 import { HaruLoader } from '@/shared/ui'
 import { AvatarPicker } from './AvatarPicker'
+import { RailItem } from './RailItem'
+import { AdminIcon, CalendarIcon, ChatIcon, IslandIcon, LogoutIcon } from './railIcons'
 import { useServerLook } from './avatar/useServerLook'
 import { useLookStore, type LookChange } from './avatar/lookStore'
 import { useCurrentIsland } from './currentIsland'
@@ -15,29 +29,39 @@ import { InteractionPrompt, type InteractionAction } from './InteractionPrompt'
 import { IslandAi } from './IslandAi'
 import { IslandCalendar, type CalendarRequest } from './IslandCalendar'
 import { IslandScene } from './IslandScene'
+import { IslandShopButton } from './IslandShopButton'
 import { IslandSwitchButton } from './IslandSwitchButton'
 import { useMemberNames } from './memberNames'
 import { useSpawnPoint } from './spawn'
 import { RealtimeNotice } from './RealtimeNotice'
 import { useIslandSync } from './sync/useIslandSync'
+import { useIslandVoice } from './sync/useIslandVoice'
 import { useNotifications } from './sync/useNotifications'
 import { useRemoteStore } from './sync/remoteStore'
 import styles from './WorldPage.module.css'
 
 /** 3D 화면 위에 떠 있는 창. 한 번에 하나만 뜬다. */
-type OpenWindow = ({ kind: 'calendar' } & CalendarRequest) | { kind: 'ai' } | { kind: 'island' }
+type OpenWindow =
+  | ({ kind: 'calendar' } & CalendarRequest)
+  | { kind: 'ai' }
+  | { kind: 'island' }
+  | { kind: 'notices'; userId: number }
+  | { kind: 'inquiries' }
+  | { kind: 'shop' }
 
 /**
  * 첫 화면(/): 3D 섬. 화면 전체를 섬이 채우고, 아래에 캐릭터·펫 고르기가 있다. 로그인해야 들어온다 (app/router.tsx).
  *
  * 캐릭터·펫은 서버에 저장한 값(GET /api/me)으로 그리고, 고르면 서버에 저장한다. 내 정보를 받는 동안이나 받지 못했을 때는
  * 이 브라우저(localStorage)에 기억한 값으로 그린다. 내 아바타 머리 위에는 내 닉네임을 띄운다(받기 전에는 띄우지 않음).
- * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 오른쪽 위에 안내한다 (RealtimeNotice).
- * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]나 오른쪽 위 [캘린더]로 열고(IslandCalendar),
- * AI 섬지기는 오른쪽 아래 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 오른쪽 위 [섬 관리]로 연다(섬 기능의 IslandModal). 받은 초대가 있으면 그 버튼에 개수를 띄운다(InviteCountBadge).
- * 섬이 둘(내 섬, 초대받은 섬)이면 오른쪽 위 [섬 이동]으로 오가고, 그 아래에 지금 섬 이름을 띄운다.
+ * 화면 버튼은 오른쪽 세로 줄의 동그라미 아이콘이고(RailItem), 이름은 마우스를 올리거나 키보드 초점이 가면 버튼 왼쪽에 뜬다.
+ * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 왼쪽 위에 안내한다 (RealtimeNotice).
+ * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]나 세로 줄의 [캘린더]로 열고(IslandCalendar),
+ * AI 섬지기는 오른쪽 아래 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 세로 줄의 [섬 관리]로 연다(섬 기능의 IslandModal). 받은 초대가 있으면 그 버튼에 개수를 띄운다(InviteCountBadge).
+ * 공지사항과 내 문의는 세로 줄의 [더보기]에서 연다(관리자 기능의 MemberSupportMenu). 상점은 같은 줄의 [상점]에서 연다.
+ * 섬이 둘(내 섬, 초대받은 섬)이면 세로 줄의 [섬 이동]으로 오가고, 왼쪽 위에 지금 섬 이름을 띄운다.
  * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
- * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(캐릭터·펫 고르기, 오른쪽 위 줄)은 inert로 막아
+ * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(캐릭터·펫 고르기, 오른쪽 세로 줄)은 inert로 막아
  * Tab이 창 안으로 가게 한다. 닫으면 열 때 누른 버튼으로 초점을 돌려준다.
  * 같은 섬에 들어온 다른 사람들은 실시간 동기화(world/sync)로 받아 그린다. 들어가는 섬은 초대받은 섬이 있으면 그 섬, 없으면 내 섬이고
  * (useCurrentIsland, 섬 기능 창들도 같은 섬), 그 섬에서 빠지면(나감·내보내짐) 내가 속한 섬 목록을 다시 받아 내 섬으로 옮긴다.
@@ -63,12 +87,18 @@ export function WorldPage() {
     [queryClient],
   )
   useIslandSync(island.islandId, loseIsland)
+  // 섬 입장 스냅샷을 받은 섬의 근접 음성·화상 방에 들어가고, 0.3초마다 거리를 넘긴다 (specs/media.md). 마이크·카메라는 꺼진 채로 들어간다.
+  useIslandVoice()
+  // 가까운 사람의 말풍선은 채팅창을 접어 두어도 받는다.
+  useLocalChat(island.islandId)
   useNotifications()
   const memberNames = useMemberNames(island.islandId)
   // 섬 테마: 입장 스냅샷을 받은 뒤에는 실시간 값(스냅샷·THEME), 그 전에는 섬 목록의 값. 섬 번호가 다르면 앞 섬의 값이라 쓰지 않는다.
+  // 연결이 끊긴 동안에도 섬 목록의 값을 쓴다: 그동안은 THEME을 받지 못해, 내가 방금 적용한 테마가 화면에 반영되지 않는다.
   const liveTheme = useRemoteStore((state) => state.theme)
+  const realtimeConnected = useStompStatus((state) => state.status === 'connected')
   const theme =
-    liveTheme && liveTheme.islandId === island.islandId
+    realtimeConnected && liveTheme && liveTheme.islandId === island.islandId
       ? liveTheme.name
       : (island.current?.theme ?? null)
   // 내 정보를 받는 중이면 undefined: 그동안은 처음 자리를 정하지 않고 좌표도 보내지 않는다.
@@ -76,6 +106,21 @@ export function WorldPage() {
   // 섬이 둘이면 다른 섬의 멤버 목록도 미리 받아 둔다. [섬 이동] 뒤 사람들은 실시간으로 바로 오는데 목록을 그때 받으면, 받는 동안
   // 이름표 없이 보이고 처음 자리도 늦게 정해진다. 같은 캐시라 옮긴 뒤 useMemberNames·useSpawnPoint가 바로 쓴다.
   useIsland(island.other?.islandId ?? null)
+  // 상점에서 산 테마는 내 섬(내가 섬장인 섬)에만 적용한다. 초대받은 섬에 있을 때도 내 섬이 바뀐다.
+  const ownIsland = [island.current, island.other].find((item) => item?.role === 'OWNER') ?? null
+  const applyTheme = useApplyIslandTheme()
+  const applyThemeAsync = applyTheme.mutateAsync
+  const islandTheme = useMemo<IslandThemeControl | undefined>(
+    () =>
+      ownIsland
+        ? {
+            islandName: ownIsland.name,
+            appliedThemeCode: ownIsland.theme,
+            apply: (itemId) => applyThemeAsync({ islandId: ownIsland.islandId, itemId }),
+          }
+        : undefined,
+    [ownIsland, applyThemeAsync],
+  )
   const [openWindow, setOpenWindow] = useState<OpenWindow | null>(null)
   const openCalendar = useCallback(
     (request: CalendarRequest = {}) => setOpenWindow({ kind: 'calendar', ...request }),
@@ -108,6 +153,9 @@ export function WorldPage() {
     setOpenWindow({ kind: 'island' })
   }, [rememberOpener])
   const closeIsland = useCallback(() => setOpenWindow((w) => (w?.kind === 'island' ? null : w)), [])
+  const closeNotices = () => setOpenWindow((w) => (w?.kind === 'notices' ? null : w))
+  const closeInquiries = () => setOpenWindow((w) => (w?.kind === 'inquiries' ? null : w))
+  const closeShop = () => setOpenWindow((w) => (w?.kind === 'shop' ? null : w))
   const windowOpen = openWindow !== null
 
   useEffect(() => {
@@ -153,6 +201,8 @@ export function WorldPage() {
   )
   const nearSensor = useInteractionStore((state) => state.nearby !== null)
   const [joystickUsed, setJoystickUsed] = useState(readJoystickUsed)
+  // 채팅창: 마우스가 있는 화면에서는 펼친 채로, 휴대폰처럼 좁거나 터치뿐인 화면에서는 접은 채로 시작한다 (섬을 가리지 않게).
+  const [chatOpen, setChatOpen] = useState(readChatOpenAtStart)
   const markJoystickUsed = useCallback(() => {
     setJoystickUsed(true)
     rememberJoystickUsed()
@@ -188,73 +238,172 @@ export function WorldPage() {
     }
   }
   const islandError = island.failed
-    ? '섬 정보를 불러오지 못해 캘린더, 섬 관리, AI 섬지기를 열 수 없어요. 새로고침해 주세요.'
+    ? '섬 정보를 불러오지 못해 캘린더, 섬 관리, AI 섬지기를 열 수 없어요.'
     : null
   const error = logoutError ?? server.error ?? islandError
+  // 보이는 오류와 같은 것을 다시 받는다. 둘 다 실패했으면 내 정보를 받은 뒤 섬 목록의 오류와 버튼이 이어서 보인다.
+  const retry = logoutError ? null : server.error ? server.retry : island.retry
 
   return (
-    <main className={styles.page}>
+    <main className={styles.page} data-chat-open={chatOpen && island.islandId !== null}>
       <IslandScene
         look={look}
         nickname={nickname}
+        myUserId={me?.id ?? null}
         memberNames={memberNames}
         spawn={spawn}
         theme={theme}
       />
       <TouchJoystick onStart={joystickUsed ? undefined : markJoystickUsed} />
       {/*
-        창이 떠 있는 동안 뒤에서 아직 누를 수 있는 것(캐릭터·펫 고르기, 오른쪽 위 줄)은 inert로 막는다. 창들은 초점을 창 안으로
+        창이 떠 있는 동안 뒤에서 아직 누를 수 있는 것(캐릭터·펫 고르기, 오른쪽 세로 줄)은 inert로 막는다. 창들은 초점을 창 안으로
         옮기지 않아서, 막지 않으면 Tab이 여기로 간다. 실시간 연결 안내와 오류는 막지 않는다: 창이 떠 있어도 읽어 줘야 한다.
       */}
       <div className={styles.behindWindow} inert={windowOpen}>
         <AvatarPicker look={look} onChange={change} />
       </div>
-      <div className={styles.corner}>
-        <div className={styles.topBar} inert={windowOpen}>
-          <p className={styles.hint}>WASD 또는 방향키로 이동</p>
+      <div className={styles.rail} inert={windowOpen}>
+        <RailItem label="캘린더">
           <button
             type="button"
-            className={styles.topButton}
+            className={styles.railButton}
             onClick={showCalendar}
             disabled={island.islandId === null || windowOpen}
+            aria-label="캘린더"
           >
-            캘린더
+            <CalendarIcon />
           </button>
+        </RailItem>
+        <RailItem label="섬 채팅">
           <button
             type="button"
-            className={styles.topButton}
+            className={styles.railButton}
+            onClick={() => setChatOpen((open) => !open)}
+            disabled={island.islandId === null}
+            aria-label="섬 채팅"
+            aria-expanded={chatOpen}
+            aria-controls="island-chat"
+          >
+            <ChatIcon />
+          </button>
+        </RailItem>
+        <RailItem label="섬 관리">
+          <button
+            type="button"
+            className={styles.railButton}
             onClick={openIsland}
             disabled={island.islandId === null || windowOpen}
           >
-            섬 관리
-            <InviteCountBadge />
+            <IslandIcon />
+            {/* aria-label 대신 숨긴 글자로 이름을 붙인다: 그래야 배지의 "받은 초대 N건"까지 버튼 이름으로 함께 읽힌다. */}
+            <span className={styles.srOnly}>섬 관리</span>
+            <span className={styles.railBadge}>
+              <InviteCountBadge />
+            </span>
           </button>
-          {island.other && (
+        </RailItem>
+        {island.other && (
+          <RailItem label={`섬 이동 · ${island.other.name}`}>
             <IslandSwitchButton
               destination={island.other.name}
               disabled={windowOpen}
               onMove={island.moveToOther}
             />
-          )}
+          </RailItem>
+        )}
+        <RailItem label="더보기">
+          <MemberSupportMenu
+            buttonClassName={styles.railButton}
+            noticesDisabled={!me}
+            onOpen={(kind, opener) => {
+              if (kind === 'notices' && !me) return
+              openerRef.current = opener
+              setOpenWindow(
+                kind === 'notices' && me ? { kind, userId: me.id } : { kind: 'inquiries' },
+              )
+            }}
+          />
+        </RailItem>
+        <IslandShopButton
+          disabled={!me}
+          onOpen={(opener) => {
+            openerRef.current = opener
+            setOpenWindow({ kind: 'shop' })
+          }}
+        />
+        {me?.role === 'ADMIN' && (
+          <RailItem label="관리자 화면">
+            <Link to="/admin" className={styles.railButton} aria-label="관리자 화면">
+              <AdminIcon />
+            </Link>
+          </RailItem>
+        )}
+        <RailItem label="로그아웃" className={styles.railLogout}>
           <button
             type="button"
-            className={styles.topButton}
+            className={styles.railButton}
             onClick={() => void logout()}
             disabled={leaving}
           >
-            {leaving ? <HaruLoader size="inline" label="로그아웃하는 중" /> : '로그아웃'}
+            {/* aria-label을 두면 나가는 동안에도 "로그아웃"으로만 읽히므로, 이름은 안의 글자(숨긴 글자, 받는 중 안내)로 붙인다. */}
+            {leaving ? (
+              <span className={styles.railLoading}>
+                <HaruLoader size="inline" label="로그아웃하는 중" />
+              </span>
+            ) : (
+              <>
+                <LogoutIcon />
+                <span className={styles.srOnly}>로그아웃</span>
+              </>
+            )}
           </button>
+        </RailItem>
+      </div>
+      {/*
+        접어도 붙여 둔다(hidden): 보낸 직후 접어도 거부 안내와 10초 잠금을 놓치지 않고, 쓰던 글과 읽던 자리도 남는다.
+        창이 떠 있는 동안에는 뒤의 다른 버튼처럼 inert로 막는다.
+      */}
+      {island.islandId !== null && (
+        <div id="island-chat" className={styles.chat} hidden={!chatOpen} inert={windowOpen}>
+          <ChatPanel islandId={island.islandId} className={styles.chatPanel} visible={chatOpen} />
         </div>
+      )}
+      <div className={styles.status}>
+        {/*
+          받은 경고는 [확인]을 눌러야 사라지므로 맨 위에 둔다 (specs/admin.md "경고"). 확인하지 않은 경고가 없으면 아무것도 그리지 않는다.
+          창이 떠 있는 동안에는 다른 뒤쪽 버튼처럼 inert로 막는다.
+        */}
+        <div className={styles.warning} inert={windowOpen}>
+          <WarningBanner />
+        </div>
+        <p className={styles.hint}>WASD 또는 방향키로 이동</p>
         {/* 섬이 둘일 때만 지금 섬을 알려 준다. [섬 이동]을 눌러도 초점은 버튼에 남아서, 바뀐 섬을 화면 낭독기가 읽게 한다. */}
         {island.other && island.current && (
           <p className={styles.islandName} aria-live="polite">
             {island.current.name}에 있어요
           </p>
         )}
+        {/*
+          근접 음성·화상 (features/media): 마이크·카메라 버튼과 안내, 그 아래 가까운 사람 영상(최대 5명, 받는 영상이 없으면 그리지 않음).
+          가운데나 아래에 두면 좁은 화면에서 캐릭터 고르기·AI 섬지기·채팅창과 겹쳐서 이 줄에 쌓는다. 창이 떠 있는 동안에는 inert로 막는다.
+        */}
+        {island.islandId !== null && (
+          <div className={styles.media} inert={windowOpen}>
+            <MediaControls />
+            <div className={styles.videos}>
+              <VideoGrid nameOf={(userId) => memberNames[userId] ?? '섬 멤버'} />
+            </div>
+          </div>
+        )}
         <RealtimeNotice />
         {error && (
           <p className={styles.error} role="alert">
             {error}
+            {retry && (
+              <button type="button" className={styles.errorRetry} onClick={retry}>
+                다시 시도
+              </button>
+            )}
           </p>
         )}
       </div>
@@ -280,8 +429,26 @@ export function WorldPage() {
         onClose={closeAi}
         onOpenCalendar={openCalendar}
       />
+      {openWindow?.kind === 'notices' && (
+        <MemberNoticeModal open userId={openWindow.userId} onClose={closeNotices} />
+      )}
+      <MemberInquiryModal
+        open={openWindow?.kind === 'inquiries'}
+        userId={me?.id}
+        onClose={closeInquiries}
+      />
+      {openWindow?.kind === 'shop' && me && (
+        <ShopDialog onClose={closeShop}>
+          <MemberShop userId={me.id} onClose={closeShop} islandTheme={islandTheme} />
+        </ShopDialog>
+      )}
     </main>
   )
+}
+
+/** 채팅창을 펼친 채로 시작할지. 마우스가 있고 넓은 화면이면 펼치고, 휴대폰처럼 좁거나 터치뿐이면 접는다. */
+function readChatOpenAtStart(): boolean {
+  return window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 720px)').matches
 }
 
 /** 터치 조이스틱을 한 번이라도 썼는지 이 브라우저에 기억하는 키. 쓰고 나면 "화면을 끌어서 움직여요"를 다시 띄우지 않는다. */

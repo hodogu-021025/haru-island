@@ -35,7 +35,10 @@ export function setDraftSource(source: DraftSource) {
 
 const FAKE_ERRORS: Record<422 | 429 | 503, { code: string; message: string }> = {
   422: { code: 'AI_PARSE_FAILED', message: '일정의 날짜나 시간을 알아듣지 못했어요.' },
-  429: { code: 'TOO_MANY_REQUESTS', message: '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.' },
+  429: {
+    code: 'TOO_MANY_REQUESTS',
+    message: '오늘 AI 섬지기를 10번 모두 썼어요. 내일 다시 이용해 주세요.',
+  },
   503: { code: 'AI_UNAVAILABLE', message: 'AI 섬지기가 지금 쉬고 있어요.' },
 }
 
@@ -89,8 +92,11 @@ export async function createScheduleDraft(islandId: number, text: string): Promi
  * 초안 요청 실패를 화면 흐름으로 나눈다.
  * - fallback: 422·429·503. AI 없이 일반 일정 추가 화면으로 넘어간다 (인식한 글자를 제목에 넣어 둠)
  * - error: 그 밖의 실패 (로그인 만료, 섬 멤버 아님, 네트워크 등). 안내만 보여 준다
+ *
+ * rateLimited는 429(사용자별 1분·하루 횟수 제한)다. 다시 해도 같은 결과라서, 말없이 캘린더로 넘기지 않고
+ * 서버 문구("오늘 … 모두 썼어요" 등)를 먼저 보여 준다.
  */
-export type DraftFailure = { kind: 'fallback' | 'error'; message: string }
+export type DraftFailure = { kind: 'fallback' | 'error'; message: string; rateLimited: boolean }
 
 const FALLBACK_STATUSES = new Set([422, 429, 503])
 
@@ -99,17 +105,26 @@ export function toDraftFailure(error: unknown): DraftFailure {
     return {
       kind: FALLBACK_STATUSES.has(error.status) ? 'fallback' : 'error',
       message: error.userMessage,
+      rateLimited: error.status === 429,
     }
   }
   const status = getHttpStatus(error)
   const message = getApiError(error)?.message
   if (status !== undefined && FALLBACK_STATUSES.has(status)) {
-    return { kind: 'fallback', message: message ?? 'AI 섬지기가 지금 도와드리기 어려워요.' }
+    return {
+      kind: 'fallback',
+      message: message ?? 'AI 섬지기가 지금 도와드리기 어려워요.',
+      rateLimited: status === 429,
+    }
   }
   if (status === undefined) {
-    return { kind: 'error', message: '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.' }
+    return {
+      kind: 'error',
+      message: '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.',
+      rateLimited: false,
+    }
   }
-  return { kind: 'error', message: message ?? '요청을 처리하지 못했어요.' }
+  return { kind: 'error', message: message ?? '요청을 처리하지 못했어요.', rateLimited: false }
 }
 
 /** 등록 실패 안내 문구. 입력값 오류(400)는 첫 번째 칸 오류를 그대로 보여 준다. */

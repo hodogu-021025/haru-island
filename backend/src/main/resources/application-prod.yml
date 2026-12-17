@@ -1,5 +1,9 @@
 # 운영 설정. 값은 EC2의 .env에서 컨테이너 환경변수로 들어온다.
 spring:
+  lifecycle:
+    # 서버를 내릴 때 하던 요청을 기다리는 최대 시간. 토스 승인(연결 5초 + 응답 30초)까지 기다린다.
+    # docker-compose.prod.yml의 stop_grace_period(40초)보다 짧아야 한다.
+    timeout-per-shutdown-phase: 35s
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}

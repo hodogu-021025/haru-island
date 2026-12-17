@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   acceptInvite,
   acceptInviteLink,
+  applyIslandTheme,
   cancelInvite,
   createInviteLink,
   declineInvite,
@@ -92,3 +93,8 @@ export const useDeclineInvite = () => useIslandMutation(declineInvite)
 export const useCreateInviteLink = () => useIslandMutation(createInviteLink)
 export const useRevokeInviteLink = () => useIslandMutation(revokeInviteLink)
 export const useAcceptInviteLink = () => useIslandMutation(acceptInviteLink)
+/** 섬 테마 적용. 끝나면 섬 목록(theme)과 섬 정보(themeItemId)를 다시 불러온다. */
+export const useApplyIslandTheme = () =>
+  useIslandMutation(({ islandId, itemId }: { islandId: number; itemId: number | null }) =>
+    applyIslandTheme(islandId, itemId),
+  )

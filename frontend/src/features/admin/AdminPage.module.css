@@ -29,6 +29,7 @@
 }
 
 .me {
+  flex-shrink: 0;
   font-size: 0.875rem;
   color: #52606d;
 }
@@ -93,11 +94,15 @@
   font-weight: 600;
 }
 
-.navBadge {
-  flex-shrink: 0;
-  font-size: 0.6875rem;
-  font-weight: 500;
-  color: #7b8794;
+.homeLink {
+  margin-left: 12px;
+  color: #2f5d9e;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.homeLink:hover {
+  text-decoration: underline;
 }
 
 .main {

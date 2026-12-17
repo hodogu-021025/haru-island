@@ -27,9 +27,14 @@ type RemoteState = {
    * 섬 번호와 함께 둬서, 섬을 옮긴 직후(스토어를 비우기 전 한 프레임) 앞 섬의 테마를 새 섬에 칠하지 않게 한다.
    */
   theme: { islandId: number; name: string | null } | null
+  /**
+   * 스냅샷을 받아 들어가 있는 섬. 스냅샷 전이거나 섬을 떠났으면 null이다. 다시 연결하는 동안(새 스냅샷을 기다리는 동안)에는
+   * 그대로 둔다: 그 사이 화면의 사람들을 그대로 두는 것과 같다. 서버가 지금 들어가 있는 섬의 일만 받아 주는 기능(음성·화상 토큰 등)이 이 값을 쓴다.
+   */
+  enteredIslandId: number | null
 }
 
-const EMPTY: RemoteState = { userIds: [], poses: {}, looks: {}, theme: null }
+const EMPTY: RemoteState = { userIds: [], poses: {}, looks: {}, theme: null, enteredIslandId: null }
 
 /**
  * 같은 섬에 있는 다른 사람들 (specs/world.md 받는 쪽, 입장·퇴장과 좌표 정리). 쓰기는 world/sync만 하고, 그리는 쪽은 읽기만 한다.
@@ -98,6 +103,7 @@ export function applySnapshot(snapshot: SnapshotMessage): void {
     poses: {},
     looks: {},
     theme: { islandId: current.islandId, name: snapshot.theme },
+    enteredIslandId: current.islandId,
   }
   for (const user of snapshot.users) {
     if (user.userId === current.myUserId) continue

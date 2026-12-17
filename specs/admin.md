@@ -27,7 +27,7 @@
 - **관리자 보호**: 관리자는 자기 자신이나 다른 관리자를 정지·경고할 수 없습니다 (`403 ADMIN_TARGET_FORBIDDEN`). 재화 지급·회수는 **자기 계정에만** 할 수 없습니다 (같은 코드). 다른 관리자 계정은 테스트용 지급처럼 필요할 수 있어 막지 않고, 조치 이력에 남습니다.
 - **정지 해제**: `status`를 `ACTIVE`로, `suspended_until`을 비우고 **Redis `suspended:{userId}`도 함께 지웁니다.** 지우지 않으면 TTL이 끝날 때까지 계속 403이 납니다.
 - **중복 신고 방지**: 같은 사람이 같은 대상을 다시 신고할 수 없습니다 (`(reporter_id, target_type, target_id)` unique, `409 ALREADY_REPORTED`). 신고와 문의 작성은 **사용자별 호출 횟수도 제한**합니다 (예: 1시간 10건, `429`). 관리자 화면을 도배하는 것을 막기 위해서입니다.
-- **경고**: 신고 처리에서 "경고"를 고르면 `warnings`에 쌓입니다. 알림 기능(3순위)이 생기기 전에는 **로그인 후 첫 화면 배너**로 보여 주고, 사용자가 확인을 눌러야 사라집니다. 접속 중이면 `/user/queue/notifications`로 바로 띄웁니다. **경고 3회가 되면 자동으로 7일 정지**합니다 (횟수·기간은 설정값, 팀에서 조정).
+- **경고**: 신고 처리에서 "경고"를 고르면 `warnings`에 쌓입니다. 알림 기능(3순위)이 생기기 전에는 **로그인 후 첫 화면 배너**로 보여 주고(섬 화면 왼쪽 위 맨 위), 사용자가 확인을 눌러야 사라집니다. 접속 중이면 `/user/queue/notifications`로 바로 띄웁니다. **경고 3회가 되면 자동으로 7일 정지**합니다 (횟수·기간은 설정값, 팀에서 조정).
 - **환불**: 재화 패키지만 환불할 수 있고, 충전한 재화를 쓰지 않았을 때만 됩니다. 재화를 먼저 회수한 뒤 토스에 취소를 요청하고, 토스가 거절하면 되돌립니다 ([⑦ 결제와 상점](shop.md#payment)).
 - **조치 이력**: 정지, 해제, 경고, 신고 처리, 메시지 가리기, 금칙어 변경, 공지 작성·수정·삭제, 문의 답변, 환불, 재화 지급·회수, 권한 변경, 강제 접속 종료를 모두 `admin_actions`(관리자, 대상, 종류, 사유, 시각)에 남깁니다. 이 테이블은 **수정·삭제 API가 없습니다.**
   - 환불(`REFUND`)은 **환불을 시도한 기록**입니다. 토스가 거절해 되돌렸는지는 주문 상태와 재화 내역(`REFUND_ROLLBACK`)으로 봅니다 ([⑦ 결제와 상점](shop.md#payment)).
@@ -54,9 +54,11 @@
   - 사유는 `ABUSE`(욕설·비방), `SPAM`(도배·광고), `SEXUAL`(음란물), `IMPERSONATION`(사칭), `ETC`(기타)로 고정합니다. 괄호 안이 화면에 보이는 이름입니다. 사유 관리(3순위)가 생기기 전까지 바꾸려면 enum과 마이그레이션의 CHECK 제약을 함께 고칩니다.
 
 - **문의** (Leedong77)
+  - 회원은 섬 화면 오른쪽 세로 줄의 [더보기](점 세 개) → [내 문의]에서 문의를 작성하고 본인의 문의와 답변을 확인합니다.
   - 유형은 `ACCOUNT`(계정), `PAYMENT`(결제·재화), `BUG`(오류 신고), `SUGGESTION`(제안), `ETC`(기타)로 고정합니다. 유형 관리(3순위)가 생기기 전까지 바꾸려면 enum과 마이그레이션의 CHECK 제약을 함께 고칩니다.
   - 제목은 줄바꿈 없이 1~100자, 내용은 1~2000자입니다 (앞뒤 공백을 뺀 뒤 셈, 이모지도 한 글자). 공백만 있거나 제어 문자가 있으면 `400 INVALID_INPUT`입니다 (내용의 줄바꿈·탭은 됨. NUL은 DB가 저장하지 못함). 줄바꿈 없는 공백(U+00A0)·폭 없는 공백(U+200B)·BOM·한글 채움 문자처럼 보이지 않는 글자로만 된 글도 공백만 있는 것으로 봅니다.
   - 사용자는 문의를 **고치거나 지울 수 없습니다.** 관리자가 읽는 중에 내용이 바뀌거나 답변한 문의가 사라지지 않게 하기 위해서입니다. 덧붙일 내용은 새 문의로 씁니다.
+  - 문의 등록에 선택 항목 `requestId`(UUID)를 보낼 수 있습니다. 같은 회원이 같은 번호와 내용으로 재시도하면 기존 문의를 반환하며 작성 제한에 다시 세지 않습니다. 같은 번호에 다른 내용은 `409 CONFLICT`입니다.
   - 쓰기 제한은 두 가지입니다: 1시간에 10건(`429`), 그리고 **답변을 기다리는(`OPEN`) 문의는 한 사람당 5개까지**(`409 TOO_MANY_OPEN_INQUIRIES`). 시간 제한만으로는 하루 240건까지 쌓일 수 있어서 둘 다 둡니다. 시간당 횟수는 실제로 써진 문의만 셉니다 (열린 문의가 꽉 차 `409`를 받은 시도는 세지 않음). 동시에 온 요청이 함께 한도를 넘지 않게, 문의를 쓸 때 그 회원의 쓰기를 트랜잭션 동안 한 줄로 세웁니다 (PostgreSQL advisory lock).
   - 상태 규칙(DB CHECK): `OPEN`은 답변이 없고, `ANSWERED`는 답변이 있습니다. `CLOSED`는 답변 없이도 닫을 수 있습니다 (스팸 등). 답변·답변 관리자·답변 시각은 함께 있거나 함께 없습니다.
   - 사용자에게 답변한 관리자는 보여 주지 않습니다 (관리자 화면에서만 보임). 제목·내용·답변은 공지처럼 **일반 텍스트로만** 보여 주고 HTML로 그리지 않습니다.
@@ -67,6 +69,7 @@
   - 답변과 상태 바꾸기는 문의 행을 잠그고(`FOR UPDATE`) 읽습니다. 잠그지 않으면 두 관리자가 함께 답할 때 둘 다 저장되거나, 옛 값을 읽은 쪽의 닫기가 먼저 단 답변을 지웁니다.
   - 답변은 `INQUIRY_ANSWER`(사유는 문의 제목), 상태 바꾸기는 `INQUIRY_STATUS_CHANGE`(사유는 `OPEN → CLOSED`처럼 바뀐 상태, 종료 사유가 있으면 `OPEN → CLOSED: 광고`)로 조치 이력에 남깁니다. 같은 상태로 바꾼 요청은 남기지 않습니다.
 - **공지사항** (Leedong77): `notices` (제목, 내용, 상단 고정 여부, 작성 관리자, 지운 시각·관리자, 만든·고친 시각)
+  - 회원은 섬 화면 오른쪽 세로 줄의 [더보기](점 세 개) → [공지사항]에서 공지 목록과 상세를 확인합니다.
   - 내용은 **일반 텍스트로만 보여 주고 HTML로 그리지 않습니다** (관리자 계정이 털려도 공지로 스크립트를 심지 못하게). 새 공지 표시는 마지막으로 본 공지 시각을 프론트(localStorage)에 두고 목록의 `createdAt`과 비교하는 정도로 충분합니다.
   - 제목은 줄바꿈 없이 1~100자, 내용은 1~5000자입니다. 문의와 같은 규칙으로 셉니다 (앞뒤 공백 제거, 제어 문자 없음, 내용의 줄바꿈·탭은 됨).
   - **지우면 행을 남기고 지운 표시만 합니다** (`deleted_at`, `deleted_by`). 털린 관리자 계정으로 올렸다 지운 공지도 무엇이었는지 남게 하기 위해서입니다. 지운 공지는 목록·상세에서 빠지고(404) 고칠 수도 없습니다. 지우면 고정도 풀립니다 (DB CHECK).
@@ -79,7 +82,7 @@
 - **대시보드 숫자 채우기**: 가입자 수·오늘 가입자·섬 수(`IslandFacade.countIslands`)·오늘 접속자(`WorldFacade.countTodayVisitors`)·미처리 신고(`ChatFacade.countOpenReports`, 처리 전인 `OPEN` 신고 전체)·미처리 문의(`OPEN` 문의 수)·오늘 AI 호출을 셉니다. 오늘 접속자는 Redis를 읽지 못하면 `null`이고 화면은 "준비 중"으로 보여 줍니다.
 - **대시보드 오늘 접속자**: 섬 입장 메시지를 받을 때 Redis HyperLogLog `dau:{yyyyMMdd}`에 `PFADD userId`로 넣고 `PFCOUNT`로 셉니다. 사람 수만 세고 누가 들어왔는지는 남기지 않습니다 (TTL 8일). Redis를 읽지 못하면 이 칸만 `null`입니다 ([world.md](world.md#ws-session)).
 - **메시지 가리기**: `chat_messages.blinded = true`로 바꾸고 원문은 지우지 않습니다 (신고 처리 근거). 기록 조회 API는 가린 메시지의 내용 대신 "관리자가 가린 메시지입니다"를 돌려주고, 접속 중인 섬원에게는 `/topic/island/{islandId}/chat`으로 `{ "type": "BLINDED", "messageId": 99 }`를 보내 화면에서도 바로 가립니다.
-- **금칙어**: `banned_words`를 서버 메모리에 캐시하고 바꿀 때 다시 읽습니다. 전체 채팅·근접 말풍선·귓속말을 보낼 때 금칙어를 `***`로 바꿔서 전달합니다 (막지 않고 가림). 닉네임은 가입할 때 `400 INVALID_INPUT`으로 거부합니다 (닉네임 변경 기능은 범위 밖).
+- **금칙어**: `banned_words`를 서버 메모리에 캐시하고 바꿀 때 다시 읽습니다. 전체 채팅·근접 말풍선·귓속말을 보낼 때 금칙어를 `***`로 바꿔서 전달합니다 (막지 않고 가림). 글자 사이에 폭 없는 글자(U+200B 등)를 끼워도 건너뛰고 맞춰서 가립니다. 빈칸으로 보이는 글자(공백 등)는 건너뛰지 않습니다. 닉네임은 가입할 때 `400 INVALID_INPUT`으로 거부합니다 (닉네임 변경 기능은 범위 밖).
 
 <a id="force-logout"></a>
 ## 강제 로그아웃과 강제 접속 종료
@@ -140,10 +143,10 @@
 |---|---|---|
 | GET | `/api/notices?before=&size=` · `/api/notices/{id}` | 공지 목록(고정 먼저) · 상세 (지운 공지는 404) |
 | POST | `/api/reports` | 신고 (`targetType`, `targetId`, 사유, 설명). 메시지 신고면 서버가 원문을 복사. 그 섬 멤버가 아니면 `404` |
-| POST | `/api/inquiries` | 문의 작성 `{category, title, content}` → `201` 상세 |
+| POST | `/api/inquiries` | 문의 작성 `{category, title, content, requestId?}` → `201` 상세. 같은 요청 번호에 내용이 다르면 `409 CONFLICT` |
 | GET | `/api/inquiries/me?before=&size=` · `/api/inquiries/{id}` | 내 문의 목록 · 상세 (남의 문의는 404) |
-| GET | `/api/me/warnings?unconfirmed=true` | 확인 안 한 경고 (배너용) |
-| POST | `/api/me/warnings/{id}/confirm` | 경고 확인 |
+| GET | `/api/me/warnings` · `/api/me/warnings?unconfirmed=true` | 내가 받은 경고 전부 · 확인 안 한 것만 (배너용) → `{items}`, 최근 것부터 |
+| POST | `/api/me/warnings/{id}/confirm` | 경고 확인 → 그 경고. 남의 경고와 없는 경고는 404 |
 
 - **공지 목록**: `{pinned: [...], items: [...], hasMore}`. 한 줄은 `{id, title, pinned, createdAt}`입니다. `pinned`는 고정 공지 전부(최근 것부터)이고 첫 쪽에만 담깁니다. `items`는 고정 안 된 공지를 최근 것부터 주고, 다음 쪽은 마지막 항목의 id를 `before`로 넘깁니다 (`size` 1~100, 기본 20).
 - **공지 상세**: `{id, title, content, pinned, createdAt, updatedAt}`.
@@ -151,6 +154,8 @@
 - **관리자 문의 목록**: `{items: [{id, category, title, status, authorId, authorName, createdAt, answeredAt}], hasMore}`. `authorName`은 탈퇴했으면 "탈퇴한 사용자"입니다.
 - **관리자 문의 상세**: `{id, category, title, content, status, authorId, authorName, answer, answeredById, answeredByName, closeReason, createdAt, answeredAt}`. 답변 전이면 답변 값은 모두 `null`입니다. `closeReason`은 닫힌 문의에 남긴 종료 사유이고, 없거나 닫히지 않았으면 `null`입니다 (관리자만 봄).
 - **내 문의 목록**: 최근 것부터 `{items: [{id, category, title, status, createdAt, answeredAt}], hasMore}`. 내용과 답변은 상세에서만 줍니다. 다음 쪽은 마지막 항목의 id를 `before`로 넘기고, `size`는 1~100(기본 20)입니다.
+- **내 경고**: `{items: [...]}`. 한 줄은 `{id, reason, confirmedAt, createdAt}`입니다. `confirmedAt`은 확인하기 전이면 `null`입니다. 어느 신고에서 나왔는지와 누가 신고했는지는 주지 않습니다 (신고한 사람에게 되갚는 일을 막으려고). 확인은 배너를 닫는 것일 뿐 경고가 없어지지 않고, 이미 확인한 경고를 다시 확인해도 처음 확인한 시각이 그대로입니다. 한 사람이 받는 경고가 몇 건뿐이라 쪽을 나누지 않습니다.
+- **경고 알림**: 경고가 커밋된 뒤, 받은 사람이 접속 중이면 `/user/queue/notifications`로 `{ "type": "WARNING", "warningId": 7, "reason": "욕설" }`을 보냅니다. 되돌려진 경고는 보내지 않습니다. 놓쳐도 다음 로그인의 배너(`?unconfirmed=true`)가 대신 보여 줍니다.
 
 관리자 (`/api/admin/**`, `ADMIN`만)
 
@@ -160,7 +165,7 @@
 | GET | `/api/admin/members?query=&status=&before=&size=` · `/api/admin/members/{id}` | 회원 검색·목록(최근 가입 순, `query`는 닉네임 일부·대소문자 무시 또는 숫자면 회원 번호, 30자까지, 응답 `{items, hasMore}`) · 상세(없으면 404 `NOT_FOUND`) | 1 |
 | POST | `/api/admin/members/{id}/suspension` | 정지 `{days, reason}` → 회원 상세. `days`는 정수 1~365, `null`이면 기한 없는 정지. 사유는 한 줄 1~200자. 이미 정지 중이면 기한을 새 값으로 바꿈. 관리자(자기 자신 포함)면 403 `ADMIN_TARGET_FORBIDDEN`, 없으면 404, 탈퇴했으면 409 `MEMBER_WITHDRAWN` | 1 |
 | DELETE | `/api/admin/members/{id}/suspension` | 정지 해제 → 회원 상세. 정지 중이 아니어도 200 (이력은 남기지 않음). 없으면 404, 탈퇴했으면 409 `MEMBER_WITHDRAWN` | 1 |
-| GET | `/api/admin/reports?status=` | 신고 목록 | 1 |
+| GET | `/api/admin/reports?status=&before=&size=` | 신고 목록. 최근 것부터 `size`개와 `hasMore`를 주고, `before`(앞 쪽 마지막 신고 번호)로 다음 쪽을 받음. "미처리 먼저"는 화면이 `status=OPEN`을 먼저 부르는 것으로 품 (상태로 먼저 정렬하면 번호 순서가 깨져 다음 쪽을 집을 수 없음) | 1 |
 | POST | `/api/admin/reports/{id}/resolve` | 신고 처리 (`DISMISS` / `WARN` / `SUSPEND` + 정지 기간) | 1 |
 | GET | `/api/admin/inquiries?status=&before=&size=` | 문의 목록, 최근 것부터 (`status`를 비우면 전체, `size` 1~100·기본 20, 응답 `{items, hasMore}`) | 1 |
 | GET | `/api/admin/inquiries/{id}` | 문의 상세 (내용·답변, 쓴 회원, 답변한 관리자, 종료 사유) | 1 |
@@ -171,10 +176,10 @@
 | GET | `/api/admin/actions?adminId=&type=&targetUserId=&from=&to=&before=&size=` | 조치 이력, 최신순 (`from`·`to`는 한국 날짜이고 `to`는 그날을 빼고 셈, 둘 다 주면 `to`가 `from`보다 늦어야 하고 아니면 400 `INVALID_INPUT`, `before`는 이전 페이지 마지막 id, `size` 1~100·기본 50, 응답 `{items, hasMore}`) | 1 |
 | GET | `/api/admin/ai-usage?days=7` | AI 호출 수·결과별 건수·한도 대비 사용률 | 2 |
 | GET | `/api/admin/ai-usage/failures` | AI 실패 로그 | 2 |
-| GET | `/api/admin/payments?userId=&status=&before=&size=` | 결제 목록, 최신순 → `{items, hasMore}`. 한 줄은 `{id, orderId, userId, nickname, packageName, amount, currencyAmount, status, approvedAt, canceledAt, createdAt}` (결제 키는 주지 않음). `status`를 주지 않으면 `READY`(결제창만 열고 끝낸 주문)는 빼고, `REFUNDING`은 화면에 "환불 확인 필요"로 보여 줌. `before`는 이전 페이지 마지막 id, `size` 1~100·기본 50 | 2 |
+| GET | `/api/admin/payments?userId=&status=&before=&size=` | 결제 목록, 최신순 → `{items, hasMore}`. 한 줄은 `{id, orderId, userId, nickname, packageName, amount, currencyAmount, status, approvedAt, canceledAt, createdAt}` (결제 키는 주지 않음). `status`를 주지 않으면 `READY`(결제창만 열고 끝낸 주문)는 빼고, `REFUNDING`은 "환불 확인 필요", `CANCEL_REQUIRED`는 "수동 취소 필요"로 표시. 수동 취소 대상은 주문 번호로 토스에서 확인. `before`는 이전 페이지 마지막 id, `size` 1~100·기본 50 | 2 |
 | POST | `/api/admin/payments/{id}/refund` | 환불 `{reason}` (재화 회수 포함) → `{paymentId, status}` (`CANCELED`, 토스 결과를 모르면 `REFUNDING`) | 2 |
 | GET | `/api/admin/members/{id}/wallet?before=&size=` | 회원 재화 잔액·내역 → `{userId, balance, entries, hasMore}`. 내역은 최신순 `{id, amount, reason, paymentId, itemId, adminActionId, createdAt}` (관련 결제·아이템·조치 id). 지갑이 없으면(없는 회원, 탈퇴한 회원) 404. `before`·`size`는 결제 목록과 같음 | 2 |
-| POST | `/api/admin/members/{id}/wallet/grant` · `/revoke` | 재화 지급 · 회수 `{amount, reason, requestId?}` (수량은 정수 1~1,000,000, 사유 1~200자, 요청 번호는 UUID) → `{userId, balance}`. 같은 관리자가 같은 번호와 내용으로 다시 요청하면 잔액만 다시 돌려줌. 같은 번호로 내용이 다르면 409 `CONFLICT`, 잔액보다 많이 회수하면 409 `INSUFFICIENT_BALANCE`, 지갑이 없으면 404 | 2 |
+| POST | `/api/admin/members/{id}/wallet/grant` · `/revoke` | 재화 지급 · 회수 `{amount, reason, requestId?}` (수량은 정수 1~1,000,000, 사유 1~200자, 요청 번호는 UUID) → `{userId, balance, replayed}`. 처음 반영하면 `replayed: false`. 같은 관리자가 같은 번호와 내용으로 다시 요청하면 현재 잔액과 `replayed: true`를 돌려주며 재화는 다시 반영하지 않음. 같은 번호로 내용이 다르면 409 `CONFLICT`, 잔액보다 많이 회수하면 409 `INSUFFICIENT_BALANCE`, 지갑이 없으면 404 | 2 |
 | POST | `/api/admin/chat-messages/{id}/blind` | 메시지 가리기 | 2 |
 | GET · POST | `/api/admin/banned-words` | 금칙어 목록 · 등록 | 2 |
 | DELETE | `/api/admin/banned-words/{id}` | 금칙어 삭제 | 2 |

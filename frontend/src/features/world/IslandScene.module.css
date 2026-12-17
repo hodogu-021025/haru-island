@@ -1,0 +1,8 @@
+/* 섬 모델을 받는 동안 장면 위를 덮는다. 누르는 것은 막지 않는다 (옆의 버튼은 먼저 쓸 수 있다). */
+.loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}

@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber'
 import { useDeferredValue, useMemo, useRef, type RefObject } from 'react'
 import type { Group } from 'three'
+import { useBubble } from '@/features/chat'
 import { CHARACTER_SCALE, type CharacterName } from '../assets'
 import { isWindowOpen, STOPPED, useInputStore } from '../input/inputStore'
 import { dampAngle, facingAngle, frameDelta, stepPosition } from '../movement'
@@ -9,6 +10,7 @@ import { reportMyPose, resendMyPose } from '../sync/reportMyPose'
 import { canStandAt } from '../terrain/islandLayout'
 import { headTopOf } from './headTop'
 import { Nameplate } from './Nameplate'
+import { SpeechBubble } from './SpeechBubble'
 import { useCharacter } from './useCharacter'
 
 /** 몸을 이동 방향으로 돌리는 빠르기. 클수록 빨리 돈다. */
@@ -41,12 +43,15 @@ export function MyAvatar({
   avatarRef,
   character: chosen,
   nickname,
+  myUserId = null,
   spawn = null,
 }: {
   avatarRef: RefObject<Group | null>
   character: CharacterName
   /** 머리 위에 띄울 닉네임. null이면 이름표를 그리지 않는다 (로그인 전) */
   nickname: string | null
+  /** 내 회원 번호. 내 말풍선(chat의 useBubble)을 읽는 데 쓴다. null이면(로그인 전) 말풍선을 띄우지 않는다 */
+  myUserId?: number | null
   /** 이 섬에서 처음 설 자리 (spawn.ts). null이면(섬 없음) 옮기지도 기다리지도 않는다 */
   spawn?: SpawnPlan | null
 }) {
@@ -55,6 +60,8 @@ export function MyAvatar({
   const placedKeyRef = useRef<number | null>(null)
   const { model, play } = useCharacter(character)
   const headTop = useMemo(() => headTopOf(model, CHARACTER_SCALE), [model])
+  // 내가 [근처]로 보낸 말. 서버가 돌려주지 않아서 채팅창이 보내는 즉시 내 번호로 띄운다.
+  const bubble = useBubble(myUserId)
 
   // 우선순위 -1: 카메라(0)보다 먼저 움직여서 카메라가 이번 프레임 위치를 따라가게 한다. 같은 우선순위면 먼저 붙은 순서대로 도는데,
   // 아바타는 모델을 받은 뒤에 붙어서 카메라가 한 프레임 전 위치를 쫓게 된다. 음수는 R3F의 자동 렌더를 끄지 않는다.
@@ -95,6 +102,7 @@ export function MyAvatar({
     <group ref={avatarRef}>
       <primitive object={model} scale={CHARACTER_SCALE} />
       {nickname && <Nameplate nickname={nickname} headTop={headTop} />}
+      <SpeechBubble text={bubble} headTop={headTop} />
     </group>
   )
 }

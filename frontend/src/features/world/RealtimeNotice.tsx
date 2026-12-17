@@ -3,7 +3,7 @@ import { useStompStatus } from '@/shared/ws'
 import styles from './WorldPage.module.css'
 
 /**
- * 섬 화면 오른쪽 위의 실시간 연결 안내 (specs/auth.md "실시간 연결", specs/world.md 연결 종료 사유 코드).
+ * 섬 화면 왼쪽 위의 실시간 연결 안내 (specs/auth.md "실시간 연결", specs/world.md 연결 종료 사유 코드).
  *
  * 연결된 동안과 처음 연결하는 동안은 아무것도 보이지 않는다. 로그인이 끝나서 끊긴 경우(다른 기기 로그인, 정지 등)는 로그인 화면으로 가므로
  * 여기서 다루지 않는다 (features/auth의 watchRealtimeSession).

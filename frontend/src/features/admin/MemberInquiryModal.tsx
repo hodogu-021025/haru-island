@@ -9,6 +9,7 @@ import {
 import { getApiError, getHttpStatus } from '@/shared/api'
 import { HaruLoader } from '@/shared/ui'
 import { CATEGORY_LABELS, STATUS_LABELS, type InquiryCategory } from './inquiryApi'
+import { reserveInquiryRequest } from './inquiryRequest'
 import { memberInquiryApi, type InquiryInput, type MemberInquiryApi } from './memberInquiryApi'
 import styles from './MemberInquiryModal.module.css'
 
@@ -18,15 +19,32 @@ const date = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium' })
 const blankDraft: InquiryInput = { category: 'ETC', title: '', content: '' }
 const blank = /^[\p{White_Space}\p{Cf}\u115F\u1160\u2800\u3164\uFFA0]*$/u
 
-export function MemberInquiryModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  return open ? <MemberInquiryPanel onClose={onClose} api={memberInquiryApi} /> : null
+export function MemberInquiryModal({
+  open,
+  userId,
+  onClose,
+}: {
+  open: boolean
+  userId: number | undefined
+  onClose: () => void
+}) {
+  return open ? (
+    <MemberInquiryPanel
+      key={userId}
+      userId={userId ?? null}
+      onClose={onClose}
+      api={memberInquiryApi}
+    />
+  ) : null
 }
 
 export function MemberInquiryPanel({
   api,
+  userId = 'preview',
   onClose,
 }: {
   api: MemberInquiryApi
+  userId?: number | 'preview' | null
   onClose: () => void
 }) {
   const [selected, setSelected] = useState<number>()
@@ -83,12 +101,24 @@ export function MemberInquiryPanel({
     enabled: selected !== undefined && !writing,
   })
   const create = useMutation({
-    mutationFn: (input: InquiryInput) => api.create(input),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: listKey })
+    mutationFn: async (input: InquiryInput) => {
+      if (userId === null) throw new Error('회원 정보를 확인하지 못했어요.')
+      const request = await reserveInquiryRequest(userId, input)
+      try {
+        const result = await api.create({ ...input, requestId: request.id })
+        request.forget()
+        return result
+      } catch (error) {
+        const status = getHttpStatus(error)
+        if (status !== undefined && status !== 408 && status < 500) request.forget()
+        throw error
+      }
     },
+    // 실패해도 목록을 다시 불러온다: 응답만 못 받고 서버에는 저장됐을 수 있다. 그때 목록에 보이지 않으면 내용을 조금 바꿔 다시 써서
+    // 문의가 두 건 생긴다 (같은 내용의 재시도는 요청 번호가 막지만, 바꾼 내용은 새 문의다).
     onSettled: () => {
       submitting.current = false
+      void client.invalidateQueries({ queryKey: listKey })
     },
   })
   const items = list.data?.pages.flatMap((page) => page.items) ?? []
@@ -97,6 +127,7 @@ export function MemberInquiryPanel({
   const titleLength = [...title].length
   const contentLength = [...content].length
   const invalid =
+    userId === null ||
     blank.test(title) ||
     blank.test(content) ||
     titleLength > 100 ||
@@ -160,7 +191,12 @@ export function MemberInquiryPanel({
       className={styles.dialog}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
-        // A second native cancel event can be non-cancelable in Chromium.
+        if (
+          CSS.supports('selector(select:open)') &&
+          event.currentTarget.querySelector('select:open')
+        )
+          return
+        // Chromium에서는 연속으로 발생한 두 번째 cancel 이벤트의 기본 동작을 막지 못할 수 있다.
         event.preventDefault()
         event.stopPropagation()
         if (!event.repeat) dismiss()
@@ -211,6 +247,7 @@ export function MemberInquiryPanel({
             <label>
               유형
               <select
+                className={styles.categorySelect}
                 value={draft.category}
                 onChange={(event) =>
                   setDraft({ ...draft, category: event.target.value as InquiryCategory })

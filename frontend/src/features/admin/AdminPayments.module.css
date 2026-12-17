@@ -117,7 +117,8 @@
   margin: 0;
 }
 
-.panel [data-status='REFUNDING'] {
+.panel [data-status='REFUNDING'],
+.panel [data-status='CANCEL_REQUIRED'] {
   color: #804409;
   font-weight: 700;
 }

@@ -12,7 +12,6 @@ import com.haruisland.world.dto.PresentUser;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
-import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.stereotype.Service;
 
 /** 섬 입장 (specs/island.md의 섬 입장). */
@@ -27,7 +26,7 @@ public class IslandEnterService {
     private final IslandFacade islandFacade;
     private final AuthFacade authFacade;
     private final StompSessionRegistry registry;
-    private final SimpMessageSendingOperations messaging;
+    private final SnapshotSender snapshotSender;
     private final AppTime appTime;
     private final DailyVisitors dailyVisitors;
     private final RateLimiter rateLimiter;
@@ -67,7 +66,8 @@ public class IslandEnterService {
         dailyVisitors.record(userId);
         List<PresentUser> users = entered.get();
         IslandSnapshot snapshot = new IslandSnapshot(islandId, users, theme, appTime.now());
-        messaging.convertAndSendToUser(String.valueOf(userId), SNAPSHOT_QUEUE, snapshot);
+        // 브로커가 스냅샷 구독을 아직 등록하지 못했어도 버려지지 않게 그 구독으로 바로 보낸다 (SnapshotSender).
+        snapshotSender.send(userId, sessionId, snapshot);
     }
 
     private boolean stillMember(Long islandId, Long userId) {

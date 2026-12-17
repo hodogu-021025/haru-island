@@ -1,6 +1,7 @@
 package com.haruisland.world.service;
 
 import com.haruisland.auth.AvatarLook;
+import com.haruisland.world.IslandLeftEvent;
 import com.haruisland.world.dto.Pose;
 import com.haruisland.world.dto.PresenceEvent;
 import com.haruisland.world.dto.PresentUser;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ScheduledFuture;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Component;
@@ -62,16 +64,22 @@ public class IslandPresence {
     /**
      * userId → 이동 중계에 남은 횟수. 이 객체로 잠그고 쓴다.
      *
-     * <p>섬을 옮길 때는 지우지 않고, 섬을 아주 떠날 때({@link #leaveNow}, 5초 퇴장 대기 끝)만 지운다. 옮길 때 지우면 두 섬을 번갈아
-     * 들어가는 것만으로 남은 횟수가 매번 가득 차서 제한을 피할 수 있다.
+     * <p>섬을 옮기거나 섬 화면을 떠날 때({@link #leave})는 지우지 않고, 연결이 끝날 때({@link #leaveNow}, 5초 퇴장 대기 끝)만 지운다.
+     * 그때 지우면 두 섬을 번갈아 들어가거나 나갔다 들어오는 것만으로 남은 횟수가 매번 가득 차서 제한을 피할 수 있다.
      */
     private final Map<Long, MoveBudget> moveBudgets = new HashMap<>();
 
+    /** 퇴장이 확정되면 {@link IslandLeftEvent}를 낸다 (음성·화상 방에서 내보내기 등). */
+    private final ApplicationEventPublisher events;
+
     /** 퇴장 대기는 STOMP heartbeat에 쓰는 스케줄러를 같이 쓴다. */
     public IslandPresence(
-            SimpMessageSendingOperations messaging, @Qualifier("messageBrokerTaskScheduler") TaskScheduler scheduler) {
+            SimpMessageSendingOperations messaging,
+            @Qualifier("messageBrokerTaskScheduler") TaskScheduler scheduler,
+            ApplicationEventPublisher events) {
         this.messaging = messaging;
         this.scheduler = scheduler;
+        this.events = events;
     }
 
     /**
@@ -166,10 +174,49 @@ public class IslandPresence {
         }
     }
 
-    /** 연결이 끊겼다. 섬에 들어가 있었으면 5초 뒤 퇴장시킨다. 이미 기다리는 중이면 처음부터 다시 센다. */
+    /**
+     * 그 섬에서 그 사람으로부터 땅 위 거리(x·z)가 반경 이하인 사람들. 근접 말풍선을 받을 사람을 고를 때 쓴다.
+     *
+     * <ul>
+     *   <li>그 사람 자신은 넣지 않는다.
+     *   <li>그 사람이 그 섬에 없거나, 들어온 뒤 첫 위치를 아직 보내지 않아 서버가 위치를 모르면 빈 목록이다.
+     *   <li>첫 위치를 아직 보내지 않은 다른 사람도 넣지 않는다. 반경 밖일 수도 있는 사람에게 보내지 않으려는 것이다.
+     *   <li>연결이 끊겨 퇴장 대기 중(5초 안)인 사람도 넣는다. {@link #isIn}과 같은 기준이다.
+     * </ul>
+     *
+     * @param radiusMeters 이 거리까지 넣는다 (같으면 넣음)
+     */
+    public List<Long> nearby(Long userId, Long islandId, double radiusMeters) {
+        synchronized (this) {
+            Present me = present.get(userId);
+            if (me == null || !me.islandId().equals(islandId) || me.pose() == null) {
+                return List.of();
+            }
+            double limit = radiusMeters * radiusMeters;
+            return present.entrySet().stream()
+                    .filter(entry -> !entry.getKey().equals(userId))
+                    .filter(entry -> entry.getValue().islandId().equals(islandId))
+                    .filter(entry -> entry.getValue().pose() != null)
+                    .filter(entry -> squaredDistance(me.pose(), entry.getValue().pose()) <= limit)
+                    .map(Map.Entry::getKey)
+                    .toList();
+        }
+    }
+
+    private static double squaredDistance(Pose a, Pose b) {
+        double dx = a.x() - b.x();
+        double dz = a.z() - b.z();
+        return dx * dx + dz * dz;
+    }
+
+    /**
+     * 연결이 끊겼다. 섬에 들어가 있었으면 5초 뒤 퇴장시킨다. 이미 기다리는 중이면 처음부터 다시 센다.
+     *
+     * <p>섬 화면을 떠난 뒤({@link #leave}) 끊겼으면 섬에는 없고 이동 남은 횟수만 있다. 이때도 5초 뒤에 지운다.
+     */
     public void startLeaveTimer(Long userId) {
         synchronized (this) {
-            if (!present.containsKey(userId)) {
+            if (!present.containsKey(userId) && !moveBudgets.containsKey(userId)) {
                 return;
             }
             cancelLeaveTimerLocked(userId);
@@ -186,6 +233,19 @@ public class IslandPresence {
     public void cancelLeaveTimer(Long userId) {
         synchronized (this) {
             cancelLeaveTimerLocked(userId);
+        }
+    }
+
+    /**
+     * 사용자가 섬 화면을 떠났다 (연결은 그대로). 기다리지 않고 바로 퇴장시킨다. 섬에 없으면 아무것도 하지 않는다.
+     *
+     * <p>이동 남은 횟수는 지우지 않는다. 지우면 퇴장과 입장을 번갈아 보내는 것만으로 제한을 피할 수 있다 ({@link #moveBudgets}). 남은
+     * 횟수는 연결이 끊긴 뒤 {@link #startLeaveTimer}가 지운다.
+     */
+    public void leave(Long userId) {
+        synchronized (this) {
+            cancelLeaveTimerLocked(userId);
+            publishLeave(userId, remove(userId));
         }
     }
 
@@ -243,10 +303,16 @@ public class IslandPresence {
         }
     }
 
-    /** 지운 사람이 있으면 그 섬에 {@code LEAVE}를 보낸다. 잠금 안에서 부른다. */
+    /**
+     * 지운 사람이 있으면 그 섬에 {@code LEAVE}를 보내고 {@link IslandLeftEvent}를 낸다. 잠금 안에서 부른다.
+     *
+     * <p>퇴장이 확정되는 곳(서버가 끊음, 5초 대기 끝, 다른 섬으로 옮김)이 모두 여기를 지나므로 이벤트도 여기서 한 번만 낸다. 받는 쪽은 잠금 안에서
+     * 불리므로 오래 걸리는 일을 다른 스레드로 넘긴다.
+     */
     private void publishLeave(Long userId, Present removed) {
         if (removed != null) {
             messaging.convertAndSend(presenceTopic(removed.islandId()), PresenceEvent.leave(userId));
+            events.publishEvent(new IslandLeftEvent(userId, removed.islandId()));
         }
     }
 

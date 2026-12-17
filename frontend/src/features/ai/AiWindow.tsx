@@ -28,6 +28,7 @@ export type AiWindowProps = {
   /**
    * AI가 422·429·503으로 실패했을 때 일반 일정 추가 화면을 연다. 인식한 글자를 제목으로 넘긴다 (specs/ai.md).
    * 캘린더 모달에 `newScheduleTitle={title}`로 넘겨 열면 일정 추가 화면이 그 제목으로 열린다. 부른 뒤 AI 창은 스스로 닫힌다.
+   * 429(횟수 제한)는 바로 부르지 않고, 이유를 보여 준 뒤 [캘린더에서 직접 추가하기]를 누르면 부른다.
    * 넘기지 않으면 AI 창 안에서 말한 내용과 "캘린더에서 직접 추가해 주세요" 안내만 보여 준다.
    */
   onFallbackToScheduleForm?: (title: string) => void
@@ -132,7 +133,8 @@ function AiWindowPanel({
           return
         }
         // 실패해도 말한 내용은 버리지 않는다: 일반 일정 추가 화면에 제목으로 넣어 둔다.
-        if (onFallbackToScheduleForm) {
+        // 횟수 제한(429)은 다시 해도 같으니 이유를 먼저 보여 주고, 버튼으로 넘어가게 한다.
+        if (onFallbackToScheduleForm && !failure.rateLimited) {
           onFallbackToScheduleForm(toFallbackTitle(input))
           onClose()
           return
@@ -155,8 +157,8 @@ function AiWindowPanel({
           setRequestError(failure.message)
           return
         }
-        // AI가 안 되면 캘린더를 직접 열어 보게 한다 (specs/ai.md "일정 조회").
-        if (onOpenCalendar) {
+        // AI가 안 되면 캘린더를 직접 열어 보게 한다 (specs/ai.md "일정 조회"). 횟수 제한(429)은 이유를 먼저 보여 준다.
+        if (onOpenCalendar && !failure.rateLimited) {
           onOpenCalendar()
           onClose()
           return
@@ -171,6 +173,13 @@ function AiWindowPanel({
   const openCalendar = () => {
     if (!onOpenCalendar) return
     onOpenCalendar(step.name === 'answer' ? step.result.from : undefined)
+    onClose()
+  }
+
+  // 횟수 제한 안내의 [캘린더에서 직접 추가하기]·[캘린더 열기]: 자동으로 넘어갈 때와 같은 곳으로 간다.
+  const continueInCalendar = (mode: 'draft' | 'query') => {
+    if (mode === 'draft') onFallbackToScheduleForm?.(toFallbackTitle(text.trim()))
+    else onOpenCalendar?.()
     onClose()
   }
 
@@ -378,16 +387,39 @@ function AiWindowPanel({
             ) : (
               <p className={styles.info}>캘린더에서 일정을 직접 확인해 주세요.</p>
             )}
-            <div className={styles.actions}>
-              <button
-                type="button"
-                className={styles.secondaryButton}
-                onClick={backToInput}
-                autoFocus
-              >
-                다시 말하기
-              </button>
-            </div>
+            {step.failure.rateLimited ? (
+              <div className={styles.actions}>
+                {(step.mode === 'draft' ? onFallbackToScheduleForm : onOpenCalendar) && (
+                  <button
+                    type="button"
+                    className={styles.primaryButton}
+                    onClick={() => continueInCalendar(step.mode)}
+                    autoFocus
+                  >
+                    {step.mode === 'draft' ? '캘린더에서 직접 추가하기' : '캘린더 열기'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={onClose}
+                  autoFocus={!(step.mode === 'draft' ? onFallbackToScheduleForm : onOpenCalendar)}
+                >
+                  닫기
+                </button>
+              </div>
+            ) : (
+              <div className={styles.actions}>
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={backToInput}
+                  autoFocus
+                >
+                  다시 말하기
+                </button>
+              </div>
+            )}
           </div>
         )}
 

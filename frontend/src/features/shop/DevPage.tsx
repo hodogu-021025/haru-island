@@ -1,7 +1,202 @@
-/**
- * 개발용 화면 (http://localhost:5173/dev/shop). 3D에 붙기 전까지 이 기능의 화면을 여기서 띄워 보며 개발한다.
- * 개발 서버에서만 열리고 배포 빌드에는 주소가 없다.
- */
+import { useState } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router'
+import { ShopPanel } from './MemberShop'
+import { ChargeWidgetPage } from './ChargeWidgetPage'
+import { ShopDialog } from './ShopDialog'
+import type { IslandThemeControl } from './OwnedItems'
+import type { OwnedItem, ShopApi, ShopItem, Wallet } from './shopApi'
+
+const modes = ['sample', 'load-error', 'reject', 'lost-response', 'slow-response', 'empty'] as const
+type Mode = (typeof modes)[number]
+
+function createPreview(mode: Mode): ShopApi {
+  const createdAt = '2026-12-14T00:00:00Z'
+  const items: ShopItem[] =
+    mode === 'empty'
+      ? []
+      : [
+          { id: 1, name: '노을', type: 'THEME', price: 50, assetKey: 'sunset', owned: false },
+          { id: 2, name: '밤바다', type: 'THEME', price: 50, assetKey: 'night', owned: false },
+        ]
+  const owned: OwnedItem[] = []
+  const wallet: Wallet = {
+    balance: mode === 'empty' ? 0 : 70,
+    recentEntries:
+      mode === 'empty'
+        ? []
+        : [{ id: 1, amount: 70, reason: 'ADMIN_GRANT', itemId: null, createdAt }],
+  }
+  const pendingFailures = new Set(
+    mode === 'load-error' ? ['wallet', 'items', 'owned', 'packages', 'payments'] : [],
+  )
+  let rejectOnce = mode === 'reject'
+  return {
+    async packages() {
+      if (pendingFailures.delete('packages')) throw new Error('충전 상품 조회 실패')
+      return mode === 'empty'
+        ? []
+        : [30, 50, 100, 200].map((currencyAmount) => ({
+            id: currencyAmount,
+            name: `조개 ${currencyAmount}개`,
+            currencyAmount,
+            price: currencyAmount * 10,
+          }))
+    },
+    async listPayments(signal) {
+      await Promise.resolve()
+      signal?.throwIfAborted()
+      if (pendingFailures.delete('payments')) throw new Error('결제 내역 조회 실패')
+      if (mode === 'empty') return []
+      return [
+        {
+          orderId: 'preview-3',
+          packageName: '조개 100개',
+          amount: 1000,
+          currencyAmount: 100,
+          status: 'DONE',
+          createdAt,
+          approvedAt: createdAt,
+          canceledAt: null,
+        },
+        {
+          orderId: 'preview-2',
+          packageName: '조개 50개',
+          amount: 500,
+          currencyAmount: 50,
+          status: 'CANCELED',
+          createdAt: '2026-12-13T00:00:00Z',
+          approvedAt: '2026-12-13T00:00:00Z',
+          canceledAt: '2026-12-14T00:00:00Z',
+        },
+        {
+          orderId: 'preview-1',
+          packageName: '조개 30개',
+          amount: 300,
+          currencyAmount: 30,
+          status: 'FAILED',
+          createdAt: '2026-12-12T00:00:00Z',
+          approvedAt: null,
+          canceledAt: null,
+        },
+      ]
+    },
+    async wallet() {
+      if (pendingFailures.delete('wallet')) throw new Error('지갑 조회 실패')
+      return { ...wallet, recentEntries: [...wallet.recentEntries] }
+    },
+    async items() {
+      if (pendingFailures.delete('items')) throw new Error('판매 목록 조회 실패')
+      return items.map((item) => ({ ...item }))
+    },
+    async owned() {
+      if (pendingFailures.delete('owned')) throw new Error('보유 목록 조회 실패')
+      return [...owned]
+    },
+    async purchase(id) {
+      if (mode === 'slow-response') await new Promise((resolve) => setTimeout(resolve, 3000))
+      if (rejectOnce) {
+        rejectOnce = false
+        throw Object.assign(new Error('구매 요청 거절'), {
+          isAxiosError: true,
+          response: {
+            status: 409,
+            data: {
+              code: 'CONFLICT',
+              message: '구매 요청을 처리하지 못했어요. 다시 시도해 주세요.',
+            },
+          },
+        })
+      }
+      const item = items.find((row) => row.id === id)
+      if (!item || item.owned || wallet.balance < item.price)
+        throw new Error('구매할 수 없는 아이템')
+      const purchasedAt = new Date().toISOString()
+      wallet.balance -= item.price
+      item.owned = true
+      owned.unshift({
+        itemId: id,
+        name: item.name,
+        type: item.type,
+        assetKey: item.assetKey,
+        purchasedAt,
+      })
+      wallet.recentEntries.unshift({
+        id: (wallet.recentEntries[0]?.id ?? 0) + 1,
+        amount: -item.price,
+        reason: 'PURCHASE',
+        itemId: id,
+        createdAt: purchasedAt,
+      })
+      if (mode === 'lost-response') throw new Error('구매 응답 끊김')
+      return { itemId: id, balance: wallet.balance }
+    },
+  }
+}
+
 export function DevPage() {
-  return <h1>상점 개발 화면 (재화 충전·아이템 구매)</h1>
+  const [params] = useSearchParams()
+  if (params.get('widget') === '1') return <ChargeWidgetPage preview />
+  return <ShopPreview scenario={params.get('preview')} />
+}
+
+export function ShopPreview({
+  scenario,
+  dialog,
+}: {
+  scenario: string | null
+  dialog?: { open: boolean; onClose: () => void }
+}) {
+  const mode = modes.find((value) => value === scenario) ?? 'sample'
+  return <ShopPreviewSession key={mode} mode={mode} dialog={dialog} />
+}
+
+function ShopPreviewSession({
+  mode,
+  dialog,
+}: {
+  mode: Mode
+  dialog?: { open: boolean; onClose: () => void }
+}) {
+  const [client] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+      }),
+  )
+  const [api] = useState(() => createPreview(mode))
+  // 미리보기의 내 섬. 테마를 적용하면 이 값만 바뀐다 (3D 섬은 바뀌지 않음).
+  const [applied, setApplied] = useState<string | null>(null)
+  const islandTheme: IslandThemeControl = {
+    islandName: '하루의 섬',
+    appliedThemeCode: applied,
+    apply: async (itemId) => {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      const item = itemId === null ? null : (await api.owned()).find((row) => row.itemId === itemId)
+      if (itemId !== null && !item) throw new Error('갖지 않은 테마')
+      setApplied(item?.assetKey ?? null)
+    },
+  }
+
+  return (
+    <QueryClientProvider client={client}>
+      {dialog ? (
+        dialog.open && (
+          <ShopDialog onClose={dialog.onClose}>
+            <ShopPanel
+              userId="preview"
+              api={api}
+              onClose={dialog.onClose}
+              islandTheme={islandTheme}
+            />
+          </ShopDialog>
+        )
+      ) : (
+        <main>
+          <p>상점 미리보기 · 샘플 조개로 구매와 테마 적용을 체험할 수 있어요.</p>
+          <ShopPanel userId="preview" api={api} islandTheme={islandTheme} />
+        </main>
+      )}
+    </QueryClientProvider>
+  )
 }

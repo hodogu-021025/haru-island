@@ -85,12 +85,17 @@ app:
     invite-link: { limit: 20, window: 1m }    # 초대 링크 조회, IP당
     invite: { limit: 10, window: 1m }         # 닉네임 초대 보내기 (새 초대만), 사용자당
     ai-per-minute: { limit: 5, window: 1m }   # AI 초안·조회, 사용자당
-    ai-per-day: 50                            # AI 초안·조회, 사용자당 하루 (한국 날짜)
+    # 조회는 Gemini 요청이 2번이라 한 사람이 서버 전체 한도(app.ai.daily-limit 200)를 최대 20까지 쓴다. 50이던 때는 두 사람이
+    # 조회만 반복하면 그날 모두가 503이었다.
+    ai-per-day: 10                            # AI 초안·조회, 사용자당 하루 (한국 날짜)
     report: { limit: 10, window: 1h }         # 신고 작성, 사용자당
     inquiry: { limit: 10, window: 1h }        # 문의 작성, 사용자당
     payment-order: { limit: 10, window: 1m }  # 재화 충전 주문 만들기, 사용자당
     chat: { limit: 10, window: 10s }          # 전체 채팅 보내기, 사용자당
     island-enter: { limit: 10, window: 10s }  # 섬 입장 메시지, 사용자당
+    schedule-create: { limit: 30, window: 1m } # 일정 만들기, 사용자당
+    trip-create: { limit: 10, window: 1m }     # 여행 만들기, 사용자당
+    trip-place-add: { limit: 30, window: 1m }  # 여행 장소 담기, 사용자당
 
   # 구글 로그인 (specs/auth.md "구글 로그인"). Google Cloud Console의 OAuth 클라이언트(웹 애플리케이션)에서 받는다.
   # 비밀값이라 환경변수로만 받는다. 없거나 비어 있어도 앱은 뜨고, 구글 로그인만 /login?error=OAUTH_FAILED로 돌아간다.
@@ -108,6 +113,24 @@ app:
     # 넘으면 결과를 모르는 것으로 보고 토스 결제 조회로 확인한다.
     read-timeout: 30s
 
+  # 음성·화상 LiveKit (specs/media.md "토큰 발급"). 주소와 키는 비밀값이라 환경변수로만 받는다.
+  # 셋 중 하나라도 비어 있으면 앱은 뜨고, 토큰 요청만 503 MEDIA_UNAVAILABLE이다.
+  livekit:
+    url: ${LIVEKIT_URL:}
+    api-key: ${LIVEKIT_API_KEY:}
+    api-secret: ${LIVEKIT_API_SECRET:}
+    # 방에 들어갈 때만 확인하므로 짧게 둔다. 이미 들어간 사람은 지나도 끊기지 않는다.
+    token-ttl: 10m
+    # 남은 사람 정리 (specs/media.md): 섬에는 없는데 LiveKit 방에 남은 사람을 주기마다 내보낸다.
+    reconcile:
+      # 운영에서만 켠다 (deploy/docker-compose.prod.yml). 같은 키로 띄운 다른 서버(예: 로컬)는 운영 사용자를 모르니,
+      # 켜 두면 운영 방의 사람을 모두 내보낸다.
+      enabled: ${LIVEKIT_RECONCILE_ENABLED:false}
+      # 정리 주기. 앞 정리가 끝난 뒤부터 센다.
+      interval: 1m
+      # 서버가 켜진 뒤 첫 정리까지. 다시 켜지면 접속자 목록이 비어 있으니, 사람들이 다시 붙을 시간을 준다.
+      start-delay: 2m
+
   # AI 섬지기 (specs/ai.md)
   ai:
     # 서버 전체 하루 AI 호출 한도. Gemini 무료 등급의 하루 요청 수보다 낮게 둔다. 닿으면 Gemini를 부르지 않고 503.
@@ -118,6 +141,17 @@ app:
     retention-days: 30
     # 오래된 호출 기록을 지우는 시각 (한국 시간 매일 04:30). 사람이 적은 새벽에 돈다.
     cleanup-cron: "0 30 4 * * *"
+  # 전체 채팅 기록 (specs/chat.md)
+  chat:
+    # 메시지를 남겨 두는 기간(달, 한국 날짜). 이보다 오래된 메시지는 매일 새벽에 지운다. 처리하지 않은 신고가 걸린 메시지는 남긴다.
+    retention-months: 6
+    # 오래된 메시지를 지우는 시각 (한국 시간 매일 05:00). AI 호출 기록 정리(04:30)와 겹치지 않게 둔다.
+    cleanup-cron: "0 0 5 * * *"
+  warning:
+    # 경고가 이 수에 닿으면 자동으로 정지한다 (specs/admin.md "경고 3회가 되면 자동으로 7일 정지").
+    suspend-after: 3
+    # 자동 정지 기간. 관리자가 직접 정지할 때는 요청에 담긴 기간을 쓴다.
+    suspend-for: 7d
 
 logging:
   pattern:

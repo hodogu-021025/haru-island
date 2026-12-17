@@ -12,18 +12,31 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * 신고 설명 규칙: 앞뒤 공백을 뺀 뒤 {@link Report#DESCRIPTION_MAX_LENGTH}자 이하, 줄바꿈·탭 말고는 제어 문자 없음.
+ * 신고 설명 규칙: 앞뒤 공백을 뺀 뒤 {@link Report#DESCRIPTION_MAX_LENGTH}자 이하, 줄바꿈·탭 말고는 제어 문자 없음, 글자 방향을 바꾸는 문자
+ * 없음. 글이 있으면 보이는 글자가 하나는 있어야 한다.
  *
  * <p>{@link ChatContent}와 같은 기준이고 길이만 다르다. {@code admin.dto.PlainText}가 이 일을 더 잘 하지만 다른 기능의 하위
  * 패키지라 쓸 수 없다 (ArchitectureRulesTest).
  *
- * <p>설명은 선택이라 비어 있어도 통과한다. 빈 값은 엔티티가 null로 바꿔 저장한다.
+ * <p>신고 설명은 선택이라 비어 있어도 통과한다. 빈 값은 엔티티가 null로 바꿔 저장한다. 관리자가 신고를 처리하며 쓰는 사유처럼
+ * 꼭 있어야 하는 글은 {@link #required()}를 켠다.
+ *
+ * <p>보이지 않는 글자(줄바꿈 없는 공백 U+00A0, 폭 없는 공백 U+200B 등)로만 된 글은 선택이든 필수든 받지 않는다.
+ * {@link String#strip()}이 이 글자들을 빼지 않아 엔티티가 null로 바꾸지 못하고, 관리자 화면에 빈 설명이 그대로 보인다. 글자 방향을 바꾸는
+ * 문자(U+202E 등)도 받지 않는다. 관리자 화면에서 뒤의 글자를 뒤집어 보이게 한다.
  */
 @Documented
 @Target({ElementType.FIELD, ElementType.PARAMETER, ElementType.RECORD_COMPONENT})
 @Retention(RetentionPolicy.RUNTIME)
 @Constraint(validatedBy = ReportDescription.Validator.class)
 public @interface ReportDescription {
+
+    /**
+     * 꼭 있어야 하는 글이면 true: null과 빈 글(공백만 있는 글 포함)을 막는다.
+     *
+     * <p>전각 공백(U+3000)만 있는 글도 앞뒤 공백을 빼면 빈 글이라 함께 막힌다. 보이지 않는 글자만 있는 글은 이 값과 상관없이 늘 막는다.
+     */
+    boolean required() default false;
 
     String message() default "신고 설명은 " + Report.DESCRIPTION_MAX_LENGTH + "자 이하여야 하고, 보이지 않는 문자는 쓸 수 없습니다";
 
@@ -33,24 +46,29 @@ public @interface ReportDescription {
 
     class Validator implements ConstraintValidator<ReportDescription, String> {
 
+        private boolean required;
+
+        @Override
+        public void initialize(ReportDescription annotation) {
+            this.required = annotation.required();
+        }
+
         @Override
         public boolean isValid(String value, ConstraintValidatorContext context) {
             if (value == null) {
-                return true;
+                return !required;
             }
             String description = value.strip();
-            if (description.codePoints().anyMatch(Validator::isForbidden)) {
+            if (description.isEmpty()) {
+                return !required;
+            }
+            if (description.codePoints().allMatch(TextCharacters::isInvisible)) {
+                return false;
+            }
+            if (description.codePoints().anyMatch(TextCharacters::isForbidden)) {
                 return false;
             }
             return description.codePointCount(0, description.length()) <= Report.DESCRIPTION_MAX_LENGTH;
-        }
-
-        /** 줄바꿈·탭은 받고 나머지 제어 문자(NUL, 백스페이스, ESC 등)는 막는다. */
-        private static boolean isForbidden(int codePoint) {
-            if (!Character.isISOControl(codePoint)) {
-                return false;
-            }
-            return codePoint != '\n' && codePoint != '\r' && codePoint != '\t';
         }
     }
 }

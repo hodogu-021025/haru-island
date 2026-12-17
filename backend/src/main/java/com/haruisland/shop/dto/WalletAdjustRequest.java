@@ -1,9 +1,9 @@
 package com.haruisland.shop.dto;
 
+import com.haruisland.common.validation.NotBlankText;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
@@ -22,7 +22,7 @@ public record WalletAdjustRequest(
         @Max(value = 1_000_000, message = "재화 수량은 1,000,000 이하로 적어 주세요")
         BigDecimal amount,
 
-        @NotBlank(message = "사유를 적어 주세요") @Size(max = 200, message = "사유는 200자 이하로 적어 주세요")
+        @NotBlankText(message = "사유를 적어 주세요") @Size(max = 200, message = "사유는 200자 이하로 적어 주세요")
         String reason,
 
         UUID requestId) {

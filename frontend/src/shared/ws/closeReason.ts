@@ -37,7 +37,7 @@ export type StopReason =
 /** 연결은 다시 하지만 화면에 알려야 하는 일. */
 export type StompNotice = 'ISLAND_ACCESS_REVOKED'
 
-export type NextAction =
+type NextAction =
   | { type: 'REFRESH_AND_RECONNECT' }
   | { type: 'RECONNECT'; notice: StompNotice }
   | { type: 'STOP'; stopReason: StopReason }

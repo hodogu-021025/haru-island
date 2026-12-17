@@ -1,18 +1,28 @@
 /*
  * 섬 화면 위의 자리표. 무엇을 새로 띄우면 여기서 자리를 정하고 이 표도 고친다.
  *
- *   오른쪽 위      이동 안내, [캘린더], [섬 관리], [섬 이동](섬이 둘일 때), [로그아웃] 한 줄 (나중의 상점·설정·알림 버튼도 이 줄,
- *                  좁으면 다음 줄로 내림). 그 아래 지금 섬 이름(섬이 둘일 때), 실시간 연결 안내, 오류
+ *   오른쪽 세로 줄  위에서 아래로 동그라미 아이콘 버튼 (RailItem, 44px): [캘린더], [섬 채팅](채팅창 펼치기·접기), [섬 관리](받은
+ *                  초대 개수), [섬 이동](섬이 둘일 때), [더보기](공지사항·내 문의, 왼쪽으로 펼침), [상점], [관리자 화면](관리자만),
+ *                  한 칸 띄우고 [로그아웃]. 설정·알림도 이 줄에 [로그아웃] 위로 더한다.
+ *                  이름은 마우스를 올리거나 키보드 초점이 가면 버튼 왼쪽에 뜬다
+ *   왼쪽 위        받은 경고(features/chat의 WarningBanner, 확인할 때까지), 이동 안내(키보드가 있는 넓은 화면만), 지금 섬 이름(섬이
+ *                  둘일 때), 음성·화상(features/media의 마이크·카메라 버튼과 가까운 사람 영상), 실시간 연결 안내, 오류
  *   왼쪽 아래      캐릭터·펫 고르기 (AvatarPicker, 16~216px)
- *   가운데 아래    센서 안내 `[F] …`, 처음 한 번 "화면을 끌어서 움직여요" (bottom 96px). 나중의 채팅창은 그 아래 맨 아래 줄
- *   오른쪽 아래    AI 섬지기 버튼
+ *   가운데 아래    센서 안내 `[F] …`, 처음 한 번 "화면을 끌어서 움직여요" (bottom 96px). 좁은 화면에서 채팅창이 펼쳐져 있으면
+ *                  채팅창 위로 올라간다
+ *   오른쪽 아래    AI 섬지기 버튼 (같은 동그라미, 52px), 그 바로 위에 섬 채팅창 (features/chat의 ChatPanel, bottom 84px)
+ *   아바타 머리 위  이름표(WebGL 글자), 그 위에 근접 말풍선 (drei Html, 말이 있을 때 4초만)
  *   가운데        창(캘린더, 섬 관리, AI 섬지기, 받는 중 안내)
  *   어디든        터치 조이스틱 (누른 자리에 생김)
  *
- * 겹치는 순서: 3D 장면 < 터치 조이스틱 층 < 화면 버튼·안내 (DOM 순서) < 창 (각 창의 z-index 100).
+ * 겹치는 순서: 3D 장면·말풍선 (z-index 0) < 터치 조이스틱 층 < 화면 버튼·안내·채팅창 (DOM 순서) < 캐릭터·펫 고르기 (z-index 1,
+ * 휴대폰에서 채팅창과 겹쳐도 목록을 고를 수 있게) < 창 (각 창의 z-index 100, 상점·공지·문의는 브라우저의 top layer).
  */
 
 .page {
+  /* 채팅창 높이. 키가 작은 창에서는 오른쪽 위 세로 줄에 닿지 않게 줄인다. 좁은 화면에서 아래 안내를 올릴 때도 쓴다. */
+  --chat-height: clamp(200px, calc(100dvh - 440px), 320px);
+
   position: fixed;
   inset: 0;
   /* 터치 조이스틱의 끌기가 스크롤·확대로 새지 않게 한다. */
@@ -25,64 +35,171 @@
 }
 
 /*
- * 아래쪽은 캐릭터·펫 고르기 자리라서 안내와 로그아웃은 오른쪽 위에 둔다. 실시간 연결 안내와 오류는 그 아래에 차례로 쌓는다
- * (둘이 함께 떠도 겹치지 않게).
+ * 왼쪽 위: 받은 경고, 이동 안내, 지금 섬 이름, 음성·화상, 실시간 연결 안내, 오류를 차례로 쌓는다 (둘이 함께 떠도 겹치지 않게).
+ * 오른쪽은 세로 줄 자리라서 그 폭(16 + 44 + 16px)만큼 비워 둔다.
  */
-.corner {
+.status {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  max-width: calc(100% - 108px);
+  pointer-events: none;
+}
+
+.status > * {
+  pointer-events: auto;
+}
+
+/* 확인하지 않은 경고가 없으면 배너가 아무것도 그리지 않는다. 빈 칸이 아래 안내와의 간격을 한 번 더 벌리지 않게 숨긴다. */
+.warning:empty {
+  display: none;
+}
+
+.hint {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 80%);
+  font-size: 14px;
+  pointer-events: none;
+}
+
+/* 오른쪽 세로 줄. 버튼만 누를 수 있고 사이 틈은 장면(터치 조이스틱)으로 지나간다. */
+.rail {
   position: absolute;
   top: 16px;
   right: 16px;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  align-items: flex-end;
-  max-width: calc(100% - 32px);
+  align-items: center;
   pointer-events: none;
 }
 
-.corner > * {
+.rail > * {
   pointer-events: auto;
 }
 
-.topBar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  justify-content: flex-end;
+/* 한 칸: 이름표(.railTip)를 버튼 옆에 붙이는 기준 */
+.railItem {
+  position: relative;
+  display: grid;
 }
 
-.hint,
-.topButton {
-  margin: 0;
-  padding: 8px 12px;
-  border: 0;
-  border-radius: 8px;
-  background: rgb(255 255 255 / 80%);
-  font-size: 14px;
-  color: inherit;
+/* 로그아웃은 실수로 누르지 않게 위 버튼들과 한 칸 더 띄운다. */
+.railLogout {
+  margin-top: 8px;
 }
 
-.hint {
-  pointer-events: none;
-}
-
-.topButton {
-  flex-shrink: 0;
+.railButton {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgb(0 0 0 / 10%);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 88%);
+  box-shadow: 0 2px 6px rgb(15 23 42 / 14%);
+  color: #1f2933;
   cursor: pointer;
-  font: inherit;
-  font-size: 14px;
+}
+
+.railButton:hover:not(:disabled) {
+  background: #fff;
+}
+
+.railButton:disabled,
+.railButton[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.railButton:focus-visible {
+  outline: 2px solid #2f5d9e;
+  outline-offset: 2px;
+}
+
+/* 받은 초대 개수: 동그라미 오른쪽 위에 겹친다. 섬 기능의 InviteCountBadge가 글자 옆에 둘 때 쓰는 왼쪽 여백은 지운다. */
+.railBadge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  display: flex;
+}
+
+.railBadge > span {
+  margin-left: 0;
+}
+
+/* 로그아웃하는 중의 HARU 글자: 44px 동그라미 안에 들어가게 줄인다. */
+.railLoading {
+  font-size: 9px;
+}
+
+/* 화면에는 안 보이고 화면 낭독기만 읽는 글자 */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 
-.topButton:hover:not(:disabled) {
-  background: rgb(255 255 255 / 95%);
+/* 버튼 이름표: 버튼 왼쪽에 뜬다. 보이는 사람용이라 화면 낭독기는 읽지 않는다 (RailItem). */
+.railTip {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 8px);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgb(15 23 42 / 82%);
+  font-size: 13px;
+  color: #fff;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 0.12s;
 }
 
-.topButton:disabled,
-.topButton[aria-disabled='true'] {
-  cursor: default;
-  opacity: 0.7;
+/* 손가락으로 누르는 기기는 hover가 눌린 뒤에도 남으므로 마우스가 있을 때만 띄운다. 키보드 초점은 어디서나 띄운다. */
+@media (hover: hover) {
+  .railItem:hover .railTip {
+    opacity: 1;
+  }
+}
+
+.railItem:has(:focus-visible) .railTip {
+  opacity: 1;
+}
+
+/* 더보기 메뉴가 펼쳐져 있으면 같은 자리라 이름표를 숨긴다. */
+.railItem:has([aria-expanded='true']) .railTip {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .railTip {
+    transition: none;
+  }
+}
+
+.errorRetry {
+  margin-left: 8px;
+  padding: 2px 10px;
+  border: 1px solid currentcolor;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
 
 .error {
@@ -97,6 +214,30 @@
 }
 
 /* 지금 섬 이름 (섬이 둘일 때). 이름이 길면 줄임표로 줄인다. */
+/*
+ * 음성·화상: 버튼과 안내를 섬 위에서도 읽히게 흰 바탕에 올린다. 버튼·영상의 모양은 features/media가 정한다.
+ * 영상이 여러 개면 옆으로 넘쳐 줄을 바꾸고, 너무 길어지면(좁은 화면에서 4명 이상 등) 이 칸 안에서 스크롤한다.
+ */
+.media {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(520px, 100%);
+  padding: 8px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 80%);
+  font-size: 14px;
+}
+
+.videos {
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.videos:empty {
+  display: none;
+}
+
 .islandName {
   max-width: 240px;
   margin: 0;
@@ -126,7 +267,7 @@
   flex-wrap: wrap;
   gap: 8px 12px;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   max-width: 320px;
   padding: 10px 12px;
   border-radius: 8px;
@@ -216,68 +357,52 @@
 }
 
 /*
- * AI 섬지기 버튼: 오른쪽 아래. 왼쪽 아래는 캐릭터·펫 고르기, 가운데 아래는 센서 안내 자리라 겹치지 않는다.
- * 터치하기 쉽게 높이 52px 이상으로 둔다.
+ * 섬 채팅창 (features/chat의 ChatPanel): 오른쪽 아래 AI 섬지기 버튼 바로 위. 왼쪽 아래는 캐릭터·펫 고르기(목록이 위로 펼쳐짐),
+ * 가운데 아래는 센서 안내 자리라 피한다. 키가 작은 창에서는 오른쪽 위 세로 줄에 닿지 않게 높이를 줄인다.
  */
-.aiButton {
+.chat {
+  position: absolute;
+  right: 16px;
+  bottom: 84px;
+  width: min(360px, calc(100vw - 32px));
+}
+
+.chatPanel {
+  width: 100%;
+  height: var(--chat-height);
+}
+
+/*
+ * 좁은 화면에서는 채팅창이 가운데 아래까지 넓어져, 그 자리의 센서 안내와 이동 안내가 입력칸을 덮는다. 채팅창이 펼쳐져 있으면 두 안내를
+ * 채팅창 위로 올린다 (채팅창 아래 끝 84px + 높이 + 간격 12px).
+ */
+@media (width < 900px) {
+  .page[data-chat-open='true'] .prompt,
+  .page[data-chat-open='true'] .touchHint {
+    bottom: calc(96px + var(--chat-height));
+  }
+}
+
+/*
+ * AI 섬지기 버튼: 오른쪽 아래, 세로 줄과 같은 동그라미를 조금 크게(52px) 섬 색으로 칠한다. 왼쪽 아래는 캐릭터·펫 고르기,
+ * 가운데 아래는 센서 안내 자리라 겹치지 않는다.
+ */
+.aiItem {
   position: absolute;
   right: 16px;
   bottom: 16px;
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  min-height: 52px;
-  padding: 8px 16px 8px 8px;
-  border: 1px solid rgb(0 0 0 / 10%);
-  border-radius: 999px;
-  background: rgb(255 255 255 / 92%);
-  box-shadow: 0 2px 6px rgb(0 0 0 / 12%);
-  font: inherit;
-  font-size: 15px;
-  font-weight: 600;
-  color: #1f2933;
-  cursor: pointer;
 }
 
-.aiButton:hover:not(:disabled) {
-  background: #fff;
-}
-
-.aiButton:disabled {
-  cursor: default;
-  opacity: 0.7;
-}
-
-.aiButton:focus-visible {
-  outline: 2px solid #2f5d9e;
-  outline-offset: 2px;
-}
-
-.aiButtonMark {
-  display: inline-grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
+.aiButton {
+  width: 52px;
+  height: 52px;
+  border-color: transparent;
   background: #3d7a52;
-  font-size: 13px;
-  font-weight: 700;
   color: #fff;
 }
 
-.aiButtonLabel {
-  white-space: nowrap;
-}
-
-/* 360px보다 좁으면(작은 휴대폰) 왼쪽 아래 캐릭터·펫 고르기(16~216px)와 겹치지 않게 글자를 빼고 동그란 표시만 둔다. */
-@media (width < 360px) {
-  .aiButton {
-    padding: 7px;
-  }
-
-  .aiButtonLabel {
-    display: none;
-  }
+.aiButton:hover:not(:disabled) {
+  background: #336847;
 }
 
 /* 창(캘린더, AI 섬지기)을 받는 중이거나 받지 못했을 때: 화면 가운데 작은 안내 */
@@ -309,7 +434,7 @@
 
 /*
  * 처음 들어온 터치 기기에서 한 번 띄우는 이동 안내. 센서 안내와 같은 자리라 센서 안내가 뜨면 숨긴다 (WorldPage).
- * 키보드가 있는 화면에서는 오른쪽 위 "WASD 또는 방향키로 이동"이 그 역할을 하므로 숨긴다 (아래 터치 기기 규칙에서만 보임).
+ * 키보드가 있는 화면에서는 왼쪽 위 "WASD 또는 방향키로 이동"이 그 역할을 하므로 숨긴다 (아래 터치 기기 규칙에서만 보임).
  */
 .touchHint {
   position: absolute;
@@ -327,10 +452,38 @@
   transform: translateX(-50%);
 }
 
-/* 좁은 창에서는 키 안내를 숨겨 [캘린더]·[섬 관리]·[로그아웃]이 한 줄에 들어가게 한다. */
+/* 좁은 창에서는 키 안내를 숨겨 왼쪽 위를 실시간 연결 안내·오류에 비워 둔다. */
 @media (width < 480px) {
   .hint {
     display: none;
+  }
+}
+
+/* 키가 작은 화면(눕힌 휴대폰)에서는 세로 줄이 오른쪽 아래 AI 버튼에 닿지 않게 버튼과 간격을 줄인다. */
+@media (height < 440px) {
+  .rail {
+    gap: 5px;
+  }
+
+  .railLogout {
+    margin-top: 4px;
+  }
+
+  .railButton {
+    width: 40px;
+    height: 40px;
+  }
+
+  .aiButton {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+/* 더 낮은 창에서는 세로 줄 옆에 AI 버튼을 둔다. */
+@media (height < 352px) {
+  .aiItem {
+    right: 68px;
   }
 }
 

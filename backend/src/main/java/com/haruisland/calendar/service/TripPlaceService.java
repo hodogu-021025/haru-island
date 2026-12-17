@@ -12,6 +12,8 @@ import com.haruisland.calendar.repository.TripPlaceRepository;
 import com.haruisland.calendar.service.CalendarChangePublisher.CalendarChangedEvent;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
+import com.haruisland.common.ratelimit.RateLimitProperties;
+import com.haruisland.common.ratelimit.RateLimiter;
 import com.haruisland.island.IslandFacade;
 import jakarta.persistence.EntityManager;
 import java.util.HashSet;
@@ -37,6 +39,8 @@ public class TripPlaceService {
     private final IslandFacade islandFacade;
     private final EntityManager entityManager;
     private final ApplicationEventPublisher events;
+    private final RateLimiter rateLimiter;
+    private final RateLimitProperties rateLimits;
 
     /** 그 날의 맨 뒤에 담는다. */
     @Transactional
@@ -48,6 +52,8 @@ public class TripPlaceService {
         if (tripPlaceRepository.countByTripId(tripId) >= Trip.MAX_PLACES) {
             throw new BusinessException(CalendarErrorCode.TRIP_PLACE_LIMIT_EXCEEDED);
         }
+        // 실제로 담을 수 있을 때만 센다: 100곳이 차서 409를 받는 동안에는 횟수가 깎이지 않는다.
+        rateLimiter.checkUser("trip-place-add", userId, rateLimits.tripPlaceAdd());
         int position = (int) tripPlaceRepository.countByTripIdAndDayNumber(tripId, day);
         User addedBy = entityManager.getReference(User.class, userId);
         TripPlace place = TripPlace.add(

@@ -10,7 +10,10 @@ import static org.mockito.Mockito.verify;
 
 import com.haruisland.chat.domain.ChatEventType;
 import com.haruisland.chat.dto.ChatMessageEvent;
+import com.haruisland.chat.dto.ChatMessageListResponse;
+import com.haruisland.chat.dto.ChatMessageResponse;
 import com.haruisland.chat.dto.ChatSendRequest;
+import com.haruisland.chat.service.BannedWordFilter;
 import com.haruisland.chat.service.ChatMessageService;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.error.CommonErrorCode;
@@ -58,8 +61,14 @@ class ChatSendTest {
     /** 섬원이지만 지금은 다른 섬에 있다 (isIn이 false). */
     static final long ELSEWHERE = 8707;
 
+    /** 금칙어가 든 말을 보낸다. */
+    static final long CURSER = 8708;
+
     @Autowired
     ChatMessageService chatMessageService;
+
+    @Autowired
+    BannedWordFilter bannedWordFilter;
 
     @Autowired
     RateLimitProperties rateLimits;
@@ -89,7 +98,7 @@ class ChatSendTest {
                 OWNER);
         insertMember(OWNER, "OWNER");
         // 보내는 사람들: 섬원이면서 지금 이 섬에 들어가 있다.
-        for (long id : List.of(SENDER, ROLLBACK, FLOODER, TRIMMER)) {
+        for (long id : List.of(SENDER, ROLLBACK, FLOODER, TRIMMER, CURSER)) {
             insertUser(id, "섬원" + id);
             insertMember(id, "MEMBER");
             given(worldFacade.isIn(id, islandId)).willReturn(true);
@@ -104,6 +113,9 @@ class ChatSendTest {
     @AfterEach
     void cleanUp() {
         jdbcTemplate.update("DELETE FROM chat_messages WHERE sender_id BETWEEN ? AND ?", ID_FROM, ID_TO);
+        // 금칙어는 서버 메모리에 캐시돼 있다. 행만 지우면 캐시에 남아 뒤에 도는 테스트의 메시지까지 가리므로 다시 읽게 한다.
+        jdbcTemplate.update("DELETE FROM banned_words WHERE created_by BETWEEN ? AND ?", ID_FROM, ID_TO);
+        bannedWordFilter.reload();
         jdbcTemplate.update("DELETE FROM island_members WHERE user_id BETWEEN ? AND ?", ID_FROM, ID_TO);
         jdbcTemplate.update("DELETE FROM islands WHERE owner_id BETWEEN ? AND ?", ID_FROM, ID_TO);
         jdbcTemplate.update("DELETE FROM users WHERE id BETWEEN ? AND ?", ID_FROM, ID_TO);
@@ -184,6 +196,28 @@ class ChatSendTest {
         chatMessageService.send(islandId, TRIMMER, new ChatSendRequest("  안녕  "));
 
         assertThat(contents()).containsExactly("안녕");
+    }
+
+    @Test
+    @DisplayName("금칙어는 막지 않고 가려서 뿌리고 기록에서도 가려 보이지만, DB에는 원문이 남는다")
+    void masksBannedWord() {
+        jdbcTemplate.update(
+                "INSERT INTO banned_words (word, created_by, created_at, updated_at) VALUES (?, ?, now(), now())",
+                "테스트금칙어",
+                OWNER);
+        bannedWordFilter.reload();
+
+        chatMessageService.send(islandId, CURSER, new ChatSendRequest("이건 테스트금칙어 입니다"));
+
+        // 원문은 그대로 저장된다. 신고를 처리하는 관리자가 무슨 말이었는지 봐야 한다.
+        assertThat(contents()).containsExactly("이건 테스트금칙어 입니다");
+
+        ArgumentCaptor<ChatMessageEvent> captor = ArgumentCaptor.forClass(ChatMessageEvent.class);
+        verify(messagingTemplate).convertAndSend(eq(topic), captor.capture());
+        assertThat(captor.getValue().content()).isEqualTo("이건 *** 입니다");
+
+        ChatMessageListResponse history = chatMessageService.list(islandId, CURSER, null, 50);
+        assertThat(history.items()).extracting(ChatMessageResponse::content).containsExactly("이건 *** 입니다");
     }
 
     /** 이 섬에 저장된 메시지 내용, 보낸 순서대로. */

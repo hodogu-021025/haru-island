@@ -130,6 +130,47 @@
   display: grid;
   gap: 4px;
 }
+
+.form .categorySelect {
+  width: 100%;
+  max-width: 15rem;
+  min-height: 38px;
+  border-color: #d9e2ec;
+  background: #f8fafc;
+}
+
+@supports (appearance: base-select) {
+  .categorySelect,
+  .categorySelect::picker(select) {
+    appearance: base-select;
+  }
+
+  .categorySelect::picker(select) {
+    margin-block-start: 4px;
+    padding: 4px;
+    border: 1px solid #d9e2ec;
+    border-radius: 10px;
+    background: #fff;
+    color: #243b53;
+    box-shadow: 0 4px 12px rgb(15 23 42 / 12%);
+  }
+
+  .categorySelect option {
+    min-height: 36px;
+    padding: 6px 8px;
+    border-radius: 6px;
+  }
+
+  .categorySelect option:is(:hover, :focus, :checked) {
+    background: #edf3fb;
+    color: #243b53;
+  }
+
+  .categorySelect::picker-icon {
+    color: #52606d;
+  }
+}
+
 .form textarea {
   resize: vertical;
 }

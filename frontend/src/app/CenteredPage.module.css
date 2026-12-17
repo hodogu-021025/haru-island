@@ -1,4 +1,6 @@
 .page {
+  /* 좁은 화면에서 한글이 낱말 중간에서 끊기지 않게 한다. */
+  word-break: keep-all;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -17,4 +19,21 @@
 .text {
   margin: 0;
   color: #52606d;
+}
+
+.button {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+  background: #1f7a5a;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:focus-visible {
+  outline: 3px solid #1f7a5a;
+  outline-offset: 2px;
 }

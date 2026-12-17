@@ -23,7 +23,7 @@ type Choice = {
 const useChoiceStore = create<{ choice: Choice | null }>(() => ({ choice: null }))
 
 /** 지금 섬과, 옮겨 갈 수 있는 다른 섬. */
-export type CurrentIsland = {
+type CurrentIsland = {
   /** 받는 중이거나 받지 못했으면 null (섬 기능 버튼을 잠근다) */
   islandId: number | null
   /** 지금 섬. 받기 전에는 null */
@@ -34,13 +34,15 @@ export type CurrentIsland = {
   moveToOther: () => void
   /** 섬 목록을 받지 못했으면 true */
   failed: boolean
+  /** 받지 못한 섬 목록을 다시 받는다. 받았거나 받는 중이면 null */
+  retry: (() => void) | null
 }
 
 /**
  * 3D 화면의 섬. 가입하면 내 섬이 생기므로(specs/island.md) 로그인한 회원에게는 늘 하나 이상 있다.
  */
 export function useCurrentIsland(): CurrentIsland {
-  const { data, isError } = useMyIslands()
+  const { data, isError, isFetching, refetch } = useMyIslands()
   const choice = useChoiceStore((state) => state.choice)
   const current = pickIsland(data ?? [], choice)
   const other = data?.find((island) => island.islandId !== current?.islandId) ?? null
@@ -49,7 +51,15 @@ export function useCurrentIsland(): CurrentIsland {
   const moveToOther = useCallback(() => {
     if (otherId !== null) useChoiceStore.setState({ choice: { islandId: otherId, memberIslandId } })
   }, [otherId, memberIslandId])
-  return { islandId: current?.islandId ?? null, current, other, moveToOther, failed: isError }
+  const retry = isError && !isFetching ? () => void refetch() : null
+  return {
+    islandId: current?.islandId ?? null,
+    current,
+    other,
+    moveToOther,
+    failed: isError,
+    retry,
+  }
 }
 
 function pickIsland(islands: MyIsland[], choice: Choice | null): MyIsland | null {

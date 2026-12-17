@@ -103,8 +103,12 @@ public class PaymentService {
                 throw new BusinessException(ShopErrorCode.PAYMENT_CONFIRM_FAILED, rejected.message());
             }
             // 조회로도 결과를 모르면 주문을 READY로 둔다. 같은 값으로 다시 승인을 요청하면 이어서 처리된다 (토스 Idempotency-Key).
-            case TossResult.Unknown unknown ->
+            case TossResult.Unknown unknown -> {
+                // 토스가 실제로는 승인했을 수 있다. 회원이 다시 시도하지 않으면(창을 닫음, 탈퇴) 돈은 나갔는데 주문이 READY로 남으므로,
+                // 관리자가 찾을 수 있게 주문 번호와 함께 ERROR로 남긴다.
+                log.error("토스 승인 결과를 확인하지 못해 주문을 READY로 둠: paymentId={}", payment.getId());
                 throw new BusinessException(ShopErrorCode.PAYMENT_CONFIRM_FAILED, "결제 결과를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요");
+            }
         };
     }
 
@@ -115,7 +119,10 @@ public class PaymentService {
      */
     private ChargeResponse approveOrRetry(Payment payment, TossResult.Approved approved) {
         try {
-            return chargeRecorder.approve(payment.getId(), approved.paymentKey(), approved.approvedAt());
+            return chargeRecorder
+                    .approve(payment.getId(), approved.paymentKey(), approved.approvedAt())
+                    .orElseThrow(() -> new BusinessException(
+                            ShopErrorCode.PAYMENT_CONFIRM_FAILED, "결제 승인 중 회원 탈퇴가 처리됐습니다. 결제 취소 확인이 필요합니다"));
         } catch (BusinessException e) {
             throw e;
         } catch (RuntimeException e) {

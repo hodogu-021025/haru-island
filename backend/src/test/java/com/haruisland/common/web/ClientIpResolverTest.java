@@ -37,6 +37,28 @@ class ClientIpResolverTest {
         assertThat(resolver.resolve(request)).isEqualTo("203.0.113.7");
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "203.0.113.7, 203.0.113.7",
+        "2001:db8:12:3456:aaaa:bbbb:cccc:dddd, 2001:db8:12:3456::/64",
+        "2001:db8:12:3456::1, 2001:db8:12:3456::/64",
+        "2001:db8::1, 2001:db8:0:0::/64",
+        "::ffff:203.0.113.7, 203.0.113.7"
+    })
+    void IPv6는_앞_64비트로_묶어_센다(String ip, String expected) {
+        assertThat(ClientIpResolver.network(ip)).isEqualTo(expected);
+    }
+
+    @Test
+    void 같은_64비트_대역의_IPv6_주소는_같은_사용자로_센다() {
+        MockHttpServletRequest first = cloudFrontRequest("[2001:db8:12:3456::1]:46532");
+        first.setAttribute(ClientIpResolver.TRUSTED_PROXY_ATTRIBUTE, true);
+        MockHttpServletRequest second = cloudFrontRequest("2001:db8:12:3456:ffff:ffff:ffff:ffff:1024");
+        second.setAttribute(ClientIpResolver.TRUSTED_PROXY_ATTRIBUTE, true);
+
+        assertThat(resolver.resolve(first)).isEqualTo(resolver.resolve(second)).isEqualTo("2001:db8:12:3456::/64");
+    }
+
     @Test
     void 통과_표시가_없으면_헤더를_믿지_않는다() {
         MockHttpServletRequest request = cloudFrontRequest("203.0.113.7:46532");
