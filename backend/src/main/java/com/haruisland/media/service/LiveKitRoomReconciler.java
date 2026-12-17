@@ -48,12 +48,22 @@ public class LiveKitRoomReconciler {
     private final WorldFacade worldFacade;
 
     /**
+     * 이어서 실패한 차례 수. 0이면 지난 차례는 모두 성공했다. 공용 스케줄러(스레드 하나)에서 앞 차례가 끝난 뒤에만 다음 차례가 돌아서 동시에 바뀌지
+     * 않는다.
+     */
+    private int failedRounds;
+
+    /** 이번 차례에 실패가 하나라도 있었는지. 차례가 끝날 때 failedRounds에 반영하고 지운다. */
+    private boolean failedThisRound;
+
+    /**
      * 열린 방 중 섬 방이고 사람이 있는 방만 참가자를 보고, 그 섬에 없는 사람을 내보낸다. LiveKit 설정이 없으면 아무것도 하지 않는다.
      *
      * <ul>
      *   <li>방 목록을 받지 못하면 이번 차례를 건너뛴다. 방 하나의 참가자를 받지 못하면 그 방만 건너뛴다. 다음 차례에 다시 본다.
      *   <li>identity가 회원 번호가 아니면(우리가 만든 토큰이 아님) 건드리지 않는다.
-     *   <li>WARN은 예외의 메시지만 남긴다. LiveKit이 오래 내려가 있으면 1분마다 찍히므로 스택까지 남기면 로그가 너무 길어진다.
+     *   <li>실패는 상태가 바뀔 때만 WARN·INFO로 남긴다: 이어서 실패하는 첫 차례의 실패는 WARN, 그 뒤 차례의 실패는 DEBUG, 실패하다가 처음 모두 성공한
+     *       차례에 INFO. LiveKit이 오래 내려가 있으면 1분마다 WARN이 찍혀 하루 1440줄이 되기 때문이다. 같은 이유로 예외의 메시지만 남긴다.
      * </ul>
      */
     @Scheduled(
@@ -63,11 +73,23 @@ public class LiveKitRoomReconciler {
         if (!tokenIssuer.isReady()) {
             return;
         }
+        try {
+            reconcileRooms();
+        } catch (RuntimeException e) {
+            // 모르는 예외(응답 파싱 등)는 LiveKit이 응답하는지와 관계없으니 성공도 실패도 아닌 것으로 보고 상태를 그대로 둔다.
+            // 끝까지 돈 차례로 치면 실패가 이어지는 중에도 회복 INFO를 남기고 횟수를 0으로 되돌린다. 예외는 스케줄러가 ERROR로 남긴다.
+            failedThisRound = false;
+            throw e;
+        }
+        finishRound();
+    }
+
+    private void reconcileRooms() {
         List<LiveKitRoom> rooms;
         try {
             rooms = roomClient.listRooms();
         } catch (RestClientException e) {
-            log.warn("LiveKit 방 목록을 받지 못해 이번 정리를 건너뜁니다: {}", e.getMessage());
+            logFailure("LiveKit 방 목록을 받지 못해 이번 정리를 건너뜁니다: {}", e.getMessage());
             return;
         }
         int removed = 0;
@@ -89,7 +111,7 @@ public class LiveKitRoomReconciler {
         try {
             participants = roomClient.listParticipants(roomName);
         } catch (RestClientException e) {
-            log.warn("LiveKit 방의 참가자를 받지 못해 이 방은 건너뜁니다 (room={}): {}", roomName, e.getMessage());
+            logFailure("LiveKit 방의 참가자를 받지 못해 이 방은 건너뜁니다 (room={}): {}", roomName, e.getMessage());
             return 0;
         }
         int removed = 0;
@@ -102,5 +124,31 @@ public class LiveKitRoomReconciler {
             removed++;
         }
         return removed;
+    }
+
+    /**
+     * 실패를 남긴다. 이어서 실패하는 첫 차례면 WARN(그 차례의 실패는 모두), 그 뒤 차례면 DEBUG. LiveKit이 오래 내려가 있어도 WARN은 처음 한 번만 찍힌다.
+     */
+    private void logFailure(String format, Object... args) {
+        failedThisRound = true;
+        if (failedRounds == 0) {
+            log.warn(format, args);
+        } else {
+            log.debug(format, args);
+        }
+    }
+
+    /** 차례를 마친다. 실패하다가 처음 모두 성공한 차례면 INFO로 회복을 남긴다. */
+    private void finishRound() {
+        if (failedThisRound) {
+            if (failedRounds == 0) {
+                log.warn("LiveKit이 다시 응답할 때까지 이어지는 정리 실패는 DEBUG로만 남깁니다");
+            }
+            failedRounds++;
+        } else if (failedRounds > 0) {
+            log.info("LiveKit이 다시 응답해 정리를 이어 갑니다 ({}번 이어서 실패한 뒤)", failedRounds);
+            failedRounds = 0;
+        }
+        failedThisRound = false;
     }
 }
