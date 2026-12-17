@@ -7,7 +7,7 @@ import { isWindowOpen, STOPPED, useInputStore } from '../input/inputStore'
 import { dampAngle, facingAngle, frameDelta, stepPosition } from '../movement'
 import type { SpawnPlan } from '../spawn'
 import { reportMyPose, resendMyPose } from '../sync/reportMyPose'
-import { canStandAt } from '../terrain/islandLayout'
+import { canStandAt, isOnGround } from '../terrain/islandLayout'
 import { headTopOf } from './headTop'
 import { Nameplate } from './Nameplate'
 import { SpeechBubble } from './SpeechBubble'
@@ -82,7 +82,13 @@ export function MyAvatar({
     const input = isWindowOpen() ? STOPPED : useInputStore.getState().moveInput
 
     const from = { x: avatar.position.x, z: avatar.position.z }
-    const to = stepPosition(from, input, delta, canStandAt)
+    // 막힌 자리 안에 서 있으면(소품 자리가 바뀌기 전에 서 있던 곳 등) 땅만 보고 걷게 해서 갇히지 않고 걸어 나오게 한다.
+    const to = stepPosition(
+      from,
+      input,
+      delta,
+      canStandAt(from.x, from.z) ? canStandAt : isOnGround,
+    )
     const moved = Math.hypot(to.x - from.x, to.z - from.z) > MOVED_EPSILON
     avatar.position.x = to.x
     avatar.position.z = to.z
