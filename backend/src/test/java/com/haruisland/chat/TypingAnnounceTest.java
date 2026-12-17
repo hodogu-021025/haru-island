@@ -142,7 +142,7 @@ class TypingAnnounceTest {
     @Test
     @DisplayName("한도를 넘긴 알림은 에러 없이 버리고, 받을 사람을 찾지도 않는다")
     void dropsOverLimit() {
-        int limit = TypingService.RATE_LIMIT.limit();
+        int limit = rateLimits.typing().limit();
         for (int i = 0; i < limit; i++) {
             typingService.announce(ISLAND, TYPER, true);
         }
@@ -157,7 +157,7 @@ class TypingAnnounceTest {
     @Test
     @DisplayName("쓰는 중 알림은 채팅 보내기 횟수를 깎지 않는다")
     void doesNotSpendChatLimit() {
-        for (int i = 0; i < TypingService.RATE_LIMIT.limit(); i++) {
+        for (int i = 0; i < rateLimits.typing().limit(); i++) {
             typingService.announce(ISLAND, TYPER, true);
         }
 

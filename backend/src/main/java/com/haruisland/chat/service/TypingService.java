@@ -1,10 +1,9 @@
 package com.haruisland.chat.service;
 
 import com.haruisland.chat.dto.TypingEvent;
-import com.haruisland.common.ratelimit.RateLimit;
+import com.haruisland.common.ratelimit.RateLimitProperties;
 import com.haruisland.common.ratelimit.RateLimiter;
 import com.haruisland.world.WorldFacade;
-import java.time.Duration;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,19 +26,19 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class TypingService {
 
-    /** 채팅 보내기({@code chat})와 따로 센다. 같이 세면 쓰는 중 알림이 채팅 보내기 횟수를 깎는다. */
-    public static final String RATE_LIMIT_NAME = "chat-typing";
-
     /**
-     * 한 사람이 10초에 20번까지. 화면은 쓰는 동안 3초에 한 번 되풀이하고 쓰기 시작할 때와 그만 쓸 때 한 번씩 보내므로, 평소에는 한참 못
-     * 미친다. 썼다 지웠다를 빠르게 되풀이해도 넘지 않을 만큼 넉넉히 두었다.
+     * 채팅 보내기({@code chat})와 따로 센다. 같이 세면 쓰는 중 알림이 채팅 보내기 횟수를 깎는다.
+     *
+     * <p>한도는 {@code app.rate-limit.typing}(10초에 20번)이다. 화면은 쓰기 시작할 때와 그만 쓸 때 한 번씩, 쓰는 동안에는 3초에 한 번
+     * 보내므로 평소에는 한참 못 미친다.
      */
-    public static final RateLimit RATE_LIMIT = new RateLimit(20, Duration.ofSeconds(10));
+    public static final String RATE_LIMIT_NAME = "chat-typing";
 
     static final String DESTINATION = "/queue/chat/typing";
 
     private final WorldFacade worldFacade;
     private final RateLimiter rateLimiter;
+    private final RateLimitProperties rateLimits;
     private final SimpMessagingTemplate messagingTemplate;
 
     /**
@@ -55,7 +54,7 @@ public class TypingService {
             return;
         }
         // 쓰는 사람을 확인한 바로 뒤에 센다 (근접 말풍선과 같은 순서).
-        if (!rateLimiter.tryAcquire(RATE_LIMIT_NAME, "user:" + userId, RATE_LIMIT)) {
+        if (!rateLimiter.tryAcquire(RATE_LIMIT_NAME, "user:" + userId, rateLimits.typing())) {
             return;
         }
 
