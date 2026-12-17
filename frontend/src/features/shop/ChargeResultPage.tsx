@@ -1,12 +1,44 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
 import { getApiError } from '@/shared/api'
 import { HaruLoader } from '@/shared/ui'
 import { shopApi } from './shopApi'
-import styles from './MemberShop.module.css'
+import styles from './ChargeResultPage.module.css'
 
 const number = new Intl.NumberFormat('ko-KR')
+
+function ChargeResult({
+  title,
+  tone,
+  children,
+  onRetry,
+}: {
+  title: string
+  tone: 'success' | 'neutral' | 'error'
+  children?: ReactNode
+  onRetry?: () => void
+}) {
+  return (
+    <main className={styles.page} aria-labelledby="charge-result">
+      <div className={styles.card} data-tone={tone}>
+        {tone !== 'neutral' && <span className={styles.icon} aria-hidden="true" />}
+        <h1 id="charge-result">{title}</h1>
+        {children}
+        <div className={styles.actions}>
+          {onRetry && (
+            <button type="button" className={styles.retry} onClick={onRetry}>
+              다시 확인
+            </button>
+          )}
+          <Link to="/" replace className={styles.returnLink}>
+            섬으로 돌아가기
+          </Link>
+        </div>
+      </div>
+    </main>
+  )
+}
 
 export function ChargeSuccessPage() {
   const [params] = useSearchParams()
@@ -17,9 +49,31 @@ export function ChargeSuccessPage() {
   const valid = Boolean(
     paymentKey && orderId && /^\d+$/.test(rawAmount) && Number.isSafeInteger(amount) && amount > 0,
   )
+  return (
+    <ChargeConfirmation
+      key={JSON.stringify([paymentKey, orderId, rawAmount])}
+      paymentKey={paymentKey}
+      orderId={orderId}
+      amount={amount}
+      valid={valid}
+    />
+  )
+}
+
+function ChargeConfirmation({
+  paymentKey,
+  orderId,
+  amount,
+  valid,
+}: {
+  paymentKey: string
+  orderId: string
+  amount: number
+  valid: boolean
+}) {
   const client = useQueryClient()
   const started = useRef(false)
-  const { mutate, data, error, isPending } = useMutation({
+  const { mutate, data, error } = useMutation({
     mutationFn: async () => {
       try {
         return await shopApi.confirmCharge({ paymentKey, orderId, amount })
@@ -38,24 +92,36 @@ export function ChargeSuccessPage() {
     mutate()
   }, [mutate, valid])
 
-  return (
-    <main className={styles.shop} aria-labelledby="charge-result">
-      <h1 id="charge-result">조개 충전 결과</h1>
-      {!valid && <p role="alert">결제 정보를 확인할 수 없어요.</p>}
-      {valid && isPending && <HaruLoader label="결제 결과를 확인하는 중" />}
-      {data && <p role="status">조개 {number.format(data.currencyAmount)}개를 충전했어요.</p>}
-      {error && (
+  if (!valid || error) {
+    return (
+      <ChargeResult
+        title="충전 결과를 확인하지 못했어요"
+        tone="error"
+        onRetry={valid ? () => mutate() : undefined}
+      >
         <p role="alert">
-          {getApiError(error)?.message ?? '결제 결과를 확인하지 못했어요.'}{' '}
-          <button type="button" onClick={() => mutate()}>
-            다시 확인
-          </button>
+          {valid
+            ? (getApiError(error)?.message ?? '잠시 후 다시 확인해 주세요.')
+            : '결제 정보를 확인할 수 없어요.'}
         </p>
-      )}
-      <Link to="/" replace>
-        섬으로 돌아가기
-      </Link>
-    </main>
+      </ChargeResult>
+    )
+  }
+
+  if (data) {
+    return (
+      <ChargeResult title="조개 충전 완료" tone="success">
+        <p role="status" className={styles.quantity}>
+          + 조개 {number.format(data.currencyAmount)}개
+        </p>
+      </ChargeResult>
+    )
+  }
+
+  return (
+    <ChargeResult title="충전 결과 확인 중" tone="neutral">
+      <HaruLoader label="결제 결과를 확인하는 중" />
+    </ChargeResult>
   )
 }
 
@@ -63,12 +129,8 @@ export function ChargeFailPage() {
   const [params] = useSearchParams()
   const canceled = params.get('code') === 'PAY_PROCESS_CANCELED'
   return (
-    <main className={styles.shop} aria-labelledby="charge-result">
-      <h1 id="charge-result">{canceled ? '결제가 취소됐어요' : '결제를 완료하지 못했어요'}</h1>
+    <ChargeResult title={canceled ? '결제가 취소됐어요' : '결제를 완료하지 못했어요'} tone="error">
       <p>섬으로 돌아가 상점에서 다시 시도할 수 있어요.</p>
-      <Link to="/" replace>
-        섬으로 돌아가기
-      </Link>
-    </main>
+    </ChargeResult>
   )
 }
