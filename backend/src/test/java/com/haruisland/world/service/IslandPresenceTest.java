@@ -218,7 +218,7 @@ class IslandPresenceTest {
 
         int sent = 90;
         for (int seq = 1; seq <= sent; seq++) {
-            aliceClient.sendJson(sendMove(home), pose(seq, seq));
+            aliceClient.sendJson(sendMove(home), pose(seq, seq % 10));
         }
         int relayed = 0;
         while (bobClient.nextMessage(move(home), QUIET) != null) {
@@ -232,7 +232,7 @@ class IslandPresenceTest {
         assertThat(aliceClient.isOpen()).isTrue();
 
         Thread.sleep(200); // 6번 꼴로 다시 찬다
-        aliceClient.sendJson(sendMove(home), pose(sent + 1, 99.0));
+        aliceClient.sendJson(sendMove(home), pose(sent + 1, 9.9));
         String moved = bobClient.nextMessage(move(home));
         assertThat(JsonPath.<Number>read(moved, "$.seq").longValue()).isEqualTo(sent + 1);
     }
@@ -253,7 +253,7 @@ class IslandPresenceTest {
         brokerScheduler.setClock(Clock.fixed(realClock.instant(), realClock.getZone()));
         try {
             for (int seq = 1; seq <= perSecond; seq++) {
-                aliceClient.sendJson(sendMove(home), pose(seq, seq));
+                aliceClient.sendJson(sendMove(home), pose(seq, seq % 10));
             }
             int relayedHome = 0;
             while (bobClient.nextMessage(move(home), QUIET) != null) {
@@ -262,7 +262,7 @@ class IslandPresenceTest {
             enterAndWait(aliceClient, alice, other);
 
             for (int seq = 1; seq <= perSecond; seq++) {
-                aliceClient.sendJson(sendMove(other), pose(100 + seq, seq));
+                aliceClient.sendJson(sendMove(other), pose(100 + seq, seq % 10));
             }
             int relayedOther = 0;
             while (carolClient.nextMessage(move(other), QUIET) != null) {
@@ -311,6 +311,25 @@ class IslandPresenceTest {
 
         String error = aliceClient.nextMessage(ERRORS);
         assertThat(JsonPath.<String>read(error, "$.code")).isEqualTo("INVALID_INPUT");
+        assertThat(aliceClient.isOpen()).isTrue();
+    }
+
+    @Test
+    @DisplayName("섬 범위 밖 좌표(가운데에서 20m 넘게)는 연결을 끊지 않고 INVALID_INPUT을 보내며 다른 사람에게 전하지 않는다")
+    void rejectsOffIslandPose() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        RawStompClient bobClient = connect(bob);
+        enterAndWait(aliceClient, alice, home);
+        enterAndWait(bobClient, bob, home);
+        watch(aliceClient, ERRORS, alice);
+        watch(bobClient, move(home));
+
+        aliceClient.sendJson(
+                sendMove(home), "{\"seq\": 1, \"x\": 1e300, \"z\": 0, \"rotY\": 0, \"animState\": \"WALK\"}");
+
+        String error = aliceClient.nextMessage(ERRORS);
+        assertThat(JsonPath.<String>read(error, "$.code")).isEqualTo("INVALID_INPUT");
+        assertThat(bobClient.nextMessage(move(home), QUIET)).isNull();
         assertThat(aliceClient.isOpen()).isTrue();
     }
 
@@ -463,7 +482,7 @@ class IslandPresenceTest {
         brokerScheduler.setClock(Clock.fixed(realClock.instant(), realClock.getZone()));
         try {
             for (int seq = 1; seq <= perSecond; seq++) {
-                aliceClient.sendJson(sendMove(home), pose(seq, seq));
+                aliceClient.sendJson(sendMove(home), pose(seq, seq % 10));
             }
             int relayedBefore = 0;
             while (bobClient.nextMessage(move(home), QUIET) != null) {
@@ -477,7 +496,7 @@ class IslandPresenceTest {
                     .isEqualTo("JOIN");
 
             for (int seq = 1; seq <= perSecond; seq++) {
-                aliceClient.sendJson(sendMove(home), pose(100 + seq, seq));
+                aliceClient.sendJson(sendMove(home), pose(100 + seq, seq % 10));
             }
 
             assertThat(relayedBefore).isEqualTo(perSecond);
