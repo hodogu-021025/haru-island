@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber'
 import { useDeferredValue, useMemo, useRef, type RefObject } from 'react'
 import type { Group } from 'three'
-import { useBubble } from '@/features/chat'
+import { useBubble, useTyping } from '@/features/chat'
 import { CHARACTER_SCALE, type CharacterName } from '../assets'
 import { isWindowOpen, STOPPED, useInputStore } from '../input/inputStore'
 import { dampAngle, facingAngle, frameDelta, stepPosition } from '../movement'
@@ -62,6 +62,8 @@ export function MyAvatar({
   const headTop = useMemo(() => headTopOf(model, CHARACTER_SCALE), [model])
   // 내가 [근처]로 보낸 말. 서버가 돌려주지 않아서 채팅창이 보내는 즉시 내 번호로 띄운다.
   const bubble = useBubble(myUserId)
+  // 내가 채팅을 쓰는 중인지. 서버가 돌려주지 않아서 채팅창이 바로 켜고 끈다. 말풍선이 떠 있으면 말풍선이 먼저다.
+  const typing = useTyping(myUserId)
 
   // 우선순위 -1: 카메라(0)보다 먼저 움직여서 카메라가 이번 프레임 위치를 따라가게 한다. 같은 우선순위면 먼저 붙은 순서대로 도는데,
   // 아바타는 모델을 받은 뒤에 붙어서 카메라가 한 프레임 전 위치를 쫓게 된다. 음수는 R3F의 자동 렌더를 끄지 않는다.
@@ -102,7 +104,7 @@ export function MyAvatar({
     <group ref={avatarRef}>
       <primitive object={model} scale={CHARACTER_SCALE} />
       {nickname && <Nameplate nickname={nickname} headTop={headTop} />}
-      <SpeechBubble text={bubble} headTop={headTop} />
+      <SpeechBubble text={bubble} typing={typing} headTop={headTop} />
     </group>
   )
 }
