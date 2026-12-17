@@ -75,9 +75,13 @@ public class LiveKitRoomReconciler {
         }
         try {
             reconcileRooms();
-        } finally {
-            finishRound();
+        } catch (RuntimeException e) {
+            // 모르는 예외(응답 파싱 등)는 LiveKit이 응답하는지와 관계없으니 성공도 실패도 아닌 것으로 보고 상태를 그대로 둔다.
+            // 끝까지 돈 차례로 치면 실패가 이어지는 중에도 회복 INFO를 남기고 횟수를 0으로 되돌린다. 예외는 스케줄러가 ERROR로 남긴다.
+            failedThisRound = false;
+            throw e;
         }
+        finishRound();
     }
 
     private void reconcileRooms() {
