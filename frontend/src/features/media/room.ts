@@ -10,6 +10,7 @@ import {
 } from 'livekit-client'
 import { create } from 'zustand'
 import { getApiError } from '@/shared/api'
+import { useStompStatus } from '@/shared/ws'
 import { fetchIslandMediaToken } from './api'
 import {
   decideProximity,
@@ -64,6 +65,7 @@ const INITIAL: MediaState = {
 export const useMediaStore = create<MediaState>(() => INITIAL)
 
 export const UNAVAILABLE_NOTICE = '지금은 음성·화상을 쓸 수 없어요'
+export const CONNECTION_LOST_NOTICE = '섬 연결이 끊겨 음성·화상을 껐어요'
 
 let room: Room | null = null
 /** 들어가기·나오기를 부를 때마다 1씩 는다. 토큰을 기다리는 사이 섬을 옮겼으면 앞의 들어가기를 버린다. */
@@ -120,12 +122,32 @@ export async function leaveIslandMedia(): Promise<void> {
 }
 
 /**
+ * 섬 연결(STOMP)이 끊겨 방에서 나온다 (useIslandMedia가 부름). 마이크·카메라도 끈다.
+ *
+ * 서버가 살아 있으면 퇴장을 확정하고 LiveKit 방에서도 내보내지만, 서버가 꺼졌거나 닿지 않으면 아무도 내보내지 않는다. 음성은
+ * 브라우저와 LiveKit이 바로 이어져 있어서, 그대로 두면 섬 화면은 끊겼는데 목소리만 오간다. 그래서 브라우저가 스스로 나온다.
+ *
+ * 들어가 있던 섬은 기억해 두어 [다시 연결]이 그 섬으로 다시 들어간다. 자동으로 다시 들어가지는 않는다 (specs/media.md).
+ * 방에 없거나(idle, unavailable) 이미 끊겼으면(disconnected, 서버가 먼저 내보낸 안내를 덮지 않음) 아무것도 하지 않는다.
+ */
+export async function leaveIslandMediaOnLostConnection(): Promise<void> {
+  const { status } = useMediaStore.getState()
+  if (joinedIsland === null || (status !== 'connecting' && status !== 'connected')) return
+  // 토큰을 기다리던 들어가기는 버린다.
+  generation++
+  useMediaStore.setState({ ...INITIAL, status: 'disconnected', notice: CONNECTION_LOST_NOTICE })
+  await leaveRoom()
+}
+
+/**
  * 들어가지 못했거나(unavailable) 끊긴(disconnected) 방에 다시 들어간다 ([다시 연결]). 잠깐의 네트워크 문제로 실패해도
- * 섬을 옮기지 않고 다시 해 볼 수 있다. 섬에 들어가 있지 않거나 이미 연결 중이면 아무것도 하지 않는다.
+ * 섬을 옮기지 않고 다시 해 볼 수 있다. 섬에 들어가 있지 않거나, 이미 연결 중이거나, 섬 연결(STOMP)이 아직 끊겨 있으면
+ * 아무것도 하지 않는다 (끊긴 동안 서버는 이미 퇴장을 확정해 토큰을 주지 않는다).
  */
 export function retryIslandMedia(): void {
   const { status } = useMediaStore.getState()
   if (joinedIsland === null || (status !== 'unavailable' && status !== 'disconnected')) return
+  if (useStompStatus.getState().status !== 'connected') return
   void joinIslandMedia(joinedIsland)
 }
 
