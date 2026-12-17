@@ -143,7 +143,8 @@ export const PROPS: readonly PropPlacement[] = [
   { model: 'treePine', x: -6, z: -11, rotation: 0.6 },
   { model: 'tree', x: 7, z: 9, rotation: 2.4 },
   { model: 'treePine', x: 11, z: 3 },
-  { model: 'sign', x: 2.5, z: -3, rotation: -0.3 },
+  // 게시판 오른쪽 끝과 사이에 아바타가 곧장 지나갈 틈을 둔다. 더 붙이면 곧장은 막히고 비스듬히만 몸이 겹치며 빠져나간다.
+  { model: 'sign', x: 3, z: -3, rotation: -0.3 },
   { model: 'flowers', x: -3, z: 4 },
   { model: 'flowers', x: 4, z: 5 },
   { model: 'flowersTall', x: -5, z: -3 },
