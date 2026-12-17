@@ -36,26 +36,26 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
  *
  * <p>누가 섬에 있고 누가 가까이 있는지는 {@link WorldFacade}가 서버 메모리의 위치로 답한다. 위치를 넣으려면 STOMP 세션이 있어야 해서
  * 여기서는 가짜로 두고 답만 정해 준다 ({@link LocalChatSendTest}와 같은 방식). DB는 쓰지 않는 기능이라 회원과 섬을 만들지 않고 번호만
- * 쓴다. 번호는 이 클래스 전용 대역(77xx)이다.
+ * 쓴다. 번호는 이 클래스 전용 대역(79xx)이다.
  *
  * <p>호출 횟수는 Redis에 사용자별로 남는다. 테스트마다 지운다.
  */
 @IntegrationTest
 class TypingAnnounceTest {
 
-    static final long ISLAND = 7700;
+    static final long ISLAND = 7900;
 
-    static final long TYPER = 7701;
+    static final long TYPER = 7901;
     /** 가까이 있는 두 사람. */
-    static final long NEAR_A = 7702;
+    static final long NEAR_A = 7902;
 
-    static final long NEAR_B = 7703;
+    static final long NEAR_B = 7903;
     /** 같은 섬에 있지만 멀리 있다 (nearbyUsers가 돌려주지 않는다). */
-    static final long FAR = 7704;
+    static final long FAR = 7904;
     /** 이 섬에 들어가 있지 않다 (isIn이 false). */
-    static final long ELSEWHERE = 7705;
+    static final long ELSEWHERE = 7905;
     /** 가까이에 아무도 없다. */
-    static final long LONER = 7706;
+    static final long LONER = 7906;
 
     private static final String QUEUE = "/queue/chat/typing";
 
@@ -142,7 +142,7 @@ class TypingAnnounceTest {
     @Test
     @DisplayName("한도를 넘긴 알림은 에러 없이 버리고, 받을 사람을 찾지도 않는다")
     void dropsOverLimit() {
-        int limit = rateLimits.typing().limit();
+        int limit = rateLimits.chatTyping().limit();
         for (int i = 0; i < limit; i++) {
             typingService.announce(ISLAND, TYPER, true);
         }
@@ -157,7 +157,7 @@ class TypingAnnounceTest {
     @Test
     @DisplayName("쓰는 중 알림은 채팅 보내기 횟수를 깎지 않는다")
     void doesNotSpendChatLimit() {
-        for (int i = 0; i < rateLimits.typing().limit(); i++) {
+        for (int i = 0; i < rateLimits.chatTyping().limit(); i++) {
             typingService.announce(ISLAND, TYPER, true);
         }
 

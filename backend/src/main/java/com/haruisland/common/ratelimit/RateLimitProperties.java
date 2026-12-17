@@ -21,7 +21,7 @@ import org.springframework.validation.annotation.Validated;
  * @param inquiry 문의 작성, 사용자 기준
  * @param paymentOrder 재화 충전 주문 만들기, 사용자 기준
  * @param chat 전체 채팅 보내기(STOMP), 사용자 기준
- * @param typing 쓰는 중 알림(STOMP), 사용자 기준. 채팅 보내기와 따로 세고, 넘으면 에러를 보내지 않고 버린다 (specs/chat.md)
+ * @param chatTyping 쓰는 중 알림(STOMP), 사용자 기준. 채팅 보내기와 따로 세고, 넘으면 에러를 보내지 않고 버린다 (specs/chat.md)
  * @param islandEnter 섬 입장 메시지(STOMP), 사용자 기준
  * @param scheduleCreate 일정 만들기, 사용자 기준
  * @param tripCreate 여행 만들기, 사용자 기준
@@ -40,7 +40,7 @@ public record RateLimitProperties(
         @Valid @NotNull RateLimit inquiry,
         @Valid @NotNull RateLimit paymentOrder,
         @Valid @NotNull RateLimit chat,
-        @Valid @NotNull RateLimit typing,
+        @Valid @NotNull RateLimit chatTyping,
         @Valid @NotNull RateLimit islandEnter,
         @Valid @NotNull RateLimit scheduleCreate,
         @Valid @NotNull RateLimit tripCreate,

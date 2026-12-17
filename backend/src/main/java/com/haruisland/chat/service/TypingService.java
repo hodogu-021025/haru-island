@@ -29,7 +29,7 @@ public class TypingService {
     /**
      * 채팅 보내기({@code chat})와 따로 센다. 같이 세면 쓰는 중 알림이 채팅 보내기 횟수를 깎는다.
      *
-     * <p>한도는 {@code app.rate-limit.typing}(10초에 20번)이다. 화면은 쓰기 시작할 때와 그만 쓸 때 한 번씩, 쓰는 동안에는 3초에 한 번
+     * <p>한도는 {@code app.rate-limit.chat-typing}(10초에 20번)이다. 화면은 쓰기 시작할 때와 그만 쓸 때 한 번씩, 쓰는 동안에는 3초에 한 번
      * 보내므로 평소에는 한참 못 미친다.
      */
     public static final String RATE_LIMIT_NAME = "chat-typing";
@@ -54,7 +54,7 @@ public class TypingService {
             return;
         }
         // 쓰는 사람을 확인한 바로 뒤에 센다 (근접 말풍선과 같은 순서).
-        if (!rateLimiter.tryAcquire(RATE_LIMIT_NAME, "user:" + userId, rateLimits.typing())) {
+        if (!rateLimiter.tryAcquire(RATE_LIMIT_NAME, "user:" + userId, rateLimits.chatTyping())) {
             return;
         }
 

@@ -92,7 +92,7 @@ app:
     inquiry: { limit: 10, window: 1h }        # 문의 작성, 사용자당
     payment-order: { limit: 10, window: 1m }  # 재화 충전 주문 만들기, 사용자당
     chat: { limit: 10, window: 10s }          # 전체 채팅 보내기, 사용자당
-    typing: { limit: 20, window: 10s }        # 쓰는 중 알림, 사용자당. 채팅 보내기와 따로 세고, 넘으면 알리지 않고 버린다
+    chat-typing: { limit: 20, window: 10s }   # 쓰는 중 알림, 사용자당. 채팅 보내기와 따로 세고, 넘으면 알리지 않고 버린다
     island-enter: { limit: 10, window: 10s }  # 섬 입장 메시지, 사용자당
     schedule-create: { limit: 30, window: 1m } # 일정 만들기, 사용자당
     trip-create: { limit: 10, window: 1m }     # 여행 만들기, 사용자당
