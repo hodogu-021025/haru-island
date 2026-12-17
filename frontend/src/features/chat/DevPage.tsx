@@ -6,6 +6,7 @@ import { AdminChatManagement } from './AdminChatManagement'
 import { AdminReports } from './AdminReports'
 import { useBubble } from './bubbleStore'
 import { ChatPanel } from './ChatPanel'
+import { MyWarningsDialog } from './MyWarningsDialog'
 import { ReportDialog, type ReportTarget } from './ReportDialog'
 import { useTyping } from './typingStore'
 import { useLocalChat } from './useLocalChat'
@@ -76,6 +77,7 @@ function SignedInChat() {
     state.status === 'connected' ? state.connectionId : 0,
   )
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null)
+  const [warningsOpen, setWarningsOpen] = useState(false)
   const [chatOpen, setChatOpen] = useState(true)
   const [focusRequest, setFocusRequest] = useState(0)
 
@@ -104,6 +106,12 @@ function SignedInChat() {
   return (
     <>
       <WarningBanner />
+      <p>
+        <button type="button" onClick={() => setWarningsOpen(true)}>
+          받은 경고 보기
+        </button>{' '}
+        배너에서 [확인]을 누른 경고도 여기서 다시 볼 수 있다 (섬 화면에서는 [더보기]에서 연다).
+      </p>
       <p>
         섬 번호: {islandId ?? '받는 중'} · 연결: {status}
       </p>
@@ -157,6 +165,7 @@ function SignedInChat() {
           <AdminChatManagement />
         </>
       )}
+      <MyWarningsDialog open={warningsOpen} onClose={() => setWarningsOpen(false)} />
       {reportTarget !== null && (
         <ReportDialog target={reportTarget} onClose={() => setReportTarget(null)} />
       )}
