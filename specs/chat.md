@@ -6,6 +6,7 @@
 |---|---|---|---|
 | 전체 채팅 | `/app/island/{islandId}/chat` | `/topic/island/{islandId}/chat` | DB 저장 (최근 내역은 입장 시 REST로 조회, [아래](#chat-history)) |
 | 근접 말풍선 | `/app/island/{islandId}/chat/local` | `/user/queue/chat/local` | **저장 안 함** |
+| 쓰는 중 표시 | `/app/island/{islandId}/typing` | `/user/queue/chat/typing` | **저장 안 함** ([아래](#쓰는-중-표시)) |
 | 귓속말 | `/app/island/{islandId}/whisper` (`toUserId` 포함) | `/user/queue/whisper` | **저장 안 함**. 브라우저에 떠 있는 동안만 유지 |
 
 근접 말풍선과 귓속말은 **저장하지 않습니다.** DB 쓰기가 줄고, 사적인 대화를 서버에 남기지 않아 개인정보 관리 부담도 없습니다. 그래서 신고 대상도 저장되는 전체 채팅으로 한정했습니다 ([⑧ 관리자](admin.md#admin)).
@@ -35,6 +36,19 @@
   // /user/queue/chat/local
   { "fromUserId": 7, "fromNickname": "민수", "content": "안녕", "sentAt": "2026-12-15T05:15:00Z" }
   ```
+
+## 쓰는 중 표시
+- 채팅을 쓰는 동안 **가까이 있는 사람의 화면에서** 쓰는 사람의 아바타 머리 위에 표시("• • •")를 띄우기 위한 알림입니다. 무엇을 쓰는지는 보내지 않고 쓰는 중인지만 알립니다.
+- 보내는 것: `/app/island/{islandId}/typing`, 본문 `{ "typing": true }` 또는 `{ "typing": false }`. 누가 쓰는지는 연결 정보에서 알아내므로 본문에 넣지 않습니다.
+- 받는 사람은 근접 말풍선과 같습니다. `WorldFacade.nearbyUsers(userId, islandId)`(8m 안, 쓰는 사람은 빼고)로 골라 각자의 `/user/queue/chat/typing`으로만 보내고, **쓰는 사람에게는 돌려주지 않습니다.** 저장하지 않습니다. 한 사람에게 보내기가 실패해도 나머지에게는 보냅니다.
+
+  ```json
+  // /user/queue/chat/typing
+  { "userId": 7, "typing": true }
+  ```
+- **받지 못할 알림은 에러 없이 버립니다.** 지금 그 섬에 들어가 있지 않거나 호출 횟수를 넘었을 때입니다. 다른 `/app/island/{islandId}/...` 메시지는 이럴 때 `/user/queue/errors`로 `NOT_ISLAND_MEMBER`·`TOO_MANY_REQUESTS`를 보내지만([공통 규칙](#공통-규칙)), 에러 큐의 에러에는 무엇이 거부됐는지가 없어서 채팅창은 방금 보낸 채팅이 거부된 것으로 봅니다. 쓰는 중 알림의 거부까지 에러로 보내면 멀쩡히 보낸 채팅에 "보내지 못했습니다"가 뜨고, 호출 횟수 초과면 입력칸이 10초 잠깁니다.
+- 호출 횟수는 채팅 보내기와 **따로** 셉니다 (사용자당 10초에 20회). 같이 세면 쓰는 중 알림이 채팅 보내기 횟수(10초에 10회)를 깎습니다.
+- 알림은 빠질 수 있습니다 (버려짐, 연결 끊김, 쓰는 사람이 멀어져 받는 사람에서 빠짐). 그래서 받는 화면은 `false`를 기다리지 않고, 한동안 소식이 없으면 스스로 표시를 지웁니다.
 
 <a id="chat-screen"></a>
 ## 섬 화면에서
