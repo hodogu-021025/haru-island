@@ -11,7 +11,7 @@ type SensorCenter = { x: number; z: number } | RefObject<Object3D | null>
  * 나온 것으로 본다. 두 반지름을 달리 두어 경계에 서 있을 때 들어갔다 나왔다 하지 않게 한다.
  *
  * 매 프레임 거리만 재고(ref에서 읽음), 스토어는 들어가고 나올 때만 바꾼다. 아무것도 그리지 않는다.
- * 충돌 엔진(rapier)을 붙이면 그 센서로 바꿀 수 있지만, 지금은 원 하나라 거리 계산으로 충분하다.
+ * 물리 엔진 없이 거리 계산으로 충분하다 (원 하나). 소품에 막히는 것도 같은 방식으로 islandLayout.ts의 canStandAt이 원·상자로 잰다.
  */
 export function ProximitySensor({
   id,

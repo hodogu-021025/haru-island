@@ -39,14 +39,20 @@ const TURN_SMOOTHING = 8
  *
  * 둘레에 센서가 따라다녀서, 내 아바타가 다가가면 interactionStore의 nearby가 'keeper'가 된다 (안내와 AI 창 열기는 부르는 화면이 함).
  * 말을 걸어 AI 창을 연 동안(keeperTalk.ts)은 내 화면에서만 멈춰 나를 바라보고, 창이 닫히면 계산된 자리로 걸어 돌아간다.
- * 다른 사람 화면에서는 계속 걷는다. 아바타를 막는 충돌은 없다.
+ * 다른 사람 화면에서는 계속 걷는다. 섬지기는 막히지 않고, 내 아바타가 섬지기에게 막히거나 밀려 비켜선다 (keeperRef를 MyAvatar가 읽음).
  *
  * 좌표는 ref에 두고 매 프레임 직접 바꾼다 (CONVENTIONS: 매 프레임 바뀌는 값은 React 상태로 다루지 않음).
  */
-export function IslandKeeper({ avatarRef }: { avatarRef: RefObject<Group | null> }) {
+export function IslandKeeper({
+  avatarRef,
+  keeperRef: groupRef,
+}: {
+  avatarRef: RefObject<Group | null>
+  /** 섬지기의 group. 내 아바타가 이 자리로 섬지기에게 막히고 밀린다 */
+  keeperRef: RefObject<Group | null>
+}) {
   const { model, play } = usePet(KEEPER_MODEL)
   const headTop = useMemo(() => headTopOf(model, KEEPER_SCALE), [model])
-  const groupRef = useRef<Group>(null)
   const placedRef = useRef(false)
   // 대화를 마치고 계산된 자리로 돌아가는 중인지. 대화 뒤에는 멀어도 뛰어 돌아간다.
   const returningRef = useRef(false)

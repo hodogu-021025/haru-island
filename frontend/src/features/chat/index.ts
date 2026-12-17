@@ -6,11 +6,13 @@
  *
  * 3D 섬 화면에 붙이는 법:
  * - 채팅창: <ChatPanel islandId={지금 섬} className={크기} visible={펼쳤는지} />  ([전체]와 [근처]를 창 안에서 고른다. 메시지 신고도 창 안에 있다)
- * - 말풍선 받기: 섬 화면에서 useLocalChat(지금 섬) 을 한 번 부른다
+ * - 말풍선·쓰는 중 알림 받기: 섬 화면에서 useLocalChat(지금 섬) 을 한 번 부른다
  * - 말풍선 그리기: 아바타마다 const text = useBubble(userId) → null이 아닐 때만 <Html>{text}</Html>
+ * - 쓰는 중 표시 그리기: 아바타마다 const typing = useTyping(userId) → true일 때 "• • •". 받는 것은 위의 useLocalChat이 같이 한다
  * - 사용자 신고: 열 때만 그린다
  *   {target !== null && <ReportDialog target={{ type: 'USER', id: 회원 id, label: 닉네임 }} onClose={닫기} />}
  * - 경고 배너: 로그인한 화면에 <WarningBanner /> 를 하나 둔다. 경고가 없으면 아무것도 그리지 않는다. 위치는 붙이는 쪽이 잡는다
+ * - 받은 경고 창: <MyWarningsDialog open={열었는지} onClose={닫기} />  ([더보기]의 공지·문의 창과 같은 모양. 닫혀 있으면 아무것도 그리지 않는다)
  *
  * 관리자 화면에 붙이는 법 (features/admin/sections.tsx 의 element):
  * - [신고] 메뉴: <AdminReports />
@@ -21,6 +23,8 @@ export { AdminReports } from './AdminReports'
 export { useBubble } from './bubbleStore'
 export { ChatPanel } from './ChatPanel'
 export { DevPage } from './DevPage'
+export { MyWarningsDialog } from './MyWarningsDialog'
 export { ReportDialog, type ReportTarget } from './ReportDialog'
+export { useTyping } from './typingStore'
 export { useLocalChat } from './useLocalChat'
 export { WarningBanner } from './WarningBanner'

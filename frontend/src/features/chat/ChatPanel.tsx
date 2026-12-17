@@ -14,6 +14,7 @@ import { useChatMessages } from './queries'
 import { ReportDialog, type ReportTarget } from './ReportDialog'
 import { useChatLive } from './useChatLive'
 import { hideBubble } from './bubbleStore'
+import { hideTyping, showTyping } from './typingStore'
 import { sendLocalChat } from './useLocalChat'
 import styles from './ChatPanel.module.css'
 
@@ -30,6 +31,12 @@ const REJECT_WINDOW_MS = 5000
  * 같은 길이라, 풀렸을 때는 서버 한도도 지나 있다. 풀렸는데 또 거부되는 일이 없다.
  */
 const COOLDOWN_MS = 10_000
+/**
+ * 쓰는 동안 이 간격으로 "쓰는 중"을 다시 알린다 (specs/chat.md "쓰는 중 표시"). 받는 쪽은 5초 동안 소식이 없으면 표시를
+ * 지우므로(typingStore의 TYPING_TIMEOUT_MS) 그보다 짧아야 하고, 알림 하나가 늦어도 표시가 꺼지지 않게 2초의 틈을 둔다.
+ * 글자마다 보내지 않는다: 서버 한도(10초에 20회, application.yml rate-limit chat-typing)에 닿지 않게 한다.
+ */
+const TYPING_RESEND_MS = 3000
 /** 맨 아래에서 이만큼 안쪽이면 맨 아래를 보고 있는 것으로 친다. */
 const STICK_DISTANCE_PX = 40
 const SEND_FAILED = '보내지 못했습니다'
@@ -67,6 +74,9 @@ function parseErrorCode(body: unknown): string | null {
  *   - focusRequest가 바뀌면 입력칸에 초점을 준다. 잠겨 있으면 풀릴 때 준다.
  *   - 빈 입력칸에서 Enter를 누르면 초점을 빼고 onClose를 부른다. 한글을 조합하는 중이거나 누르고 있어 반복되는 Enter는 뺀다.
  * - 입력칸에서 Esc를 누르면 초점만 뺀다. 채팅창과 쓰던 글은 그대로 둔다 (쓰던 글이 있어도 바로 걸을 수 있게).
+ * - 쓰는 동안 가까이 있는 사람에게 "쓰는 중"을 알린다 (아바타 머리 위의 "• • •", useTyping). 입력칸에 글이 있고 초점이 있을 때만
+ *   쓰는 중이다. 쓰기 시작할 때 한 번, 쓰는 동안 3초마다 다시 알리고, 보내거나 다 지우거나 초점이 빠지거나(Esc 포함) 채팅창을
+ *   접거나 섬을 옮기면 바로 "그만 씀"을 알린다. 내 표시는 서버가 돌려주지 않으므로 여기서 바로 켜고 끈다.
  *
  * @param islandId 지금 들어가 있는 섬. null이면 섬 번호를 받는 중이라 아무것도 부르지 않는다
  */
@@ -99,6 +109,8 @@ export function ChatPanel({
   const [mode, setMode] = useState<SendMode>('all')
   const [notice, setNotice] = useState<string | null>(null)
   const [locked, setLocked] = useState(false)
+  // 입력칸에 초점이 있는지. 쓰는 중인지 가리는 데 쓴다.
+  const [focused, setFocused] = useState(false)
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null)
   const lastSentAtRef = useRef(0)
   // 마지막으로 [근처]로 보낸 시각. 그 뒤 REJECT_WINDOW_MS 안에 거부가 오면 이미 띄운 내 말풍선도 지운다.
@@ -119,6 +131,33 @@ export function ChatPanel({
     setDraft('')
     setNotice(null)
   }
+
+  // 입력칸이 꺼지거나(잠금) 숨겨지면(접음) 브라우저가 초점을 거두면서도 blur를 알리지 않을 수 있다. 그때는 여기서 내린다.
+  // 그대로 두면 다시 켜지거나 펼쳤을 때, 초점이 없는데도 쓰는 중으로 알린다.
+  if (focused && (locked || !visible)) setFocused(false)
+
+  // 쓰는 중: 입력칸에 글이 있고 초점이 있다. 빈칸만 있는 것은 글로 치지 않는다 ([보내기]가 꺼지는 것과 같은 기준).
+  const typing =
+    islandId !== null && myUserId !== null && visible && focused && !locked && draft.trim() !== ''
+
+  // 쓰기 시작하면 알리고, 쓰는 동안 TYPING_RESEND_MS마다 다시 알린다. 그만 쓰면(정리 함수) 바로 "그만 씀"을 알린다.
+  // 보내기·다 지우기·초점 빠짐·접기·섬 이동·화면 떠남이 모두 typing을 false로 만들거나 이 Effect를 정리하므로 여기 한 곳에서 끝난다.
+  // 서버는 한도를 넘거나 섬에 없으면 알리지 않고 버린다 (에러 큐로 오지 않아 아래 onError의 "보낸 채팅이 거부됨"과 섞이지 않는다).
+  useEffect(() => {
+    if (!typing || islandId === null || myUserId === null) return
+    const destination = `/app/island/${islandId}/typing`
+    const announce = () => {
+      showTyping(myUserId)
+      publish(destination, { typing: true })
+    }
+    announce()
+    const timer = window.setInterval(announce, TYPING_RESEND_MS)
+    return () => {
+      window.clearInterval(timer)
+      hideTyping(myUserId)
+      publish(destination, { typing: false })
+    }
+  }, [typing, islandId, myUserId])
 
   const items = messages.data
   const lastId = items?.[items.length - 1]?.id
@@ -323,6 +362,8 @@ export function ChatPanel({
           value={draft}
           onChange={(event) => changeDraft(event.target.value)}
           onKeyDown={leaveInputByKey}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           maxLength={MAX_LENGTH}
           placeholder={placeholder}
           aria-label={mode === 'all' ? '채팅 메시지' : '근접 말풍선'}

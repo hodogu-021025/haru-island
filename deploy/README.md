@@ -284,6 +284,7 @@ sudo bash deploy.sh $SHA   # 마지막 줄이 "[deploy] 성공: … 버전이 �
 | 손으로 앞 버전으로 되돌리기 | `bash deploy.sh <되돌릴 커밋 SHA 40자>` (그 이미지가 GHCR에 있어야 함) |
 | `.env` 값 바꾸기 | 고친 뒤 `docker compose up -d --force-recreate app`. 다시 뜨는 30~60초 동안 배포 주소가 504를 냅니다. 뜨는지 `docker compose logs -f app`으로 확인 |
 | 지금 떠 있는 버전 | `grep APP_IMAGE_TAG .env` |
+| 음성·화상(LiveKit) 살펴보기, 키 바꾸기, 남은 사람 정리 끄기 | [specs/media.md "운영할 때"](../specs/media.md#lv-runbook) |
 
 **`dev → main` PR의 승인**: 코드 오너는 **main에 있는** `.github/CODEOWNERS`로 정해집니다. `main`에도 `dev`와 같은 규칙이 걸려 있습니다 (코드 오너 승인, CI 통과, push하면 승인 무효). 이 PR에는 모든 묶음의 파일이 들어 있어서 **묶음마다 코드 오너 한 명씩**, 마이그레이션이나 `specs/errors.md`가 있으면 팀장 한 명의 승인이 필요합니다. 두 팀장이 승인하면 한 번에 채워집니다. 미리 부탁해 두지 않으면 배포가 여기서 멈춥니다.
 

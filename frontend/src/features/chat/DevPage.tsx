@@ -6,7 +6,9 @@ import { AdminChatManagement } from './AdminChatManagement'
 import { AdminReports } from './AdminReports'
 import { useBubble } from './bubbleStore'
 import { ChatPanel } from './ChatPanel'
+import { MyWarningsDialog } from './MyWarningsDialog'
 import { ReportDialog, type ReportTarget } from './ReportDialog'
+import { useTyping } from './typingStore'
 import { useLocalChat } from './useLocalChat'
 import { WarningBanner } from './WarningBanner'
 
@@ -75,6 +77,7 @@ function SignedInChat() {
     state.status === 'connected' ? state.connectionId : 0,
   )
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null)
+  const [warningsOpen, setWarningsOpen] = useState(false)
   const [chatOpen, setChatOpen] = useState(true)
   const [focusRequest, setFocusRequest] = useState(0)
 
@@ -104,6 +107,12 @@ function SignedInChat() {
     <>
       <WarningBanner />
       <p>
+        <button type="button" onClick={() => setWarningsOpen(true)}>
+          받은 경고 보기
+        </button>{' '}
+        배너에서 [확인]을 누른 경고도 여기서 다시 볼 수 있다 (섬 화면에서는 [더보기]에서 연다).
+      </p>
+      <p>
         섬 번호: {islandId ?? '받는 중'} · 연결: {status}
       </p>
       <h2>머리 위 말풍선 (3D 아바타 대신)</h2>
@@ -125,7 +134,8 @@ function SignedInChat() {
         <button type="button" onClick={() => islandId !== null && standAtCenter(islandId)}>
           자리 다시 보내기 (0, 0)
         </button>{' '}
-        채팅창에서 [전체]를 눌러 [근처]로 바꾸고 보내면 위에 4초 동안 뜬다.
+        채팅창에서 [전체]를 눌러 [근처]로 바꾸고 보내면 위에 4초 동안 뜬다. 입력칸에 글을 쓰는
+        동안에는 "• • •"가 뜬다 (나와, 같은 화면을 연 가까운 사람에게).
       </p>
       <p>
         <button
@@ -155,6 +165,7 @@ function SignedInChat() {
           <AdminChatManagement />
         </>
       )}
+      <MyWarningsDialog open={warningsOpen} onClose={() => setWarningsOpen(false)} />
       {reportTarget !== null && (
         <ReportDialog target={reportTarget} onClose={() => setReportTarget(null)} />
       )}
@@ -162,7 +173,10 @@ function SignedInChat() {
   )
 }
 
-/** 3D에서는 아바타가 이렇게 쓴다: 글이 있을 때만 말풍선을 그린다. 나 자신은 신고할 수 없어 버튼이 없다. */
+/**
+ * 3D에서는 아바타가 이렇게 쓴다: 글이 있을 때만 말풍선을 그리고, 말풍선이 없고 쓰는 중이면 "• • •"를 그린다 (진짜 말풍선이 먼저).
+ * 나 자신은 신고할 수 없어 버튼이 없다.
+ */
 function BubbleRow({
   userId,
   nickname,
@@ -173,11 +187,16 @@ function BubbleRow({
   onReport: (() => void) | null
 }) {
   const text = useBubble(userId)
+  const typing = useTyping(userId)
   return (
     <li>
       {nickname}:{' '}
       {text === null ? (
-        <span style={{ color: '#7b8794' }}>(말풍선 없음)</span>
+        typing ? (
+          <strong>• • • (쓰는 중)</strong>
+        ) : (
+          <span style={{ color: '#7b8794' }}>(말풍선 없음)</span>
+        )
       ) : (
         <strong>{text}</strong>
       )}{' '}

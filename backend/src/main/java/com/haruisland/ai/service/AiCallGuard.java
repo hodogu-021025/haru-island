@@ -10,6 +10,8 @@ import com.haruisland.common.error.CommonErrorCode;
 import com.haruisland.common.ratelimit.RateLimitProperties;
 import com.haruisland.common.ratelimit.RateLimiter;
 import com.haruisland.island.IslandFacade;
+import java.time.Duration;
+import java.util.StringJoiner;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -33,11 +35,6 @@ public class AiCallGuard {
 
     static final String RATE_LIMIT_PER_DAY = "ai-day";
 
-    /**
-     * 1분 제한에 걸렸을 때 문구. 공통 문구("잠시 후 다시 시도해 주세요")를 그대로 써도 되지만, 하루 제한과 구분되게 기다릴 시간을 알려 준다.
-     */
-    static final String PER_MINUTE_MESSAGE = "AI 섬지기에게 너무 자주 물어봤어요. 1분 뒤에 다시 해 주세요.";
-
     private final IslandFacade islandFacade;
     private final RateLimiter rateLimiter;
     private final RateLimitProperties rateLimits;
@@ -58,7 +55,8 @@ public class AiCallGuard {
         try {
             rateLimiter.checkUser(RATE_LIMIT_PER_MINUTE, userId, rateLimits.aiPerMinute());
         } catch (BusinessException e) {
-            throw rateLimited(islandId, userId, kind, startedAt, e, "사용자별 1분 제한", PER_MINUTE_MESSAGE);
+            String window = koreanDuration(rateLimits.aiPerMinute().window());
+            throw rateLimited(islandId, userId, kind, startedAt, e, "사용자별 " + window + " 제한", perMinuteMessage(window));
         }
         try {
             rateLimiter.checkUserDaily(RATE_LIMIT_PER_DAY, userId, rateLimits.aiPerDay());
@@ -126,6 +124,29 @@ public class AiCallGuard {
             return cause;
         }
         return new BusinessException(CommonErrorCode.TOO_MANY_REQUESTS, userMessage);
+    }
+
+    /**
+     * 짧은 제한(설정 {@code ai-per-minute})에 걸렸을 때 문구. 공통 문구("잠시 후 다시 시도해 주세요")를 그대로 써도 되지만, 하루 제한과 구분되게
+     * 기다릴 시간을 알려 준다. 시간은 설정의 {@code window}를 읽어서, 설정을 바꿔도 문구가 실제 동작과 맞는다.
+     */
+    private static String perMinuteMessage(String window) {
+        return "AI 섬지기에게 너무 자주 물어봤어요. " + window + " 뒤에 다시 해 주세요.";
+    }
+
+    /** {@code 1m} → "1분", {@code 90s} → "1분 30초", {@code 1h} → "1시간". 1초보다 짧은 부분은 버린다 (설정은 초 단위 이상으로 쓴다). */
+    static String koreanDuration(Duration duration) {
+        StringJoiner parts = new StringJoiner(" ");
+        if (duration.toHours() > 0) {
+            parts.add(duration.toHours() + "시간");
+        }
+        if (duration.toMinutesPart() > 0) {
+            parts.add(duration.toMinutesPart() + "분");
+        }
+        if (duration.toSecondsPart() > 0 || parts.length() == 0) {
+            parts.add(duration.toSecondsPart() + "초");
+        }
+        return parts.toString();
     }
 
     private String perDayMessage() {

@@ -91,6 +91,8 @@ public class WarningService {
      * 내가 받은 경고, 최근 것부터 (specs/admin.md {@code GET /api/me/warnings}).
      *
      * <p>{@code unconfirmed}면 아직 확인하지 않은 것만 준다. 로그인 후 첫 화면이 배너를 띄울 때 쓴다.
+     *
+     * <p>자동 정지 기준(몇 번에 며칠)도 함께 준다. "받은 경고" 창이 알려 주는 데 쓴다.
      */
     @Transactional(readOnly = true)
     public WarningListResponse myWarnings(Long userId, boolean unconfirmed) {
@@ -98,7 +100,9 @@ public class WarningService {
                 ? warningRepository.findByUserIdAndConfirmedAtIsNullOrderByIdDesc(userId)
                 : warningRepository.findByUserIdOrderByIdDesc(userId);
         return new WarningListResponse(
-                warnings.stream().map(WarningResponse::from).toList());
+                warnings.stream().map(WarningResponse::from).toList(),
+                warningProperties.suspendAfter(),
+                warningProperties.suspendFor().toDays());
     }
 
     /**

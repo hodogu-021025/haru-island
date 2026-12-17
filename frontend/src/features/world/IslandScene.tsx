@@ -65,6 +65,8 @@ export function IslandScene({
 }) {
   preloadModels(look)
   const avatarRef = useRef<Group>(null)
+  // 섬지기 자리. 내 아바타가 섬지기와 겹치지 않게 읽는다.
+  const keeperRef = useRef<Group>(null)
   useKeyboardInput()
   const colors = resolveIslandTheme(theme)
   const [ready, setReady] = useState(false)
@@ -107,6 +109,7 @@ export function IslandScene({
           <NoticeBoard />
           <MyAvatar
             avatarRef={avatarRef}
+            keeperRef={keeperRef}
             character={look.character}
             nickname={nickname}
             myUserId={myUserId}
@@ -123,7 +126,7 @@ export function IslandScene({
         <Sea color={colors.sea} />
         {/* 섬지기 모델은 따로 기다린다. 받는 동안 섬과 아바타가 사라지지 않게 한다. */}
         <Suspense fallback={null}>
-          <IslandKeeper avatarRef={avatarRef} />
+          <IslandKeeper avatarRef={avatarRef} keeperRef={keeperRef} />
         </Suspense>
         <ProximitySensor
           id="calendar"
