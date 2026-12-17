@@ -12,6 +12,8 @@ import { WarningBanner } from './WarningBanner'
 
 /** 섬 입장이 처리된 뒤에 자리를 보내려고 두는 틈. 서버는 받은 순서를 지키지 않아, 입장보다 먼저 닿은 자리는 버려진다. */
 const STAND_DELAY_MS = 500
+/** Enter를 이미 쓰는 곳. 여기서 누른 Enter는 채팅창을 여는 데 쓰지 않는다 (글쓰기, 버튼 누르기, 떠 있는 창). */
+const ENTER_USED_HERE = 'input, textarea, select, button, a, [contenteditable], [aria-modal="true"]'
 
 /**
  * 개발 화면에서는 아바타가 없어 자리를 보내지 않는다. 서버는 자리를 모르는 사람을 "가까이 있는 사람"에서 뺀다
@@ -55,6 +57,8 @@ export function DevPage() {
  * 입장 뒤에는 자리도 한 번 보낸다 (standAtCenter).
  *
  * 메시지 신고는 채팅창 안에 있다. 사용자 신고는 3D에 붙일 곳이 정해지기 전이라 섬 멤버 줄의 버튼으로 열어 본다.
+ *
+ * 채팅창을 Enter로 여닫는 것도 섬 화면 대신 여기서 해 본다 (ChatPanel의 focusRequest · onClose).
  */
 function SignedInChat() {
   useRealtimeConnection()
@@ -71,6 +75,8 @@ function SignedInChat() {
     state.status === 'connected' ? state.connectionId : 0,
   )
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null)
+  const [chatOpen, setChatOpen] = useState(true)
+  const [focusRequest, setFocusRequest] = useState(0)
 
   useEffect(() => {
     if (islandId === null || connectionId === 0) return
@@ -78,6 +84,21 @@ function SignedInChat() {
     const timer = window.setTimeout(() => standAtCenter(islandId), STAND_DELAY_MS)
     return () => window.clearTimeout(timer)
   }, [islandId, connectionId])
+
+  // 글을 쓰는 중이 아닐 때 Enter를 누르면 채팅창을 펴고 입력칸에 초점을 준다.
+  // 빈 칸의 Enter로 접을 때 그 Enter가 여기까지 올라온다. 그때는 초점이 이미 빠져 있어서, 지금 초점이 있는 곳이 아니라
+  // 키를 누른 곳(event.target)을 봐야 접자마자 다시 펴지지 않는다.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || event.repeat || event.isComposing) return
+      if (event.target instanceof Element && event.target.closest(ENTER_USED_HERE) !== null) return
+      event.preventDefault()
+      setChatOpen(true)
+      setFocusRequest((request) => request + 1)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   return (
     <>
@@ -106,7 +127,27 @@ function SignedInChat() {
         </button>{' '}
         채팅창에서 [전체]를 눌러 [근처]로 바꾸고 보내면 위에 4초 동안 뜬다.
       </p>
-      <ChatPanel islandId={islandId} />
+      <p>
+        <button
+          type="button"
+          onClick={() => setChatOpen((open) => !open)}
+          aria-expanded={chatOpen}
+          aria-controls="dev-chat"
+        >
+          채팅창 {chatOpen ? '접기' : '펴기'}
+        </button>{' '}
+        화면의 빈 곳을 누른 뒤 Enter를 누르면 펴지고 입력칸에 초점이 간다. 빈 입력칸에서 Enter를
+        누르면 접힌다. 버튼으로 펴면 초점은 주지 않는다. 입력칸에서 Esc를 누르면 초점만 빠지고 쓰던
+        글은 남는다.
+      </p>
+      <div id="dev-chat" hidden={!chatOpen}>
+        <ChatPanel
+          islandId={islandId}
+          visible={chatOpen}
+          focusRequest={focusRequest}
+          onClose={() => setChatOpen(false)}
+        />
+      </div>
       {me?.role === 'ADMIN' && (
         <>
           <h2>관리자 화면 (관리자 계정에만 보인다)</h2>

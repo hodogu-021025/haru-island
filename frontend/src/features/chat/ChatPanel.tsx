@@ -1,4 +1,11 @@
-import { useEffect, useEffectEvent, useRef, useState, type SubmitEvent } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type SubmitEvent,
+} from 'react'
 import { useMe } from '@/features/auth'
 import { HaruLoader } from '@/shared/ui'
 import { publish, subscribe, useStompStatus } from '@/shared/ws'
@@ -41,6 +48,7 @@ function parseErrorCode(body: unknown): string | null {
 
 /**
  * 섬의 전체 채팅창 (specs/chat.md). 3D 섬 화면에 붙인다: <ChatPanel islandId={지금 섬} className={크기} visible={펼쳤는지} />
+ * 키보드로도 여닫으려면: <ChatPanel ... focusRequest={Enter로 열 때마다 +1} onClose={접기} />
  *
  * - 기록(최근 50개)을 불러오고, 그 뒤로는 실시간으로 받는다 (useChatLive). 둘 다 같은 캐시라 화면은 구분하지 않는다.
  * - 내가 보낸 메시지도 서버가 섬 채널로 돌려준 것을 그린다. 보내자마자 미리 그리지 않는다 (금칙어가 ***로 바뀌어 온다).
@@ -55,6 +63,10 @@ function parseErrorCode(body: unknown): string | null {
  *   전체 채팅과 근접 말풍선은 서버에서 같은 한도를 나눠 쓴다.
  * - 맨 아래를 보고 있을 때만 새 메시지를 따라 내려간다. 위로 올려 읽는 중이면 그대로 둔다.
  * - 입력칸에 쓰는 동안 아바타는 움직이지 않는다 (world의 isTyping이 입력칸의 키를 거른다).
+ * - 키보드로 여닫을 수 있게 두 가지를 받는다 (둘 다 안 주면 하지 않는다). 여닫는 것 자체는 부르는 쪽(섬 화면)이 한다.
+ *   - focusRequest가 바뀌면 입력칸에 초점을 준다. 잠겨 있으면 풀릴 때 준다.
+ *   - 빈 입력칸에서 Enter를 누르면 초점을 빼고 onClose를 부른다. 한글을 조합하는 중이거나 누르고 있어 반복되는 Enter는 뺀다.
+ * - 입력칸에서 Esc를 누르면 초점만 뺀다. 채팅창과 쓰던 글은 그대로 둔다 (쓰던 글이 있어도 바로 걸을 수 있게).
  *
  * @param islandId 지금 들어가 있는 섬. null이면 섬 번호를 받는 중이라 아무것도 부르지 않는다
  */
@@ -62,12 +74,21 @@ export function ChatPanel({
   islandId,
   className,
   visible = true,
+  focusRequest,
+  onClose,
 }: {
   islandId: number | null
   /** 크기를 정하는 쪽(섬 화면)이 주는 클래스. 주면 기본 크기(360×320) 대신 그 클래스의 크기를 쓴다 */
   className?: string
   /** 부르는 쪽이 채팅창을 숨겨 두었으면(접음) false. 다시 보일 때 맨 아래로 내린다 */
   visible?: boolean
+  /**
+   * 값이 바뀔 때마다 입력칸에 초점을 준다 (처음 그릴 때는 주지 않는다). 키보드(Enter)로 채팅창을 열 때만 바꾼다.
+   * 버튼으로 열 때는 그대로 두어, 휴대폰에서 자판이 올라와 화면을 가리지 않게 한다
+   */
+  focusRequest?: number
+  /** 빈 입력칸에서 Enter를 누르면 부른다 (채팅창을 접어 달라는 뜻). 안 주면 빈 칸의 Enter는 아무 일도 하지 않는다 */
+  onClose?: () => void
 }) {
   const myUserId = useMe().data?.id ?? null
   const messages = useChatMessages(islandId)
@@ -142,6 +163,22 @@ export function ChatPanel({
     wasLockedRef.current = locked
   }, [locked])
 
+  // 부르는 쪽이 키보드로 채팅창을 열면 focusRequest가 바뀐다. 그때 입력칸에 초점을 준다.
+  // 잠겨 있으면 입력칸이 꺼져 있어 초점을 줄 수 없다. 쓰려던 것이므로 풀릴 때 돌려주게 표시해 둔다 (그사이 걸으면 위에서 지운다).
+  const focusInput = useEffectEvent(() => {
+    if (locked) {
+      refocusOnUnlockRef.current = true
+      return
+    }
+    inputRef.current?.focus()
+  })
+  const lastFocusRequestRef = useRef(focusRequest)
+  useEffect(() => {
+    if (focusRequest === lastFocusRequestRef.current) return
+    lastFocusRequestRef.current = focusRequest
+    focusInput()
+  }, [focusRequest])
+
   // 화면이 사라지면 잠금 풀기 예약도 지운다.
   useEffect(
     () => () => {
@@ -209,6 +246,26 @@ export function ChatPanel({
     setDraft('')
   }
 
+  // 입력칸에서 나가는 두 가지 키. 초점이 입력칸에 남으면 섬 화면이 방향키를 글쓰기로 보고 걷지 않는다 (world의 isTyping).
+  // - Esc: 초점만 뺀다. 채팅창과 쓰던 글은 그대로 둔다.
+  // - 빈 칸의 Enter: 초점을 빼고 채팅창을 접어 달라고 알린다.
+  //   빈 칸이면 [보내기]가 꺼져 있어 브라우저가 폼을 보내지 않는다 (onSubmit이 오지 않는다). 그래서 입력칸에서 따로 받는다.
+  const leaveInputByKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape') {
+      event.currentTarget.blur()
+      return
+    }
+    if (onClose === undefined || event.key !== 'Enter') return
+    // 한글을 조합하는 중의 Enter는 글자를 확정하는 것이다.
+    // 누르고 있어서 반복되는 Enter는 방금 보낸 그 Enter다. 닫기로 치면 보내자마자 채팅창이 닫힌다.
+    if (event.nativeEvent.isComposing || event.repeat) return
+    if (draft.trim() !== '') return
+    event.preventDefault()
+    setDraft('')
+    event.currentTarget.blur()
+    onClose()
+  }
+
   const placeholder = locked
     ? '잠시 뒤에 쓸 수 있습니다'
     : !connected
@@ -265,6 +322,7 @@ export function ChatPanel({
           className={styles.input}
           value={draft}
           onChange={(event) => changeDraft(event.target.value)}
+          onKeyDown={leaveInputByKey}
           maxLength={MAX_LENGTH}
           placeholder={placeholder}
           aria-label={mode === 'all' ? '채팅 메시지' : '근접 말풍선'}
