@@ -181,16 +181,19 @@ export function ChatPanel({
   // 잠기면 입력칸이 꺼져 초점을 잃는다. 잠기기 전에 쓰고 있었으면 풀릴 때 돌려준다.
   // 다만 잠긴 동안 키를 누르거나 화면을 눌렀으면(섬에서 걷기 등) 두어서, 걷던 키가 입력칸에 써지지 않게 한다. 걷는 동안에도 초점은
   // 페이지 본문에 있어서 초점만으로는 가릴 수 없다.
+  // 내려가는 길(capture)에서 듣는다: window에 먼저 등록된 다른 리스너보다도 먼저 불린다. 섬 화면이 Enter를 듣고 채팅창을 열면
+  // (focusRequest가 바뀜) 아래 focusInput이 "풀릴 때 초점 주기"를 켜는데, 올라가는 길에서 들으면 섬 화면의 리스너가 먼저 등록돼
+  // 있어 그 Enter가 "켬 → 여기서 지움" 순서가 되고, 풀린 뒤 초점이 가지 않는다. 먼저 지우고 그 뒤에 켜지게 한다.
   useEffect(() => {
     if (!locked) return
     const keepFocusWhereItIs = () => {
       refocusOnUnlockRef.current = false
     }
-    window.addEventListener('keydown', keepFocusWhereItIs)
-    window.addEventListener('pointerdown', keepFocusWhereItIs)
+    window.addEventListener('keydown', keepFocusWhereItIs, { capture: true })
+    window.addEventListener('pointerdown', keepFocusWhereItIs, { capture: true })
     return () => {
-      window.removeEventListener('keydown', keepFocusWhereItIs)
-      window.removeEventListener('pointerdown', keepFocusWhereItIs)
+      window.removeEventListener('keydown', keepFocusWhereItIs, { capture: true })
+      window.removeEventListener('pointerdown', keepFocusWhereItIs, { capture: true })
     }
   }, [locked])
 
