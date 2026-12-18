@@ -3,6 +3,7 @@ import {
   acceptInvite,
   acceptInviteLink,
   applyIslandTheme,
+  blockInvite,
   cancelInvite,
   createInviteLink,
   declineInvite,
@@ -90,6 +91,7 @@ export const useCancelInvite = () =>
   )
 export const useAcceptInvite = () => useIslandMutation(acceptInvite)
 export const useDeclineInvite = () => useIslandMutation(declineInvite)
+export const useBlockInvite = () => useIslandMutation(blockInvite)
 export const useCreateInviteLink = () => useIslandMutation(createInviteLink)
 export const useRevokeInviteLink = () => useIslandMutation(revokeInviteLink)
 export const useAcceptInviteLink = () => useIslandMutation(acceptInviteLink)
