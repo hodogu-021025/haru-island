@@ -17,6 +17,7 @@ import com.haruisland.island.dto.ReceivedInviteListResponse;
 import com.haruisland.island.dto.ReceivedInviteResponse;
 import com.haruisland.island.dto.SentInviteListResponse;
 import com.haruisland.island.dto.SentInviteResponse;
+import com.haruisland.island.repository.InviteBlockStore;
 import com.haruisland.island.repository.InviteRef;
 import com.haruisland.island.repository.InviteWithUser;
 import com.haruisland.island.repository.IslandInviteLinkRepository;
@@ -38,7 +39,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 닉네임 초대: 보내기, 보낸 목록, 취소, 받은 목록, 수락, 거절 (specs/island.md "초대 흐름").
+ * 닉네임 초대: 보내기, 보낸 목록, 취소, 받은 목록, 수락, 거절, 차단 (specs/island.md "초대 흐름", "초대 차단").
  *
  * <p>보내기·수락은 섬 행을 먼저, 이어서 관련된 두 사람의 회원 행을 id 순서대로 잠근 뒤 검사하고 저장한다 ("동시 처리"). 그래서 5명인 섬에 두
  * 사람이 동시에 수락해도 한 명만 들어가고, 한 사람이 동시에 두 섬에 들어갈 수 없다.
@@ -61,6 +62,7 @@ public class IslandInviteService {
     private final ShopFacade shopFacade;
     private final RateLimiter rateLimiter;
     private final RateLimitProperties rateLimits;
+    private final InviteBlockStore blockStore;
 
     // ---------------------------------------------------------------- 보내는 쪽 (섬장)
 
@@ -68,7 +70,8 @@ public class IslandInviteService {
      * 닉네임으로 초대한다. 같은 사람에게 이미 유효한 초대를 보냈으면 그 초대를 그대로 돌려준다.
      *
      * <p>검사: 섬장인지(403 NOT_ISLAND_OWNER), 닉네임의 회원이 있는지(404 USER_NOT_FOUND), 내가 다른 섬에 속하지 않았는지(409
-     * INVITE_NOT_ALLOWED), 섬 인원이 6명 미만인지(409 ISLAND_FULL), 받는 사람이 "혼자" 상태인지(409 INVITEE_UNAVAILABLE).
+     * INVITE_NOT_ALLOWED), 섬 인원이 6명 미만인지(409 ISLAND_FULL), 받는 사람이 "혼자" 상태이고 이 섬의 초대를 차단하지 않았는지(409
+     * INVITEE_UNAVAILABLE. 차단당한 것을 알리지 않으려고 "혼자"가 아닐 때와 같은 답을 준다).
      *
      * <p>새 초대를 만들 때만 사용자당 1분에 10회로 센다(넘으면 429 TOO_MANY_REQUESTS, specs/rate-limit.md). 받는 사람에게 알림이
      * 가는 것은 새 초대뿐이라 알림이 쏟아지는 것을 막는다. 404·409와 이미 보낸 초대를 돌려줄 때는 세지 않는다 (ReportService와 같은 이유).
@@ -87,6 +90,9 @@ public class IslandInviteService {
         }
         if (invitee.getId().equals(userId) || !rules.canJoinAnotherIsland(invitee.getId())) {
             // 나 자신, 이미 이 섬의 섬원(다른 섬 소속으로 걸림), 내 섬에 섬원이 있는 사람 모두 여기서 걸린다.
+            throw new BusinessException(IslandErrorCode.INVITEE_UNAVAILABLE);
+        }
+        if (blockStore.isBlocked(islandId, invitee.getId())) {
             throw new BusinessException(IslandErrorCode.INVITEE_UNAVAILABLE);
         }
 
@@ -201,7 +207,23 @@ public class IslandInviteService {
     /** 초대를 거절한다. 이미 처리됐거나 만료된 초대면 410 INVITE_EXPIRED. */
     @Transactional
     public void decline(Long inviteId, Long userId) {
-        findMyInvite(inviteId, userId);
+        declineMine(inviteId, userId);
+    }
+
+    /**
+     * 초대를 거절하고, 그 섬의 닉네임 초대를 {@link InviteBlockStore#DURATION} 동안 받지 않는다. 검사와 오류는 거절과 같다.
+     *
+     * <p>초대 링크는 받는 사람이 직접 여는 것이라 막지 않는다. 차단은 커밋 전에 쓰지만, 커밋이 실패해도 초대만 남고 차단은 해가 없다.
+     */
+    @Transactional
+    public void block(Long inviteId, Long userId) {
+        InviteRef ref = declineMine(inviteId, userId);
+        blockStore.block(ref.islandId(), userId);
+    }
+
+    /** 내가 받은 초대를 거절하고, 그 초대를 돌려준다. */
+    private InviteRef declineMine(Long inviteId, Long userId) {
+        InviteRef ref = findMyInvite(inviteId, userId);
         IslandInvite invite = inviteRepository
                 .findByIdForUpdate(inviteId)
                 .orElseThrow(() -> new BusinessException(IslandErrorCode.INVITE_EXPIRED));
@@ -210,6 +232,7 @@ public class IslandInviteService {
             throw new BusinessException(IslandErrorCode.INVITE_EXPIRED);
         }
         invite.decline();
+        return ref;
     }
 
     // ---------------------------------------------------------------- 내부
