@@ -104,7 +104,8 @@ export const NOTICE_BOARD_SENSOR = {
 
 /**
  * AI 섬지기의 산책 경로 (specs/ai.md "섬지기 NPC"). 게시판 왼쪽(화면 왼쪽, -x)을 도는 고리이고, 마지막 점에서 첫 점으로 돌아온다.
- * 나무·꽃·풀과 처음 서는 자리(SPAWN_POINTS)에서 1m 넘게 떨어지게 찍었다. 섬지기는 충돌이 없어 아바타와 겹쳐도 지나간다.
+ * 나무·꽃·풀과 처음 서는 자리(SPAWN_POINTS)에서 1m 넘게 떨어지게 찍었다. 섬지기는 아무것에도 막히지 않고, 아바타가 섬지기에게 막히거나
+ * 비켜선다 (avatar/bodies.ts).
  */
 export const KEEPER_PATH: readonly { x: number; z: number }[] = [
   { x: -3, z: -5 },
