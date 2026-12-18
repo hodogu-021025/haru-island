@@ -20,15 +20,22 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.simp.stomp.StompCommand;
+import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.socket.TextMessage;
@@ -54,12 +61,17 @@ class StompConnectTest {
     private static final Instant EXPIRES_AT = Instant.parse("2099-01-01T00:00:00Z");
 
     private static final long TIMEOUT_SECONDS = 5;
+    /** 구독을 여럿 보낼 때 프레임 사이에 쉬는 시간. 구독 수만 셀 때는 등록을 오래 기다리지 않아도 된다. */
+    private static final long SHORT_PAUSE_MS = 30;
 
     @LocalServerPort
     int port;
 
     @MockitoBean
     StompTokenVerifier verifier;
+
+    @Autowired
+    StompAuthChannelInterceptor interceptor;
 
     private final ThreadPoolTaskScheduler clientScheduler = new ThreadPoolTaskScheduler();
     private final WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient());
@@ -226,6 +238,62 @@ class StompConnectTest {
     }
 
     @Test
+    @DisplayName("한 연결의 구독은 30개까지 받고, 31번째는 TOO_MANY_REQUESTS로 끊는다")
+    void rejectsSubscriptionsOverLimit() throws Exception {
+        given(verifier.verify("good-token")).willReturn(new VerifiedToken(new AuthUser(7L, Role.USER), EXPIRES_AT));
+        int limit = StompAuthChannelInterceptor.MAX_SUBSCRIPTIONS_PER_CONNECTION;
+
+        List<String> replies = repliesAfterSendingAll(
+                2,
+                SHORT_PAUSE_MS,
+                Stream.concat(
+                                Stream.of(CONNECT_GOOD),
+                                IntStream.rangeClosed(0, limit).mapToObj(i -> topicSubscribe(i)))
+                        .toArray(String[]::new));
+
+        // 30개까지는 응답이 없고(기본 브로커는 구독에 응답하지 않음), 31번째에서 ERROR가 온다.
+        assertThat(replies.get(0)).startsWith("CONNECTED");
+        assertThat(replies.get(1)).startsWith("ERROR").contains("message:TOO_MANY_REQUESTS");
+    }
+
+    @Test
+    @DisplayName("같은 id로 다시 구독하면 하나로 세고, 구독을 끊으면 그만큼 다시 구독할 수 있다")
+    void countsDistinctSubscriptionsAndFreesOnUnsubscribe() throws Exception {
+        given(verifier.verify("good-token")).willReturn(new VerifiedToken(new AuthUser(7L, Role.USER), EXPIRES_AT));
+        int limit = StompAuthChannelInterceptor.MAX_SUBSCRIPTIONS_PER_CONNECTION;
+
+        // 에러 큐 1 + 주소 (limit - 2)개 = limit - 1. 같은 id로 다시 구독해도 그대로, 하나 끊어 limit - 2, 둘 더해 limit.
+        // 다시 구독·끊기를 세지 않았다면 마지막 구독이 limit을 넘어 ERROR가 온다.
+        List<String> frames = new ArrayList<>();
+        frames.add(CONNECT_GOOD);
+        frames.add("SUBSCRIBE\nid:errors\ndestination:/user/queue/errors\n\n\0");
+        IntStream.range(0, limit - 2).mapToObj(i -> topicSubscribe(i)).forEach(frames::add);
+        frames.add(topicSubscribe(0));
+        frames.add("UNSUBSCRIBE\nid:sub-1\n\n\0");
+        frames.add(topicSubscribe(limit - 2));
+        frames.add(topicSubscribe(limit - 1));
+        frames.add("SEND\ndestination:/app/island/0/enter\n\n\0");
+
+        List<String> replies = repliesAfterSendingAll(2, SHORT_PAUSE_MS, frames.toArray(String[]::new));
+
+        assertThat(replies.get(0)).startsWith("CONNECTED");
+        assertThat(replies.get(1)).startsWith("MESSAGE").contains("NOT_ISLAND_MEMBER");
+    }
+
+    @Test
+    @DisplayName("연결이 끝나면(DISCONNECT) 그 연결의 구독 수를 잊는다")
+    void forgetsSubscriptionsOfClosedConnection() {
+        String sessionId = "subscription-count-test";
+
+        interceptor.preSend(frame(StompCommand.SUBSCRIBE, sessionId, "sub-0", "/topic/test/forget"), null);
+        assertThat(interceptor.tracks(sessionId)).isTrue();
+
+        // 연결이 끊기면 Spring이 DISCONNECT를 만들어 같은 길로 넘긴다.
+        interceptor.preSend(frame(StompCommand.DISCONNECT, sessionId, null, null), null);
+        assertThat(interceptor.tracks(sessionId)).isFalse();
+    }
+
+    @Test
     @DisplayName("연결(CONNECT)하지 않고 구독하거나 보내면 거부한다")
     void rejectsFramesBeforeConnect() throws Exception {
         // 지금은 Spring이 먼저 막아서 사유가 INTERNAL_ERROR다. Spring이 막지 않게 바뀌어도 인터셉터가 TOKEN_INVALID로 막는다.
@@ -346,12 +414,18 @@ class StompConnectTest {
         }
     }
 
+    /** {@link #repliesAfterSendingAll(int, long, String...)}을 프레임 사이 300ms로. */
+    private List<String> repliesAfterSendingAll(int count, String... frames) throws Exception {
+        return repliesAfterSendingAll(count, 300, frames);
+    }
+
     /**
      * 프레임을 기다리지 않고 모두 보낸 뒤 서버가 돌려준 프레임을 {@code count}개 모은다. 응답이 없는 프레임(구독)이 섞였을 때 쓴다.
      *
-     * <p>서버는 받은 프레임을 스레드 풀에서 처리해서 순서가 보장되지 않는다. 구독이 등록될 시간을 주려고 프레임 사이에 잠깐 쉰다.
+     * <p>서버는 받은 프레임을 스레드 풀에서 처리해서 순서가 보장되지 않는다. 구독이 등록될 시간을 주려고 프레임 사이에 {@code pauseMillis}만큼
+     * 쉰다. CONNECTED 뒤에는 늘 300ms를 쉰다 ({@link #repliesTo}의 ERROR 유실 설명).
      */
-    private List<String> repliesAfterSendingAll(int count, String... frames) throws Exception {
+    private List<String> repliesAfterSendingAll(int count, long pauseMillis, String... frames) throws Exception {
         BlockingQueue<String> replies = new LinkedBlockingQueue<>();
         WebSocketHttpHeaders handshakeHeaders = new WebSocketHttpHeaders();
         handshakeHeaders.setOrigin(ALLOWED_ORIGIN);
@@ -371,7 +445,7 @@ class StompConnectTest {
         try {
             for (String frame : frames) {
                 session.sendMessage(new TextMessage(frame));
-                Thread.sleep(300);
+                Thread.sleep(frame.startsWith("CONNECT") ? 300 : pauseMillis);
             }
             List<String> collected = new ArrayList<>();
             for (int i = 0; i < count; i++) {
@@ -382,6 +456,27 @@ class StompConnectTest {
         } finally {
             session.close();
         }
+    }
+
+    /** id {@code sub-{i}}로 {@code /topic/test/s{i}}를 구독하는 프레임. */
+    private static String topicSubscribe(int i) {
+        return "SUBSCRIBE\nid:sub-" + i + "\ndestination:/topic/test/s" + i + "\n\n\0";
+    }
+
+    /** 인터셉터에 바로 넘길, 로그인한 연결의 프레임. */
+    private static Message<byte[]> frame(
+            StompCommand command, String sessionId, String subscriptionId, String destination) {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(command);
+        accessor.setSessionId(sessionId);
+        accessor.setUser(new StompPrincipal(new AuthUser(7L, Role.USER), EXPIRES_AT));
+        if (subscriptionId != null) {
+            accessor.setSubscriptionId(subscriptionId);
+        }
+        if (destination != null) {
+            accessor.setDestination(destination);
+        }
+        accessor.setLeaveMutable(true);
+        return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
     }
 
     /** STOMP 클라이언트를 거치지 않고 프레임을 그대로 보낸 뒤, 서버가 처음 돌려준 프레임을 읽는다. */
