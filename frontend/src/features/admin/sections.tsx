@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import { AdminChatManagement, AdminReports } from '@/features/chat'
 import { AdminActions } from './AdminActions'
 import { AdminAiUsage } from './AdminAiUsage'
 import { AdminDashboard } from './AdminDashboard'
@@ -6,7 +7,6 @@ import { AdminInquiries } from './AdminInquiries'
 import { AdminMembers } from './AdminMembers'
 import { AdminNotices } from './AdminNotices'
 import { AdminPayments } from './AdminPayments'
-import { SectionPlaceholder } from './SectionPlaceholder'
 
 /**
  * 관리자 메뉴 목록 (specs/admin.md의 기능과 우선순위).
@@ -23,10 +23,6 @@ export type AdminSection = {
   owner: string
   priority: 1 | 2 | 3
   element: ReactElement
-}
-
-function placeholder(label: string, owner: string, description: string) {
-  return <SectionPlaceholder title={label} owner={owner} description={description} />
 }
 
 export const adminSections: AdminSection[] = [
@@ -60,11 +56,7 @@ export const adminSections: AdminSection[] = [
     group: '신고·채팅',
     owner: 'weenybeeny03',
     priority: 1,
-    element: placeholder(
-      '신고',
-      'weenybeeny03',
-      '신고 목록(미처리 먼저), 기각·경고·정지 처리, 복사된 원문 확인',
-    ),
+    element: <AdminReports />,
   },
   {
     key: 'chat',
@@ -72,7 +64,7 @@ export const adminSections: AdminSection[] = [
     group: '신고·채팅',
     owner: 'weenybeeny03',
     priority: 2,
-    element: placeholder('채팅 관리', 'weenybeeny03', '메시지 가리기, 금칙어 등록·삭제'),
+    element: <AdminChatManagement />,
   },
   {
     key: 'inquiries',
