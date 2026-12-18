@@ -21,6 +21,7 @@
   background: white;
   box-shadow: 0 16px 48px #17375912;
   text-align: center;
+  word-break: keep-all;
   overflow-wrap: anywhere;
 }
 

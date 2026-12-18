@@ -9,6 +9,10 @@ import styles from './ChargeResultPage.module.css'
 const number = new Intl.NumberFormat('ko-KR')
 
 const notices = {
+  amountMismatch: [
+    '결제 금액이 주문 정보와 일치하지 않아요',
+    '상점의 결제 내역에서 실제 결제 금액을 확인해 주세요.',
+  ],
   FAILED: ['결제가 승인되지 않았어요', '조개가 충전되지 않았어요.'],
   CANCELED: ['환불이 완료됐어요', '상점의 결제 내역에서 환불 내역을 확인할 수 있어요.'],
   REFUNDING: ['환불을 확인하고 있어요', '잠시 후 상점의 결제 내역을 확인해 주세요.'],
@@ -95,7 +99,8 @@ function ChargeConfirmation({
         const payments = await shopApi.listPayments().catch(() => {
           throw cause
         })
-        const order = payments.find((entry) => entry.orderId === orderId && entry.amount === amount)
+        const order = payments.find((entry) => entry.orderId === orderId)
+        if (order && order.amount !== amount) return { status: 'amountMismatch' } as const
         switch (order?.status) {
           case 'DONE':
             return { status: 'charged', currencyAmount: order.currencyAmount } as const
@@ -152,7 +157,10 @@ function ChargeConfirmation({
   if (data && data.status !== 'charged') {
     const [title, message] = notices[data.status]
     return (
-      <ChargeResult title={title} tone={data.status === 'FAILED' ? 'error' : 'neutral'}>
+      <ChargeResult
+        title={title}
+        tone={data.status === 'FAILED' || data.status === 'amountMismatch' ? 'error' : 'neutral'}
+      >
         <p role="status">{data.status === 'FAILED' && data.reason ? data.reason : message}</p>
       </ChargeResult>
     )
