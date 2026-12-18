@@ -4,6 +4,7 @@
 #
 #   bash deploy.sh <커밋 SHA>
 #
+#   0. .env에 꼭 있어야 하는 값이 모두 있는지 본다. 하나라도 없으면 서버를 바꾸지 않고 멈춘다
 #   1. 지금 떠 있는 버전(.env의 APP_IMAGE_TAG)을 기억해 둔다
 #   2. 그 커밋의 docker-compose.prod.yml을 받고, APP_IMAGE_TAG를 새 SHA로 바꿔 app만 다시 올린다 (redis는 그대로)
 #   3. 5초마다, 최대 90초 동안 /actuator/health가 UP인지 본다
@@ -75,8 +76,23 @@ start_new_version() {
 cd "$APP_DIR" || die "$APP_DIR 폴더가 없습니다 (deploy/README.md의 서버 준비)"
 [[ -f .env ]] || die "$APP_DIR/.env가 없습니다 (deploy/.env.example을 보고 만듭니다)"
 
+# 꼭 있어야 하는 값 (deploy/.env.example의 "꼭 있어야 하는 값"). 하나라도 빠지거나 비어 있으면 서버를 바꾸기 전에 멈춘다.
+# 앞 버전도 같은 .env를 읽어서, 빠진 채로 바꾸면 되돌려도 뜨지 않는다. 지금 떠 있는 컨테이너는 만들 때 읽은 값을 들고 있어서
+# .env가 망가져도 계속 돌다가 배포로 새로 만들 때 처음 드러난다 (2026-12-17 배포: DB_PASSWORD 줄 맨 앞 글자가 지워져 17분 내려감).
+# 이 출력은 공개되므로 값은 찍지 않고 이름만 찍는다.
+REQUIRED_KEYS=(DB_URL DB_USERNAME DB_PASSWORD JWT_SECRET APP_ALLOWED_ORIGINS APP_FRONT_BASE_URL ORIGIN_SECRET)
+missing=()
+for key in "${REQUIRED_KEYS[@]}"; do
+  [[ -n "$(env_value "$key")" ]] || missing+=("$key")
+done
+((${#missing[@]} == 0)) ||
+  die ".env에 꼭 있어야 하는 값이 없거나 비어 있습니다: ${missing[*]} (서버는 바꾸지 않았습니다. 지금 버전이 그대로 떠 있습니다)"
+# GEMINI_API_KEY는 없어도 되지만, "GEMINI_API_KEY=" 처럼 이름만 있고 값이 비면 서버가 뜨지 않는다 (deploy/.env.example).
+if grep -q '^GEMINI_API_KEY=' .env && [[ -z "$(env_value GEMINI_API_KEY)" ]]; then
+  die ".env의 GEMINI_API_KEY가 비어 있습니다. 값을 넣거나 줄을 #으로 막아 주세요 (서버는 바꾸지 않았습니다)"
+fi
+
 ORIGIN_SECRET="$(env_value ORIGIN_SECRET)"
-[[ -n "$ORIGIN_SECRET" ]] || die ".env에 ORIGIN_SECRET이 없습니다"
 APP_PORT="$(env_value APP_PORT)"
 APP_PORT="${APP_PORT:-80}"
 PREV_TAG="$(env_value APP_IMAGE_TAG)"
