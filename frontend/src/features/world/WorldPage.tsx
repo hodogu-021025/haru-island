@@ -209,6 +209,10 @@ export function WorldPage() {
     enterSensor('meeting')
     return () => leaveSensor('meeting')
   }, [meeting.joined])
+  // 회의 화면은 회의 탁자 곁에 있는 동안에만 띄운다. 창이 떠 있으면 아바타가 멈춰 있어 스스로 떠날 수는 없지만, 섬에서 빠지거나
+  // (나감·내보내짐) 섬이 바뀌면 탁자를 떠나게 된다. 그때 닫지 않으면 다른 섬 화면 위에 앞 섬의 회의가 남는다.
+  // 효과가 아니라 그리는 중에 바로잡는다 (앞 렌더의 값에 맞춰 상태를 고치는 React의 방식): 닫힌 창을 한 번 그렸다 지우지 않는다.
+  if (openWindow?.kind === 'meeting' && !meeting.joined) setOpenWindow(null)
   // 회의 화면은 섬과 내 정보(누가 나인지)를 받은 뒤에 열 수 있다.
   const canMeet = island.islandId !== null && me !== undefined
   // 센서마다 할 수 있는 것. 텐트 같은 센서를 붙이면 여기에 한 줄씩 더한다.
