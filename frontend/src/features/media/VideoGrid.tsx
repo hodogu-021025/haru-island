@@ -35,8 +35,8 @@ export function VideoGrid({ nameOf, showMine = true }: Props) {
   )
 }
 
-/** 트랙을 <video>에 붙인다. 화면에서 사라지면 떼어서, 보이지 않는 영상을 계속 받지 않게 한다 (adaptiveStream). */
-function VideoView({ track }: { track: VideoTrack }) {
+/** 트랙을 <video>에 붙인다. 화면에서 사라지면 떼어서, 보이지 않는 영상을 계속 받지 않게 한다 (adaptiveStream). MemberVideo도 쓴다. */
+export function VideoView({ track }: { track: VideoTrack }) {
   const ref = useRef<HTMLVideoElement>(null)
   useEffect(() => {
     const element = ref.current

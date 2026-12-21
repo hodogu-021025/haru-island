@@ -8,10 +8,19 @@ import { dampAngle, facingAngle, frameDelta, stepPosition } from '../movement'
 import type { SpawnPlan } from '../spawn'
 import { useRemoteStore } from '../sync/remoteStore'
 import { reportMyPose, resendMyPose } from '../sync/reportMyPose'
-import { AVATAR_RADIUS, canStandAt, isOnGround, KEEPER_RADIUS } from '../terrain/islandLayout'
+import {
+  AVATAR_RADIUS,
+  canStandAt,
+  DEFAULT_START,
+  isOnGround,
+  KEEPER_RADIUS,
+} from '../terrain/islandLayout'
 import { type Body, clearOfBodies, pushOutOf } from './bodies'
 import { headTopOf } from './headTop'
+import { AvatarVideo } from './AvatarVideo'
+import { PRESENTER_VIDEO_HEIGHT, useMeetingVideoRole } from './meetingVideo'
 import { Nameplate } from './Nameplate'
+import { takePlacement } from './placement'
 import { SpeechBubble } from './SpeechBubble'
 import { useCharacter } from './useCharacter'
 
@@ -22,8 +31,8 @@ const TURN_SMOOTHING = 14
 const MOVED_EPSILON = 0.0001
 
 /**
- * 같은 섬 다른 사람들의 몸. 서버에서 받은 마지막 좌표를 쓴다. 들어와서 아직 좌표가 오지 않은 사람(seq -1)은 섬 가운데에 임시로
- * 그려지는 것이라 막지 않는다.
+ * 같은 섬 다른 사람들의 몸. 서버에서 받은 마지막 좌표를 쓴다. 들어와서 아직 좌표가 오지 않은 사람(seq -1)은 어디 있는지 몰라
+ * 그리지 않으므로(RemoteAvatars) 막지도 않는다.
  */
 /** 섬지기가 한 프레임 사이 걸어간 방향 (길이 1). 거의 안 움직였으면 null. */
 function keeperHeading(
@@ -60,8 +69,8 @@ function remoteBodies(): Body[] {
  *
  * 섬에 들어오면(spawn.key가 바뀌면) 그 섬에서 내 자리(spawn)로 옮긴다. 같은 섬에서는 다시 옮기지 않는다 (멤버 목록을 다시 받아도
  * 걷던 자리 그대로). 옮긴 자리는 멈춰 있어도 한 번 보내서 다른 사람 화면에도 그 자리에 보인다.
- * 자리를 정하기 전(멤버 목록이나 내 정보를 받는 중)에는 좌표를 보내지 않는다. 보내면 다른 사람 화면에서 서 있던 자리(처음엔 가운데)에 잠깐
- * 나타났다가 자리로 미끄러진다. 옮기기는 매 프레임 처리 안에서, 보내기 바로 앞에 한다 (effect에서 하면 그 사이 한 프레임이 먼저 보냄).
+ * 자리를 정하기 전(멤버 목록이나 내 정보를 받는 중)에는 좌표를 보내지 않는다. 보내면 다른 사람 화면에서 서 있던 자리(처음엔
+ * DEFAULT_START)에 잠깐 나타났다가 자리로 미끄러진다. 옮기기는 매 프레임 처리 안에서, 보내기 바로 앞에 한다 (effect에서 하면 그 사이 한 프레임이 먼저 보냄).
  */
 export function MyAvatar({
   avatarRef,
@@ -85,6 +94,8 @@ export function MyAvatar({
   const character = useDeferredValue(chosen)
   // 마지막으로 처음 자리를 정한 섬. 같은 섬이면 다시 옮기지 않는다.
   const placedKeyRef = useRef<number | null>(null)
+  // 처음 그려질 때 한 번 기본 자리(DEFAULT_START)에 세웠는지.
+  const placedAtDefaultRef = useRef(false)
   // 앞 프레임의 섬지기 자리. 섬지기가 걸어가는 방향을 재서, 앞에 선 내 아바타를 옆으로 비켜서게 한다.
   const keeperBeforeRef = useRef<{ x: number; z: number } | null>(null)
   const { model, play } = useCharacter(character)
@@ -93,12 +104,20 @@ export function MyAvatar({
   const bubble = useBubble(myUserId)
   // 내가 채팅을 쓰는 중인지. 서버가 돌려주지 않아서 채팅창이 바로 켜고 끈다. 말풍선이 떠 있으면 말풍선이 먼저다.
   const typing = useTyping(myUserId)
+  // 회의 구도에서 내 카메라 영상을 띄울 때의 역할. 발표자면 머리 위에 떠서 말풍선을 그 위로 올린다.
+  const videoRole = useMeetingVideoRole(myUserId, true)
 
   // 우선순위 -1: 카메라(0)보다 먼저 움직여서 카메라가 이번 프레임 위치를 따라가게 한다. 같은 우선순위면 먼저 붙은 순서대로 도는데,
   // 아바타는 모델을 받은 뒤에 붙어서 카메라가 한 프레임 전 위치를 쫓게 된다. 음수는 R3F의 자동 렌더를 끄지 않는다.
   useFrame((_, rawDelta) => {
     const avatar = avatarRef.current
     if (!avatar) return
+    // group은 가운데(0, 0)에서 시작하는데 거기에는 회의 탁자가 있다. 처음 자리를 받지 못해도 탁자 안에 서지 않게 기본 자리에 세운다.
+    if (!placedAtDefaultRef.current) {
+      placedAtDefaultRef.current = true
+      avatar.position.x = DEFAULT_START.x
+      avatar.position.z = DEFAULT_START.z
+    }
     // 새 섬이면 자리를 정할 수 있을 때 처음 자리로 옮긴다. 정하기 전에는 아래에서 보내지 않는다.
     const placing = spawn !== null && placedKeyRef.current !== spawn.key
     if (placing && spawn.ready) {
@@ -107,6 +126,14 @@ export function MyAvatar({
         avatar.position.x = spawn.point.x
         avatar.position.z = spawn.point.z
       }
+      resendMyPose()
+    }
+    // 걸어가지 않고 세워 달라는 요청(회의 구도의 방석)이 있으면 그 자리로 옮기고, 멈춰 있어도 한 번 보낸다.
+    const placement = takePlacement()
+    if (placement) {
+      avatar.position.x = placement.x
+      avatar.position.z = placement.z
+      avatar.rotation.y = placement.rotY
       resendMyPose()
     }
     const delta = frameDelta(rawDelta)
@@ -154,7 +181,13 @@ export function MyAvatar({
     <group ref={avatarRef}>
       <primitive object={model} scale={CHARACTER_SCALE} />
       {nickname && <Nameplate nickname={nickname} headTop={headTop} />}
-      <SpeechBubble text={bubble} typing={typing} headTop={headTop} />
+      <AvatarVideo role={videoRole} userId={myUserId} mine headTop={headTop} />
+      <SpeechBubble
+        text={bubble}
+        typing={typing}
+        headTop={headTop}
+        lift={videoRole === 'presenter' ? PRESENTER_VIDEO_HEIGHT : 0}
+      />
     </group>
   )
 }

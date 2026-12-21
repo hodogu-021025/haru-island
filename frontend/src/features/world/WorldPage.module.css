@@ -9,10 +9,12 @@
  *                  둘일 때), 음성·화상(features/media의 마이크·카메라 버튼과 가까운 사람 영상), 실시간 연결 안내, 오류
  *   왼쪽 아래      캐릭터·펫 고르기 (AvatarPicker, 16~216px)
  *   가운데 아래    센서 안내 `[F] …`, 처음 한 번 "화면을 끌어서 움직여요" (bottom 96px). 좁은 화면에서 채팅창이 펼쳐져 있으면
- *                  채팅창 위로 올라간다
+ *                  채팅창 위로 올라간다. 회의 구도에서는 이 자리에 회의 줄(회의 중 · N명, [캘린더], [회의 끝내기])이 뜬다
+ *   오른쪽 위      회의 구도일 때 세로 줄 왼쪽에 캘린더 (features/calendar의 CalendarEmbed, 접을 수 있음)
  *   오른쪽 아래    AI 섬지기 버튼 (같은 동그라미, 52px), 그 바로 위에 섬 채팅창 (features/chat의 ChatPanel, bottom 84px).
  *                  접은 채로 시작하고, [섬 채팅] 버튼이나 걷는 중의 Enter로 펼친다 (빈 입력칸의 Enter로 접음)
- *   아바타 머리 위  이름표(WebGL 글자), 그 위에 근접 말풍선 (drei Html, 말이 있을 때 4초만. 말이 없고 채팅을 쓰는 중이면 "• • •")
+ *   아바타 머리 위  이름표(WebGL 글자), 그 위에 근접 말풍선 (drei Html, 말이 있을 때 4초만. 말이 없고 채팅을 쓰는 중이면 "• • •").
+ *                  회의 구도에서는 이름표 위에 그 사람의 카메라 영상이 뜨고(drei Html), 말풍선은 영상 위로 올라간다
  *   가운데        창(캘린더, 섬 관리, AI 섬지기, 받는 중 안내)
  *   어디든        터치 조이스틱 (누른 자리에 생김)
  *
@@ -36,7 +38,7 @@
 }
 
 /*
- * 왼쪽 위: 받은 경고, 이동 안내, 지금 섬 이름, 음성·화상, 실시간 연결 안내, 오류를 차례로 쌓는다 (둘이 함께 떠도 겹치지 않게).
+ * 왼쪽 위: 받은 경고, 이동 안내, 지금 섬 이름, 회의 안내(회의 구도가 아닐 때), 음성·화상, 실시간 연결 안내, 오류를 차례로 쌓는다 (둘이 함께 떠도 겹치지 않게).
  * 오른쪽은 세로 줄 자리라서 그 폭(16 + 44 + 16px)만큼 비워 둔다.
  */
 .status {
@@ -252,6 +254,80 @@
   white-space: nowrap;
 }
 
+/* 회의 탁자 곁에 있는 동안의 안내. 글자 위의 터치는 장면(조이스틱)으로 지나가게 하고, 버튼만 누를 수 있다. */
+.meeting {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: min(280px, 100%);
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 88%);
+  color: #1f2933;
+  font-size: 14px;
+  pointer-events: none;
+}
+
+.meetingTitle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  font-weight: 600;
+}
+
+.meetingDot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #3d7a52;
+}
+
+.meetingStart {
+  align-self: flex-start;
+  min-height: 32px;
+  margin-top: 6px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background: #3d7a52;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.meetingStart:hover:not(:disabled) {
+  background: #336947;
+}
+
+.meetingStart:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(61 122 82 / 28%);
+}
+
+.meetingStart:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* 이름은 두 줄까지 보여 준다 (6명이 다 모여도 대부분 들어간다). 넘치면 줄임표. */
+.meetingNames {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: #52606d;
+  font-size: 13px;
+  line-height: 1.4;
+  word-break: keep-all;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
 /* 실시간 연결: 다시 연결하는 중 (작게, 누를 것 없음) */
 .realtime {
   margin: 0;
@@ -380,6 +456,136 @@
 @media (width < 900px) {
   .page[data-chat-open='true'] .prompt,
   .page[data-chat-open='true'] .touchHint {
+    bottom: calc(96px + var(--chat-height));
+  }
+}
+
+/*
+ * 회의 줄: 회의 구도일 때 센서 안내 자리(가운데 아래)에 뜬다. 지금 인원과 발표자, [캘린더](펴고 접기), [회의 끝내기].
+ */
+/* 가운데에 두되 너비는 내용만큼: left 50%로 두면 쓸 수 있는 너비가 화면의 반이 되어 버튼이 줄을 바꾼다. */
+.meetingBar {
+  position: absolute;
+  right: 16px;
+  bottom: 96px;
+  left: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 8px 8px 8px 16px;
+  border-radius: 22px;
+  background: rgb(255 255 255 / 94%);
+  box-shadow: 0 2px 10px rgb(15 23 42 / 18%);
+  color: #1f2933;
+  font-size: 14px;
+}
+
+.meetingBarStatus {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 4px 0 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.meetingBarPresenter {
+  max-width: 160px;
+  overflow: hidden;
+  color: #52606d;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+
+.meetingBarButton,
+.meetingBarEnd {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid #d9e2ec;
+  border-radius: 18px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.meetingBarButton[aria-pressed='true'] {
+  border-color: #3d7a52;
+  background: #e7f0e9;
+  color: #2f6142;
+}
+
+.meetingBarEnd {
+  border-color: transparent;
+  background: #b4463c;
+  color: #fff;
+}
+
+.meetingBarEnd:hover {
+  background: #9c3a31;
+}
+
+.meetingBarButton:focus-visible,
+.meetingBarEnd:focus-visible {
+  outline: 2px solid #2f5d9e;
+  outline-offset: 2px;
+}
+
+/*
+ * 회의 구도의 캘린더: 오른쪽 위, 세로 줄(16 + 44 + 16px) 왼쪽. 왼쪽 위 안내들과 겹치지 않게 화면의 절반을 넘지 않는다.
+ * 모양과 색은 features/calendar가 정하고(CalendarEmbed가 이 칸을 가득 채움), 여기서는 자리와 크기, 넘칠 때의 스크롤만 정한다.
+ */
+.meetingCalendar {
+  position: absolute;
+  top: 16px;
+  right: 76px;
+  display: flex;
+  width: min(500px, calc(50% - 46px));
+  height: min(620px, calc(100dvh - 190px));
+  overflow: hidden;
+  border-radius: 16px;
+  box-shadow: 0 6px 24px rgb(15 23 42 / 22%);
+}
+
+.meetingCalendar[hidden] {
+  display: none;
+}
+
+/* 채팅창이 펴져 있으면(오른쪽 아래, bottom 84px) 그 위에서 끝나게 줄인다: 위 16px + 채팅창 아래 84px + 간격 12px = 112px. */
+.page[data-chat-open='true'] .meetingCalendar {
+  height: min(620px, calc(100dvh - 112px - var(--chat-height)));
+}
+
+.meetingCalendarLoading {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  background: rgb(255 253 249 / 96%);
+}
+
+/* 좁은 화면: 캘린더를 펴면 세로 줄 아래로 화면 폭을 다 쓴다 (접은 채로 시작한다, MeetingHud). 회의 줄은 채팅창이 펼쳐져 있으면 그 위로. */
+@media (width < 840px) {
+  .meetingCalendar {
+    top: 72px;
+    right: 76px;
+    left: 16px;
+    width: auto;
+    height: min(560px, calc(100dvh - 250px));
+  }
+
+  /* 위 72px + 채팅창 아래 84px + 간격 12px = 168px. */
+  .page[data-chat-open='true'] .meetingCalendar {
+    height: min(560px, calc(100dvh - 168px - var(--chat-height)));
+  }
+}
+
+@media (width < 900px) {
+  .page[data-chat-open='true'] .meetingBar {
     bottom: calc(96px + var(--chat-height));
   }
 }

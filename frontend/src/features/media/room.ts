@@ -64,6 +64,16 @@ const INITIAL: MediaState = {
 /** 음성·화상 상태. 화면은 읽기만 하고, 바꾸는 것은 이 파일의 함수다. */
 export const useMediaStore = create<MediaState>(() => INITIAL)
 
+/**
+ * 그 사람의 영상을 지금 받고 있는지 ('me'면 내 카메라가 켜져 있는지). MemberVideo가 영상을 그릴지와 같은 기준이다.
+ * 화면이 영상 자리를 만들지 말지 미리 정할 때 쓴다 (회의 구도에서 영상이 있는 아바타에만 붙이기).
+ */
+export function useHasVideo(userId: number | 'me'): boolean {
+  return useMediaStore((s) =>
+    userId === 'me' ? s.myVideo !== null : s.videos.some((video) => video.userId === userId),
+  )
+}
+
 export const UNAVAILABLE_NOTICE = '지금은 음성·화상을 쓸 수 없어요'
 export const CONNECTION_LOST_NOTICE = '섬 연결이 끊겨 음성·화상을 껐어요'
 

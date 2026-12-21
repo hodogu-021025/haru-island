@@ -2,9 +2,11 @@
  * 섬 캘린더 창.
  * 방향: 섬 위에 펼친 종이 다이어리. 따뜻한 흰 바탕, 가는 선, 강조색은 섬의 잔디 초록 하나.
  * 일정 종류(내 일정·섬원 일정·여행)만 옅은 색 띠로 나눈다.
- * 색은 .backdrop 변수로 모아 두고, 창 안의 여행 탭(TripTab)과 하루 기록(DailyRecordPanel)도 같은 변수를 쓴다.
+ * 색은 .backdrop(다른 창에 끼워 넣을 때는 .embed) 변수로 모아 두고, 창 안의 여행 탭(TripTab)과 하루 기록(DailyRecordPanel)도
+ * 같은 변수를 쓴다.
  */
-.backdrop {
+.backdrop,
+.embed {
   --isle-ink: #2b2925;
   --isle-ink-2: #6b665c;
   --isle-ink-3: #9c968a;
@@ -25,7 +27,9 @@
   --isle-radius: 14px;
   --isle-radius-small: 10px;
   --isle-focus: 0 0 0 3px rgb(61 122 82 / 28%);
+}
 
+.backdrop {
   position: fixed;
   inset: 0;
   z-index: 100;
@@ -56,8 +60,37 @@
 }
 
 /* 열 때 창 자체로 옮긴 초점은 테두리를 그리지 않는다 (안의 칸·버튼은 그대로 보인다). */
-.panel:focus {
+.panel:focus,
+.panelEmbedded:focus {
   outline: none;
+}
+
+/*
+ * 다른 화면(회의 구도의 캘린더 칸)에 끼워 넣었을 때: 바탕 없이 부모가 준 자리를 가득 채우고, 넘치면 이 안에서 스크롤한다.
+ * 자리가 창보다 좁으므로 입력 화면은 화면 너비와 상관없이 달력 아래에 둔다.
+ */
+.embed {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.panelEmbedded {
+  composes: panel;
+  width: 100%;
+  max-height: none;
+  border-radius: inherit;
+  box-shadow: none;
+}
+
+.embed .body:has(.side) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.embed .side {
+  padding-left: 0;
+  border-left: none;
 }
 
 .header {
