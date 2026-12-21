@@ -1,7 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useLayoutEffect, useRef, type RefObject } from 'react'
-import { Matrix4, Quaternion, Vector3, type Object3D, type PerspectiveCamera } from 'three'
-import { useMeetingView } from '../meeting'
+import { Matrix4, Quaternion, Vector3, type Camera, type Object3D } from 'three'
+import { useMeetingStore } from '../meetingStore'
 import { damp, frameDelta } from '../movement'
 import { MEETING_TABLE } from '../terrain/islandLayout'
 import { CAMERA_OFFSET } from './cameraOffset'
@@ -13,7 +13,8 @@ const VIEW_SMOOTHING = 3.5
 
 /*
  * 회의 구도 (specs/world.md "회의 구도"): 탁자 남쪽 위에서 탁자를 내려다본다. 화면 위쪽에 발표자(북쪽 방석)가 카메라를 보고 서고,
- * 가운데에 탁자, 아래쪽에 등을 보인 참여자들이 온다. 화면 오른쪽 위에 캘린더가 펴져 있으면 사람들을 왼쪽으로 모은다.
+ * 가운데에 탁자, 아래쪽에 등을 보인 참여자들이 온다. 화면 오른쪽 위에 캘린더가 펴져 있으면 사람들을 그 왼쪽으로 모은다
+ * (얼마나 남는지는 회의 줄이 캘린더의 실제 자리를 재서 알려 준다: MeetingHud, WorldPage.module.css의 .meetingCalendar).
  */
 /**
  * 구도의 가운데. 탁자보다 발표자 쪽(북쪽)을 봐서 사람들이 화면 아래쪽으로 내려온다: 발표자 머리 위의 영상이 왼쪽 위 안내들에
@@ -30,10 +31,13 @@ const MEETING_RIGHT = new Vector3(1, 0, MEETING_DIRECTION.x / -MEETING_DIRECTION
 /** 구도 안에 들어와야 하는 범위의 반 (m, 탁자 가운데 기준). 가로는 방석 6개와 팔, 세로는 발표자 머리 위 영상부터 참여자 발까지. */
 const MEETING_HALF_WIDTH = 2.8
 const MEETING_HALF_HEIGHT = 5
-/** 캘린더가 펴져 있을 때 사람들이 쓸 수 있는 화면 너비의 비율 (왼쪽 58%)과, 그 가운데가 화면 가운데에서 왼쪽으로 떨어진 비율. */
-const MEETING_SIDE = { usable: 0.58, shift: 0.21 }
 /** 카메라 거리의 범위 (m). 세로로 긴 화면에서는 가로가 들어오도록 멀어지는데, 너무 멀어 사람이 점이 되지 않게 막는다. */
 const MEETING_DISTANCE = { min: 9, max: 24 }
+
+/** 원근 카메라가 아닐 때 쓰는 화각 (도). 섬 화면의 카메라는 늘 원근 카메라(45°)라 실제로는 쓰이지 않는다. */
+const FALLBACK_FOV = 45
+/** 카메라 각도가 목표와 이만큼 안으로 들어오면 다 돈 것으로 본다 (라디안). */
+const TURN_SETTLED_RAD = 0.001
 
 const UP = new Vector3(0, 1, 0)
 // 매 프레임 새로 만들지 않게 하나씩 두고 다시 쓴다.
@@ -43,22 +47,24 @@ const goalQuaternion = new Quaternion()
 const lookMatrix = new Matrix4()
 
 /**
- * 회의 구도의 카메라 자리와 각도를 goalPosition·goalQuaternion에 적는다.
+ * 회의 구도의 카메라 자리와 각도를 모듈의 goalPosition·goalQuaternion에 적는다 (매 프레임 새 객체를 만들지 않으려고 돌려주지 않는다).
  *
  * @param aspect 화면 가로 ÷ 세로
- * @param sideSpace 화면 오른쪽에 캘린더가 펴져 있는지. 펴져 있으면 사람들이 남은 왼쪽에 다 들어오게 멀어지고 왼쪽으로 모은다
+ * @param usableWidth 화면 가로 중 사람들이 쓸 수 있는 왼쪽의 비율 (meetingStore). 오른쪽에 캘린더가 펴져 있으면 1보다 작고,
+ *   사람들이 그 안에 다 들어오게 멀어지면서 그 가운데로 모은다
  */
-function aimAtMeeting(camera: PerspectiveCamera, aspect: number, sideSpace: boolean) {
-  const tanHalf = Math.tan((camera.fov * Math.PI) / 360)
-  const usable = sideSpace ? MEETING_SIDE.usable : 1
+function aimAtMeeting(camera: Camera, aspect: number, usableWidth: number) {
+  const fov = 'fov' in camera && typeof camera.fov === 'number' ? camera.fov : FALLBACK_FOV
+  const tanHalf = Math.tan((fov * Math.PI) / 360)
   const fit = Math.max(
-    MEETING_HALF_WIDTH / (tanHalf * aspect * usable),
+    MEETING_HALF_WIDTH / (tanHalf * aspect * usableWidth),
     MEETING_HALF_HEIGHT / tanHalf,
   )
   const distance = Math.min(Math.max(fit, MEETING_DISTANCE.min), MEETING_DISTANCE.max)
-  // 바라보는 점을 화면 오른쪽으로 밀면 사람들이 그만큼 왼쪽으로 온다.
+  // 쓸 수 있는 왼쪽의 가운데는 화면 가운데에서 (1 − usableWidth) / 2만큼 왼쪽이다. 바라보는 점을 그만큼 오른쪽으로 밀면
+  // 사람들이 그 가운데로 온다.
   const visibleWidth = 2 * distance * tanHalf * aspect
-  const shift = sideSpace ? MEETING_SIDE.shift * visibleWidth : 0
+  const shift = ((1 - usableWidth) / 2) * visibleWidth
   lookAt.copy(MEETING_CENTER).addScaledVector(MEETING_RIGHT, shift)
   goalPosition.copy(lookAt).addScaledVector(MEETING_DIRECTION, distance)
   // 카메라는 −z 쪽을 본다. Matrix4.lookAt(눈, 대상)이 그 기준의 회전을 만든다.
@@ -70,7 +76,7 @@ function aimAtMeeting(camera: PerspectiveCamera, aspect: number, sideSpace: bool
  *
  * - 평소: 고정 쿼터뷰. 각도는 처음에 한 번만 정하고 회전하지 않으며, 위치만 "아바타 위치 + CAMERA_OFFSET"을 부드럽게 따라간다.
  *   매 프레임 lookAt을 다시 부르면 따라가는 동안 각도가 조금씩 흔들려서 부르지 않는다.
- * - 회의 구도(meeting.ts의 useMeetingView가 켜짐): 아바타를 따라가지 않고 탁자를 비추는 정해진 자리로 옮겨 가 그쪽을 본다.
+ * - 회의 구도(meetingStore의 view가 있음): 아바타를 따라가지 않고 탁자를 비추는 정해진 자리로 옮겨 가 그쪽을 본다.
  *   끝나면 다시 아바타를 따라가며 처음 각도로 돌아온다. 넘어가는 동안 위치와 각도를 함께 부드럽게 바꾼다.
  */
 export function FollowCamera({ targetRef }: { targetRef: RefObject<Object3D | null> }) {
@@ -95,11 +101,11 @@ export function FollowCamera({ targetRef }: { targetRef: RefObject<Object3D | nu
     if (!target) return
     const delta = frameDelta(rawDelta)
     const from = camera.position
-    const { view, sideSpace } = useMeetingView.getState()
+    const { view, usableWidth } = useMeetingStore.getState()
     const inMeeting = view !== null
 
     if (inMeeting) {
-      aimAtMeeting(camera as PerspectiveCamera, size.width / size.height, sideSpace)
+      aimAtMeeting(camera, size.width / size.height, usableWidth)
     } else {
       const to = target.position
       goalPosition.set(to.x + CAMERA_OFFSET.x, to.y + CAMERA_OFFSET.y, to.z + CAMERA_OFFSET.z)
@@ -107,7 +113,7 @@ export function FollowCamera({ targetRef }: { targetRef: RefObject<Object3D | nu
     }
 
     // 각도가 다 돌아온 뒤에는 평소 빠르기로 따라간다. 구도를 바꾸는 중에는 위치도 각도와 같은 빠르기로 옮겨 함께 움직여 보이게 한다.
-    const turning = camera.quaternion.angleTo(goalQuaternion) > 0.001
+    const turning = camera.quaternion.angleTo(goalQuaternion) > TURN_SETTLED_RAD
     const smoothing = inMeeting || turning ? VIEW_SMOOTHING : FOLLOW_SMOOTHING
     from.set(
       damp(from.x, goalPosition.x, smoothing, delta),

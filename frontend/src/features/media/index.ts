@@ -10,11 +10,12 @@
  *   - PROXIMITY_INTERVAL_MS(0.3초)마다 updateProximity(내 위치, userId → 위치)를 부른다. 좌표는 읽기만 한다.
  * - MediaControls(마이크·카메라 버튼)와 VideoGrid(가까운 사람 영상)를 원하는 자리에 둔다.
  * - 사람마다 자리를 따로 정하는 화면(회의 구도의 아바타에 띄우는 영상)은 MemberVideo(한 사람의 영상)를 쓴다.
+ *   영상이 있는 사람에게만 자리를 만들려면 useHasVideo로 먼저 묻는다.
  */
 export { DevPage } from './DevPage'
 export { MediaControls } from './MediaControls'
 export { MemberVideo } from './MemberVideo'
 export type { GroundPoint } from './proximity'
-export { PROXIMITY_INTERVAL_MS, updateProximity } from './room'
+export { PROXIMITY_INTERVAL_MS, updateProximity, useHasVideo } from './room'
 export { useIslandMedia } from './useIslandMedia'
 export { VideoGrid } from './VideoGrid'

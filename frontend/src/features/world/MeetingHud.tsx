@@ -1,7 +1,7 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { HaruLoader } from '@/shared/ui'
 import { lazyWindow } from './lazyWindow'
-import { setMeetingSideSpace } from './meeting'
+import { setMeetingUsableWidth } from './meetingStore'
 import styles from './WorldPage.module.css'
 
 /*
@@ -17,6 +17,10 @@ const MeetingCalendar = lazyWindow(
 
 /** 이 너비부터 캘린더를 편 채로 시작한다. 그보다 좁으면 캘린더가 장면을 다 가려서 접은 채로 시작한다. */
 const WIDE_QUERY = '(width >= 840px)'
+/** 캘린더와 사람들 사이에 두는 틈 (px). */
+const CALENDAR_GAP = 12
+/** 캘린더 왼쪽에 남는 너비가 화면의 이 비율보다 작으면 사람들을 모으지 않는다 (좁은 화면의 캘린더는 화면 폭을 다 쓴다). */
+const MIN_USABLE_WIDTH = 0.35
 
 /**
  * @param islandId 회의하는 섬
@@ -44,12 +48,24 @@ export function MeetingHud({
   // 캘린더에 쓰던 내용이 있는지. 회의를 끝내면 캘린더가 사라지므로 먼저 묻는다.
   const [calendarDirty, setCalendarDirty] = useState(false)
 
-  // 넓은 화면에서 캘린더가 펴져 있으면 화면 오른쪽을 가리므로, 카메라가 사람들을 왼쪽으로 모으게 알린다.
-  // 좁은 화면의 캘린더는 화면 폭을 다 써서 모을 곳이 없다.
+  // 캘린더가 펴져 있으면 화면 오른쪽을 가리므로, 그 왼쪽에 얼마나 남는지 재서 카메라가 사람들을 그 안에 모으게 알린다.
+  // 캘린더의 실제 자리를 재므로 CSS의 너비 규칙이 바뀌어도 맞고, 창 크기가 바뀌면 다시 잰다.
+  const calendarRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    setMeetingSideSpace(calendarOpen && window.matchMedia(WIDE_QUERY).matches)
-    return () => setMeetingSideSpace(false)
-  }, [calendarOpen])
+    const measure = () => {
+      const panel = calendarOpen ? calendarRef.current : null
+      const usable = panel
+        ? (panel.getBoundingClientRect().left - CALENDAR_GAP) / window.innerWidth
+        : 1
+      setMeetingUsableWidth(usable >= MIN_USABLE_WIDTH ? usable : 1)
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => {
+      window.removeEventListener('resize', measure)
+      setMeetingUsableWidth(1)
+    }
+  }, [calendarOpen, calendarMounted])
 
   const toggleCalendar = () => {
     setCalendarOpen((open) => !open)
@@ -63,7 +79,12 @@ export function MeetingHud({
   return (
     <>
       {calendarMounted && (
-        <div className={styles.meetingCalendar} hidden={!calendarOpen} inert={blocked}>
+        <div
+          ref={calendarRef}
+          className={styles.meetingCalendar}
+          hidden={!calendarOpen}
+          inert={blocked}
+        >
           <Suspense
             fallback={
               <div className={styles.meetingCalendarLoading}>

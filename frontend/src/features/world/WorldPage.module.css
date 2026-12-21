@@ -284,7 +284,7 @@
   background: #3d7a52;
 }
 
-.meetingOpen {
+.meetingStart {
   align-self: flex-start;
   min-height: 32px;
   margin-top: 6px;
@@ -300,16 +300,16 @@
   pointer-events: auto;
 }
 
-.meetingOpen:hover:not(:disabled) {
+.meetingStart:hover:not(:disabled) {
   background: #336947;
 }
 
-.meetingOpen:focus-visible {
+.meetingStart:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px rgb(61 122 82 / 28%);
 }
 
-.meetingOpen:disabled {
+.meetingStart:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
@@ -556,6 +556,11 @@
   display: none;
 }
 
+/* 채팅창이 펴져 있으면(오른쪽 아래, bottom 84px) 그 위에서 끝나게 줄인다: 위 16px + 채팅창 아래 84px + 간격 12px = 112px. */
+.page[data-chat-open='true'] .meetingCalendar {
+  height: min(620px, calc(100dvh - 112px - var(--chat-height)));
+}
+
 .meetingCalendarLoading {
   display: grid;
   flex: 1;
@@ -571,6 +576,11 @@
     left: 16px;
     width: auto;
     height: min(560px, calc(100dvh - 250px));
+  }
+
+  /* 위 72px + 채팅창 아래 84px + 간격 12px = 168px. */
+  .page[data-chat-open='true'] .meetingCalendar {
+    height: min(560px, calc(100dvh - 168px - var(--chat-height)));
   }
 }
 

@@ -40,7 +40,7 @@ export function MeetingNotice({
           나, {meeting.others.map((userId) => names[userId] ?? UNKNOWN_MEMBER).join(', ')}
         </p>
       )}
-      <button type="button" className={styles.meetingOpen} onClick={onStart} disabled={!canStart}>
+      <button type="button" className={styles.meetingStart} onClick={onStart} disabled={!canStart}>
         회의 시작
       </button>
     </div>

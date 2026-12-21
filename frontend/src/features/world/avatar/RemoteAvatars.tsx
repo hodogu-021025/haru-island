@@ -4,9 +4,9 @@ import type { Group } from 'three'
 import { useBubble, useTyping } from '@/features/chat'
 import { CHARACTER_SCALE, type CharacterName } from '../assets'
 import { damp, dampAngle, frameDelta } from '../movement'
-import { MEETING_VIDEO_HEIGHT, useMeetingRole } from '../meeting'
 import { useRemoteStore, type RemotePose } from '../sync/remoteStore'
 import { AvatarVideo } from './AvatarVideo'
+import { PRESENTER_VIDEO_HEIGHT, useMeetingVideoRole } from './meetingVideo'
 import { headTopOf } from './headTop'
 import { Nameplate } from './Nameplate'
 import { Pet } from './Pet'
@@ -162,8 +162,8 @@ function RemoteBody({
   // 이 사람의 말풍선과 쓰는 중 표시만 구독한다: 다른 사람이 말하거나 써도 다시 그리지 않는다.
   const bubble = useBubble(userId)
   const typing = useTyping(userId)
-  // 회의 구도에서는 머리 위에 이 사람의 카메라 영상이 뜬다. 말풍선은 그 위로 올린다.
-  const meetingRole = useMeetingRole(userId)
+  // 회의 구도에서 이 사람의 카메라 영상을 띄울 때의 역할. 발표자면 머리 위에 떠서 말풍선을 그 위로 올린다.
+  const videoRole = useMeetingVideoRole(userId)
 
   // 우선순위 -0.9: 부모(-1)가 이번 프레임의 동작을 고른 뒤, 애니메이션(0)을 진행하기 전에 바꾼다.
   useFrame(() => play(animRef.current), -0.9)
@@ -172,12 +172,12 @@ function RemoteBody({
     <>
       <primitive object={model} scale={CHARACTER_SCALE} />
       {nickname && <Nameplate nickname={nickname} headTop={headTop} />}
-      <AvatarVideo userId={userId} headTop={headTop} />
+      <AvatarVideo role={videoRole} userId={userId} headTop={headTop} />
       <SpeechBubble
         text={bubble}
         typing={typing}
         headTop={headTop}
-        lift={meetingRole ? MEETING_VIDEO_HEIGHT[meetingRole] : 0}
+        lift={videoRole === 'presenter' ? PRESENTER_VIDEO_HEIGHT : 0}
       />
     </>
   )

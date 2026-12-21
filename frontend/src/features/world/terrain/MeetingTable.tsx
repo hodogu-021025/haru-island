@@ -15,9 +15,13 @@ const WOOD_DARK = '#8f4b2c'
 const RUNNER = '#fffdf9'
 const VASE = '#4a7fa0'
 const VASE_RIM = '#6f9db9'
-/** 참여자 방석은 두 색을 번갈아 쓰고, 발표자 방석(MEETING_SEATS의 맨 앞)은 꽃병과 같은 파랑으로 구별한다. */
-const CUSHIONS = ['#e7a65a', '#f6e6c4'] as const
-const PRESENTER_CUSHION = '#4a7fa0'
+const ORANGE = '#e7a65a'
+const CREAM = '#f6e6c4'
+/**
+ * 방석 색 (MEETING_SEATS와 같은 순서). 발표자 방석(맨 앞, 270°)은 꽃병과 같은 파랑으로 구별하고, 참여자 방석(90°·150°·30°·210°·330°)은
+ * 탁자 둘레를 따라 주황과 크림이 번갈아 오게 한다: 30° 주황, 90° 크림, 150° 주황, 210° 크림, (270° 파랑), 330° 크림.
+ */
+const CUSHIONS = [VASE, CREAM, ORANGE, ORANGE, CREAM, CREAM] as const
 
 const TOP_Y = 0.78
 const TOP_THICKNESS = 0.1
@@ -74,7 +78,7 @@ export function MeetingTable() {
           <Instance
             key={index}
             position={[seat.x - MEETING_TABLE.x, CUSHION_HEIGHT / 2, seat.z - MEETING_TABLE.z]}
-            color={index === 0 ? PRESENTER_CUSHION : CUSHIONS[index % CUSHIONS.length]}
+            color={CUSHIONS[index % CUSHIONS.length]}
           />
         ))}
       </Instances>
