@@ -8,7 +8,13 @@ import { dampAngle, facingAngle, frameDelta, stepPosition } from '../movement'
 import type { SpawnPlan } from '../spawn'
 import { useRemoteStore } from '../sync/remoteStore'
 import { reportMyPose, resendMyPose } from '../sync/reportMyPose'
-import { AVATAR_RADIUS, canStandAt, isOnGround, KEEPER_RADIUS } from '../terrain/islandLayout'
+import {
+  AVATAR_RADIUS,
+  canStandAt,
+  DEFAULT_START,
+  isOnGround,
+  KEEPER_RADIUS,
+} from '../terrain/islandLayout'
 import { type Body, clearOfBodies, pushOutOf } from './bodies'
 import { headTopOf } from './headTop'
 import { Nameplate } from './Nameplate'
@@ -85,6 +91,8 @@ export function MyAvatar({
   const character = useDeferredValue(chosen)
   // 마지막으로 처음 자리를 정한 섬. 같은 섬이면 다시 옮기지 않는다.
   const placedKeyRef = useRef<number | null>(null)
+  // 처음 그려질 때 한 번 기본 자리에 세웠는지.
+  const startedRef = useRef(false)
   // 앞 프레임의 섬지기 자리. 섬지기가 걸어가는 방향을 재서, 앞에 선 내 아바타를 옆으로 비켜서게 한다.
   const keeperBeforeRef = useRef<{ x: number; z: number } | null>(null)
   const { model, play } = useCharacter(character)
@@ -99,6 +107,12 @@ export function MyAvatar({
   useFrame((_, rawDelta) => {
     const avatar = avatarRef.current
     if (!avatar) return
+    // group은 가운데(0, 0)에서 시작하는데 거기에는 회의 탁자가 있다. 처음 자리를 받지 못해도 탁자 안에 서지 않게 기본 자리에 세운다.
+    if (!startedRef.current) {
+      startedRef.current = true
+      avatar.position.x = DEFAULT_START.x
+      avatar.position.z = DEFAULT_START.z
+    }
     // 새 섬이면 자리를 정할 수 있을 때 처음 자리로 옮긴다. 정하기 전에는 아래에서 보내지 않는다.
     const placing = spawn !== null && placedKeyRef.current !== spawn.key
     if (placing && spawn.ready) {

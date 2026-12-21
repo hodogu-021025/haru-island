@@ -36,7 +36,7 @@
 }
 
 /*
- * 왼쪽 위: 받은 경고, 이동 안내, 지금 섬 이름, 음성·화상, 실시간 연결 안내, 오류를 차례로 쌓는다 (둘이 함께 떠도 겹치지 않게).
+ * 왼쪽 위: 받은 경고, 이동 안내, 지금 섬 이름, 회의 안내, 음성·화상, 실시간 연결 안내, 오류를 차례로 쌓는다 (둘이 함께 떠도 겹치지 않게).
  * 오른쪽은 세로 줄 자리라서 그 폭(16 + 44 + 16px)만큼 비워 둔다.
  */
 .status {
@@ -246,6 +246,44 @@
   padding: 6px 12px;
   border-radius: 8px;
   background: rgb(255 255 255 / 80%);
+  color: #52606d;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 회의 탁자 곁에 있는 동안의 안내. 이름이 길면 줄임표로 줄인다. */
+.meeting {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: min(280px, 100%);
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 88%);
+  color: #1f2933;
+  font-size: 14px;
+}
+
+.meetingTitle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  font-weight: 600;
+}
+
+.meetingDot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #3d7a52;
+}
+
+.meetingNames {
+  margin: 0;
+  overflow: hidden;
   color: #52606d;
   font-size: 13px;
   text-overflow: ellipsis;
