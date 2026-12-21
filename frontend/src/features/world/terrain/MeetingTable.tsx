@@ -42,7 +42,7 @@ const FLOWER_SCALE = 0.9
 const FLOWER_SINK = 0.1
 
 /**
- * 섬 가운데의 둥근 탁자와 둘레의 방석 6개. 탁자는 아바타가 지나가지 못하고(islandLayout.ts의 BLOCKERS), 방석은 낮아서 밟고 선다.
+ * 섬 가운데 조금 남쪽의 둥근 탁자와 둘레의 방석 6개. 탁자는 아바타가 지나가지 못하고(islandLayout.ts의 BLOCKERS), 방석은 낮아서 밟고 선다.
  * 탁자 곁에 서면 회의에 들어간 것으로 본다 (meeting.ts).
  */
 export function MeetingTable() {

@@ -141,33 +141,39 @@ function pointsAround(
   return degrees.map((degree) => pointAround(centerX, centerZ, radius, degree))
 }
 
-/** 처음 서는 자리가 섬 가운데에서 떨어진 거리 (m). */
+/**
+ * 회의 탁자 (specs/world.md "회의 탁자"). 섬 가운데에서 남쪽(카메라 쪽, +z)으로 2m 내려온 둥근 탁자이고, 아바타는 지나가지 못한다 (BLOCKERS).
+ * radius는 상판의 반지름이자 막는 반지름이다.
+ *
+ * 가운데(0, 0)에 두면 회의 구역(MEETING_ZONE)의 북쪽 절반이 게시판 센서(NOTICE_BOARD_SENSOR, z −0.6까지)와 겹쳐서, 발표자 방석에
+ * 서기만 해도 `[F] 캘린더 열기`가 떴다. z가 1.85 이상이면 두 구역이 닿지 않는다 (회의 구역의 북쪽 끝 z − 2.45 > −0.6).
+ */
+export const MEETING_TABLE = { x: 0, z: 2, radius: 0.9 } as const
+
+/** 처음 서는 자리가 회의 탁자 가운데에서 떨어진 거리 (m). */
 const SPAWN_RADIUS = 3
 
 /**
- * 섬에 들어올 때 서는 자리. 섬 인원 상한(6명)만큼 있고, 가운데에서 SPAWN_RADIUS만큼 떨어져 게시판 반대쪽(+z)과 양옆에 둘러선다.
- * 가운데(0, 0)에는 회의 탁자가 있고, 모두 한 자리에 서면 아바타가 겹쳐서 한 명처럼 보인다. 게시판 센서와 회의 구역 밖이라 들어오자마자 `[F] 캘린더 열기`가 뜨지 않는다.
+ * 섬에 들어올 때 서는 자리. 섬 인원 상한(6명)만큼 있고, 회의 탁자에서 SPAWN_RADIUS만큼 떨어져 게시판 반대쪽(+z)과 양옆에 둘러선다.
+ * 탁자 자리에는 설 수 없고, 모두 한 자리에 서면 아바타가 겹쳐서 한 명처럼 보인다. 게시판 센서와 회의 구역 밖이라 들어오자마자 `[F] 캘린더 열기`가 뜨지 않는다.
  * 앞 순서(섬장, 첫 섬원)부터 카메라 앞에서 좌우로 나란히 서게 60°·120°를 먼저 두고 바깥쪽(20°·160°, -20°·200°)으로 넓혀 간다.
  */
 export const SPAWN_POINTS: readonly { x: number; z: number }[] = pointsAround(
-  0,
-  0,
+  MEETING_TABLE.x,
+  MEETING_TABLE.z,
   SPAWN_RADIUS,
   [60, 120, 20, 160, -20, 200],
 )
 
 /**
  * 아바타가 처음 그려질 때 서는 자리. 처음 자리(SPAWN_POINTS)를 정하면 그리로 옮기고, 정하지 못하면(멤버 목록을 받지 못함,
- * 내가 목록에 없음, 섬이 없는 개발 화면) 여기에 그대로 선다. 가운데(0, 0)는 회의 탁자가 있어 설 수 없다.
+ * 내가 목록에 없음, 섬이 없는 개발 화면) 여기에 그대로 선다. 섬 가운데(0, 0)는 회의 구역 안이라 쓰지 않는다.
  * 처음 자리들보다 1m 더 카메라 쪽이라 누구의 자리와도 겹치지 않고(가장 가까운 자리와 2m), 회의 구역 밖이다.
  */
-export const DEFAULT_START = { x: 0, z: SPAWN_RADIUS + 1 } as const
-
-/**
- * 회의 탁자 (specs/world.md "회의 탁자"). 섬 가운데의 둥근 탁자이고, 아바타는 지나가지 못한다 (BLOCKERS).
- * radius는 상판의 반지름이자 막는 반지름이다.
- */
-export const MEETING_TABLE = { x: 0, z: 0, radius: 0.9 } as const
+export const DEFAULT_START = {
+  x: MEETING_TABLE.x,
+  z: MEETING_TABLE.z + SPAWN_RADIUS + 1,
+} as const
 
 /** 방석이 탁자 가운데에서 떨어진 거리 (m). 탁자에 몸이 닿는 거리(radius + AVATAR_RADIUS = 1.25m)보다 바깥이라 방석 위에 설 수 있다. */
 const MEETING_SEAT_RADIUS = 1.7
@@ -242,7 +248,7 @@ const STAGE_MIC_BLOCK = { forward: 0.18, radius: 0.32 } as const
 
 /**
  * 소품 배치. 나무·바위·표지판·울타리는 아바타가 지나가지 못한다 (PROP_FOOTPRINTS).
- * 가운데에는 회의 탁자(MEETING_TABLE)가, 그 둘레에는 아바타가 처음 서는 자리(SPAWN_POINTS)가 있어 가운데 근처는 비워 둔다.
+ * 가운데 조금 남쪽에는 회의 탁자(MEETING_TABLE)가, 그 둘레에는 아바타가 처음 서는 자리(SPAWN_POINTS)가 있어 그 근처는 비워 둔다.
  */
 export const PROPS: readonly PropPlacement[] = [
   { model: 'tree', x: -8, z: -8 },
