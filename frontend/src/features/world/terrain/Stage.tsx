@@ -1,7 +1,7 @@
 import { STAGE_MIC, STAGE_SCREEN } from './islandLayout'
 
 /*
- * 발표 무대 (specs/world.md "발표 무대"): 섬 동쪽의 큰 스크린과 그 앞의 스탠드 마이크. 지형 키트에 모델이 없어서 상자와 원기둥으로 만든다
+ * 발표 무대 (specs/world.md "발표 무대"): 섬 동쪽의 큰 스크린과 그 서북쪽의 스탠드 마이크. 지형 키트에 모델이 없어서 상자와 원기둥으로 만든다
  * (게시판·회의 탁자와 같은 방식). 나무 색은 게시판(NoticeBoard.tsx)과 맞춘다. 크기는 m 단위다.
  * 둘 다 아바타가 지나가지 못한다 (islandLayout.ts의 BLOCKERS).
  */
@@ -78,7 +78,7 @@ const MIC_TILT = 0.55
 const SEGMENTS = 14
 
 /**
- * 스탠드 마이크. 둥근 받침, 가는 기둥, 비스듬히 누운 마이크 머리. 머리는 스크린 쪽(동쪽)으로 기울어서, 스크린을 등지고 선 사람의 입을 향한다.
+ * 스탠드 마이크. 둥근 받침, 가는 기둥, 비스듬히 누운 마이크 머리. 머리는 스크린 쪽(동쪽)으로 기울어서, 마이크 동쪽에 선 사람의 입을 향한다.
  */
 export function StageMicrophone() {
   return (

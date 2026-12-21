@@ -220,22 +220,22 @@ export function isAtMeetingTable(wasAt: boolean, x: number, z: number): boolean 
 }
 
 /**
- * 발표 무대의 스크린 (specs/world.md "발표 무대"). 섬 동쪽, 나무(9, -6)와 소나무(11, 3) 사이에 남북으로 길게 서서 섬 가운데 쪽(서쪽)을 본다.
+ * 발표 무대의 스크린 (specs/world.md "발표 무대"). 섬 동쪽, 소나무(11, 3)의 서쪽에 남북으로 길게 서서 섬 가운데 쪽(서쪽)을 본다.
  * (x, z)는 스크린 가운데의 땅 위 자리, width·height는 스크린 판의 크기(m), rotation은 정면(+z)이 서쪽(−x)을 보게 하는 y축 회전이다.
  */
 export const STAGE_SCREEN = {
   x: 8.8,
-  z: -0.6,
+  z: 2.4,
   width: 6,
   height: 3,
   rotation: -Math.PI / 2,
 } as const
 
 /**
- * 발표 무대의 마이크. 스크린 북쪽 끝의 서쪽, 키 큰 꽃(6, -2) 바로 뒤에 선다. 스크린을 등지고 선 사람이 쓰도록
+ * 발표 무대의 마이크. 스크린 북쪽 끝에서 서북쪽으로 조금 떨어져 선다 (전에 키 큰 꽃이 있던 자리 근처). 마이크 동쪽에 선 사람이 쓰도록
  * 정면(+z)이 스크린 쪽(동쪽, +x)을 본다.
  */
-export const STAGE_MIC = { x: 6, z: -3.2, rotation: Math.PI / 2 } as const
+export const STAGE_MIC = { x: 6, z: -2.2, rotation: Math.PI / 2 } as const
 
 /**
  * 소품 배치. 나무·바위·표지판·울타리는 아바타가 지나가지 못한다 (PROP_FOOTPRINTS).
@@ -253,7 +253,6 @@ export const PROPS: readonly PropPlacement[] = [
   { model: 'flowers', x: -3, z: 4 },
   { model: 'flowers', x: 4, z: 5 },
   { model: 'flowersTall', x: -5, z: -3 },
-  { model: 'flowersTall', x: 6, z: -2 },
   { model: 'grass', x: -2, z: -6 },
   { model: 'grass', x: 3, z: 8 },
   { model: 'grass', x: -9, z: 7 },
