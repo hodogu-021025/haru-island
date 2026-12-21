@@ -27,7 +27,7 @@ const SEGMENTS = 14
 
 /**
  * 섬 가운데의 둥근 탁자와 둘레의 방석 6개. 탁자는 아바타가 지나가지 못하고(islandLayout.ts의 BLOCKERS), 방석은 낮아서 밟고 선다.
- * 탁자 곁에 서면 회의에 들어간 것으로 본다 (meeting/MeetingBadge.tsx).
+ * 탁자 곁에 서면 회의에 들어간 것으로 본다 (meeting.ts).
  */
 export function MeetingTable() {
   const legHeight = TOP_Y - TOP_THICKNESS / 2 - BASE_HEIGHT

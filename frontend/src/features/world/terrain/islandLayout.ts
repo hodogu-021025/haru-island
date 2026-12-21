@@ -123,26 +123,43 @@ export const KEEPER_SENSOR = { enterRadius: 1.8, leaveRadius: 2.2 } as const
  */
 export const KEEPER_RADIUS = 0.4
 
+/**
+ * (centerX, centerZ)를 둘러싼 원 위의 점들. 각도는 +x에서 +z 쪽으로 잰다 (도).
+ * 카메라가 +z 쪽에서 보므로 90°가 화면 앞쪽(카메라 쪽), 270°가 뒤쪽(게시판 쪽)이다.
+ */
+function pointsAround(
+  centerX: number,
+  centerZ: number,
+  radius: number,
+  degrees: readonly number[],
+): { x: number; z: number }[] {
+  return degrees.map((degree) => {
+    const radians = (degree * Math.PI) / 180
+    return { x: centerX + radius * Math.cos(radians), z: centerZ + radius * Math.sin(radians) }
+  })
+}
+
 /** 처음 서는 자리가 섬 가운데에서 떨어진 거리 (m). */
 const SPAWN_RADIUS = 3
 
 /**
  * 섬에 들어올 때 서는 자리. 섬 인원 상한(6명)만큼 있고, 가운데에서 SPAWN_RADIUS만큼 떨어져 게시판 반대쪽(+z)과 양옆에 둘러선다.
  * 가운데(0, 0)에는 회의 탁자가 있고, 모두 한 자리에 서면 아바타가 겹쳐서 한 명처럼 보인다. 게시판 센서와 회의 구역 밖이라 들어오자마자 `[F] 캘린더 열기`가 뜨지 않는다.
- * 각도는 +x에서 +z 쪽으로 잰다. 카메라가 +z 쪽에서 보므로, 앞 순서(섬장, 첫 섬원)부터 카메라 앞에서 좌우로 나란히 서게
- * 60°·120°를 먼저 두고 바깥쪽(20°·160°, -20°·200°)으로 넓혀 간다.
+ * 앞 순서(섬장, 첫 섬원)부터 카메라 앞에서 좌우로 나란히 서게 60°·120°를 먼저 두고 바깥쪽(20°·160°, -20°·200°)으로 넓혀 간다.
  */
-export const SPAWN_POINTS: readonly { x: number; z: number }[] = [60, 120, 20, 160, -20, 200].map(
-  (degrees) => {
-    const radians = (degrees * Math.PI) / 180
-    return { x: SPAWN_RADIUS * Math.cos(radians), z: SPAWN_RADIUS * Math.sin(radians) }
-  },
+export const SPAWN_POINTS: readonly { x: number; z: number }[] = pointsAround(
+  0,
+  0,
+  SPAWN_RADIUS,
+  [60, 120, 20, 160, -20, 200],
 )
 
 /**
- * 처음 자리를 정하지 못했을 때 서는 자리 (멤버 목록을 받지 못했거나 섬이 없는 개발 화면). 가운데(0, 0)는 회의 탁자가 있어 설 수 없다.
+ * 아바타가 처음 그려질 때 서는 자리. 처음 자리(SPAWN_POINTS)를 정하면 그리로 옮기고, 정하지 못하면(멤버 목록을 받지 못함,
+ * 내가 목록에 없음, 섬이 없는 개발 화면) 여기에 그대로 선다. 가운데(0, 0)는 회의 탁자가 있어 설 수 없다.
+ * 처음 자리들보다 1m 더 카메라 쪽이라 누구의 자리와도 겹치지 않고(가장 가까운 자리와 2m), 회의 구역 밖이다.
  */
-export const DEFAULT_START = SPAWN_POINTS[0] ?? { x: 0, z: SPAWN_RADIUS }
+export const DEFAULT_START = { x: 0, z: SPAWN_RADIUS + 1 } as const
 
 /**
  * 회의 탁자 (specs/world.md "회의 탁자"). 섬 가운데의 둥근 탁자이고, 아바타는 지나가지 못한다 (BLOCKERS).
@@ -153,15 +170,12 @@ export const MEETING_TABLE = { x: 0, z: 0, radius: 0.9 } as const
 /** 방석이 탁자 가운데에서 떨어진 거리 (m). 탁자에 몸이 닿는 거리(radius + AVATAR_RADIUS = 1.25m)보다 바깥이라 방석 위에 설 수 있다. */
 const MEETING_SEAT_RADIUS = 1.7
 
-/** 탁자 둘레의 방석 6개 (섬 인원 상한). 낮아서 밟고 서며 막지 않는다. 각도는 SPAWN_POINTS처럼 +x에서 +z 쪽으로 잰다. */
-export const MEETING_SEATS: readonly { x: number; z: number }[] = [30, 90, 150, 210, 270, 330].map(
-  (degrees) => {
-    const radians = (degrees * Math.PI) / 180
-    return {
-      x: MEETING_TABLE.x + MEETING_SEAT_RADIUS * Math.cos(radians),
-      z: MEETING_TABLE.z + MEETING_SEAT_RADIUS * Math.sin(radians),
-    }
-  },
+/** 탁자 둘레의 방석 6개 (섬 인원 상한). 낮아서 밟고 서며 막지 않는다. */
+export const MEETING_SEATS: readonly { x: number; z: number }[] = pointsAround(
+  MEETING_TABLE.x,
+  MEETING_TABLE.z,
+  MEETING_SEAT_RADIUS,
+  [30, 90, 150, 210, 270, 330],
 )
 
 /**

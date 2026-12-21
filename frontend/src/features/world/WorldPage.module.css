@@ -252,7 +252,7 @@
   white-space: nowrap;
 }
 
-/* 회의 탁자 곁에 있는 동안의 안내. 이름이 길면 줄임표로 줄인다. */
+/* 회의 탁자 곁에 있는 동안의 안내. 누를 것이 없어 터치는 장면(조이스틱)으로 지나가게 한다. */
 .meeting {
   display: flex;
   flex-direction: column;
@@ -263,6 +263,7 @@
   background: rgb(255 255 255 / 88%);
   color: #1f2933;
   font-size: 14px;
+  pointer-events: none;
 }
 
 .meetingTitle {
@@ -281,13 +282,18 @@
   background: #3d7a52;
 }
 
+/* 이름은 두 줄까지 보여 준다 (6명이 다 모여도 대부분 들어간다). 넘치면 줄임표. */
 .meetingNames {
+  display: -webkit-box;
   margin: 0;
   overflow: hidden;
   color: #52606d;
   font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.4;
+  word-break: keep-all;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 /* 실시간 연결: 다시 연결하는 중 (작게, 누를 것 없음) */

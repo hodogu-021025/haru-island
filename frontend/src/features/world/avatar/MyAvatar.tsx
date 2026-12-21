@@ -28,8 +28,8 @@ const TURN_SMOOTHING = 14
 const MOVED_EPSILON = 0.0001
 
 /**
- * 같은 섬 다른 사람들의 몸. 서버에서 받은 마지막 좌표를 쓴다. 들어와서 아직 좌표가 오지 않은 사람(seq -1)은 섬 가운데에 임시로
- * 그려지는 것이라 막지 않는다.
+ * 같은 섬 다른 사람들의 몸. 서버에서 받은 마지막 좌표를 쓴다. 들어와서 아직 좌표가 오지 않은 사람(seq -1)은 어디 있는지 몰라
+ * 그리지 않으므로(RemoteAvatars) 막지도 않는다.
  */
 /** 섬지기가 한 프레임 사이 걸어간 방향 (길이 1). 거의 안 움직였으면 null. */
 function keeperHeading(
@@ -66,8 +66,8 @@ function remoteBodies(): Body[] {
  *
  * 섬에 들어오면(spawn.key가 바뀌면) 그 섬에서 내 자리(spawn)로 옮긴다. 같은 섬에서는 다시 옮기지 않는다 (멤버 목록을 다시 받아도
  * 걷던 자리 그대로). 옮긴 자리는 멈춰 있어도 한 번 보내서 다른 사람 화면에도 그 자리에 보인다.
- * 자리를 정하기 전(멤버 목록이나 내 정보를 받는 중)에는 좌표를 보내지 않는다. 보내면 다른 사람 화면에서 서 있던 자리(처음엔 가운데)에 잠깐
- * 나타났다가 자리로 미끄러진다. 옮기기는 매 프레임 처리 안에서, 보내기 바로 앞에 한다 (effect에서 하면 그 사이 한 프레임이 먼저 보냄).
+ * 자리를 정하기 전(멤버 목록이나 내 정보를 받는 중)에는 좌표를 보내지 않는다. 보내면 다른 사람 화면에서 서 있던 자리(처음엔
+ * DEFAULT_START)에 잠깐 나타났다가 자리로 미끄러진다. 옮기기는 매 프레임 처리 안에서, 보내기 바로 앞에 한다 (effect에서 하면 그 사이 한 프레임이 먼저 보냄).
  */
 export function MyAvatar({
   avatarRef,
@@ -91,8 +91,8 @@ export function MyAvatar({
   const character = useDeferredValue(chosen)
   // 마지막으로 처음 자리를 정한 섬. 같은 섬이면 다시 옮기지 않는다.
   const placedKeyRef = useRef<number | null>(null)
-  // 처음 그려질 때 한 번 기본 자리에 세웠는지.
-  const startedRef = useRef(false)
+  // 처음 그려질 때 한 번 기본 자리(DEFAULT_START)에 세웠는지.
+  const placedAtDefaultRef = useRef(false)
   // 앞 프레임의 섬지기 자리. 섬지기가 걸어가는 방향을 재서, 앞에 선 내 아바타를 옆으로 비켜서게 한다.
   const keeperBeforeRef = useRef<{ x: number; z: number } | null>(null)
   const { model, play } = useCharacter(character)
@@ -108,8 +108,8 @@ export function MyAvatar({
     const avatar = avatarRef.current
     if (!avatar) return
     // group은 가운데(0, 0)에서 시작하는데 거기에는 회의 탁자가 있다. 처음 자리를 받지 못해도 탁자 안에 서지 않게 기본 자리에 세운다.
-    if (!startedRef.current) {
-      startedRef.current = true
+    if (!placedAtDefaultRef.current) {
+      placedAtDefaultRef.current = true
       avatar.position.x = DEFAULT_START.x
       avatar.position.z = DEFAULT_START.z
     }

@@ -31,7 +31,7 @@ import { IslandCalendar, type CalendarRequest } from './IslandCalendar'
 import { IslandScene } from './IslandScene'
 import { IslandShopButton } from './IslandShopButton'
 import { IslandSwitchButton } from './IslandSwitchButton'
-import { MeetingBadge } from './meeting/MeetingBadge'
+import { MeetingNotice } from './MeetingNotice'
 import { useMemberNames } from './memberNames'
 import { useSpawnPoint } from './spawn'
 import { RealtimeNotice } from './RealtimeNotice'
@@ -413,7 +413,7 @@ export function WorldPage() {
           </p>
         )}
         {/* 회의 탁자 곁에 서 있는 동안: "회의 중 · 3명"과 함께 있는 사람 (specs/world.md "회의 탁자"). */}
-        {island.islandId !== null && <MeetingBadge names={memberNames} />}
+        {island.islandId !== null && <MeetingNotice names={memberNames} />}
         {/*
           근접 음성·화상 (features/media): 마이크·카메라 버튼과 안내, 그 아래 가까운 사람 영상(최대 5명, 받는 영상이 없으면 그리지 않음).
           가운데나 아래에 두면 좁은 화면에서 캐릭터 고르기·AI 섬지기·채팅창과 겹쳐서 이 줄에 쌓는다. 창이 떠 있는 동안에는 inert로 막는다.

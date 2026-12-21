@@ -35,7 +35,7 @@ function SceneReady({ onReady }: { onReady: () => void }) {
  * 섬과 내 아바타의 모델을 받는 동안에는 하늘색 바탕에 HARU 로더를 덮는다. 느린 연결에서 몇 초 동안 빈 화면만 보이지 않게 한다.
  *
  * 캘린더 게시판 앞에는 센서가 있어서, 아바타가 들어가면 interactionStore의 nearby가 'calendar'가 된다 (안내와 열기는 부르는 화면이 함).
- * 섬 가운데에는 회의 탁자가 있다 (terrain/MeetingTable). 곁에 서면 뜨는 "회의 중" 안내는 부르는 화면이 둔다 (meeting/MeetingBadge).
+ * 섬 가운데에는 회의 탁자가 있다 (terrain/MeetingTable). 곁에 서면 뜨는 "회의 중" 안내는 부르는 화면이 둔다 (MeetingNotice).
  * AI 섬지기(keeper/IslandKeeper)는 산책 경로를 돌아다니고, 둘레의 센서에 들어가면 nearby가 'keeper'가 된다.
  *
  * 하늘·바다·조명은 섬 테마의 색 묶음으로 칠한다 (theme/islandThemes.ts). 이름이 바뀌면 바로 바뀐다.
