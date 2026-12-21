@@ -220,6 +220,24 @@ export function isAtMeetingTable(wasAt: boolean, x: number, z: number): boolean 
 }
 
 /**
+ * 발표 무대의 스크린 (specs/world.md "발표 무대"). 섬 동쪽, 나무(9, -6)와 소나무(11, 3) 사이에 남북으로 길게 서서 섬 가운데 쪽(서쪽)을 본다.
+ * (x, z)는 스크린 가운데의 땅 위 자리, width·height는 스크린 판의 크기(m), rotation은 정면(+z)이 서쪽(−x)을 보게 하는 y축 회전이다.
+ */
+export const STAGE_SCREEN = {
+  x: 8.8,
+  z: -0.6,
+  width: 6,
+  height: 3,
+  rotation: -Math.PI / 2,
+} as const
+
+/**
+ * 발표 무대의 마이크. 스크린 북쪽 끝의 서쪽, 키 큰 꽃(6, -2) 바로 뒤에 선다. 스크린을 등지고 선 사람이 쓰도록
+ * 정면(+z)이 스크린 쪽(동쪽, +x)을 본다.
+ */
+export const STAGE_MIC = { x: 6, z: -3.2, rotation: Math.PI / 2 } as const
+
+/**
  * 소품 배치. 나무·바위·표지판·울타리는 아바타가 지나가지 못한다 (PROP_FOOTPRINTS).
  * 가운데에는 회의 탁자(MEETING_TABLE)가, 그 둘레에는 아바타가 처음 서는 자리(SPAWN_POINTS)가 있어 가운데 근처는 비워 둔다.
  */
@@ -285,6 +303,7 @@ interface Blocker {
  * 아바타가 지나가지 못하는 자리. 물리 엔진 없이 원·상자 판정만 한다: 섬이 작고 소품이 스무 개 남짓이라 이것으로 충분하다.
  * 막히면 slideStep이 축마다 따로 막아서, 비스듬히 부딪히면 멈추지 않고 옆으로 비껴 걷는다. 펫도 같은 판정(canStandAt)으로 피한다.
  * 처음 서는 자리(SPAWN_POINTS)와 게시판·섬지기 센서, 섬지기 산책길(KEEPER_PATH), 회의 탁자의 방석(MEETING_SEATS)은 이 자리 밖이다.
+ * 발표 무대(스크린, 마이크)는 섬 동쪽에 있어 이들과 멀다.
  */
 const BLOCKERS: readonly Blocker[] = [
   ...PROPS.flatMap(({ model, x, z, rotation = 0 }) => {
@@ -298,6 +317,15 @@ const BLOCKERS: readonly Blocker[] = [
     rotation: 0,
     footprint: { shape: 'circle', radius: MEETING_TABLE.radius },
   },
+  // 스크린: 판과 양쪽 기둥까지 (기둥 0.18m씩). 두께는 발(앞뒤 1.1m)이 아니라 판 기준이라, 앞뒤로는 판 가까이 다가선다.
+  {
+    x: STAGE_SCREEN.x,
+    z: STAGE_SCREEN.z,
+    rotation: STAGE_SCREEN.rotation,
+    footprint: { shape: 'box', halfX: STAGE_SCREEN.width / 2 + 0.18, halfZ: 0.12 },
+  },
+  // 마이크: 받침보다 조금 안쪽까지 막아서, 마이크 바로 앞에 설 수 있다.
+  { x: STAGE_MIC.x, z: STAGE_MIC.z, rotation: 0, footprint: { shape: 'circle', radius: 0.15 } },
 ]
 
 /** (x, z)에 선 아바타의 몸(반지름 AVATAR_RADIUS)이 이 막힌 자리에 닿는지. */
