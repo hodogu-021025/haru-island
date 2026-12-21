@@ -357,7 +357,8 @@ function InviteLinkSection({
   const revoke = useRevokeInviteLink()
   // 토큰 원문은 만든 응답에서만 볼 수 있어서, 이 모달이 열려 있는 동안만 들고 있는다.
   const [created, setCreated] = useState<CreatedInviteLink | null>(null)
-  const [copied, setCopied] = useState(false)
+  const linkInputRef = useRef<HTMLInputElement>(null)
+  const [copyResult, setCopyResult] = useState<'copied' | 'failed' | null>(null)
   // 확인을 묻고 있는 일. 처음 만들 때는 사라지는 것이 없어 묻지 않는다.
   const [confirming, setConfirming] = useState<'recreate' | 'revoke' | null>(null)
 
@@ -366,7 +367,7 @@ function InviteLinkSection({
     create.mutate(islandId, {
       onSuccess: (link) => {
         setCreated(link)
-        setCopied(false)
+        setCopyResult(null)
       },
     })
   }
@@ -378,9 +379,13 @@ function InviteLinkSection({
     if (!created) return
     try {
       await navigator.clipboard.writeText(inviteLinkUrl(created.token))
-      setCopied(true)
+      setCopyResult('copied')
     } catch {
-      // 클립보드를 못 쓰는 환경이면 입력칸에서 직접 복사한다.
+      // 브라우저가 클립보드 권한을 막았으면 입력칸을 선택해 옛 방식으로 복사한다.
+      // 그것도 안 되면 선택된 채로 두고 Ctrl+C를 안내한다.
+      linkInputRef.current?.focus()
+      linkInputRef.current?.select()
+      setCopyResult(document.execCommand('copy') ? 'copied' : 'failed')
     }
   }
   const visible = created && hasLink ? created : null
@@ -394,6 +399,7 @@ function InviteLinkSection({
         {visible ? (
           <div className={styles.form}>
             <input
+              ref={linkInputRef}
               className={styles.linkInput}
               readOnly
               value={inviteLinkUrl(visible.token)}
@@ -401,7 +407,7 @@ function InviteLinkSection({
               onFocus={(event) => event.target.select()}
             />
             <button type="button" className={styles.primaryButton} onClick={() => void onCopy()}>
-              {copied ? '복사했어요' : '복사'}
+              {copyResult === 'copied' ? '복사했어요' : '복사'}
             </button>
           </div>
         ) : hasLink ? (
@@ -417,6 +423,11 @@ function InviteLinkSection({
         ) : (
           <p className={styles.muted}>
             메신저로 보내면 받은 사람이 로그인한 뒤 수락해서 들어와요. 7일 동안 쓸 수 있어요.
+          </p>
+        )}
+        {visible && copyResult === 'failed' && (
+          <p className={styles.error} role="alert">
+            복사하지 못했어요. 주소를 선택해 두었으니 Ctrl+C로 복사해 주세요.
           </p>
         )}
         {confirming === 'recreate' ? (
