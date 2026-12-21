@@ -15,7 +15,7 @@ import { ProximitySensor } from './interaction/ProximitySensor'
 import { NOTICE_BOARD_SENSOR } from './terrain/islandLayout'
 import { MeetingTable } from './terrain/MeetingTable'
 import { NoticeBoard } from './terrain/NoticeBoard'
-import { StageMicrophone, StageScreen } from './terrain/Stage'
+import { Podium } from './terrain/Podium'
 import { Ground, Props, Sea } from './terrain/Terrain'
 import { resolveIslandTheme } from './theme/islandThemes'
 import type { SpawnPlan } from './spawn'
@@ -112,8 +112,7 @@ export function IslandScene({
           <Props />
           <NoticeBoard />
           <MeetingTable />
-          <StageScreen />
-          <StageMicrophone />
+          <Podium />
           <MyAvatar
             avatarRef={avatarRef}
             keeperRef={keeperRef}

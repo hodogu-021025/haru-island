@@ -226,25 +226,10 @@ export function isAtMeetingTable(wasAt: boolean, x: number, z: number): boolean 
 }
 
 /**
- * 발표 무대의 스크린 (specs/world.md "발표 무대"). 섬 동쪽, 소나무(11, 3)의 서쪽에 남북으로 길게 서서 섬 가운데 쪽(서쪽)을 본다.
- * (x, z)는 스크린 가운데의 땅 위 자리, width·height는 스크린 판의 크기(m), rotation은 정면(+z)이 서쪽(−x)을 보게 하는 y축 회전이다.
+ * 연설 단상 (specs/world.md "연설 단상"). 섬 동북쪽에 있고, (x, z)는 연설대의 가운데다. rotation 0이면 정면이 남쪽(카메라 쪽, +z)이라
+ * 말하는 사람은 연설대 북쪽에 서서 카메라 쪽을 보고, 듣는 사람은 남쪽에 선다 (게시판이 보는 방향과 같다).
  */
-export const STAGE_SCREEN = {
-  x: 8.8,
-  z: 2.4,
-  width: 6,
-  height: 3,
-  rotation: -Math.PI / 2,
-} as const
-
-/**
- * 발표 무대의 마이크. 스크린 북쪽 끝에서 서북쪽으로 조금 떨어져 선다 (전에 키 큰 꽃이 있던 자리 근처). 마이크 동쪽에 선 사람이 쓰도록
- * 정면(+z)이 스크린 쪽(동쪽, +x)을 본다.
- */
-export const STAGE_MIC = { x: 6, z: -2.2, rotation: Math.PI / 2 } as const
-
-/** 마이크가 막는 원: 기둥에서 정면(마이크 머리가 나온 쪽)으로 forward만큼 옮긴 자리에 반지름 radius (m). */
-const STAGE_MIC_BLOCK = { forward: 0.18, radius: 0.32 } as const
+export const PODIUM = { x: 6, z: -2.2, rotation: 0 } as const
 
 /**
  * 소품 배치. 나무·바위·표지판·울타리는 아바타가 지나가지 못한다 (PROP_FOOTPRINTS).
@@ -300,6 +285,12 @@ const PROP_FOOTPRINTS: Partial<Record<ModelName, Footprint>> = {
 /** 캘린더 게시판이 막는 모양 (NoticeBoard.tsx의 두 기둥과 판, BOARD_SCALE을 곱한 크기). */
 const NOTICE_BOARD_FOOTPRINT: Footprint = { shape: 'box', halfX: 1.35, halfZ: 0.18, offsetZ: -0.05 }
 
+/**
+ * 연설대가 막는 상자 (연설대 기준). 윗판(가로 0.9m × 앞뒤 0.46m)만큼이고, 마루와 발판은 막지 않아 밟고 선다.
+ * 말하는 사람은 연설대 가운데에서 0.6m(halfZ + AVATAR_RADIUS) 뒤에 멈추고, 마이크 머리는 가운데쯤에 있어 몸에 닿지 않는다.
+ */
+const PODIUM_FOOTPRINT: Footprint = { shape: 'box', halfX: 0.47, halfZ: 0.25 }
+
 interface Blocker {
   x: number
   z: number
@@ -311,7 +302,7 @@ interface Blocker {
  * 아바타가 지나가지 못하는 자리. 물리 엔진 없이 원·상자 판정만 한다: 섬이 작고 소품이 스무 개 남짓이라 이것으로 충분하다.
  * 막히면 slideStep이 축마다 따로 막아서, 비스듬히 부딪히면 멈추지 않고 옆으로 비껴 걷는다. 펫도 같은 판정(canStandAt)으로 피한다.
  * 처음 서는 자리(SPAWN_POINTS)와 게시판·섬지기 센서, 섬지기 산책길(KEEPER_PATH), 회의 탁자의 방석(MEETING_SEATS)은 이 자리 밖이다.
- * 발표 무대(스크린, 마이크)는 섬 동쪽에 있어 이들과 멀다.
+ * 연설 단상(PODIUM)은 섬 동북쪽에 있어 이들과 멀다.
  */
 const BLOCKERS: readonly Blocker[] = [
   ...PROPS.flatMap(({ model, x, z, rotation = 0 }) => {
@@ -325,21 +316,7 @@ const BLOCKERS: readonly Blocker[] = [
     rotation: 0,
     footprint: { shape: 'circle', radius: MEETING_TABLE.radius },
   },
-  // 스크린: 판과 양쪽 기둥까지 (기둥 0.18m씩). 두께는 발(앞뒤 1.1m)이 아니라 판 기준이라, 앞뒤로는 판 가까이 다가선다.
-  {
-    x: STAGE_SCREEN.x,
-    z: STAGE_SCREEN.z,
-    rotation: STAGE_SCREEN.rotation,
-    footprint: { shape: 'box', halfX: STAGE_SCREEN.width / 2 + 0.18, halfZ: 0.12 },
-  },
-  // 마이크: 머리가 정면으로 0.3m쯤 나와 있어서, 막는 원을 기둥이 아니라 머리 쪽으로 옮겨 둔다. 그래야 앞에 선 캐릭터의 몸에
-  // 마이크 머리가 파묻히지 않는다 (정면으로는 기둥에서 0.85m, 뒤로는 0.49m까지 다가선다).
-  {
-    x: STAGE_MIC.x + Math.sin(STAGE_MIC.rotation) * STAGE_MIC_BLOCK.forward,
-    z: STAGE_MIC.z + Math.cos(STAGE_MIC.rotation) * STAGE_MIC_BLOCK.forward,
-    rotation: 0,
-    footprint: { shape: 'circle', radius: STAGE_MIC_BLOCK.radius },
-  },
+  { x: PODIUM.x, z: PODIUM.z, rotation: PODIUM.rotation, footprint: PODIUM_FOOTPRINT },
 ]
 
 /** (x, z)에 선 아바타의 몸(반지름 AVATAR_RADIUS)이 이 막힌 자리에 닿는지. */

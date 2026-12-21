@@ -1,0 +1,106 @@
+import { PODIUM } from './islandLayout'
+
+/*
+ * 연설 단상 (specs/world.md "연설 단상"): 낮은 마루 위에 마이크가 달린 연설대가 서 있다. 지형 키트에 모델이 없어서 상자와 원기둥으로 만든다
+ * (게시판·회의 탁자와 같은 방식). 연설대의 나무 색은 게시판(NoticeBoard.tsx)과, 발판의 파랑은 회의 탁자의 발표자 방석과 맞춘다. 크기는 m 단위다.
+ *
+ * 이 파일 안에서는 +z가 정면(듣는 사람 쪽)이고 −z가 말하는 사람이 서는 쪽이다. 캐릭터는 머리가 커서 얼굴이 낮다(입이 땅에서 약 0.65m).
+ * 그래서 연설대는 가슴 높이(0.5m쯤), 마이크 머리는 0.7m쯤이다.
+ */
+
+const WOOD = '#b8673f'
+const WOOD_DARK = '#8f4b2c'
+const DECK_WOOD = '#dcb58a'
+const PANEL = '#f3e3c3'
+const MAT = '#4a7fa0'
+const METAL = '#2b2d31'
+const METAL_LIGHT = '#8a9099'
+
+/** 마루: 낮아서 밟고 선다 (회의 탁자의 방석과 같은 높이). 연설대 뒤(−z)로 길게 깔아 말하는 사람이 그 위에 선다. */
+const DECK = { width: 2.4, depth: 1.9, height: 0.06, centerZ: -0.35 } as const
+/** 마루 둘레에 살짝 보이는 어두운 테의 너비. */
+const DECK_TRIM = 0.06
+/** 말하는 사람이 서는 자리의 발판. 연설대에 막혀 멈추는 자리(연설대 가운데에서 0.6m)에 둔다. */
+const MAT_Z = -0.62
+const MAT_RADIUS = 0.36
+
+const PLINTH = { width: 0.84, height: 0.04, depth: 0.42 } as const
+const BODY = { width: 0.72, height: 0.4, depth: 0.3 } as const
+/** 윗판: 정면 쪽이 높게 기울어서 말하는 사람이 원고를 내려다본다. */
+const DESK = { width: 0.9, thickness: 0.04, depth: 0.46, tilt: 0.3 } as const
+
+const BODY_BOTTOM = DECK.height + PLINTH.height
+const BODY_TOP = BODY_BOTTOM + BODY.height
+const DESK_Y = BODY_TOP + 0.03
+
+/** 마이크 목이 윗판에서 솟는 자리(정면 쪽)와 말하는 사람 쪽으로 눕는 각도 (라디안). */
+const MIC_BASE_Z = 0.08
+const MIC_TILT = 0.6
+const MIC_NECK_LENGTH = 0.08
+const MIC_HANDLE_LENGTH = 0.08
+const MIC_HEAD_RADIUS = 0.06
+
+/**
+ * 연설 단상. 마루, 발판, 연설대(받침·몸통·기운 윗판·정면의 밝은 판), 윗판의 마이크로 이루어진다.
+ * 연설대만 아바타가 지나가지 못하고(islandLayout.ts의 BLOCKERS), 마루와 발판은 밟고 선다.
+ */
+export function Podium() {
+  return (
+    <group position={[PODIUM.x, 0, PODIUM.z]} rotation={[0, PODIUM.rotation, 0]}>
+      <mesh position={[0, DECK.height / 4, DECK.centerZ]} receiveShadow>
+        <boxGeometry
+          args={[DECK.width + DECK_TRIM * 2, DECK.height / 2, DECK.depth + DECK_TRIM * 2]}
+        />
+        <meshStandardMaterial color={WOOD_DARK} roughness={0.9} />
+      </mesh>
+      <mesh position={[0, DECK.height / 2, DECK.centerZ]} castShadow receiveShadow>
+        <boxGeometry args={[DECK.width, DECK.height, DECK.depth]} />
+        <meshStandardMaterial color={DECK_WOOD} roughness={0.9} />
+      </mesh>
+      <mesh position={[0, DECK.height + 0.006, MAT_Z]} receiveShadow>
+        <cylinderGeometry args={[MAT_RADIUS, MAT_RADIUS, 0.012, 24]} />
+        <meshStandardMaterial color={MAT} roughness={0.9} />
+      </mesh>
+
+      <mesh position={[0, DECK.height + PLINTH.height / 2, 0]} castShadow receiveShadow>
+        <boxGeometry args={[PLINTH.width, PLINTH.height, PLINTH.depth]} />
+        <meshStandardMaterial color={WOOD_DARK} roughness={0.9} />
+      </mesh>
+      <mesh position={[0, BODY_BOTTOM + BODY.height / 2, 0.02]} castShadow receiveShadow>
+        <boxGeometry args={[BODY.width, BODY.height, BODY.depth]} />
+        <meshStandardMaterial color={WOOD_DARK} roughness={0.9} />
+      </mesh>
+      {/* 정면의 밝은 판: 몸통 앞면보다 살짝 앞에 둬서 겹쳐 깜빡이지 않게 한다. */}
+      <mesh
+        position={[0, BODY_BOTTOM + BODY.height / 2, 0.02 + BODY.depth / 2 + 0.006]}
+        receiveShadow
+      >
+        <boxGeometry args={[BODY.width - 0.2, BODY.height - 0.14, 0.012]} />
+        <meshStandardMaterial color={PANEL} roughness={0.9} />
+      </mesh>
+      <mesh position={[0, DESK_Y, -0.02]} rotation={[-DESK.tilt, 0, 0]} castShadow receiveShadow>
+        <boxGeometry args={[DESK.width, DESK.thickness, DESK.depth]} />
+        <meshStandardMaterial color={WOOD} roughness={0.9} />
+      </mesh>
+
+      {/* 마이크: 윗판 정면 쪽에서 솟아 말하는 사람(−z) 쪽으로 눕는다. 머리가 입 높이(약 0.7m)에 온다. */}
+      <group position={[0, DESK_Y + 0.03, MIC_BASE_Z]} rotation={[-MIC_TILT, 0, 0]}>
+        <mesh position={[0, MIC_NECK_LENGTH / 2, 0]} castShadow>
+          <cylinderGeometry args={[0.016, 0.016, MIC_NECK_LENGTH, 8]} />
+          <meshStandardMaterial color={METAL} roughness={0.5} />
+        </mesh>
+        <mesh position={[0, MIC_NECK_LENGTH + MIC_HANDLE_LENGTH / 2, 0]} castShadow>
+          <cylinderGeometry args={[0.036, 0.028, MIC_HANDLE_LENGTH, 10]} />
+          <meshStandardMaterial color={METAL} roughness={0.5} />
+        </mesh>
+        <mesh
+          position={[0, MIC_NECK_LENGTH + MIC_HANDLE_LENGTH + MIC_HEAD_RADIUS * 0.7, 0]}
+          castShadow
+        >
+          <sphereGeometry args={[MIC_HEAD_RADIUS, 12, 10]} />
+          <meshStandardMaterial color={METAL_LIGHT} roughness={0.4} metalness={0.3} />
+        </mesh>
+      </group>
+    </group>
+  )
+}
