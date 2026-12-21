@@ -11,7 +11,7 @@ import { AdminPayments } from './AdminPayments'
 /**
  * 관리자 메뉴 목록 (specs/admin.md의 기능과 우선순위).
  *
- * 각 담당은 자기 화면 컴포넌트를 이 폴더에 만들고, 아래 목록의 element만 그 컴포넌트로 바꾼다.
+ * 새 메뉴는 화면 컴포넌트를 만든 뒤 아래 목록에 element로 붙인다. 다른 기능의 화면은 그 기능의 index.ts에서 가져온다.
  * key는 주소의 ?menu= 값이라 한 번 정하면 바꾸지 않는다 (북마크가 깨짐).
  */
 export type AdminSection = {
@@ -19,7 +19,7 @@ export type AdminSection = {
   label: string
   /** 메뉴 묶음. 같은 묶음끼리 모아서 보여 준다. */
   group: '운영' | '신고·채팅' | '문의·공지' | '결제' | 'AI'
-  /** 담당 GitHub 아이디. 아직 화면이 없을 때 안내에 보여 준다. */
+  /** 담당 GitHub 아이디. 누가 고치는지 알려 주는 표시이고, 화면에는 보여 주지 않는다. */
   owner: string
   priority: 1 | 2 | 3
   element: ReactElement

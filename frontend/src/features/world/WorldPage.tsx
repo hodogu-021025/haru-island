@@ -215,6 +215,8 @@ export function WorldPage() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Enter' || event.repeat || event.isComposing || event.defaultPrevented)
         return
+      // Ctrl+Enter 같은 조합은 브라우저·확장 프로그램의 단축키일 수 있어 듣지 않는다 (InteractionPrompt의 F와 같음).
+      if (event.ctrlKey || event.metaKey || event.altKey) return
       if (event.target instanceof Element && event.target.closest(ENTER_USED_HERE) !== null) return
       event.preventDefault()
       setChatOpen(true)

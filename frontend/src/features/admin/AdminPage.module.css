@@ -228,22 +228,6 @@
   color: #9aa5b1;
 }
 
-.placeholder {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 24px;
-  border: 1px dashed #cbd2d9;
-  border-radius: 12px;
-  background: #fff;
-}
-
-.placeholderText {
-  margin: 0;
-  color: #3e4c59;
-}
-
-.placeholderMeta,
 .hint {
   margin: 0;
   font-size: 0.8125rem;
