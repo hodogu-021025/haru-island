@@ -69,8 +69,8 @@ export function StageScreen() {
 const MIC_BASE_RADIUS = 0.24
 const MIC_BASE_HEIGHT = 0.05
 const MIC_POLE_RADIUS = 0.028
-/** 마이크 머리의 높이. 캐릭터(약 1.8m)의 입 높이쯤이다. */
-const MIC_HEIGHT = 1.45
+/** 기둥의 높이. 마이크 머리는 이보다 0.16m쯤 위(약 0.7m)에 온다. 캐릭터는 머리가 커서 입이 키의 3분의 1쯤(약 0.65m)에 있다. */
+const MIC_HEIGHT = 0.55
 const MIC_HANDLE_LENGTH = 0.24
 const MIC_HEAD_RADIUS = 0.085
 /** 마이크 머리를 말하는 사람 쪽으로 눕히는 각도 (라디안). */
