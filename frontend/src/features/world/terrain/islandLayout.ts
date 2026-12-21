@@ -237,6 +237,9 @@ export const STAGE_SCREEN = {
  */
 export const STAGE_MIC = { x: 6, z: -2.2, rotation: Math.PI / 2 } as const
 
+/** 마이크가 막는 원: 기둥에서 정면(마이크 머리가 나온 쪽)으로 forward만큼 옮긴 자리에 반지름 radius (m). */
+const STAGE_MIC_BLOCK = { forward: 0.18, radius: 0.32 } as const
+
 /**
  * 소품 배치. 나무·바위·표지판·울타리는 아바타가 지나가지 못한다 (PROP_FOOTPRINTS).
  * 가운데에는 회의 탁자(MEETING_TABLE)가, 그 둘레에는 아바타가 처음 서는 자리(SPAWN_POINTS)가 있어 가운데 근처는 비워 둔다.
@@ -323,8 +326,14 @@ const BLOCKERS: readonly Blocker[] = [
     rotation: STAGE_SCREEN.rotation,
     footprint: { shape: 'box', halfX: STAGE_SCREEN.width / 2 + 0.18, halfZ: 0.12 },
   },
-  // 마이크: 받침보다 조금 안쪽까지 막아서, 마이크 바로 앞에 설 수 있다.
-  { x: STAGE_MIC.x, z: STAGE_MIC.z, rotation: 0, footprint: { shape: 'circle', radius: 0.15 } },
+  // 마이크: 머리가 정면으로 0.3m쯤 나와 있어서, 막는 원을 기둥이 아니라 머리 쪽으로 옮겨 둔다. 그래야 앞에 선 캐릭터의 몸에
+  // 마이크 머리가 파묻히지 않는다 (정면으로는 기둥에서 0.85m, 뒤로는 0.49m까지 다가선다).
+  {
+    x: STAGE_MIC.x + Math.sin(STAGE_MIC.rotation) * STAGE_MIC_BLOCK.forward,
+    z: STAGE_MIC.z + Math.cos(STAGE_MIC.rotation) * STAGE_MIC_BLOCK.forward,
+    rotation: 0,
+    footprint: { shape: 'circle', radius: STAGE_MIC_BLOCK.radius },
+  },
 ]
 
 /** (x, z)에 선 아바타의 몸(반지름 AVATAR_RADIUS)이 이 막힌 자리에 닿는지. */
