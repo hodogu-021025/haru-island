@@ -23,6 +23,7 @@ import org.springframework.validation.annotation.Validated;
  * @param chat 전체 채팅 보내기(STOMP), 사용자 기준
  * @param chatTyping 쓰는 중 알림(STOMP), 사용자 기준. 채팅 보내기와 따로 세고, 넘으면 에러를 보내지 않고 버린다 (specs/chat.md)
  * @param islandEnter 섬 입장 메시지(STOMP), 사용자 기준
+ * @param islandMeeting 섬 회의 요청(STOMP), 사용자 기준. 넘으면 에러를 보내지 않고 버린다 (specs/world.md "회의 알림과 참석")
  * @param scheduleCreate 일정 만들기, 사용자 기준
  * @param tripCreate 여행 만들기, 사용자 기준
  * @param tripPlaceAdd 여행 장소 담기, 사용자 기준
@@ -42,6 +43,7 @@ public record RateLimitProperties(
         @Valid @NotNull RateLimit chat,
         @Valid @NotNull RateLimit chatTyping,
         @Valid @NotNull RateLimit islandEnter,
+        @Valid @NotNull RateLimit islandMeeting,
         @Valid @NotNull RateLimit scheduleCreate,
         @Valid @NotNull RateLimit tripCreate,
         @Valid @NotNull RateLimit tripPlaceAdd) {}

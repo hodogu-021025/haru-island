@@ -9,15 +9,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.haruisland.common.ratelimit.RateLimitProperties;
+import com.haruisland.common.ratelimit.RateLimiter;
 import com.haruisland.island.IslandFacade;
 import com.haruisland.world.IslandLeftEvent;
 import com.haruisland.world.domain.MeetingAction;
 import com.haruisland.world.domain.MeetingPhase;
 import com.haruisland.world.dto.MeetingEvent;
 import com.haruisland.world.dto.MeetingState;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -27,7 +26,7 @@ import org.springframework.messaging.simp.SimpMessageSendingOperations;
 
 /**
  * 섬 회의의 규칙 ({@link IslandMeetings}, specs/world.md "회의 알림과 참석"). 메모리의 상태만 보므로 서버를 띄우지 않고, 섬에 있는지와
- * 섬장인지는 정해 놓고 본다.
+ * 섬장인지, 호출 횟수가 남았는지는 정해 놓고 본다.
  *
  * <p>섬 {@code HOME}: OWNER가 섬장, MEMBER·OTHER는 섬원. 셋 다 섬에 들어와 있다.
  */
@@ -42,8 +41,9 @@ class IslandMeetingsTest {
     private final SimpMessageSendingOperations messaging = mock(SimpMessageSendingOperations.class);
     private final IslandPresence presence = mock(IslandPresence.class);
     private final IslandFacade islandFacade = mock(IslandFacade.class);
-    private final Clock clock = Clock.fixed(Instant.parse("2026-12-21T00:00:00Z"), ZoneOffset.UTC);
-    private final IslandMeetings meetings = new IslandMeetings(messaging, presence, islandFacade, clock);
+    private final RateLimiter rateLimiter = mock(RateLimiter.class);
+    private final IslandMeetings meetings =
+            new IslandMeetings(messaging, presence, islandFacade, rateLimiter, mock(RateLimitProperties.class));
 
     @BeforeEach
     void setUp() {
@@ -51,6 +51,7 @@ class IslandMeetingsTest {
             given(presence.isIn(userId, HOME)).willReturn(true);
         }
         given(islandFacade.isOwner(HOME, OWNER)).willReturn(true);
+        given(rateLimiter.tryAcquire(any(), any(), any())).willReturn(true);
     }
 
     @Test
@@ -207,20 +208,39 @@ class IslandMeetingsTest {
     }
 
     @Test
-    @DisplayName("한 사람의 요청이 짧은 시간에 한도를 넘으면 그 뒤 요청은 버린다")
+    @DisplayName("연 사람이 확인과 넣기 사이에 섬에서 퇴장했으면 연 회의를 다시 끝낸다")
+    void endsMeetingWhoseHostLeftMeanwhile() {
+        // 처음 확인에는 섬에 있고, 연 뒤 다시 보면 없다.
+        given(presence.isIn(OWNER, HOME)).willReturn(true, false);
+
+        meetings.handle(OWNER, HOME, MeetingAction.START);
+
+        assertThat(meetings.current(HOME).meeting()).isNull();
+        assertThat(lastSent().meeting()).isNull();
+    }
+
+    @Test
+    @DisplayName("호출 횟수를 넘은 사람의 요청은 버리고, 사용자별로 island-meeting 이름으로 센다")
     void dropsRequestsOverLimit() {
         meetings.handle(OWNER, HOME, MeetingAction.START);
-        // 참석과 나가기를 번갈아 한도까지 보낸다 (시계가 멈춰 있어 한도가 다시 차지 않는다).
-        for (int i = 0; i < IslandMeetings.REQUESTS_PER_WINDOW; i++) {
-            meetings.handle(MEMBER, HOME, i % 2 == 0 ? MeetingAction.JOIN : MeetingAction.LEAVE);
-        }
-        assertThat(meetings.current(HOME).meeting().attendees()).containsExactly(OWNER);
         clearInvocations(messaging);
+        given(rateLimiter.tryAcquire(eq(IslandMeetings.RATE_LIMIT_NAME), eq("user:" + MEMBER), any()))
+                .willReturn(false);
 
         meetings.handle(MEMBER, HOME, MeetingAction.JOIN);
 
         assertThat(meetings.current(HOME).meeting().attendees()).containsExactly(OWNER);
         verify(messaging, never()).convertAndSend(eq(TOPIC), any(Object.class));
+    }
+
+    @Test
+    @DisplayName("섬에 들어와 있지 않은 사람의 요청은 호출 횟수로 세지 않는다")
+    void doesNotCountRequestsFromOutside() {
+        given(presence.isIn(MEMBER, HOME)).willReturn(false);
+
+        meetings.handle(MEMBER, HOME, MeetingAction.JOIN);
+
+        verify(rateLimiter, never()).tryAcquire(any(), eq("user:" + MEMBER), any());
     }
 
     /** 그 섬에 마지막으로 알린 회의 상태. */

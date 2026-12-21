@@ -468,6 +468,65 @@ class IslandPresenceTest {
     }
 
     @Test
+    @DisplayName("섬장이 회의를 열면 그 섬에 알림이 가고, 뒤에 들어온 사람은 스냅샷으로 받으며, 섬장이 섬 화면을 떠나면 끝난다")
+    void meetingReachesIslandAndLateEntrants() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        String before = enterAndWait(aliceClient, alice, home);
+        assertThat(JsonPath.<Object>read(before, "$.meeting.meeting")).isNull();
+        RawStompClient bobClient = connect(bob);
+        watch(bobClient, meeting(home));
+
+        aliceClient.sendJson(sendMeeting(home), "{\"action\": \"START\"}");
+
+        String started = bobClient.nextMessage(meeting(home));
+        assertThat(JsonPath.<Number>read(started, "$.meeting.hostId").longValue())
+                .isEqualTo(alice);
+        assertThat(JsonPath.<String>read(started, "$.meeting.phase")).isEqualTo("GATHERING");
+        assertThat(JsonPath.<List<Number>>read(started, "$.meeting.attendees"))
+                .extracting(Number::longValue)
+                .containsExactly(alice);
+
+        // 뒤에 들어온 사람은 스냅샷으로 같은 상태를 받는다 (번호도 마지막 알림과 같다).
+        String snapshot = enterAndWait(bobClient, bob, home);
+        assertThat(JsonPath.<Number>read(snapshot, "$.meeting.meeting.hostId").longValue())
+                .isEqualTo(alice);
+        assertThat(JsonPath.<Number>read(snapshot, "$.meeting.seq").longValue())
+                .isEqualTo(JsonPath.<Number>read(started, "$.seq").longValue());
+
+        bobClient.sendJson(sendMeeting(home), "{\"action\": \"JOIN\"}");
+        String joined = bobClient.nextMessage(meeting(home));
+        assertThat(JsonPath.<List<Number>>read(joined, "$.meeting.attendees"))
+                .extracting(Number::longValue)
+                .containsExactly(alice, bob);
+
+        // 진행은 연 사람만 한다: 섬원이 보낸 것은 버리고, 섬장이 보낸 것만 알린다.
+        bobClient.sendJson(sendMeeting(home), "{\"action\": \"PROCEED\"}");
+        aliceClient.sendJson(sendMeeting(home), "{\"action\": \"PROCEED\"}");
+        String running = bobClient.nextMessage(meeting(home));
+        assertThat(JsonPath.<String>read(running, "$.meeting.phase")).isEqualTo("RUNNING");
+        assertThat(JsonPath.<Number>read(running, "$.seq").longValue())
+                .isEqualTo(JsonPath.<Number>read(joined, "$.seq").longValue() + 1);
+
+        aliceClient.sendJson("/app/island/leave", "{}");
+        String ended = bobClient.nextMessage(meeting(home), Duration.ofSeconds(2));
+        assertThat(JsonPath.<Object>read(ended, "$.meeting")).isNull();
+    }
+
+    @Test
+    @DisplayName("알 수 없는 회의 요청은 연결을 끊지 않고 /user/queue/errors로 INVALID_INPUT을 보낸다")
+    void rejectsUnknownMeetingAction() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        enterAndWait(aliceClient, alice, home);
+        watch(aliceClient, ERRORS, alice);
+
+        aliceClient.sendJson(sendMeeting(home), "{\"action\": \"DANCE\"}");
+
+        assertThat(JsonPath.<String>read(aliceClient.nextMessage(ERRORS), "$.code"))
+                .isEqualTo("INVALID_INPUT");
+        assertThat(aliceClient.isOpen()).isTrue();
+    }
+
+    @Test
     @DisplayName("섬 화면을 떠났다 다시 들어와도 이동 남은 횟수는 가득 차지 않는다 (퇴장·입장을 번갈아 보내 제한을 피하지 못함)")
     void leavingAndReenteringKeepsMoveBudget() throws Exception {
         RawStompClient aliceClient = connect(alice);
@@ -813,6 +872,14 @@ class IslandPresenceTest {
 
     private static String sendMove(long islandId) {
         return "/app/island/" + islandId + "/move";
+    }
+
+    private static String meeting(long islandId) {
+        return "/topic/island/" + islandId + "/meeting";
+    }
+
+    private static String sendMeeting(long islandId) {
+        return "/app/island/" + islandId + "/meeting";
     }
 
     private static String pose(long seq, double x) {

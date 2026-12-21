@@ -70,6 +70,14 @@ export function MeetingHud({
     }
   }, [calendarOpen, calendarMounted])
 
+  // 회의 줄이 뜨기 직전에 누른 버튼(대기 화면의 [회의 진행], 알림의 [참석])은 사라져서 초점이 갈 곳을 잃는다.
+  // 그때만 회의 줄의 첫 버튼으로 옮긴다 (다른 곳에 초점이 있으면 뺏지 않는다).
+  const firstButtonRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const active = document.activeElement
+    if (active === null || active === document.body) firstButtonRef.current?.focus()
+  }, [])
+
   const toggleCalendar = () => {
     setCalendarOpen((open) => !open)
     setCalendarMounted(true)
@@ -113,6 +121,7 @@ export function MeetingHud({
           <span className={styles.meetingBarPresenter}>발표자 {presenterName}</span>
         </p>
         <button
+          ref={firstButtonRef}
           type="button"
           className={styles.meetingBarButton}
           aria-pressed={calendarOpen}

@@ -128,8 +128,10 @@ export function MyAvatar({
       }
       resendMyPose()
     }
-    // 걸어가지 않고 세워 달라는 요청(회의 구도의 방석)이 있으면 그 자리로 옮기고, 멈춰 있어도 한 번 보낸다.
-    const placement = takePlacement()
+    // 걸어가지 않고 세워 달라는 요청(회의의 내 자리)이 있으면 그 자리로 옮기고, 멈춰 있어도 한 번 보낸다.
+    // 처음 자리를 아직 정하지 못했으면 꺼내지 않고 둔다: 먼저 세우면 뒤에 정해지는 처음 자리가 덮는다
+    // (회의 중에 새로고침하면 회의 상태가 섬 멤버 목록보다 먼저 올 수 있다).
+    const placement = placing && !spawn.ready ? null : takePlacement()
     if (placement) {
       avatar.position.x = placement.x
       avatar.position.z = placement.z

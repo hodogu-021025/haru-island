@@ -1,5 +1,7 @@
 import type { IslandRole } from '@/features/island'
 import { characterFaceUrl, type CharacterName } from './assets'
+import { UNKNOWN_MEMBER } from './memberNames'
+import { RealtimeNotice } from './RealtimeNotice'
 import { useRemoteStore } from './sync/remoteStore'
 import styles from './WorldPage.module.css'
 
@@ -11,6 +13,10 @@ import styles from './WorldPage.module.css'
  * 얼굴 없이 빈 칸으로 둔다.
  *
  * 뒤의 섬 화면은 가려서 누를 수 없다. 닫기는 없다: 연 사람은 진행하거나 취소하고, 참석한 사람은 기다리거나 나간다.
+ * 실시간 연결이 끊기면 버튼이 듣지 않으므로(요청을 보내지 못함), 왼쪽 위의 연결 안내(다시 연결 버튼)를 이 안에도 띄운다:
+ * 뒤의 것은 가려져 누를 수 없다. 다시 연결되면 서버의 상태를 새로 받아 화면이 맞춰진다.
+ *
+ * 멤버 목록을 아직 받지 못했거나 목록이 낡아 참석자가 목록에 없으면, 그 참석자는 이름 없이("섬 멤버") 줄 끝에 둔다.
  *
  * @param members 섬 멤버 (섬장이 먼저, 그다음 들어온 순서)
  * @param attendees 참석한 사람들
@@ -42,7 +48,13 @@ export function MeetingLobby({
 }) {
   const looks = useRemoteStore((state) => state.looks)
   const here = new Set(attendees)
-  const attended = members.filter((member) => here.has(member.userId)).length
+  const listed = new Set(members.map((member) => member.userId))
+  const cards = [
+    ...members,
+    ...attendees
+      .filter((userId) => !listed.has(userId))
+      .map((userId) => ({ userId, nickname: UNKNOWN_MEMBER, role: 'MEMBER' as const })),
+  ]
 
   return (
     <div className={styles.lobbyBackdrop}>
@@ -56,10 +68,13 @@ export function MeetingLobby({
           회의 준비 중
         </h2>
         <p className={styles.lobbyStatus} role="status">
-          {members.length}명 중 {attended}명 참석
+          {members.length === 0
+            ? '섬 멤버를 불러오는 중…'
+            : `${cards.length}명 중 ${attendees.length}명 참석`}
         </p>
+        <RealtimeNotice />
         <ul className={styles.lobbyMembers}>
-          {members.map((member) => {
+          {cards.map((member) => {
             const character =
               member.userId === myUserId ? myCharacter : looks[member.userId]?.character
             const present = here.has(member.userId)

@@ -77,7 +77,7 @@ WebSocket 연결(CONNECT)만으로는 그 사람이 **어느 섬에 있는지** 
 
 1. 프론트가 CONNECT 후 `SEND /app/island/{islandId}/enter`
 2. 서버가 멤버인지 확인 → `userId → 지금 들어가 있는 섬`을 기록
-3. 그 섬의 `/topic/island/{islandId}/presence`에 `JOIN` 발행, 들어온 사람에게는 `/user/queue/island/snapshot`으로 현재 접속자·좌표·착용 아이템, 섬 테마와 `serverTime`(섬지기 위치 계산용, [⑨](ai.md#ai-npc))을 한 번에 전달
+3. 그 섬의 `/topic/island/{islandId}/presence`에 `JOIN` 발행, 들어온 사람에게는 `/user/queue/island/snapshot`으로 현재 접속자·좌표·착용 아이템, 섬 테마, 섬 회의의 현재 상태([회의 알림과 참석](world.md#meeting-attend))와 `serverTime`(섬지기 위치 계산용, [⑨](ai.md#ai-npc))을 한 번에 전달
 
 - **3D 화면은 초대받은 섬이 있으면 그 섬에, 없으면 내 섬에 들어갑니다.** 다른 섬에 속해 있는 동안에는 내 섬에 섬원이 있을 수 없어서(위 규칙), 내 섬에 들어가면 늘 혼자이기 때문입니다. 캘린더·섬 관리·AI 섬지기도 그 섬으로 엽니다.
   - 섬이 둘이면 화면 오른쪽 세로 줄의 [섬 이동]으로 다른 섬에 들어갑니다(입장 메시지를 그 섬으로 다시 보냄). 고른 섬은 그 탭에만 기억하고, 새로고침하면 위 기본으로 돌아갑니다. 지금 섬 이름은 섬이 둘일 때만 띄웁니다.

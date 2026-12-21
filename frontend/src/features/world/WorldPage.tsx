@@ -457,7 +457,7 @@ export function WorldPage() {
             <div className={styles.videos}>
               {/*
                 회의 구도에서는 참여자의 영상을 아바타에 띄우므로 여기에 한 번 더 그리지 않는다.
-                회의 구역 밖 5m 안에서 영상을 받고 있는 사람은 그동안 보이지 않는다 (회의에는 참여자만 보임).
+                참석하지 않고 5m 안에 있어 영상을 받고 있는 사람은 그동안 보이지 않는다 (회의에는 참여자만 보임).
               */}
               {!meeting.on && (
                 <VideoGrid nameOf={(userId) => memberNames[userId] ?? UNKNOWN_MEMBER} />
