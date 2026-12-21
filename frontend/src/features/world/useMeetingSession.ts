@@ -1,76 +1,115 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useIsland } from '@/features/island'
+import { useCallback, useEffect } from 'react'
+import { useIsland, type IslandRole } from '@/features/island'
 import { placeMyAvatar } from './avatar/placement'
 import { enterSensor, leaveSensor } from './interaction/interactionStore'
-import { presenterOf, seatFor, useMeeting } from './meeting'
+import { seatFor, useInMeetingZone } from './meeting'
 import { setMeetingView } from './meetingStore'
+import { useRemoteStore } from './sync/remoteStore'
+import { sendMeeting, type MeetingAction } from './sync/sendMeeting'
 
 /** 섬 멤버 목록을 받기 전에 쓰는 빈 목록. 매 렌더 새 배열을 만들지 않게 하나를 둔다. */
-const NO_MEMBERS: readonly { userId: number }[] = []
+const NO_MEMBERS: readonly { userId: number; nickname: string; role: IslandRole }[] = []
+const NO_ATTENDEES: readonly number[] = []
 
 /**
- * 섬 화면의 회의 (specs/world.md "회의 구역", "회의 구도"). 섬 화면(WorldPage)이 한 번 부른다.
+ * 내 화면에서 본 회의의 단계.
+ * - none: 열린 회의가 없다
+ * - invited: 회의가 열렸는데 나는 아직 참석하지 않았다 (참석 알림)
+ * - gathering: 참석했고, 연 사람이 진행하기를 기다린다 (대기 화면)
+ * - running: 참석했고 회의가 진행 중이다 (회의 구도)
+ */
+export type MeetingStage = 'none' | 'invited' | 'gathering' | 'running'
+
+/**
+ * 섬 화면의 회의 (specs/world.md "회의 알림과 참석", "회의 구도"). 섬 화면(WorldPage)이 한 번 부른다.
+ *
+ * 회의의 상태(누가 열었고 누가 참석했는지, 모으는 중인지 진행 중인지)는 서버가 들고 있고, 화면은 받은 상태(remoteStore의 meeting)대로만
+ * 그린다. 버튼은 요청을 보내기만 하고, 화면은 서버가 돌려준 상태가 오면 바뀐다.
  *
  * 하는 일:
- * - 회의 구역(연설 단상 앞)에 누가 있는지 잰다 (useMeeting). 안내·`[F] 회의 시작`·회의 구도가 모두 이 값을 쓴다.
- * - 구역 안에 있는 동안 `[F] 회의 시작` 안내를 띄운다. 게시판·섬지기와 같은 센서 목록(interactionStore)에 회의 판정을 그대로 넣어서,
- *   "회의 중"이 뜬 사람만 회의를 시작한다 (다른 사람 화면에서도 그 사람이 참여자로 보이는 때와 같다).
- * - 회의 구도(on)를 켜고 끈다. 켜져 있는 동안 3D 장면(카메라, 아바타의 영상)에 발표자와 참여자를 알리고, 내 아바타를 내 방석에 세운다.
- *   발표자가 바뀌어 내 자리가 달라지면(섬장이 오면 앞의 발표자는 자기 자리로) 다시 세운다.
+ * - 섬장이 회의 구역(연설 단상 앞)에 서 있고 열린 회의가 없으면 `[F] 회의 시작`을 띄운다.
+ * - 내가 참석해 있는 동안 내 아바타를 내 자리에 세운다 (모으는 중에도 세워서, 진행되면 모두 자리에 있다).
+ * - 진행 중이고 내가 참석했으면 3D 장면(카메라, 아바타의 영상)에 발표자와 참여자를 알려 회의 구도로 바꾼다.
  *
  * @param islandId 지금 섬. 아직 모르면 null
  * @param myUserId 내 회원 번호. 내 정보를 받기 전이면 null
  */
 export function useMeetingSession(islandId: number | null, myUserId: number | null) {
-  const meeting = useMeeting()
-  const [started, setStarted] = useState(false)
-  // 회의 구도는 회의 구역 안에 있는 동안에만 유지한다. 그동안 아바타가 멈춰 있어 스스로 떠날 수는 없지만, 섬에서 빠지거나
-  // (나감·내보내짐) 섬이 바뀌면 구역을 떠나게 된다. 그때 끄지 않으면 다른 섬 화면이 앞 섬의 회의 구도로 남는다.
-  // 효과가 아니라 그리는 중에 바로잡는다 (앞 렌더의 값에 맞춰 상태를 고치는 React의 방식).
-  if (started && !meeting.joined) setStarted(false)
-
-  // 발표자와 자리는 섬 멤버 순서(섬장 먼저)로 정한다. 이름표(useMemberNames)·섬 관리 창과 같은 캐시라 요청이 늘지 않는다.
+  const server = useRemoteStore((state) => state.meeting)
+  const inZone = useInMeetingZone()
+  // 섬장인지와 자리는 섬 멤버 목록으로 정한다. 이름표(useMemberNames)·섬 관리 창과 같은 캐시라 요청이 늘지 않는다.
   const members = useIsland(islandId).data?.members ?? NO_MEMBERS
-  const participants = useMemo(
-    () => (myUserId === null ? meeting.others : [myUserId, ...meeting.others]),
-    [myUserId, meeting.others],
-  )
-  const presenterId = presenterOf(members, participants)
-  // 내 화면이 지금 회의 구도인지. 화면의 모든 곳이 이 값 하나를 본다.
-  const on = started && meeting.joined && presenterId !== null
+  const isOwner =
+    myUserId !== null &&
+    members.some((member) => member.userId === myUserId && member.role === 'OWNER')
 
+  const hostId = server?.hostId ?? null
+  const attendees = server?.attendees ?? NO_ATTENDEES
+  const attending = myUserId !== null && attendees.includes(myUserId)
+  const stage: MeetingStage =
+    server === null
+      ? 'none'
+      : !attending
+        ? 'invited'
+        : server.phase === 'GATHERING'
+          ? 'gathering'
+          : 'running'
+  // 내 화면이 지금 회의 구도인지. 화면의 모든 곳이 이 값 하나를 본다.
+  const on = stage === 'running'
+
+  // 여는 것은 서버도 섬장만 받는다. 구역 안에 서야 열 수 있게 한 것은 화면의 규칙이다 (연설대에 가서 연다).
+  const canStart = stage === 'none' && isOwner && inZone && islandId !== null
   useEffect(() => {
-    if (!meeting.joined || on) return
+    if (!canStart) return
     enterSensor('meeting')
     return () => leaveSensor('meeting')
-  }, [meeting.joined, on])
+  }, [canStart])
 
-  // 참여자가 바뀔 때 껐다 켜지 않게(영상이 떨어졌다 붙지 않게) 값만 바꾸고, 화면을 떠날 때 한 번 끈다.
+  // 참석자가 바뀔 때 껐다 켜지 않게(영상이 떨어졌다 붙지 않게) 값만 바꾸고, 화면을 떠날 때 한 번 끈다.
   useEffect(() => {
     setMeetingView(
-      on && presenterId !== null ? { presenterId, participants: new Set(participants) } : null,
+      on && hostId !== null ? { presenterId: hostId, participants: new Set(attendees) } : null,
     )
-  }, [on, presenterId, participants])
+  }, [on, hostId, attendees])
   useEffect(() => () => setMeetingView(null), [])
 
-  // 같은 자리는 늘 같은 객체라(meeting.ts) 자리가 바뀔 때만 다시 세운다. 끝냈다 다시 시작하면 null을 거쳐 다시 세운다.
+  // 같은 자리는 늘 같은 객체라(meeting.ts) 자리가 바뀔 때만 다시 세운다. 나갔다 다시 참석하면 null을 거쳐 다시 세운다.
   const seat =
-    on && presenterId !== null && myUserId !== null ? seatFor(members, presenterId, myUserId) : null
+    attending && hostId !== null && myUserId !== null ? seatFor(members, hostId, myUserId) : null
   useEffect(() => {
     if (seat) placeMyAvatar(seat)
   }, [seat])
 
+  const send = useCallback(
+    (action: MeetingAction) => {
+      if (islandId !== null) sendMeeting(islandId, action)
+    },
+    [islandId],
+  )
+
   return {
-    /** 지금 회의 구역 안의 사람들 (회의 안내에 쓴다) */
-    meeting,
-    /** 내 화면이 회의 구도인지 */
+    stage,
+    /** 내 화면이 회의 구도인지 (stage가 running) */
     on,
-    /** 회의를 시작할 수 있는지: 섬과 내 정보(누가 나인지)를 받은 뒤 */
-    canStart: islandId !== null && myUserId !== null,
-    start: useCallback(() => setStarted(true), []),
-    end: useCallback(() => setStarted(false), []),
-    /** 회의 참여자 수 (나 포함) */
-    count: participants.length,
-    presenterId,
+    /** 열린 회의가 진행 중인지 (모으는 중이 아님). 내가 참석했는지와 상관없다 */
+    inProgress: server?.phase === 'RUNNING',
+    /** 내가 참석해 있는지 (대기 화면이나 회의 구도). 그동안 아바타는 자리에 서 있고 걷지 않는다 */
+    attending,
+    /** 내가 회의 구역에 서 있는지 (회의가 없을 때의 안내에 쓴다) */
+    inZone,
+    isOwner,
+    /** 내가 회의를 연 사람인지. 진행과 끝내기는 연 사람만 한다 */
+    isHost: hostId !== null && hostId === myUserId,
+    /** `[F] 회의 시작`과 [회의 시작] 버튼을 띄울지: 섬장이 구역 안에 있고 열린 회의가 없을 때 */
+    canStart,
+    hostId,
+    /** 참석한 사람들 (연 사람 포함, 참석한 순서). 회의가 없으면 빈 목록 */
+    attendees,
+    members,
+    start: useCallback(() => send('START'), [send]),
+    join: useCallback(() => send('JOIN'), [send]),
+    leave: useCallback(() => send('LEAVE'), [send]),
+    proceed: useCallback(() => send('PROCEED'), [send]),
+    end: useCallback(() => send('END'), [send]),
   }
 }

@@ -44,6 +44,7 @@ class IslandEnterServiceTest {
             mock(AuthFacade.class),
             registry,
             snapshotSender,
+            mock(IslandMeetings.class),
             mock(AppTime.class),
             dailyVisitors,
             mock(RateLimiter.class),
