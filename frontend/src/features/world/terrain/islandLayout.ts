@@ -286,10 +286,10 @@ const PROP_FOOTPRINTS: Partial<Record<ModelName, Footprint>> = {
 const NOTICE_BOARD_FOOTPRINT: Footprint = { shape: 'box', halfX: 1.35, halfZ: 0.18, offsetZ: -0.05 }
 
 /**
- * 연설대가 막는 상자 (연설대 기준). 윗판(가로 0.9m × 앞뒤 0.46m)만큼이고, 마루와 발판은 막지 않아 밟고 선다.
- * 말하는 사람은 연설대 가운데에서 0.6m(halfZ + AVATAR_RADIUS) 뒤에 멈추고, 마이크 머리는 가운데쯤에 있어 몸에 닿지 않는다.
+ * 연설대가 막는 상자 (연설대 기준). 윗판(가로 0.9m × 앞뒤 0.46m)보다 뒤쪽(말하는 사람 쪽, −z)으로 조금 더 막고, 마루와 발판은 막지 않아
+ * 밟고 선다. 말하는 사람은 연설대 가운데에서 0.68m 뒤에 멈춘다. 마이크 머리가 0.2m 뒤까지 나와 있어서, 그 몸에 닿지 않게 둔 거리다.
  */
-const PODIUM_FOOTPRINT: Footprint = { shape: 'box', halfX: 0.47, halfZ: 0.25 }
+const PODIUM_FOOTPRINT: Footprint = { shape: 'box', halfX: 0.47, halfZ: 0.29, offsetZ: -0.04 }
 
 interface Blocker {
   x: number

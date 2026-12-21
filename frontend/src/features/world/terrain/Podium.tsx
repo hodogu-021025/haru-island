@@ -20,8 +20,8 @@ const METAL_LIGHT = '#8a9099'
 const DECK = { width: 2.4, depth: 1.9, height: 0.06, centerZ: -0.35 } as const
 /** 마루 둘레에 살짝 보이는 어두운 테의 너비. */
 const DECK_TRIM = 0.06
-/** 말하는 사람이 서는 자리의 발판. 연설대에 막혀 멈추는 자리(연설대 가운데에서 0.6m)에 둔다. */
-const MAT_Z = -0.62
+/** 말하는 사람이 서는 자리의 발판. 연설대에 막혀 멈추는 자리(연설대 가운데에서 0.68m)에 둔다. */
+const MAT_Z = -0.68
 const MAT_RADIUS = 0.36
 
 const PLINTH = { width: 0.84, height: 0.04, depth: 0.42 } as const
@@ -33,12 +33,15 @@ const BODY_BOTTOM = DECK.height + PLINTH.height
 const BODY_TOP = BODY_BOTTOM + BODY.height
 const DESK_Y = BODY_TOP + 0.03
 
-/** 마이크 목이 윗판에서 솟는 자리(정면 쪽)와 말하는 사람 쪽으로 눕는 각도 (라디안). */
-const MIC_BASE_Z = 0.08
-const MIC_TILT = 0.6
+/**
+ * 마이크 목이 윗판에서 솟는 자리(정면 쪽 끝)와 말하는 사람 쪽으로 눕는 각도 (라디안). 멀리서도 마이크로 보이게 크게 만들고, 많이 눕혀서
+ * 머리가 입 높이를 넘지 않게 한다. 머리 끝은 연설대 가운데에서 0.2m 뒤라, 0.68m 뒤에 멈추는 사람의 몸에 닿지 않는다.
+ */
+const MIC_BASE_Z = 0.17
+const MIC_TILT = 1.1
 const MIC_NECK_LENGTH = 0.08
-const MIC_HANDLE_LENGTH = 0.08
-const MIC_HEAD_RADIUS = 0.06
+const MIC_HANDLE_LENGTH = 0.18
+const MIC_HEAD_RADIUS = 0.095
 
 /**
  * 연설 단상. 마루, 발판, 연설대(받침·몸통·기운 윗판·정면의 밝은 판), 윗판의 마이크로 이루어진다.
@@ -84,13 +87,13 @@ export function Podium() {
       </mesh>
 
       {/* 마이크: 윗판 정면 쪽에서 솟아 말하는 사람(−z) 쪽으로 눕는다. 머리가 입 높이(약 0.7m)에 온다. */}
-      <group position={[0, DESK_Y + 0.03, MIC_BASE_Z]} rotation={[-MIC_TILT, 0, 0]}>
+      <group position={[0, DESK_Y + 0.06, MIC_BASE_Z]} rotation={[-MIC_TILT, 0, 0]}>
         <mesh position={[0, MIC_NECK_LENGTH / 2, 0]} castShadow>
-          <cylinderGeometry args={[0.016, 0.016, MIC_NECK_LENGTH, 8]} />
+          <cylinderGeometry args={[0.02, 0.02, MIC_NECK_LENGTH, 8]} />
           <meshStandardMaterial color={METAL} roughness={0.5} />
         </mesh>
         <mesh position={[0, MIC_NECK_LENGTH + MIC_HANDLE_LENGTH / 2, 0]} castShadow>
-          <cylinderGeometry args={[0.036, 0.028, MIC_HANDLE_LENGTH, 10]} />
+          <cylinderGeometry args={[0.055, 0.042, MIC_HANDLE_LENGTH, 10]} />
           <meshStandardMaterial color={METAL} roughness={0.5} />
         </mesh>
         <mesh
