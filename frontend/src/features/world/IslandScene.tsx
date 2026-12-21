@@ -126,7 +126,7 @@ export function IslandScene({
         <Sea color={colors.sea} />
         {/* 섬지기 모델은 따로 기다린다. 받는 동안 섬과 아바타가 사라지지 않게 한다. */}
         <Suspense fallback={null}>
-          <IslandKeeper avatarRef={avatarRef} keeperRef={keeperRef} />
+          <IslandKeeper avatarRef={avatarRef} keeperRef={keeperRef} nickname={nickname} />
         </Suspense>
         <ProximitySensor
           id="calendar"
