@@ -1,0 +1,102 @@
+import { Suspense, useEffect, useState } from 'react'
+import { HaruLoader } from '@/shared/ui'
+import { lazyWindow } from './lazyWindow'
+import { setMeetingSideSpace } from './meeting'
+import styles from './WorldPage.module.css'
+
+/*
+ * 회의 구도일 때 화면에 겹쳐 띄우는 것 (specs/world.md "회의 구도"): 아래 가운데의 회의 줄과 오른쪽 위의 캘린더.
+ * 회의 줄은 평소 `[F] …` 안내가 뜨는 자리를 쓴다 (회의 구도에서는 그 안내를 띄우지 않는다).
+ */
+
+/** 캘린더는 무거워서(달력 라이브러리) 회의 구도에서 처음 펼 때 받는다. */
+const MeetingCalendar = lazyWindow(
+  () => import('@/features/calendar').then((module) => module.CalendarEmbed),
+  '캘린더를 열지 못했어요. 새로고침한 뒤 다시 열어 주세요.',
+)
+
+/** 이 너비부터 캘린더를 편 채로 시작한다. 그보다 좁으면 캘린더가 장면을 다 가려서 접은 채로 시작한다. */
+const WIDE_QUERY = '(width >= 840px)'
+
+/**
+ * @param islandId 회의하는 섬
+ * @param count 회의 참여자 수 (나 포함)
+ * @param presenterName 발표자의 닉네임. 내가 발표자면 "나"
+ * @param blocked 다른 창이 떠 있어 누를 수 없게 막을지 (뒤의 다른 버튼들과 같이 inert)
+ * @param onEnd 회의 구도를 끝낸다
+ */
+export function MeetingHud({
+  islandId,
+  count,
+  presenterName,
+  blocked,
+  onEnd,
+}: {
+  islandId: number
+  count: number
+  presenterName: string
+  blocked: boolean
+  onEnd: () => void
+}) {
+  const [calendarOpen, setCalendarOpen] = useState(() => window.matchMedia(WIDE_QUERY).matches)
+  // 한 번 편 뒤에는 접어도 붙여 둔다(hidden): 보던 달과 쓰던 내용이 남고, 다시 펼 때 새로 받지 않는다.
+  const [calendarMounted, setCalendarMounted] = useState(calendarOpen)
+  // 캘린더에 쓰던 내용이 있는지. 회의를 끝내면 캘린더가 사라지므로 먼저 묻는다.
+  const [calendarDirty, setCalendarDirty] = useState(false)
+
+  // 넓은 화면에서 캘린더가 펴져 있으면 화면 오른쪽을 가리므로, 카메라가 사람들을 왼쪽으로 모으게 알린다.
+  // 좁은 화면의 캘린더는 화면 폭을 다 써서 모을 곳이 없다.
+  useEffect(() => {
+    setMeetingSideSpace(calendarOpen && window.matchMedia(WIDE_QUERY).matches)
+    return () => setMeetingSideSpace(false)
+  }, [calendarOpen])
+
+  const toggleCalendar = () => {
+    setCalendarOpen((open) => !open)
+    setCalendarMounted(true)
+  }
+  const end = () => {
+    if (calendarDirty && !window.confirm('캘린더에 쓰던 내용이 사라져요. 회의를 끝낼까요?')) return
+    onEnd()
+  }
+
+  return (
+    <>
+      {calendarMounted && (
+        <div className={styles.meetingCalendar} hidden={!calendarOpen} inert={blocked}>
+          <Suspense
+            fallback={
+              <div className={styles.meetingCalendarLoading}>
+                <HaruLoader label="캘린더를 여는 중" />
+              </div>
+            }
+          >
+            <MeetingCalendar
+              islandId={islandId}
+              onClose={() => setCalendarOpen(false)}
+              onDirtyChange={setCalendarDirty}
+            />
+          </Suspense>
+        </div>
+      )}
+      <div className={styles.meetingBar} role="group" aria-label="회의" inert={blocked}>
+        <p className={styles.meetingBarStatus} role="status">
+          <span className={styles.meetingDot} aria-hidden="true" />
+          회의 중 · {count}명
+          <span className={styles.meetingBarPresenter}>발표자 {presenterName}</span>
+        </p>
+        <button
+          type="button"
+          className={styles.meetingBarButton}
+          aria-pressed={calendarOpen}
+          onClick={toggleCalendar}
+        >
+          캘린더
+        </button>
+        <button type="button" className={styles.meetingBarEnd} onClick={end}>
+          회의 끝내기
+        </button>
+      </div>
+    </>
+  )
+}

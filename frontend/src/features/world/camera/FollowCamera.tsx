@@ -1,18 +1,82 @@
 import { useFrame, useThree } from '@react-three/fiber'
-import { useLayoutEffect, type RefObject } from 'react'
-import type { Object3D } from 'three'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { Matrix4, Quaternion, Vector3, type Object3D, type PerspectiveCamera } from 'three'
+import { useMeetingView } from '../meeting'
 import { damp, frameDelta } from '../movement'
+import { MEETING_TABLE } from '../terrain/islandLayout'
 import { CAMERA_OFFSET } from './cameraOffset'
 
 /** 카메라가 아바타를 따라가는 빠르기. 클수록 바로 붙고, 작을수록 늦게 따라온다. */
 const FOLLOW_SMOOTHING = 6
+/** 구도를 바꿀 때(따라가기 ↔ 회의 구도) 카메라가 옮겨 가고 도는 빠르기. 따라가기보다 느려서 넘어가는 것이 눈에 보인다. */
+const VIEW_SMOOTHING = 3.5
+
+/*
+ * 회의 구도 (specs/world.md "회의 구도"): 탁자 남쪽 위에서 탁자를 내려다본다. 화면 위쪽에 발표자(북쪽 방석)가 카메라를 보고 서고,
+ * 가운데에 탁자, 아래쪽에 등을 보인 참여자들이 온다. 화면 오른쪽 위에 캘린더가 펴져 있으면 사람들을 왼쪽으로 모은다.
+ */
+/**
+ * 구도의 가운데. 탁자보다 발표자 쪽(북쪽)을 봐서 사람들이 화면 아래쪽으로 내려온다: 발표자 머리 위의 영상이 왼쪽 위 안내들에
+ * 가리지 않고 들어온다.
+ */
+const MEETING_CENTER = new Vector3(MEETING_TABLE.x, 1, MEETING_TABLE.z - 1)
+/**
+ * 바라보는 점에서 카메라 쪽으로의 방향. 평소(45°)보다 조금 더 위에서 내려다봐서(약 48°) 앞에 선 참여자의 머리가 탁자를 가리지 않고,
+ * 서쪽으로 조금 돌아서(−x) 발표자가 캘린더 쪽이 아니라 화면 왼쪽으로 치우쳐 보인다.
+ */
+const MEETING_DIRECTION = new Vector3(-0.2, 1.15, 1).normalize()
+/** 화면에서 오른쪽이 되는 땅 위의 방향 (카메라의 오른쪽). 사람들을 왼쪽으로 모을 때 바라보는 점을 이쪽으로 민다. */
+const MEETING_RIGHT = new Vector3(1, 0, MEETING_DIRECTION.x / -MEETING_DIRECTION.z).normalize()
+/** 구도 안에 들어와야 하는 범위의 반 (m, 탁자 가운데 기준). 가로는 방석 6개와 팔, 세로는 발표자 머리 위 영상부터 참여자 발까지. */
+const MEETING_HALF_WIDTH = 2.8
+const MEETING_HALF_HEIGHT = 5
+/** 캘린더가 펴져 있을 때 사람들이 쓸 수 있는 화면 너비의 비율 (왼쪽 58%)과, 그 가운데가 화면 가운데에서 왼쪽으로 떨어진 비율. */
+const MEETING_SIDE = { usable: 0.58, shift: 0.21 }
+/** 카메라 거리의 범위 (m). 세로로 긴 화면에서는 가로가 들어오도록 멀어지는데, 너무 멀어 사람이 점이 되지 않게 막는다. */
+const MEETING_DISTANCE = { min: 9, max: 24 }
+
+const UP = new Vector3(0, 1, 0)
+// 매 프레임 새로 만들지 않게 하나씩 두고 다시 쓴다.
+const lookAt = new Vector3()
+const goalPosition = new Vector3()
+const goalQuaternion = new Quaternion()
+const lookMatrix = new Matrix4()
 
 /**
- * 고정 쿼터뷰 카메라. 각도는 처음에 한 번만 정하고 회전하지 않으며, 위치만 "아바타 위치 + CAMERA_OFFSET"을 부드럽게 따라간다.
- * 매 프레임 lookAt을 다시 부르면 따라가는 동안 각도가 조금씩 흔들려서 부르지 않는다.
+ * 회의 구도의 카메라 자리와 각도를 goalPosition·goalQuaternion에 적는다.
+ *
+ * @param aspect 화면 가로 ÷ 세로
+ * @param sideSpace 화면 오른쪽에 캘린더가 펴져 있는지. 펴져 있으면 사람들이 남은 왼쪽에 다 들어오게 멀어지고 왼쪽으로 모은다
+ */
+function aimAtMeeting(camera: PerspectiveCamera, aspect: number, sideSpace: boolean) {
+  const tanHalf = Math.tan((camera.fov * Math.PI) / 360)
+  const usable = sideSpace ? MEETING_SIDE.usable : 1
+  const fit = Math.max(
+    MEETING_HALF_WIDTH / (tanHalf * aspect * usable),
+    MEETING_HALF_HEIGHT / tanHalf,
+  )
+  const distance = Math.min(Math.max(fit, MEETING_DISTANCE.min), MEETING_DISTANCE.max)
+  // 바라보는 점을 화면 오른쪽으로 밀면 사람들이 그만큼 왼쪽으로 온다.
+  const visibleWidth = 2 * distance * tanHalf * aspect
+  const shift = sideSpace ? MEETING_SIDE.shift * visibleWidth : 0
+  lookAt.copy(MEETING_CENTER).addScaledVector(MEETING_RIGHT, shift)
+  goalPosition.copy(lookAt).addScaledVector(MEETING_DIRECTION, distance)
+  // 카메라는 −z 쪽을 본다. Matrix4.lookAt(눈, 대상)이 그 기준의 회전을 만든다.
+  goalQuaternion.setFromRotationMatrix(lookMatrix.lookAt(goalPosition, lookAt, UP))
+}
+
+/**
+ * 섬 화면의 카메라.
+ *
+ * - 평소: 고정 쿼터뷰. 각도는 처음에 한 번만 정하고 회전하지 않으며, 위치만 "아바타 위치 + CAMERA_OFFSET"을 부드럽게 따라간다.
+ *   매 프레임 lookAt을 다시 부르면 따라가는 동안 각도가 조금씩 흔들려서 부르지 않는다.
+ * - 회의 구도(meeting.ts의 useMeetingView가 켜짐): 아바타를 따라가지 않고 탁자를 비추는 정해진 자리로 옮겨 가 그쪽을 본다.
+ *   끝나면 다시 아바타를 따라가며 처음 각도로 돌아온다. 넘어가는 동안 위치와 각도를 함께 부드럽게 바꾼다.
  */
 export function FollowCamera({ targetRef }: { targetRef: RefObject<Object3D | null> }) {
   const camera = useThree((state) => state.camera)
+  // 따라가는 동안의 각도. 회의 구도에서 돌아올 때 이 각도로 되돌린다.
+  const followQuaternion = useRef(new Quaternion())
 
   useLayoutEffect(() => {
     const target = targetRef.current?.position ?? { x: 0, y: 0, z: 0 }
@@ -22,20 +86,36 @@ export function FollowCamera({ targetRef }: { targetRef: RefObject<Object3D | nu
       target.z + CAMERA_OFFSET.z,
     )
     camera.lookAt(target.x, target.y, target.z)
+    followQuaternion.current.copy(camera.quaternion)
   }, [camera, targetRef])
 
   // 카메라는 useThree 값을 고치지 않고 useFrame이 넘겨주는 state에서 꺼내 쓴다 (react-hooks/immutability).
-  useFrame(({ camera }, rawDelta) => {
+  useFrame(({ camera, size }, rawDelta) => {
     const target = targetRef.current
     if (!target) return
     const delta = frameDelta(rawDelta)
     const from = camera.position
-    const to = target.position
+    const { view, sideSpace } = useMeetingView.getState()
+    const inMeeting = view !== null
+
+    if (inMeeting) {
+      aimAtMeeting(camera as PerspectiveCamera, size.width / size.height, sideSpace)
+    } else {
+      const to = target.position
+      goalPosition.set(to.x + CAMERA_OFFSET.x, to.y + CAMERA_OFFSET.y, to.z + CAMERA_OFFSET.z)
+      goalQuaternion.copy(followQuaternion.current)
+    }
+
+    // 각도가 다 돌아온 뒤에는 평소 빠르기로 따라간다. 구도를 바꾸는 중에는 위치도 각도와 같은 빠르기로 옮겨 함께 움직여 보이게 한다.
+    const turning = camera.quaternion.angleTo(goalQuaternion) > 0.001
+    const smoothing = inMeeting || turning ? VIEW_SMOOTHING : FOLLOW_SMOOTHING
     from.set(
-      damp(from.x, to.x + CAMERA_OFFSET.x, FOLLOW_SMOOTHING, delta),
-      damp(from.y, to.y + CAMERA_OFFSET.y, FOLLOW_SMOOTHING, delta),
-      damp(from.z, to.z + CAMERA_OFFSET.z, FOLLOW_SMOOTHING, delta),
+      damp(from.x, goalPosition.x, smoothing, delta),
+      damp(from.y, goalPosition.y, smoothing, delta),
+      damp(from.z, goalPosition.z, smoothing, delta),
     )
+    if (turning) camera.quaternion.slerp(goalQuaternion, 1 - Math.exp(-VIEW_SMOOTHING * delta))
+    else camera.quaternion.copy(goalQuaternion)
   })
 
   return null

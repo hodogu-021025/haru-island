@@ -9,7 +9,7 @@
  *   - 섬 입장 스냅샷을 받은 섬 번호로 useIslandMedia(islandId)를 부른다. 나가면 null.
  *   - PROXIMITY_INTERVAL_MS(0.3초)마다 updateProximity(내 위치, userId → 위치)를 부른다. 좌표는 읽기만 한다.
  * - MediaControls(마이크·카메라 버튼)와 VideoGrid(가까운 사람 영상)를 원하는 자리에 둔다.
- * - 사람마다 자리를 따로 정하는 화면(회의 화면)은 MemberVideo(한 사람의 영상)를 쓴다.
+ * - 사람마다 자리를 따로 정하는 화면(회의 구도의 아바타에 띄우는 영상)은 MemberVideo(한 사람의 영상)를 쓴다.
  */
 export { DevPage } from './DevPage'
 export { MediaControls } from './MediaControls'

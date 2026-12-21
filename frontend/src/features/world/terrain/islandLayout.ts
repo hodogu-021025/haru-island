@@ -127,16 +127,18 @@ export const KEEPER_RADIUS = 0.4
  * (centerX, centerZ)를 둘러싼 원 위의 점들. 각도는 +x에서 +z 쪽으로 잰다 (도).
  * 카메라가 +z 쪽에서 보므로 90°가 화면 앞쪽(카메라 쪽), 270°가 뒤쪽(게시판 쪽)이다.
  */
+function pointAround(centerX: number, centerZ: number, radius: number, degree: number) {
+  const radians = (degree * Math.PI) / 180
+  return { x: centerX + radius * Math.cos(radians), z: centerZ + radius * Math.sin(radians) }
+}
+
 function pointsAround(
   centerX: number,
   centerZ: number,
   radius: number,
   degrees: readonly number[],
 ): { x: number; z: number }[] {
-  return degrees.map((degree) => {
-    const radians = (degree * Math.PI) / 180
-    return { x: centerX + radius * Math.cos(radians), z: centerZ + radius * Math.sin(radians) }
-  })
+  return degrees.map((degree) => pointAround(centerX, centerZ, radius, degree))
 }
 
 /** 처음 서는 자리가 섬 가운데에서 떨어진 거리 (m). */
@@ -170,13 +172,32 @@ export const MEETING_TABLE = { x: 0, z: 0, radius: 0.9 } as const
 /** 방석이 탁자 가운데에서 떨어진 거리 (m). 탁자에 몸이 닿는 거리(radius + AVATAR_RADIUS = 1.25m)보다 바깥이라 방석 위에 설 수 있다. */
 const MEETING_SEAT_RADIUS = 1.7
 
-/** 탁자 둘레의 방석 6개 (섬 인원 상한). 낮아서 밟고 서며 막지 않는다. */
-export const MEETING_SEATS: readonly { x: number; z: number }[] = pointsAround(
+/**
+ * 발표자 방석: 탁자 북쪽(게시판 쪽, 270°). 회의 구도에서 발표자가 여기 서서 카메라 쪽을 본다 (specs/world.md "회의 구도").
+ */
+export const MEETING_PRESENTER_SEAT = pointAround(
   MEETING_TABLE.x,
   MEETING_TABLE.z,
   MEETING_SEAT_RADIUS,
-  [30, 90, 150, 210, 270, 330],
+  270,
 )
+
+/**
+ * 참여자 방석 5개. 섬 멤버 순서로 고정해 쓴다: 섬장 다음 사람이 첫 자리. 카메라 쪽 가운데(90°)부터 양옆(150°·30°), 그다음 발표자
+ * 양옆(210°·330°) 순서라, 사람이 적을 때는 모두 화면 아래쪽(탁자 앞)에 선다.
+ */
+export const MEETING_AUDIENCE_SEATS: readonly { x: number; z: number }[] = pointsAround(
+  MEETING_TABLE.x,
+  MEETING_TABLE.z,
+  MEETING_SEAT_RADIUS,
+  [90, 150, 30, 210, 330],
+)
+
+/** 탁자 둘레의 방석 6개 (섬 인원 상한): 발표자 방석이 맨 앞, 그다음 참여자 방석. 낮아서 밟고 서며 막지 않는다. */
+export const MEETING_SEATS: readonly { x: number; z: number }[] = [
+  MEETING_PRESENTER_SEAT,
+  ...MEETING_AUDIENCE_SEATS,
+]
 
 /**
  * 회의 구역: 탁자 가운데에서 enterRadius 안에 서면 회의에 들어간 것으로, leaveRadius 밖으로 나가면 나온 것으로 본다
@@ -184,7 +205,7 @@ export const MEETING_SEATS: readonly { x: number; z: number }[] = pointsAround(
  * 회의에 끼지 않는다.
  *
  * leaveRadius의 두 배(4.9m)가 근접 음성·화상이 듣기 시작하는 거리(5m, specs/media.md)보다 작아야 한다. 그래야 구역 안의 두 사람이
- * 어디에 서 있든 서로의 소리와 카메라를 받는다 (회의 화면의 참여자 칸이 "카메라 꺼짐"으로 남지 않는다).
+ * 어디에 서 있든 서로의 소리와 카메라를 받는다 (회의 구도에서 카메라를 켠 사람의 영상이 빠지지 않는다).
  */
 export const MEETING_ZONE = { enterRadius: 2.2, leaveRadius: 2.45 } as const
 

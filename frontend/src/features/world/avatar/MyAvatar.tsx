@@ -5,6 +5,7 @@ import { useBubble, useTyping } from '@/features/chat'
 import { CHARACTER_SCALE, type CharacterName } from '../assets'
 import { isWindowOpen, STOPPED, useInputStore } from '../input/inputStore'
 import { dampAngle, facingAngle, frameDelta, stepPosition } from '../movement'
+import { MEETING_VIDEO_HEIGHT, useMeetingRole } from '../meeting'
 import type { SpawnPlan } from '../spawn'
 import { useRemoteStore } from '../sync/remoteStore'
 import { reportMyPose, resendMyPose } from '../sync/reportMyPose'
@@ -17,7 +18,9 @@ import {
 } from '../terrain/islandLayout'
 import { type Body, clearOfBodies, pushOutOf } from './bodies'
 import { headTopOf } from './headTop'
+import { AvatarVideo } from './AvatarVideo'
 import { Nameplate } from './Nameplate'
+import { takePlacement } from './placement'
 import { SpeechBubble } from './SpeechBubble'
 import { useCharacter } from './useCharacter'
 
@@ -101,6 +104,8 @@ export function MyAvatar({
   const bubble = useBubble(myUserId)
   // 내가 채팅을 쓰는 중인지. 서버가 돌려주지 않아서 채팅창이 바로 켜고 끈다. 말풍선이 떠 있으면 말풍선이 먼저다.
   const typing = useTyping(myUserId)
+  // 회의 구도에서는 머리 위에 내 카메라 영상이 뜬다. 말풍선은 그 위로 올린다.
+  const meetingRole = useMeetingRole(myUserId)
 
   // 우선순위 -1: 카메라(0)보다 먼저 움직여서 카메라가 이번 프레임 위치를 따라가게 한다. 같은 우선순위면 먼저 붙은 순서대로 도는데,
   // 아바타는 모델을 받은 뒤에 붙어서 카메라가 한 프레임 전 위치를 쫓게 된다. 음수는 R3F의 자동 렌더를 끄지 않는다.
@@ -121,6 +126,14 @@ export function MyAvatar({
         avatar.position.x = spawn.point.x
         avatar.position.z = spawn.point.z
       }
+      resendMyPose()
+    }
+    // 걸어가지 않고 세워 달라는 요청(회의 구도의 방석)이 있으면 그 자리로 옮기고, 멈춰 있어도 한 번 보낸다.
+    const placement = takePlacement()
+    if (placement) {
+      avatar.position.x = placement.x
+      avatar.position.z = placement.z
+      avatar.rotation.y = placement.rotY
       resendMyPose()
     }
     const delta = frameDelta(rawDelta)
@@ -168,7 +181,13 @@ export function MyAvatar({
     <group ref={avatarRef}>
       <primitive object={model} scale={CHARACTER_SCALE} />
       {nickname && <Nameplate nickname={nickname} headTop={headTop} />}
-      <SpeechBubble text={bubble} typing={typing} headTop={headTop} />
+      <AvatarVideo userId={myUserId} mine headTop={headTop} />
+      <SpeechBubble
+        text={bubble}
+        typing={typing}
+        headTop={headTop}
+        lift={meetingRole ? MEETING_VIDEO_HEIGHT[meetingRole] : 0}
+      />
     </group>
   )
 }

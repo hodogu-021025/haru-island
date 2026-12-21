@@ -1,0 +1,32 @@
+/*
+ * 회의 구도에서 아바타에 띄우는 카메라 영상. drei Html은 이 요소의 왼쪽 위를 정한 점에 둔다.
+ * - 발표자: 머리 위 점에 가운데 아래가 오도록 왼쪽으로 반, 위로 전부 옮긴다 (말풍선과 같은 방식).
+ *   높이(너비 × 3/4 + 테두리 4px)를 바꾸면 meeting.ts의 MEETING_VIDEO_HEIGHT도 함께 고친다.
+ * - 참여자: 가슴께 점에 가운데가 오도록 왼쪽·위로 반씩 옮긴다.
+ */
+.frame {
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 2px solid #fff;
+  border-radius: 12px;
+  background: #102a43;
+  box-shadow: 0 2px 10px rgb(15 23 42 / 28%);
+  user-select: none;
+}
+
+/* 받는 영상이 없으면(카메라를 켜지 않음) 빈 틀을 띄우지 않는다. */
+.frame:not(:has(video)) {
+  display: none;
+}
+
+.presenter {
+  composes: frame;
+  width: 200px;
+  transform: translate(-50%, calc(-100% - 6px));
+}
+
+.audience {
+  composes: frame;
+  width: 120px;
+  transform: translate(-50%, -50%);
+}

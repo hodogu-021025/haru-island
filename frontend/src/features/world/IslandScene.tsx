@@ -36,7 +36,7 @@ function SceneReady({ onReady }: { onReady: () => void }) {
  *
  * 캘린더 게시판 앞에는 센서가 있어서, 아바타가 들어가면 interactionStore의 nearby가 'calendar'가 된다 (안내와 열기는 부르는 화면이 함).
  * 섬 가운데에는 회의 탁자가 있다 (terrain/MeetingTable). 곁에 누가 있는지는 장면이 아니라 부르는 화면이 재고(meeting.ts), "회의 중" 안내와
- * `[F] 회의 화면 열기`, 회의 화면도 거기서 둔다 (MeetingNotice, IslandMeeting).
+ * `[F] 회의 시작`, 회의 줄도 거기서 둔다 (MeetingNotice, MeetingHud). 회의 구도의 카메라와 머리 위 영상은 장면 안에 있다.
  * AI 섬지기(keeper/IslandKeeper)는 산책 경로를 돌아다니고, 둘레의 센서에 들어가면 nearby가 'keeper'가 된다.
  *
  * 하늘·바다·조명은 섬 테마의 색 묶음으로 칠한다 (theme/islandThemes.ts). 이름이 바뀌면 바로 바뀐다.

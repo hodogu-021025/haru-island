@@ -33,11 +33,12 @@ import { endKeeperTalk, startKeeperTalk } from './keeper/keeperTalk'
 import { InteractionPrompt, type InteractionAction } from './InteractionPrompt'
 import { IslandAi } from './IslandAi'
 import { IslandCalendar, type CalendarRequest } from './IslandCalendar'
-import { IslandMeeting } from './IslandMeeting'
 import { IslandScene } from './IslandScene'
 import { IslandShopButton } from './IslandShopButton'
 import { IslandSwitchButton } from './IslandSwitchButton'
-import { useMeeting } from './meeting'
+import { placeMyAvatar } from './avatar/placement'
+import { orderParticipants, seatFor, setMeetingView, useMeeting } from './meeting'
+import { MeetingHud } from './MeetingHud'
 import { MeetingNotice } from './MeetingNotice'
 import { UNKNOWN_MEMBER, useMemberNames } from './memberNames'
 import { useSpawnPoint } from './spawn'
@@ -53,7 +54,6 @@ type OpenWindow =
   | ({ kind: 'calendar' } & CalendarRequest)
   | { kind: 'ai' }
   | { kind: 'island' }
-  | { kind: 'meeting' }
   | { kind: 'notices'; userId: number }
   | { kind: 'inquiries' }
   | { kind: 'shop' }
@@ -162,23 +162,21 @@ export function WorldPage() {
     setOpenWindow({ kind: 'island' })
   }, [rememberOpener])
   const closeIsland = useCallback(() => setOpenWindow((w) => (w?.kind === 'island' ? null : w)), [])
-  const openMeeting = useCallback(() => {
-    rememberOpener()
-    setOpenWindow({ kind: 'meeting' })
-  }, [rememberOpener])
-  const closeMeeting = useCallback(
-    () => setOpenWindow((w) => (w?.kind === 'meeting' ? null : w)),
-    [],
-  )
   const closeNotices = () => setOpenWindow((w) => (w?.kind === 'notices' ? null : w))
   const closeInquiries = () => setOpenWindow((w) => (w?.kind === 'inquiries' ? null : w))
   const closeShop = () => setOpenWindow((w) => (w?.kind === 'shop' ? null : w))
   const windowOpen = openWindow !== null
 
+  // 내 화면이 회의 구도인지 (specs/world.md "회의 구도"). 회의 탁자 곁에서 시작하고, 끝내거나 탁자를 떠나게 되면 꺼진다.
+  const [meetingOn, setMeetingOn] = useState(false)
+  const startMeeting = useCallback(() => setMeetingOn(true), [])
+  const endMeeting = useCallback(() => setMeetingOn(false), [])
+
+  // 창이 떠 있거나 회의 구도인 동안에는 아바타가 걷지 않는다. 회의 구도에서는 방석에 선 채로 있어야 구도가 유지된다.
   useEffect(() => {
-    setMovementBlocked(windowOpen)
+    setMovementBlocked(windowOpen || meetingOn)
     return () => setMovementBlocked(false)
-  }, [windowOpen])
+  }, [windowOpen, meetingOn])
 
   // 창이 닫히면 연 버튼으로 초점을 돌려준다. 그 버튼이 사라졌으면(게시판에서 멀어진 [F] 안내) 그냥 둔다.
   useEffect(() => {
@@ -200,21 +198,47 @@ export function WorldPage() {
   }, [aiOpen])
   useEffect(() => endKeeperTalk, [])
 
-  // 회의 탁자 곁에 누가 있는지는 여기서 한 번만 잰다. 회의 안내, `[F] 회의 화면 열기`, 회의 화면이 같은 값을 써서 서로 어긋나지 않는다.
+  // 회의 탁자 곁에 누가 있는지는 여기서 한 번만 잰다. 회의 안내, `[F] 회의 시작`, 회의 구도가 같은 값을 써서 서로 어긋나지 않는다.
   const meeting = useMeeting()
   // `[F]` 안내는 게시판·섬지기와 같은 센서 목록(interactionStore)으로 띄운다. 장면의 센서 대신 회의 판정을 그대로 넣어서,
-  // "회의 중"이 뜬 사람만 회의 화면을 연다 (다른 사람 화면에서도 그 사람이 참여자로 보이는 때와 같다).
+  // "회의 중"이 뜬 사람만 회의를 시작한다 (다른 사람 화면에서도 그 사람이 참여자로 보이는 때와 같다). 회의 구도인 동안에는 뺀다.
   useEffect(() => {
-    if (!meeting.joined) return
+    if (!meeting.joined || meetingOn) return
     enterSensor('meeting')
     return () => leaveSensor('meeting')
-  }, [meeting.joined])
-  // 회의 화면은 회의 탁자 곁에 있는 동안에만 띄운다. 창이 떠 있으면 아바타가 멈춰 있어 스스로 떠날 수는 없지만, 섬에서 빠지거나
-  // (나감·내보내짐) 섬이 바뀌면 탁자를 떠나게 된다. 그때 닫지 않으면 다른 섬 화면 위에 앞 섬의 회의가 남는다.
-  // 효과가 아니라 그리는 중에 바로잡는다 (앞 렌더의 값에 맞춰 상태를 고치는 React의 방식): 닫힌 창을 한 번 그렸다 지우지 않는다.
-  if (openWindow?.kind === 'meeting' && !meeting.joined) setOpenWindow(null)
-  // 회의 화면은 섬과 내 정보(누가 나인지)를 받은 뒤에 열 수 있다.
+  }, [meeting.joined, meetingOn])
+  // 회의 구도는 회의 탁자 곁에 있는 동안에만 유지한다. 그동안 아바타가 멈춰 있어 스스로 떠날 수는 없지만, 섬에서 빠지거나
+  // (나감·내보내짐) 섬이 바뀌면 탁자를 떠나게 된다. 그때 끄지 않으면 다른 섬 화면이 앞 섬의 회의 구도로 남는다.
+  // 효과가 아니라 그리는 중에 바로잡는다 (앞 렌더의 값에 맞춰 상태를 고치는 React의 방식).
+  if (meetingOn && !meeting.joined) setMeetingOn(false)
+  // 회의는 섬과 내 정보(누가 나인지)를 받은 뒤에 시작할 수 있다.
   const canMeet = island.islandId !== null && me !== undefined
+  // 발표자와 자리는 섬 멤버 순서(섬장 먼저)로 정한다. 이름표(useMemberNames)·섬 관리 창과 같은 캐시라 요청이 늘지 않는다.
+  const islandMembers = useIsland(island.islandId).data?.members
+  const myUserId = me?.id ?? null
+  const participants = useMemo(
+    () => (myUserId === null ? meeting.others : [myUserId, ...meeting.others]),
+    [myUserId, meeting.others],
+  )
+  const presenterId = orderParticipants(islandMembers ?? NO_MEMBERS, participants)[0] ?? null
+  const inMeetingView = meetingOn && presenterId !== null
+  // 3D 장면 안의 카메라와 아바타(머리 위 영상)가 읽게 알린다.
+  useEffect(() => {
+    setMeetingView(inMeetingView ? { presenterId, participants: new Set(participants) } : null)
+  }, [inMeetingView, presenterId, participants])
+  useEffect(() => () => setMeetingView(null), [])
+  // 회의 구도가 되면 내 아바타를 내 방석에 세운다. 발표자가 바뀌어 내 자리가 달라지면(섬장이 오면 앞의 발표자는 자기 자리로) 다시 옮긴다.
+  const mySeat =
+    inMeetingView && myUserId !== null
+      ? seatFor(islandMembers ?? NO_MEMBERS, presenterId, myUserId)
+      : null
+  const seatX = mySeat?.x ?? null
+  const seatZ = mySeat?.z ?? null
+  const seatRotY = mySeat?.rotY ?? null
+  useEffect(() => {
+    if (seatX === null || seatZ === null || seatRotY === null) return
+    placeMyAvatar({ x: seatX, z: seatZ, rotY: seatRotY })
+  }, [seatX, seatZ, seatRotY])
   // 센서마다 할 수 있는 것. 텐트 같은 센서를 붙이면 여기에 한 줄씩 더한다.
   const interactions = useMemo<Record<InteractionId, InteractionAction>>(
     () => ({
@@ -229,12 +253,12 @@ export function WorldPage() {
         onActivate: talkToKeeper,
       },
       meeting: {
-        label: '회의 화면 열기',
+        label: '회의 시작',
         available: canMeet,
-        onActivate: openMeeting,
+        onActivate: startMeeting,
       },
     }),
-    [island.islandId, showCalendar, talkToKeeper, canMeet, openMeeting],
+    [island.islandId, showCalendar, talkToKeeper, canMeet, startMeeting],
   )
   const nearSensor = useInteractionStore((state) => state.nearby !== null)
   const [joystickUsed, setJoystickUsed] = useState(readJoystickUsed)
@@ -448,14 +472,16 @@ export function WorldPage() {
             {island.current.name}에 있어요
           </p>
         )}
-        {/* 회의 탁자 곁에 서 있는 동안: "회의 중 · 3명"과 함께 있는 사람 (specs/world.md "회의 탁자"). */}
-        {island.islandId !== null && (
+        {/*
+          회의 탁자 곁에 서 있는 동안: "회의 중 · 3명"과 함께 있는 사람, [회의 시작] (specs/world.md "회의 탁자").
+          회의 구도인 동안에는 아래 가운데의 회의 줄(MeetingHud)이 대신한다.
+        */}
+        {island.islandId !== null && !meetingOn && (
           <MeetingNotice
             meeting={meeting}
             names={memberNames}
-
-            canOpen={canMeet && !windowOpen}
-            onOpen={openMeeting}
+            canStart={canMeet && !windowOpen}
+            onStart={startMeeting}
           />
         )}
         {/*
@@ -466,8 +492,8 @@ export function WorldPage() {
           <div className={styles.media} inert={windowOpen}>
             <MediaControls />
             <div className={styles.videos}>
-              {/* 회의 화면이 떠 있는 동안에는 그 창이 같은 영상을 그리므로 뒤에서 한 번 더 그리지 않는다. */}
-              {openWindow?.kind !== 'meeting' && (
+              {/* 회의 구도에서는 같은 영상을 아바타 머리 위에 띄우므로 여기서 한 번 더 그리지 않는다. */}
+              {!meetingOn && (
                 <VideoGrid nameOf={(userId) => memberNames[userId] ?? UNKNOWN_MEMBER} />
               )}
             </div>
@@ -485,22 +511,26 @@ export function WorldPage() {
           </p>
         )}
       </div>
-      <InteractionPrompt actions={interactions} canOpen={!windowOpen} />
-      {!joystickUsed && !nearSensor && !windowOpen && (
+      {/* 회의 구도에서는 `[F]` 안내 자리에 회의 줄을 띄운다. 발표자 방석은 게시판 센서 안이라, 두면 `[F] 캘린더 열기`가 함께 뜬다. */}
+      {!meetingOn && <InteractionPrompt actions={interactions} canOpen={!windowOpen} />}
+      {inMeetingView && island.islandId !== null && (
+        <MeetingHud
+          islandId={island.islandId}
+          count={participants.length}
+          presenterName={
+            presenterId === myUserId ? '나' : (memberNames[presenterId] ?? UNKNOWN_MEMBER)
+          }
+          blocked={windowOpen}
+          onEnd={endMeeting}
+        />
+      )}
+      {!joystickUsed && !nearSensor && !windowOpen && !meetingOn && (
         <p className={styles.touchHint}>화면을 끌어서 움직여요</p>
       )}
       <IslandCalendar
         calendar={openWindow?.kind === 'calendar' ? openWindow : null}
         islandId={island.islandId}
         onClose={closeCalendar}
-      />
-      <IslandMeeting
-        open={openWindow?.kind === 'meeting'}
-        islandId={island.islandId}
-        myUserId={me?.id ?? null}
-        myCharacter={look.character}
-        others={meeting.others}
-        onClose={closeMeeting}
       />
       <IslandModal
         open={openWindow?.kind === 'island'}
@@ -531,6 +561,9 @@ export function WorldPage() {
     </main>
   )
 }
+
+/** 섬 멤버 목록을 받기 전에 쓰는 빈 목록. 매 렌더 새 배열을 만들지 않게 하나를 둔다. */
+const NO_MEMBERS: readonly { userId: number }[] = []
 
 /** Enter를 이미 쓰는 곳. 여기서 누른 Enter는 채팅창을 여는 데 쓰지 않는다 (글쓰기, 버튼·링크 누르기, 떠 있는 창). */
 const ENTER_USED_HERE = 'input, textarea, select, button, a, [contenteditable], [aria-modal="true"]'

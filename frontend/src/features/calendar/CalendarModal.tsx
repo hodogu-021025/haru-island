@@ -55,18 +55,18 @@ export function CalendarModal({ open, ...props }: CalendarModalProps) {
 
 export type CalendarEmbedProps = {
   islandId: number
-  /** Esc를 눌렀는데 안에 닫을 화면(입력·여행 화면)이 없을 때 부른다. 바깥 창이 스스로를 닫는다 */
+  /** 캘린더 안에서 Esc를 눌렀는데 닫을 화면(입력·여행 화면)이 없을 때 부른다. 바깥 화면이 캘린더 칸을 접는다 */
   onClose: () => void
-  /** 쓰던 내용(일정·여행·하루 기록 입력)이 생기거나 없어지면 알린다. 바깥 창이 [×]로 닫기 전에 물어볼 때 쓴다 */
+  /** 쓰던 내용(일정·여행·하루 기록 입력)이 생기거나 없어지면 알린다. 바깥 화면이 캘린더를 없애기 전에 물어볼 때 쓴다 */
   onDirtyChange?: (dirty: boolean) => void
 }
 
 /**
- * 다른 창 안에 끼워 넣는 캘린더 (회의 화면, specs/world.md "회의 화면"). 창으로 띄우는 CalendarModal과 내용·동작은 같고 아래만 다르다.
+ * 다른 화면 안에 끼워 넣는 캘린더 (회의 구도의 캘린더 칸, specs/world.md "회의 구도"). 창으로 띄우는 CalendarModal과 내용·동작은 같고 아래만 다르다.
  * - 어두운 바탕과 [×]가 없고, 부모가 준 자리를 가득 채운다 (넘치면 이 안에서 스크롤).
- * - 창(role="dialog")이 아니라 구역(region)이고, 열릴 때 초점을 가져오지 않는다. 초점은 바깥 창이 맡는다.
- * - Esc는 모달과 똑같이 이 캘린더가 받는다: 안에 열린 입력 화면·여행 화면이 있으면 그것부터 닫고, 없으면 onClose를 부른다.
- *   그래서 바깥 창은 Esc를 따로 듣지 않는다 (둘이 같은 Esc를 들으면 입력 화면과 바깥 창이 함께 닫힌다).
+ * - 창(role="dialog")이 아니라 구역(region)이고, 열릴 때 초점을 가져오지 않는다.
+ * - Esc는 초점이 캘린더 안에 있을 때만 받는다: 안에 열린 입력 화면·여행 화면이 있으면 그것부터 닫고, 없으면 onClose를 부른다.
+ *   초점이 밖에 있으면(채팅 입력칸 등) 바깥 화면의 Esc라 건드리지 않는다.
  * - 입력 화면과 다가오는 일정은 자리가 좁으므로 늘 달력 아래에 둔다.
  */
 export function CalendarEmbed(props: CalendarEmbedProps) {
@@ -251,6 +251,9 @@ function CalendarPanel({
     const onKeyDown = (event: KeyboardEvent) => {
       // 여행 화면의 메뉴·검색 결과가 먼저 Esc를 받아 닫았으면(preventDefault) 모달은 그대로 둔다.
       if (event.key !== 'Escape' || event.defaultPrevented) return
+      // 끼워 넣었을 때는 초점이 캘린더 안에 있을 때만 받는다. 바깥 화면의 다른 Esc(채팅 입력칸에서 초점 빼기 등)에 함께 반응하지 않는다.
+      if (embedded && !(event.target instanceof Node && panelRef.current?.contains(event.target)))
+        return
       if (!canDiscard()) return
       if (tab === 'trip' && tripView.mode !== 'list') {
         setTripViewState({ mode: 'list' })
@@ -264,7 +267,7 @@ function CalendarPanel({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [editor, onClose, canDiscard, tab, tripView.mode])
+  }, [editor, onClose, canDiscard, tab, tripView.mode, embedded])
 
   /** 탭을 바꾸면 쓰던 내용이 있던 화면은 닫는다. 보던 여행·일정은 그대로 둔다. */
   const switchTab = (next: 'calendar' | 'trip') => {

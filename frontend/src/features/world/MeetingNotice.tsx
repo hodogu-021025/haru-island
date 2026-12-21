@@ -8,23 +8,23 @@ import styles from './WorldPage.module.css'
  *
  * 누가 곁에 있는지는 섬 화면이 한 번 재서 넘긴다 (meeting.ts). 소리는 바꾸지 않는다: 탁자에 모이면 근접 음성의 거리 규칙
  * (specs/media.md)대로 서로 들린다.
- * [회의 화면 열기]는 탁자 곁의 `[F] 회의 화면 열기`와 같은 창을 연다. 탁자 북쪽은 게시판 센서와 겹쳐 `[F]`가 캘린더로 뜰 수 있어서,
- * 어디에 서 있어도 열 수 있게 여기에도 둔다.
+ * [회의 시작]은 탁자 곁의 `[F] 회의 시작`과 같이 내 화면을 회의 구도로 바꾼다. 탁자 북쪽은 게시판 센서와 겹쳐 `[F]`가 캘린더로 뜰 수
+ * 있어서, 어디에 서 있어도 시작할 수 있게 여기에도 둔다. 회의 구도인 동안에는 섬 화면이 이 안내 대신 회의 줄(MeetingHud)을 띄운다.
  *
  * @param meeting 지금 회의 탁자 곁의 사람들
  * @param names userId → 닉네임 (섬 멤버 목록)
- * @param canOpen 회의 화면을 열 수 있는지. 다른 창이 떠 있거나 섬·내 정보를 받기 전이면 버튼을 잠근다
+ * @param canStart 회의를 시작할 수 있는지. 다른 창이 떠 있거나 섬·내 정보를 받기 전이면 버튼을 잠근다
  */
 export function MeetingNotice({
   meeting,
   names,
-  canOpen,
-  onOpen,
+  canStart,
+  onStart,
 }: {
   meeting: Meeting
   names: Record<number, string>
-  canOpen: boolean
-  onOpen: () => void
+  canStart: boolean
+  onStart: () => void
 }) {
   if (!meeting.joined) return null
 
@@ -40,8 +40,8 @@ export function MeetingNotice({
           나, {meeting.others.map((userId) => names[userId] ?? UNKNOWN_MEMBER).join(', ')}
         </p>
       )}
-      <button type="button" className={styles.meetingOpen} onClick={onOpen} disabled={!canOpen}>
-        회의 화면 열기
+      <button type="button" className={styles.meetingOpen} onClick={onStart} disabled={!canStart}>
+        회의 시작
       </button>
     </div>
   )

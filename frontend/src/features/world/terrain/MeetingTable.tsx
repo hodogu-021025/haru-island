@@ -5,6 +5,7 @@ import { MEETING_SEATS, MEETING_TABLE } from './islandLayout'
 /*
  * 회의 탁자 (specs/world.md "회의 탁자"). 지형 키트에 탁자 모델이 없어서 원기둥으로 만든다 (게시판과 같은 방식).
  * 나무 색은 게시판(NoticeBoard.tsx)과 맞추고, 방석은 풀 위에서 눈에 띄게 게시판 일정 칸의 주황과 종이의 크림색을 번갈아 쓴다.
+ * 탁자 북쪽의 파란 방석은 회의 구도에서 발표자가 서는 자리다.
  * 상판 가운데에는 꽃병을 둔다: 병은 원기둥으로 만들고, 꽃은 섬에 심은 키 큰 꽃(flowersTall) 모델을 작게 줄여 꽂는다.
  * 크기는 m 단위다. 상판의 반지름은 막는 반지름(MEETING_TABLE.radius)과 같다.
  */
@@ -14,7 +15,9 @@ const WOOD_DARK = '#8f4b2c'
 const RUNNER = '#fffdf9'
 const VASE = '#4a7fa0'
 const VASE_RIM = '#6f9db9'
+/** 참여자 방석은 두 색을 번갈아 쓰고, 발표자 방석(MEETING_SEATS의 맨 앞)은 꽃병과 같은 파랑으로 구별한다. */
 const CUSHIONS = ['#e7a65a', '#f6e6c4'] as const
+const PRESENTER_CUSHION = '#4a7fa0'
 
 const TOP_Y = 0.78
 const TOP_THICKNESS = 0.1
@@ -71,7 +74,7 @@ export function MeetingTable() {
           <Instance
             key={index}
             position={[seat.x - MEETING_TABLE.x, CUSHION_HEIGHT / 2, seat.z - MEETING_TABLE.z]}
-            color={CUSHIONS[index % CUSHIONS.length]}
+            color={index === 0 ? PRESENTER_CUSHION : CUSHIONS[index % CUSHIONS.length]}
           />
         ))}
       </Instances>
