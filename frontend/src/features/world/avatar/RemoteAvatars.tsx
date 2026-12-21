@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber'
 import { Suspense, useDeferredValue, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Group } from 'three'
-import { useBubble } from '@/features/chat'
+import { useBubble, useTyping } from '@/features/chat'
 import { CHARACTER_SCALE, type CharacterName } from '../assets'
 import { damp, dampAngle, frameDelta } from '../movement'
 import { useRemoteStore, type RemotePose } from '../sync/remoteStore'
@@ -122,7 +122,7 @@ function followPose(
 }
 
 /**
- * 캐릭터 모델과 이름표, 근접 말풍선. 캐릭터가 바뀌면(LOOK) 새 모델을 받는 동안 이전 캐릭터를 보여 준다 (MyAvatar와 같은 useDeferredValue).
+ * 캐릭터 모델과 이름표, 근접 말풍선과 쓰는 중 표시("• • •"). 캐릭터가 바뀌면(LOOK) 새 모델을 받는 동안 이전 캐릭터를 보여 준다 (MyAvatar와 같은 useDeferredValue).
  * 동작은 부모가 정한 animRef를 매 프레임 읽어 튼다.
  */
 function RemoteBody({
@@ -139,8 +139,9 @@ function RemoteBody({
   const character = useDeferredValue(chosen)
   const { model, play } = useCharacter(character)
   const headTop = useMemo(() => headTopOf(model, CHARACTER_SCALE), [model])
-  // 이 사람의 말풍선만 구독한다: 다른 사람이 말해도 다시 그리지 않는다.
+  // 이 사람의 말풍선과 쓰는 중 표시만 구독한다: 다른 사람이 말하거나 써도 다시 그리지 않는다.
   const bubble = useBubble(userId)
+  const typing = useTyping(userId)
 
   // 우선순위 -0.9: 부모(-1)가 이번 프레임의 동작을 고른 뒤, 애니메이션(0)을 진행하기 전에 바꾼다.
   useFrame(() => play(animRef.current), -0.9)
@@ -149,7 +150,7 @@ function RemoteBody({
     <>
       <primitive object={model} scale={CHARACTER_SCALE} />
       {nickname && <Nameplate nickname={nickname} headTop={headTop} />}
-      <SpeechBubble text={bubble} headTop={headTop} />
+      <SpeechBubble text={bubble} typing={typing} headTop={headTop} />
     </>
   )
 }

@@ -24,7 +24,7 @@
 | | 닉네임 초대 | 초대 링크 |
 |---|---|---|
 | 보내는 법 | 닉네임을 입력 → 그 사람에게 초대 1건 생성 | 링크 생성 → 메신저 등으로 직접 전달 (`https://<배포 주소>/invite/{token}`) |
-| 받는 법 | 받은 초대 목록에서 수락 / 거절. 접속 중이면 `/user/queue/notifications`로 알림 | 링크를 열면 섬 이름과 섬장 닉네임을 보여주고 수락 버튼 |
+| 받는 법 | 받은 초대 목록에서 수락 / 거절 / [차단](#invite-block). 접속 중이면 `/user/queue/notifications`로 알림 | 링크를 열면 섬 이름과 섬장 닉네임을 보여주고 수락 버튼 |
 | 계정이 없는 사람 | 초대 불가 (닉네임이 없음) | 링크 → 회원가입(또는 구글 가입) → 다시 초대 화면으로 돌아와 수락 |
 | 유효기간 | 7일 | 7일. 섬마다 **유효한 링크는 1개**이고, 새로 만들면 이전 링크는 바로 무효 |
 | 취소 | 섬장이 대기 중 초대를 취소 | 섬장이 링크를 폐기 |
@@ -38,6 +38,15 @@
 6. 통과하면 멤버로 추가하고, 받는 사람이 보낸 **다른 대기 중 초대와 링크는 모두 취소**합니다 (섬원이 되면 초대를 보낼 수 없으므로)
 
 **탈퇴한 회원**은 위 검사 전에 `401 ACCESS_TOKEN_INVALID`로 거절합니다 (닉네임 초대·링크 공통). 수락 요청이 로그인 확인을 지난 뒤 탈퇴가 커밋되면 토큰 막기로는 막을 수 없어서, 회원 행을 잠근 뒤 DB에서 상태를 다시 봅니다 (탈퇴는 받은 닉네임 초대를 취소하지만 링크는 여러 사람이 쓰는 것이라 남음).
+
+<a id="invite-block"></a>
+**초대 차단** (같은 섬장이 거절한 사람에게 초대를 거듭 보내 알림을 쏟아 내지 않게)
+- 받은 초대의 [차단]을 누르면 그 초대는 거절되고, **그 섬의 닉네임 초대를 24시간 받지 않습니다.** 다른 섬의 초대는 그대로 받습니다.
+- 차단된 동안 그 섬장이 초대하면 "혼자"가 아닌 사람과 같은 `409 INVITEE_UNAVAILABLE`("지금은 초대할 수 없는 사용자입니다")입니다. 차단당했다는 사실은 알리지 않습니다. 닉네임 초대 호출 제한도 세지 않습니다 (새 초대를 만들지 않으므로).
+- **초대 링크는 막지 않습니다.** 받는 사람이 직접 여는 것이기 때문입니다.
+- 차단은 Redis의 `invite:block:{islandId}:{userId}`(TTL 24시간)에 둡니다. 24시간 안에 다시 차단하면 그때부터 다시 24시간입니다. 차단을 미리 풀거나 차단 목록을 보는 화면은 없습니다.
+- Redis에 문제가 생기면 [호출 횟수 제한](rate-limit.md)과 같이 막지 않고 넘어갑니다: 차단을 쓰지 못해도 거절은 되고(WARN 로그), 읽지 못하면 차단하지 않은 것으로 봅니다.
+- 검사와 오류는 거절과 같습니다: 남의 초대나 없는 초대 `404 NOT_FOUND`, 이미 처리됐거나 만료된 초대 `410 INVITE_EXPIRED` (이때는 차단하지 않음).
 
 **초대 링크 주의점**
 - 링크가 퍼질 수 있으므로 **링크만으로 바로 들어오지 않고** 로그인한 사람이 수락해야 들어옵니다. 모르는 사람이 들어오면 섬장이 내보내고 링크를 다시 만들면 됩니다. 인원 상한(6명)도 피해를 제한합니다.
@@ -94,7 +103,7 @@ WebSocket 연결(CONNECT)만으로는 그 사람이 **어느 섬에 있는지** 
 | POST | `/api/islands/{islandId}/invites` | 닉네임으로 초대 (섬장만) |
 | DELETE | `/api/islands/{islandId}/invites/{inviteId}` | 대기 중 초대 취소 (섬장만) |
 | GET | `/api/invites` | 내가 받은 초대 목록 |
-| POST | `/api/invites/{inviteId}/accept` · `/decline` | 수락 · 거절 |
+| POST | `/api/invites/{inviteId}/accept` · `/decline` · `/block` | 수락 · 거절 · [차단](#invite-block) (거절하고 그 섬의 초대를 24시간 받지 않음) |
 | POST | `/api/islands/{islandId}/invite-link` | 초대 링크 생성 (이전 링크 폐기). 토큰 원문은 이 응답에서만 보여줌 (섬장만) |
 | DELETE | `/api/islands/{islandId}/invite-link` | 초대 링크 폐기 (섬장만) |
 | GET | `/api/invite-links/{token}` | 링크 정보 (섬 이름, 섬장 닉네임, 인원). 로그인 필요, IP 호출 제한 |
@@ -136,7 +145,7 @@ WebSocket 연결(CONNECT)만으로는 그 사람이 **어느 섬에 있는지** 
     { "inviteId": 41, "islandId": 12, "islandName": "하루의 섬", "inviterNickname": "하루", "memberCount": 2, "expiresAt": "2026-12-14T03:00:00Z" }
   ] }
   ```
-- `POST /api/invites/{inviteId}/accept` → `200` `{ "islandId": 12, "name": "하루의 섬", "role": "MEMBER", "theme": null }`. 거절은 `204`, 취소는 `204`입니다.
+- `POST /api/invites/{inviteId}/accept` → `200` `{ "islandId": 12, "name": "하루의 섬", "role": "MEMBER", "theme": null }`. 거절은 `204`, 차단은 `204`, 취소는 `204`입니다.
 - 오류: 섬장이 아니거나 없는 섬 `403 NOT_ISLAND_OWNER`, 없는 닉네임 `404 USER_NOT_FOUND`, 내가 다른 섬 소속 `409 INVITE_NOT_ALLOWED`, 6명 `409 ISLAND_FULL`, 받는 사람이 나 자신이거나 "혼자"가 아님 `409 INVITEE_UNAVAILABLE`, 새 초대를 1분에 10번 넘게 보냄 `429 TOO_MANY_REQUESTS`([호출 횟수 제한](rate-limit.md)). 수락할 때는 위 "수락할 때 검사" 순서대로 `410 INVITE_EXPIRED` → `409 ISLAND_FULL` → `409 INVITEE_UNAVAILABLE`(이미 이 섬 멤버, "이미 이 섬의 멤버입니다") → `409 ISLAND_LIMIT_EXCEEDED`(다른 섬 소속) → `409 OWNER_HAS_MEMBERS`(내 섬에 섬원 있음) → `410 INVITE_EXPIRED`(초대한 사람 상태 바뀜). 이미 처리된 초대를 취소·거절하면 `410 INVITE_EXPIRED`, 남의 초대나 없는 초대는 `404 NOT_FOUND`입니다.
 
 **섬 테마 적용**: `PUT /api/islands/{islandId}/theme` `{ "itemId": 5 }` (기본 테마는 `{ "itemId": null }`) → `204`. 섬장이 아니거나 없는 섬 `403 NOT_ISLAND_OWNER`, 갖지 않은 테마 `404 NOT_FOUND`(상점의 `ShopFacade.ownsTheme`으로 확인). 바뀌면 커밋 뒤 `IslandThemeChangedEvent(islandId, themeItemId, themeName)`을 받아 실시간 기능이 presence 채널로 `THEME`을 보냅니다 ([world.md](world.md#presence), `world/service/IslandThemeListener`). 이미 적용한 테마를 다시 보내면 아무것도 하지 않습니다.

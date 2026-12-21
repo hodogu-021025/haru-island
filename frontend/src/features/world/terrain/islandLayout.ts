@@ -61,14 +61,19 @@ function isTileAt(x: number, z: number) {
 /** 아바타가 땅 끝에 발을 걸치지 않도록 가장자리에서 띄우는 거리 (m). */
 const EDGE_MARGIN = 0.4
 
-/** (x, z)에 아바타가 설 수 있는지. 아바타 둘레(EDGE_MARGIN)가 모두 땅 위여야 한다. */
-export function canStandAt(x: number, z: number) {
+/** (x, z)가 땅 위인지. 아바타 둘레(EDGE_MARGIN)가 모두 땅 위여야 한다. 소품은 보지 않는다 (canStandAt). */
+export function isOnGround(x: number, z: number) {
   return (
     isTileAt(x - EDGE_MARGIN, z - EDGE_MARGIN) &&
     isTileAt(x + EDGE_MARGIN, z - EDGE_MARGIN) &&
     isTileAt(x - EDGE_MARGIN, z + EDGE_MARGIN) &&
     isTileAt(x + EDGE_MARGIN, z + EDGE_MARGIN)
   )
+}
+
+/** (x, z)에 아바타가 설 수 있는지. 땅 위이고, 나무·바위·울타리·게시판 같은 막힌 자리(BLOCKERS)에 몸이 닿지 않아야 한다. */
+export function canStandAt(x: number, z: number) {
+  return isOnGround(x, z) && !BLOCKERS.some((blocker) => touches(blocker, x, z))
 }
 
 interface PropPlacement {
@@ -82,7 +87,7 @@ interface PropPlacement {
 
 /**
  * 캘린더 게시판 (specs/calendar.md: 섬 중앙의 게시판). 섬 가운데(0, 0)에서 화면 위쪽(-z)으로 조금 떨어진 곳에
- * 카메라 쪽(+z)을 보고 선다. 아직 충돌이 없어서 아바타가 통과한다.
+ * 카메라 쪽(+z)을 보고 선다. 아바타는 게시판을 지나가지 못한다 (BLOCKERS).
  */
 export const NOTICE_BOARD = { x: 0, z: -4 } as const
 
@@ -99,7 +104,8 @@ export const NOTICE_BOARD_SENSOR = {
 
 /**
  * AI 섬지기의 산책 경로 (specs/ai.md "섬지기 NPC"). 게시판 왼쪽(화면 왼쪽, -x)을 도는 고리이고, 마지막 점에서 첫 점으로 돌아온다.
- * 나무·꽃·풀과 처음 서는 자리(SPAWN_POINTS)에서 1m 넘게 떨어지게 찍었다. 섬지기는 충돌이 없어 아바타와 겹쳐도 지나간다.
+ * 나무·꽃·풀과 처음 서는 자리(SPAWN_POINTS)에서 1m 넘게 떨어지게 찍었다. 섬지기는 아무것에도 막히지 않고, 아바타가 섬지기에게 막히거나
+ * 비켜선다 (avatar/bodies.ts).
  */
 export const KEEPER_PATH: readonly { x: number; z: number }[] = [
   { x: -3, z: -5 },
@@ -110,6 +116,12 @@ export const KEEPER_PATH: readonly { x: number; z: number }[] = [
 
 /** 섬지기 센서: 섬지기를 따라다니며, 이 반지름 안에 들어오면 `[F] 섬지기와 대화`를 띄운다 (나가는 기준은 NOTICE_BOARD_SENSOR와 같은 방식). */
 export const KEEPER_SENSOR = { enterRadius: 1.8, leaveRadius: 2.2 } as const
+
+/**
+ * 섬지기 몸통의 반지름 (m). 모델 몸통이 가로세로 약 0.76m(1.26m × KEEPER_SCALE 0.6)라 그만큼 둔다. 아바타는 섬지기 중심에서 이것과 AVATAR_RADIUS를 더한 만큼 떨어져 선다 (avatar/bodies.ts).
+ * 대화 센서(KEEPER_SENSOR.enterRadius)보다 훨씬 안쪽이라 다가가 말을 걸 수 있다.
+ */
+export const KEEPER_RADIUS = 0.4
 
 /** 처음 서는 자리가 섬 가운데에서 떨어진 거리 (m). */
 const SPAWN_RADIUS = 3
@@ -128,7 +140,7 @@ export const SPAWN_POINTS: readonly { x: number; z: number }[] = [60, 120, 20, 1
 )
 
 /**
- * 소품 배치. 아직 충돌이 없어서 아바타가 소품을 통과한다 (충돌은 다음 단계에서 @react-three/rapier로 붙인다).
+ * 소품 배치. 나무·바위·표지판·울타리는 아바타가 지나가지 못한다 (PROP_FOOTPRINTS).
  * 아바타가 처음 서는 자리(SPAWN_POINTS)가 있는 가운데 근처는 비워 둔다.
  */
 export const PROPS: readonly PropPlacement[] = [
@@ -138,7 +150,8 @@ export const PROPS: readonly PropPlacement[] = [
   { model: 'treePine', x: -6, z: -11, rotation: 0.6 },
   { model: 'tree', x: 7, z: 9, rotation: 2.4 },
   { model: 'treePine', x: 11, z: 3 },
-  { model: 'sign', x: 2.5, z: -3, rotation: -0.3 },
+  // 게시판 오른쪽 끝과 사이에 아바타가 곧장 지나갈 틈을 둔다. 더 붙이면 곧장은 막히고 비스듬히만 몸이 겹치며 빠져나간다.
+  { model: 'sign', x: 3, z: -3, rotation: -0.3 },
   { model: 'flowers', x: -3, z: 4 },
   { model: 'flowers', x: 4, z: 5 },
   { model: 'flowersTall', x: -5, z: -3 },
@@ -153,3 +166,67 @@ export const PROPS: readonly PropPlacement[] = [
   { model: 'fenceStraight', x: 0, z: 11 },
   { model: 'fenceStraight', x: 2, z: 11 },
 ]
+
+/** 아바타 몸통의 반지름 (m). 막힌 자리에서 이만큼 떨어져 선다. 땅 끝의 EDGE_MARGIN과 비슷하게 둔다. */
+export const AVATAR_RADIUS = 0.35
+
+/**
+ * 땅 위에서 본 막힌 모양 (m, 소품의 위치·회전 기준). 둥근 것은 원, 길쭉한 것은 상자다.
+ * offsetZ는 모양의 가운데가 소품의 기준점에서 앞(+z)으로 떨어진 거리다 (울타리 모델은 기준점보다 앞에 서 있다).
+ */
+type Footprint =
+  | { shape: 'circle'; radius: number }
+  | { shape: 'box'; halfX: number; halfZ: number; offsetZ?: number }
+
+/**
+ * 소품마다 막는 모양. 모델 크기(MODEL_SCALE을 곱한 값)에서 잡았다.
+ * - 나무는 잎 전체(반지름 약 1.1m, 소나무 0.94m)가 아니라 그보다 조금 안쪽까지만 막아서, 위에서 보면 잎 가장자리 아래까지 다가간다.
+ * - 꽃·풀·버섯은 낮아서 밟고 지나가도 어색하지 않아 막지 않는다.
+ */
+const PROP_FOOTPRINTS: Partial<Record<ModelName, Footprint>> = {
+  tree: { shape: 'circle', radius: 0.6 },
+  treePine: { shape: 'circle', radius: 0.5 },
+  rocks: { shape: 'circle', radius: 0.55 },
+  sign: { shape: 'box', halfX: 0.48, halfZ: 0.14 },
+  fenceStraight: { shape: 'box', halfX: 1, halfZ: 0.14, offsetZ: 0.84 },
+}
+
+/** 캘린더 게시판이 막는 모양 (NoticeBoard.tsx의 두 기둥과 판, BOARD_SCALE을 곱한 크기). */
+const NOTICE_BOARD_FOOTPRINT: Footprint = { shape: 'box', halfX: 1.35, halfZ: 0.18, offsetZ: -0.05 }
+
+interface Blocker {
+  x: number
+  z: number
+  rotation: number
+  footprint: Footprint
+}
+
+/**
+ * 아바타가 지나가지 못하는 자리. 물리 엔진 없이 원·상자 판정만 한다: 섬이 작고 소품이 스무 개 남짓이라 이것으로 충분하다.
+ * 막히면 slideStep이 축마다 따로 막아서, 비스듬히 부딪히면 멈추지 않고 옆으로 비껴 걷는다. 펫도 같은 판정(canStandAt)으로 피한다.
+ * 처음 서는 자리(SPAWN_POINTS)와 게시판·섬지기 센서, 섬지기 산책길(KEEPER_PATH)은 이 자리 밖이다.
+ */
+const BLOCKERS: readonly Blocker[] = [
+  ...PROPS.flatMap(({ model, x, z, rotation = 0 }) => {
+    const footprint = PROP_FOOTPRINTS[model]
+    return footprint ? [{ x, z, rotation, footprint }] : []
+  }),
+  { x: NOTICE_BOARD.x, z: NOTICE_BOARD.z, rotation: 0, footprint: NOTICE_BOARD_FOOTPRINT },
+]
+
+/** (x, z)에 선 아바타의 몸(반지름 AVATAR_RADIUS)이 이 막힌 자리에 닿는지. */
+function touches({ x: bx, z: bz, rotation, footprint }: Blocker, x: number, z: number) {
+  const dx = x - bx
+  const dz = z - bz
+  if (footprint.shape === 'circle') {
+    return Math.hypot(dx, dz) < footprint.radius + AVATAR_RADIUS
+  }
+  // 소품의 회전(three.js의 y축 회전)을 되돌려 상자 기준 좌표로 바꾼 뒤, 상자에서 가장 가까운 점까지의 거리를 잰다.
+  const cos = Math.cos(rotation)
+  const sin = Math.sin(rotation)
+  const localX = cos * dx - sin * dz
+  const localZ = sin * dx + cos * dz - (footprint.offsetZ ?? 0)
+  const outX = Math.max(Math.abs(localX) - footprint.halfX, 0)
+  const outZ = Math.max(Math.abs(localZ) - footprint.halfZ, 0)
+  return Math.hypot(outX, outZ) < AVATAR_RADIUS
+}

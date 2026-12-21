@@ -132,6 +132,11 @@ export async function declineInvite(inviteId: number): Promise<void> {
   await apiClient.post(`/invites/${inviteId}/decline`)
 }
 
+/** 초대를 거절하고 그 섬의 초대를 24시간 받지 않는다 (specs/island.md 초대 차단). */
+export async function blockInvite(inviteId: number): Promise<void> {
+  await apiClient.post(`/invites/${inviteId}/block`)
+}
+
 /** 링크를 새로 만든다. 이전 링크는 바로 무효가 된다. */
 export async function createInviteLink(islandId: number): Promise<CreatedInviteLink> {
   const { data } = await apiClient.post<CreatedInviteLink>(`/islands/${islandId}/invite-link`)

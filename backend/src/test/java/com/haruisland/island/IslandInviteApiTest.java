@@ -71,6 +71,9 @@ class IslandInviteApiTest {
         // 닉네임 초대 호출 제한(사용자당 1분 10회)은 Redis에 남아 롤백되지 않는다. 고정 id라 앞 테스트의 횟수가 쌓이지 않게 지운다.
         var rateKeys = redisTemplate.keys("rate:invite:*");
         if (!rateKeys.isEmpty()) redisTemplate.delete(rateKeys);
+        // 초대 차단 표시도 Redis라 롤백되지 않는다. 섬 id가 테스트마다 새로 나와도 남은 표시가 섞이지 않게 지운다.
+        var blockKeys = redisTemplate.keys("invite:block:*");
+        if (!blockKeys.isEmpty()) redisTemplate.delete(blockKeys);
         clock.fixAt(Instant.parse("2026-12-07T03:00:00Z"));
         ownersIsland = insertUserWithIsland(OWNER, "섬장A");
         alonesIsland = insertUserWithIsland(ALONE, "혼자B");
@@ -283,6 +286,49 @@ class IslandInviteApiTest {
 
         assertThat(statusOf(inviteId)).isEqualTo("DECLINED");
         expectError(as(ALONE, post("/api/invites/" + inviteId + "/accept")), 410, "INVITE_EXPIRED");
+    }
+
+    @Test
+    @DisplayName("차단하면 초대가 거절되고, 그 섬은 하루 동안 다시 초대할 수 없다 (차단을 알리지 않는 409). 다른 섬의 초대와 링크는 그대로다")
+    void block() throws Exception {
+        long inviteId = inviteId(invite(OWNER, ownersIsland, "혼자B"));
+
+        as(ALONE, post("/api/invites/" + inviteId + "/block")).andExpect(status().isNoContent());
+
+        assertThat(statusOf(inviteId)).isEqualTo("DECLINED");
+        expectError(invite(OWNER, ownersIsland, "혼자B"), 409, "INVITEE_UNAVAILABLE");
+        // 하루 뒤 저절로 풀린다 (Redis TTL이라 시계를 돌려 볼 수 없어 남은 시간으로 확인).
+        assertThat(redisTemplate.getExpire("invite:block:" + ownersIsland + ":" + ALONE))
+                .isBetween(23 * 3600L, 24 * 3600L);
+
+        // 다른 섬장의 초대는 받는다.
+        invite(OTHER_OWNER, otherIsland, "혼자B").andExpect(status().isCreated());
+        // 링크는 받는 사람이 직접 여는 것이라 막지 않는다.
+        String token = JsonPath.read(
+                as(OWNER, post("/api/islands/" + ownersIsland + "/invite-link"))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(),
+                "$.token");
+        as(ALONE, post("/api/invite-links/" + token + "/accept"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.islandId").value(ownersIsland));
+    }
+
+    @Test
+    @DisplayName("차단도 거절과 같이 남의 초대는 404, 끝난 초대는 410이고, 그때는 차단하지 않는다")
+    void blockChecks() throws Exception {
+        long inviteId = inviteId(invite(OWNER, ownersIsland, "혼자B"));
+
+        expectError(as(OTHER_OWNER, post("/api/invites/" + inviteId + "/block")), 404, "NOT_FOUND");
+        assertThat(redisTemplate.hasKey("invite:block:" + ownersIsland + ":" + OTHER_OWNER))
+                .isFalse();
+
+        clock.fixAt(Instant.parse("2026-12-15T03:00:00Z"));
+        expectError(as(ALONE, post("/api/invites/" + inviteId + "/block")), 410, "INVITE_EXPIRED");
+        assertThat(redisTemplate.hasKey("invite:block:" + ownersIsland + ":" + ALONE))
+                .isFalse();
     }
 
     @Test

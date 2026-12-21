@@ -7,11 +7,13 @@ import {
   type CreatedInviteLink,
   type IslandMember,
   type MyIsland,
+  type ReceivedInvite,
 } from './api'
 import { ConfirmBar } from './ConfirmBar'
 import { avatarStyle, errorMessage, formatDate, initial } from './format'
 import {
   useAcceptInvite,
+  useBlockInvite,
   useCancelInvite,
   useCreateInviteLink,
   useDeclineInvite,
@@ -462,14 +464,28 @@ function InviteLinkSection({
 
 // ---------------------------------------------------------------- 받은 초대
 
-/** 받은 초대가 있을 때만 본문 맨 위에 띠로 보여 준다. */
+/**
+ * 받은 초대가 있을 때만 본문 맨 위에 띠로 보여 준다.
+ *
+ * [차단]은 확인 줄로 한 번 더 묻고, 거절과 함께 그 섬의 초대를 하루 동안 받지 않는다 (specs/island.md 초대 차단).
+ */
 function ReceivedInvites() {
   const received = useReceivedInvites()
   const accept = useAcceptInvite()
   const decline = useDeclineInvite()
+  const block = useBlockInvite()
   const myIslands = useMyIslands()
+  // [차단]을 눌러 확인을 묻는 초대
+  const [blocking, setBlocking] = useState<ReceivedInvite | null>(null)
+  // 차단을 마친 섬 이름. 목록에서 사라진 뒤에도 무엇을 했는지 알려 준다.
+  const [blockedName, setBlockedName] = useState<string | null>(null)
   const invites = received.data ?? []
-  const busy = accept.isPending || decline.isPending
+  const busy = accept.isPending || decline.isPending || block.isPending
+
+  const onBlock = (invite: ReceivedInvite) => {
+    setBlocking(null)
+    block.mutate(invite.inviteId, { onSuccess: () => setBlockedName(invite.islandName) })
+  }
   // 수락한 섬에서 그 뒤 나가거나 내보내지면 "들어갔어요"를 지운다.
   const joined =
     accept.isSuccess &&
@@ -477,7 +493,14 @@ function ReceivedInvites() {
       ? accept.data
       : null
 
-  if (invites.length === 0 && !joined && !accept.isError && !decline.isError) {
+  if (
+    invites.length === 0 &&
+    !joined &&
+    !blockedName &&
+    !accept.isError &&
+    !decline.isError &&
+    !block.isError
+  ) {
     return null
   }
 
@@ -499,6 +522,15 @@ function ReceivedInvites() {
                 <span className={styles.rowActions}>
                   <button
                     type="button"
+                    className={styles.quietButton}
+                    disabled={busy}
+                    aria-label={`${invite.islandName} 초대 차단`}
+                    onClick={() => setBlocking(invite)}
+                  >
+                    차단
+                  </button>
+                  <button
+                    type="button"
                     className={styles.secondaryButton}
                     disabled={busy}
                     onClick={() => decline.mutate(invite.inviteId)}
@@ -517,11 +549,22 @@ function ReceivedInvites() {
               </li>
             ))}
           </ul>
+          {blocking && (
+            <ConfirmBar
+              key={blocking.inviteId}
+              message={`${blocking.islandName} 초대를 거절하고, 하루 동안 이 섬의 초대를 받지 않을까요?`}
+              confirmLabel="차단"
+              onConfirm={() => onBlock(blocking)}
+              onCancel={() => setBlocking(null)}
+            />
+          )}
         </>
       )}
       {joined && <p className={styles.success}>{joined.name}에 들어갔어요.</p>}
+      {blockedName && <p className={styles.success}>{blockedName} 초대는 하루 동안 받지 않아요.</p>}
       {accept.isError && <p className={styles.error}>{errorMessage(accept.error)}</p>}
       {decline.isError && <p className={styles.error}>{errorMessage(decline.error)}</p>}
+      {block.isError && <p className={styles.error}>{errorMessage(block.error)}</p>}
     </section>
   )
 }

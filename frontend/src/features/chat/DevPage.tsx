@@ -6,12 +6,16 @@ import { AdminChatManagement } from './AdminChatManagement'
 import { AdminReports } from './AdminReports'
 import { useBubble } from './bubbleStore'
 import { ChatPanel } from './ChatPanel'
+import { MyWarningsDialog } from './MyWarningsDialog'
 import { ReportDialog, type ReportTarget } from './ReportDialog'
+import { useTyping } from './typingStore'
 import { useLocalChat } from './useLocalChat'
 import { WarningBanner } from './WarningBanner'
 
 /** 섬 입장이 처리된 뒤에 자리를 보내려고 두는 틈. 서버는 받은 순서를 지키지 않아, 입장보다 먼저 닿은 자리는 버려진다. */
 const STAND_DELAY_MS = 500
+/** Enter를 이미 쓰는 곳. 여기서 누른 Enter는 채팅창을 여는 데 쓰지 않는다 (글쓰기, 버튼 누르기, 떠 있는 창). */
+const ENTER_USED_HERE = 'input, textarea, select, button, a, [contenteditable], [aria-modal="true"]'
 
 /**
  * 개발 화면에서는 아바타가 없어 자리를 보내지 않는다. 서버는 자리를 모르는 사람을 "가까이 있는 사람"에서 뺀다
@@ -55,6 +59,8 @@ export function DevPage() {
  * 입장 뒤에는 자리도 한 번 보낸다 (standAtCenter).
  *
  * 메시지 신고는 채팅창 안에 있다. 사용자 신고는 3D에 붙일 곳이 정해지기 전이라 섬 멤버 줄의 버튼으로 열어 본다.
+ *
+ * 채팅창을 Enter로 여닫는 것도 섬 화면 대신 여기서 해 본다 (ChatPanel의 focusRequest · onClose).
  */
 function SignedInChat() {
   useRealtimeConnection()
@@ -71,6 +77,9 @@ function SignedInChat() {
     state.status === 'connected' ? state.connectionId : 0,
   )
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null)
+  const [warningsOpen, setWarningsOpen] = useState(false)
+  const [chatOpen, setChatOpen] = useState(true)
+  const [focusRequest, setFocusRequest] = useState(0)
 
   useEffect(() => {
     if (islandId === null || connectionId === 0) return
@@ -79,9 +88,30 @@ function SignedInChat() {
     return () => window.clearTimeout(timer)
   }, [islandId, connectionId])
 
+  // 글을 쓰는 중이 아닐 때 Enter를 누르면 채팅창을 펴고 입력칸에 초점을 준다.
+  // 빈 칸의 Enter로 접을 때 그 Enter가 여기까지 올라온다. 그때는 초점이 이미 빠져 있어서, 지금 초점이 있는 곳이 아니라
+  // 키를 누른 곳(event.target)을 봐야 접자마자 다시 펴지지 않는다.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || event.repeat || event.isComposing) return
+      if (event.target instanceof Element && event.target.closest(ENTER_USED_HERE) !== null) return
+      event.preventDefault()
+      setChatOpen(true)
+      setFocusRequest((request) => request + 1)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
   return (
     <>
       <WarningBanner />
+      <p>
+        <button type="button" onClick={() => setWarningsOpen(true)}>
+          받은 경고 보기
+        </button>{' '}
+        배너에서 [확인]을 누른 경고도 여기서 다시 볼 수 있다 (섬 화면에서는 [더보기]에서 연다).
+      </p>
       <p>
         섬 번호: {islandId ?? '받는 중'} · 연결: {status}
       </p>
@@ -104,9 +134,30 @@ function SignedInChat() {
         <button type="button" onClick={() => islandId !== null && standAtCenter(islandId)}>
           자리 다시 보내기 (0, 0)
         </button>{' '}
-        채팅창에서 [전체]를 눌러 [근처]로 바꾸고 보내면 위에 4초 동안 뜬다.
+        채팅창에서 [전체]를 눌러 [근처]로 바꾸고 보내면 위에 4초 동안 뜬다. 입력칸에 글을 쓰는
+        동안에는 "• • •"가 뜬다 (나와, 같은 화면을 연 가까운 사람에게).
       </p>
-      <ChatPanel islandId={islandId} />
+      <p>
+        <button
+          type="button"
+          onClick={() => setChatOpen((open) => !open)}
+          aria-expanded={chatOpen}
+          aria-controls="dev-chat"
+        >
+          채팅창 {chatOpen ? '접기' : '펴기'}
+        </button>{' '}
+        화면의 빈 곳을 누른 뒤 Enter를 누르면 펴지고 입력칸에 초점이 간다. 빈 입력칸에서 Enter를
+        누르면 접힌다. 버튼으로 펴면 초점은 주지 않는다. 입력칸에서 Esc를 누르면 초점만 빠지고 쓰던
+        글은 남는다.
+      </p>
+      <div id="dev-chat" hidden={!chatOpen}>
+        <ChatPanel
+          islandId={islandId}
+          visible={chatOpen}
+          focusRequest={focusRequest}
+          onClose={() => setChatOpen(false)}
+        />
+      </div>
       {me?.role === 'ADMIN' && (
         <>
           <h2>관리자 화면 (관리자 계정에만 보인다)</h2>
@@ -114,6 +165,7 @@ function SignedInChat() {
           <AdminChatManagement />
         </>
       )}
+      <MyWarningsDialog open={warningsOpen} onClose={() => setWarningsOpen(false)} />
       {reportTarget !== null && (
         <ReportDialog target={reportTarget} onClose={() => setReportTarget(null)} />
       )}
@@ -121,7 +173,10 @@ function SignedInChat() {
   )
 }
 
-/** 3D에서는 아바타가 이렇게 쓴다: 글이 있을 때만 말풍선을 그린다. 나 자신은 신고할 수 없어 버튼이 없다. */
+/**
+ * 3D에서는 아바타가 이렇게 쓴다: 글이 있을 때만 말풍선을 그리고, 말풍선이 없고 쓰는 중이면 "• • •"를 그린다 (진짜 말풍선이 먼저).
+ * 나 자신은 신고할 수 없어 버튼이 없다.
+ */
 function BubbleRow({
   userId,
   nickname,
@@ -132,11 +187,16 @@ function BubbleRow({
   onReport: (() => void) | null
 }) {
   const text = useBubble(userId)
+  const typing = useTyping(userId)
   return (
     <li>
       {nickname}:{' '}
       {text === null ? (
-        <span style={{ color: '#7b8794' }}>(말풍선 없음)</span>
+        typing ? (
+          <strong>• • • (쓰는 중)</strong>
+        ) : (
+          <span style={{ color: '#7b8794' }}>(말풍선 없음)</span>
+        )
       ) : (
         <strong>{text}</strong>
       )}{' '}

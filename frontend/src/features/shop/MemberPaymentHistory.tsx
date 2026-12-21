@@ -9,7 +9,6 @@ const statusLabels = new Map([
   ['DONE', '결제 완료'],
   ['FAILED', '결제 실패'],
   ['REFUNDING', '환불 확인 중'],
-  ['CANCEL_REQUIRED', '취소 확인 중'],
   ['CANCELED', '환불 완료'],
 ])
 

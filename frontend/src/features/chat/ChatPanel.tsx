@@ -1,4 +1,11 @@
-import { useEffect, useEffectEvent, useRef, useState, type SubmitEvent } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type SubmitEvent,
+} from 'react'
 import { useMe } from '@/features/auth'
 import { HaruLoader } from '@/shared/ui'
 import { publish, subscribe, useStompStatus } from '@/shared/ws'
@@ -7,6 +14,7 @@ import { useChatMessages } from './queries'
 import { ReportDialog, type ReportTarget } from './ReportDialog'
 import { useChatLive } from './useChatLive'
 import { hideBubble } from './bubbleStore'
+import { hideTyping, showTyping } from './typingStore'
 import { sendLocalChat } from './useLocalChat'
 import styles from './ChatPanel.module.css'
 
@@ -23,6 +31,12 @@ const REJECT_WINDOW_MS = 5000
  * 같은 길이라, 풀렸을 때는 서버 한도도 지나 있다. 풀렸는데 또 거부되는 일이 없다.
  */
 const COOLDOWN_MS = 10_000
+/**
+ * 쓰는 동안 이 간격으로 "쓰는 중"을 다시 알린다 (specs/chat.md "쓰는 중 표시"). 받는 쪽은 5초 동안 소식이 없으면 표시를
+ * 지우므로(typingStore의 TYPING_TIMEOUT_MS) 그보다 짧아야 하고, 알림 하나가 늦어도 표시가 꺼지지 않게 2초의 틈을 둔다.
+ * 글자마다 보내지 않는다: 서버 한도(10초에 20회, application.yml rate-limit chat-typing)에 닿지 않게 한다.
+ */
+const TYPING_RESEND_MS = 3000
 /** 맨 아래에서 이만큼 안쪽이면 맨 아래를 보고 있는 것으로 친다. */
 const STICK_DISTANCE_PX = 40
 const SEND_FAILED = '보내지 못했습니다'
@@ -41,6 +55,7 @@ function parseErrorCode(body: unknown): string | null {
 
 /**
  * 섬의 전체 채팅창 (specs/chat.md). 3D 섬 화면에 붙인다: <ChatPanel islandId={지금 섬} className={크기} visible={펼쳤는지} />
+ * 키보드로도 여닫으려면: <ChatPanel ... focusRequest={Enter로 열 때마다 +1} onClose={접기} />
  *
  * - 기록(최근 50개)을 불러오고, 그 뒤로는 실시간으로 받는다 (useChatLive). 둘 다 같은 캐시라 화면은 구분하지 않는다.
  * - 내가 보낸 메시지도 서버가 섬 채널로 돌려준 것을 그린다. 보내자마자 미리 그리지 않는다 (금칙어가 ***로 바뀌어 온다).
@@ -55,6 +70,13 @@ function parseErrorCode(body: unknown): string | null {
  *   전체 채팅과 근접 말풍선은 서버에서 같은 한도를 나눠 쓴다.
  * - 맨 아래를 보고 있을 때만 새 메시지를 따라 내려간다. 위로 올려 읽는 중이면 그대로 둔다.
  * - 입력칸에 쓰는 동안 아바타는 움직이지 않는다 (world의 isTyping이 입력칸의 키를 거른다).
+ * - 키보드로 여닫을 수 있게 두 가지를 받는다 (둘 다 안 주면 하지 않는다). 여닫는 것 자체는 부르는 쪽(섬 화면)이 한다.
+ *   - focusRequest가 바뀌면 입력칸에 초점을 준다. 잠겨 있으면 풀릴 때 준다.
+ *   - 빈 입력칸에서 Enter를 누르면 초점을 빼고 onClose를 부른다. 한글을 조합하는 중이거나 누르고 있어 반복되는 Enter는 뺀다.
+ * - 입력칸에서 Esc를 누르면 초점만 뺀다. 채팅창과 쓰던 글은 그대로 둔다 (쓰던 글이 있어도 바로 걸을 수 있게).
+ * - 쓰는 동안 가까이 있는 사람에게 "쓰는 중"을 알린다 (아바타 머리 위의 "• • •", useTyping). 입력칸에 글이 있고 초점이 있을 때만
+ *   쓰는 중이다. 쓰기 시작할 때 한 번, 쓰는 동안 3초마다 다시 알리고, 보내거나 다 지우거나 초점이 빠지거나(Esc 포함) 채팅창을
+ *   접거나 섬을 옮기면 바로 "그만 씀"을 알린다. 내 표시는 서버가 돌려주지 않으므로 여기서 바로 켜고 끈다.
  *
  * @param islandId 지금 들어가 있는 섬. null이면 섬 번호를 받는 중이라 아무것도 부르지 않는다
  */
@@ -62,12 +84,21 @@ export function ChatPanel({
   islandId,
   className,
   visible = true,
+  focusRequest,
+  onClose,
 }: {
   islandId: number | null
   /** 크기를 정하는 쪽(섬 화면)이 주는 클래스. 주면 기본 크기(360×320) 대신 그 클래스의 크기를 쓴다 */
   className?: string
   /** 부르는 쪽이 채팅창을 숨겨 두었으면(접음) false. 다시 보일 때 맨 아래로 내린다 */
   visible?: boolean
+  /**
+   * 값이 바뀔 때마다 입력칸에 초점을 준다 (처음 그릴 때는 주지 않는다). 키보드(Enter)로 채팅창을 열 때만 바꾼다.
+   * 버튼으로 열 때는 그대로 두어, 휴대폰에서 자판이 올라와 화면을 가리지 않게 한다
+   */
+  focusRequest?: number
+  /** 빈 입력칸에서 Enter를 누르면 부른다 (채팅창을 접어 달라는 뜻). 안 주면 빈 칸의 Enter는 아무 일도 하지 않는다 */
+  onClose?: () => void
 }) {
   const myUserId = useMe().data?.id ?? null
   const messages = useChatMessages(islandId)
@@ -78,6 +109,8 @@ export function ChatPanel({
   const [mode, setMode] = useState<SendMode>('all')
   const [notice, setNotice] = useState<string | null>(null)
   const [locked, setLocked] = useState(false)
+  // 입력칸에 초점이 있는지. 쓰는 중인지 가리는 데 쓴다.
+  const [focused, setFocused] = useState(false)
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null)
   const lastSentAtRef = useRef(0)
   // 마지막으로 [근처]로 보낸 시각. 그 뒤 REJECT_WINDOW_MS 안에 거부가 오면 이미 띄운 내 말풍선도 지운다.
@@ -98,6 +131,33 @@ export function ChatPanel({
     setDraft('')
     setNotice(null)
   }
+
+  // 입력칸이 꺼지거나(잠금) 숨겨지면(접음) 브라우저가 초점을 거두면서도 blur를 알리지 않을 수 있다. 그때는 여기서 내린다.
+  // 그대로 두면 다시 켜지거나 펼쳤을 때, 초점이 없는데도 쓰는 중으로 알린다.
+  if (focused && (locked || !visible)) setFocused(false)
+
+  // 쓰는 중: 입력칸에 글이 있고 초점이 있다. 빈칸만 있는 것은 글로 치지 않는다 ([보내기]가 꺼지는 것과 같은 기준).
+  const typing =
+    islandId !== null && myUserId !== null && visible && focused && !locked && draft.trim() !== ''
+
+  // 쓰기 시작하면 알리고, 쓰는 동안 TYPING_RESEND_MS마다 다시 알린다. 그만 쓰면(정리 함수) 바로 "그만 씀"을 알린다.
+  // 보내기·다 지우기·초점 빠짐·접기·섬 이동·화면 떠남이 모두 typing을 false로 만들거나 이 Effect를 정리하므로 여기 한 곳에서 끝난다.
+  // 서버는 한도를 넘거나 섬에 없으면 알리지 않고 버린다 (에러 큐로 오지 않아 아래 onError의 "보낸 채팅이 거부됨"과 섞이지 않는다).
+  useEffect(() => {
+    if (!typing || islandId === null || myUserId === null) return
+    const destination = `/app/island/${islandId}/typing`
+    const announce = () => {
+      showTyping(myUserId)
+      publish(destination, { typing: true })
+    }
+    announce()
+    const timer = window.setInterval(announce, TYPING_RESEND_MS)
+    return () => {
+      window.clearInterval(timer)
+      hideTyping(myUserId)
+      publish(destination, { typing: false })
+    }
+  }, [typing, islandId, myUserId])
 
   const items = messages.data
   const lastId = items?.[items.length - 1]?.id
@@ -121,16 +181,19 @@ export function ChatPanel({
   // 잠기면 입력칸이 꺼져 초점을 잃는다. 잠기기 전에 쓰고 있었으면 풀릴 때 돌려준다.
   // 다만 잠긴 동안 키를 누르거나 화면을 눌렀으면(섬에서 걷기 등) 두어서, 걷던 키가 입력칸에 써지지 않게 한다. 걷는 동안에도 초점은
   // 페이지 본문에 있어서 초점만으로는 가릴 수 없다.
+  // 내려가는 길(capture)에서 듣는다: window에 먼저 등록된 다른 리스너보다도 먼저 불린다. 섬 화면이 Enter를 듣고 채팅창을 열면
+  // (focusRequest가 바뀜) 아래 focusInput이 "풀릴 때 초점 주기"를 켜는데, 올라가는 길에서 들으면 섬 화면의 리스너가 먼저 등록돼
+  // 있어 그 Enter가 "켬 → 여기서 지움" 순서가 되고, 풀린 뒤 초점이 가지 않는다. 먼저 지우고 그 뒤에 켜지게 한다.
   useEffect(() => {
     if (!locked) return
     const keepFocusWhereItIs = () => {
       refocusOnUnlockRef.current = false
     }
-    window.addEventListener('keydown', keepFocusWhereItIs)
-    window.addEventListener('pointerdown', keepFocusWhereItIs)
+    window.addEventListener('keydown', keepFocusWhereItIs, { capture: true })
+    window.addEventListener('pointerdown', keepFocusWhereItIs, { capture: true })
     return () => {
-      window.removeEventListener('keydown', keepFocusWhereItIs)
-      window.removeEventListener('pointerdown', keepFocusWhereItIs)
+      window.removeEventListener('keydown', keepFocusWhereItIs, { capture: true })
+      window.removeEventListener('pointerdown', keepFocusWhereItIs, { capture: true })
     }
   }, [locked])
 
@@ -141,6 +204,22 @@ export function ChatPanel({
     }
     wasLockedRef.current = locked
   }, [locked])
+
+  // 부르는 쪽이 키보드로 채팅창을 열면 focusRequest가 바뀐다. 그때 입력칸에 초점을 준다.
+  // 잠겨 있으면 입력칸이 꺼져 있어 초점을 줄 수 없다. 쓰려던 것이므로 풀릴 때 돌려주게 표시해 둔다 (그사이 걸으면 위에서 지운다).
+  const focusInput = useEffectEvent(() => {
+    if (locked) {
+      refocusOnUnlockRef.current = true
+      return
+    }
+    inputRef.current?.focus()
+  })
+  const lastFocusRequestRef = useRef(focusRequest)
+  useEffect(() => {
+    if (focusRequest === lastFocusRequestRef.current) return
+    lastFocusRequestRef.current = focusRequest
+    focusInput()
+  }, [focusRequest])
 
   // 화면이 사라지면 잠금 풀기 예약도 지운다.
   useEffect(
@@ -209,6 +288,26 @@ export function ChatPanel({
     setDraft('')
   }
 
+  // 입력칸에서 나가는 두 가지 키. 초점이 입력칸에 남으면 섬 화면이 방향키를 글쓰기로 보고 걷지 않는다 (world의 isTyping).
+  // - Esc: 초점만 뺀다. 채팅창과 쓰던 글은 그대로 둔다.
+  // - 빈 칸의 Enter: 초점을 빼고 채팅창을 접어 달라고 알린다.
+  //   빈 칸이면 [보내기]가 꺼져 있어 브라우저가 폼을 보내지 않는다 (onSubmit이 오지 않는다). 그래서 입력칸에서 따로 받는다.
+  const leaveInputByKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape') {
+      event.currentTarget.blur()
+      return
+    }
+    if (onClose === undefined || event.key !== 'Enter') return
+    // 한글을 조합하는 중의 Enter는 글자를 확정하는 것이다.
+    // 누르고 있어서 반복되는 Enter는 방금 보낸 그 Enter다. 닫기로 치면 보내자마자 채팅창이 닫힌다.
+    if (event.nativeEvent.isComposing || event.repeat) return
+    if (draft.trim() !== '') return
+    event.preventDefault()
+    setDraft('')
+    event.currentTarget.blur()
+    onClose()
+  }
+
   const placeholder = locked
     ? '잠시 뒤에 쓸 수 있습니다'
     : !connected
@@ -265,6 +364,9 @@ export function ChatPanel({
           className={styles.input}
           value={draft}
           onChange={(event) => changeDraft(event.target.value)}
+          onKeyDown={leaveInputByKey}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           maxLength={MAX_LENGTH}
           placeholder={placeholder}
           aria-label={mode === 'all' ? '채팅 메시지' : '근접 말풍선'}

@@ -1,9 +1,12 @@
 import { useEffect } from 'react'
 import { publish, subscribe, useStompStatus } from '@/shared/ws'
 import { clearBubbles, showBubble } from './bubbleStore'
+import { clearTyping, hideTyping, showTyping } from './typingStore'
 
 /** 가까이 있는 사람이 보낸 근접 말풍선이 오는 내 개인 큐 (specs/chat.md). */
 const LOCAL_CHAT_QUEUE = '/user/queue/chat/local'
+/** 가까이 있는 사람이 채팅을 쓰는 중인지 알리는 내 개인 큐 (specs/chat.md "쓰는 중 표시"). */
+const TYPING_QUEUE = '/user/queue/chat/typing'
 
 /** 받은 근접 말풍선 (서버의 LocalChatEvent). 이 주소로는 근접 말풍선만 와서 type이 없고, 저장하지 않아 id도 없다. */
 type LocalChat = {
@@ -14,6 +17,13 @@ type LocalChat = {
   content: string
   /** ISO 시각 */
   sentAt: string
+}
+
+/** 받은 쓰는 중 알림 (서버의 TypingEvent). 무엇을 쓰는지는 오지 않는다. */
+type Typing = {
+  userId: number
+  /** 쓰고 있으면 true, 그만 썼으면 false */
+  typing: boolean
 }
 
 /** 서버가 보낸 JSON에서 근접 말풍선을 꺼낸다. 모양이 틀리면 null (버린다). */
@@ -36,15 +46,25 @@ function parseLocalChat(body: unknown): LocalChat | null {
   }
 }
 
+/** 서버가 보낸 JSON에서 쓰는 중 알림을 꺼낸다. 모양이 틀리면 null (버린다). */
+function parseTyping(body: unknown): Typing | null {
+  if (typeof body !== 'object' || body === null) return null
+  const fields = body as Record<string, unknown>
+  if (typeof fields.userId !== 'number' || typeof fields.typing !== 'boolean') return null
+  return { userId: fields.userId, typing: fields.typing }
+}
+
 /**
- * 가까이 있는 사람이 보낸 근접 말풍선을 받아 그 사람 머리 위에 띄운다 (useBubble이 읽는다). 섬 화면에 하나 붙인다.
+ * 가까이 있는 사람에게서 오는 것 두 가지를 받는다. 섬 화면에 하나 붙인다.
+ * - 근접 말풍선: 보낸 사람 머리 위에 띄운다 (useBubble이 읽는다).
+ * - 쓰는 중 알림: 그 사람을 쓰는 중으로 두거나 지운다 (useTyping이 읽는다).
  *
- * 받을 사람은 서버가 고른다 (8m 안, specs/chat.md "근접 말풍선은 서버가 대상을 고릅니다"). 화면은 거리를 따지지 않고 온 것을 그대로 띄운다.
- * 저장하지 않는 메시지라 끊긴 사이에 온 것은 다시 받을 수 없고, 다시 받을 필요도 없다 (4초 뒤 사라지는 글이다).
+ * 받을 사람은 서버가 고른다 (8m 안, specs/chat.md "근접 말풍선은 서버가 대상을 고릅니다"). 화면은 거리를 따지지 않고 온 것을 그대로 쓴다.
+ * 저장하지 않는 메시지라 끊긴 사이에 온 것은 다시 받을 수 없고, 다시 받을 필요도 없다 (말풍선은 4초, 쓰는 중 표시는 5초 뒤 사라진다).
  * 로그아웃(stopStomp)하면 구독이 지워지므로, 연결이 다시 시작되면(idle을 벗어나면) 다시 구독한다.
- * 화면을 떠나거나 섬을 옮기면 떠 있던 말풍선을 모두 지운다 (앞 섬 사람의 말이 새 섬에 남지 않게).
+ * 화면을 떠나거나 섬을 옮기면 떠 있던 말풍선과 쓰는 중 표시를 모두 지운다 (앞 섬 사람의 것이 새 섬에 남지 않게).
  *
- * @param islandId 지금 들어가 있는 섬. 바뀌면 말풍선을 지운다
+ * @param islandId 지금 들어가 있는 섬. 바뀌면 말풍선과 쓰는 중 표시를 지운다
  */
 export function useLocalChat(islandId: number | null): void {
   const started = useStompStatus((state) => state.status !== 'idle')
@@ -57,7 +77,23 @@ export function useLocalChat(islandId: number | null): void {
     })
   }, [started])
 
-  useEffect(() => clearBubbles, [islandId])
+  useEffect(() => {
+    if (!started) return
+    return subscribe(TYPING_QUEUE, (body) => {
+      const event = parseTyping(body)
+      if (event === null) return
+      if (event.typing) showTyping(event.userId)
+      else hideTyping(event.userId)
+    })
+  }, [started])
+
+  useEffect(
+    () => () => {
+      clearBubbles()
+      clearTyping()
+    },
+    [islandId],
+  )
 }
 
 /**

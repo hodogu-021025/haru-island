@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.haruisland.chat.config.WarningProperties;
 import com.haruisland.common.security.AuthUser;
 import com.haruisland.common.security.Role;
 import com.haruisland.support.IntegrationTest;
@@ -42,6 +43,9 @@ class MyWarningApiTest {
     @Autowired
     EntityManager entityManager;
 
+    @Autowired
+    WarningProperties warningProperties;
+
     long me;
     long other;
 
@@ -72,6 +76,16 @@ class MyWarningApiTest {
 
         list("").andExpect(jsonPath("$.items[0].reportId").doesNotExist())
                 .andExpect(jsonPath("$.items[0].userId").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("자동 정지 기준(몇 번에 며칠)을 함께 준다. 받은 경고가 없어도 준다 (받은 경고 창이 알려 준다)")
+    void tellsWhenWarningsLeadToSuspension() throws Exception {
+        list("").andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0))
+                .andExpect(jsonPath("$.suspendAfter").value(warningProperties.suspendAfter()))
+                .andExpect(jsonPath("$.suspendDays")
+                        .value((int) warningProperties.suspendFor().toDays()));
     }
 
     @Test

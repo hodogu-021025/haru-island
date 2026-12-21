@@ -67,4 +67,11 @@ public class IslandInviteController {
     void decline(@PathVariable Long inviteId, @AuthenticationPrincipal AuthUser user) {
         inviteService.decline(inviteId, user.userId());
     }
+
+    /** 초대 거절과 함께 그 섬의 초대를 하루 동안 받지 않기. */
+    @PostMapping("/api/invites/{inviteId}/block")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void block(@PathVariable Long inviteId, @AuthenticationPrincipal AuthUser user) {
+        inviteService.block(inviteId, user.userId());
+    }
 }

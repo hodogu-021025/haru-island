@@ -279,11 +279,13 @@ sudo bash deploy.sh $SHA   # 마지막 줄이 "[deploy] 성공: … 버전이 �
 | 하려는 일 | 방법 |
 |---|---|
 | 배포 | `dev → main` PR을 머지합니다 (아래 참고) |
-| 배포가 실패한 이유 보기 | `ls -t logs/ \| head -1`로 가장 최근 파일을 찾아 봅니다 |
+| 배포가 실패한 이유 보기 | `ls -t logs/ \| head -1`로 가장 최근 파일을 찾아 봅니다. "꼭 있어야 하는 값이 없거나 비어 있습니다"로 멈췄으면 서버는 바뀌지 않았고, 아래 확인으로 `.env`를 고친 뒤 워크플로를 다시 돌립니다 |
+| `.env`에 꼭 있어야 하는 값이 다 있는지 보기 (값은 안 나옴) | `sudo awk -F= '/^[A-Z_]+=/ { print $1, "길이=" length(substr($0, index($0, "=") + 1)) }' .env`. `DB_URL`·`DB_USERNAME`·`DB_PASSWORD`·`JWT_SECRET`·`APP_ALLOWED_ORIGINS`·`APP_FRONT_BASE_URL`·`ORIGIN_SECRET`이 모두 있고 길이가 0이 아니어야 합니다. 배포 스크립트도 서버를 바꾸기 전에 같은 것을 봅니다 |
 | 지금 앱 로그 보기 | `docker compose logs --tail=200 -f app` |
 | 손으로 앞 버전으로 되돌리기 | `bash deploy.sh <되돌릴 커밋 SHA 40자>` (그 이미지가 GHCR에 있어야 함) |
-| `.env` 값 바꾸기 | 고친 뒤 `docker compose up -d --force-recreate app`. 다시 뜨는 30~60초 동안 배포 주소가 504를 냅니다. 뜨는지 `docker compose logs -f app`으로 확인 |
+| `.env` 값 바꾸기 | 고친 뒤 **먼저 위의 확인으로 꼭 있어야 하는 값이 그대로인지 봅니다** (편집하다 다른 줄이 망가지면 다시 올린 앱이 뜨지 않음). 그다음 `docker compose up -d --force-recreate app`. 다시 뜨는 30~60초 동안 배포 주소가 504를 냅니다. 뜨는지 `docker compose logs -f app`으로 확인 |
 | 지금 떠 있는 버전 | `grep APP_IMAGE_TAG .env` |
+| 음성·화상(LiveKit) 살펴보기, 키 바꾸기, 남은 사람 정리 끄기 | [specs/media.md "운영할 때"](../specs/media.md#lv-runbook) |
 
 **`dev → main` PR의 승인**: 코드 오너는 **main에 있는** `.github/CODEOWNERS`로 정해집니다. `main`에도 `dev`와 같은 규칙이 걸려 있습니다 (코드 오너 승인, CI 통과, push하면 승인 무효). 이 PR에는 모든 묶음의 파일이 들어 있어서 **묶음마다 코드 오너 한 명씩**, 마이그레이션이나 `specs/errors.md`가 있으면 팀장 한 명의 승인이 필요합니다. 두 팀장이 승인하면 한 번에 채워집니다. 미리 부탁해 두지 않으면 배포가 여기서 멈춥니다.
 

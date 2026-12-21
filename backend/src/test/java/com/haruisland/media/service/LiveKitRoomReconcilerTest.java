@@ -1,6 +1,7 @@
 package com.haruisland.media.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
@@ -9,6 +10,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.haruisland.common.time.AppTime;
 import com.haruisland.media.client.LiveKitParticipant;
 import com.haruisland.media.client.LiveKitRoom;
@@ -18,12 +23,15 @@ import com.haruisland.world.WorldFacade;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.client.ResourceAccessException;
 
 /**
@@ -34,6 +42,26 @@ class LiveKitRoomReconcilerTest {
 
     private final LiveKitRoomClient roomClient = mock(LiveKitRoomClient.class);
     private final WorldFacade worldFacade = mock(WorldFacade.class);
+
+    /** 정리 작업이 남긴 로그. 다른 테스트의 로그 설정과 상관없이 보려고 DEBUG까지 이 목록에 모은다. */
+    private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
+
+    private final Logger logger = (Logger) LoggerFactory.getLogger(LiveKitRoomReconciler.class);
+    private Level levelBefore;
+
+    @BeforeEach
+    void captureLogs() {
+        levelBefore = logger.getLevel();
+        logger.setLevel(Level.DEBUG);
+        logs.start();
+        logger.addAppender(logs);
+    }
+
+    @AfterEach
+    void releaseLogs() {
+        logger.detachAppender(logs);
+        logger.setLevel(levelBefore);
+    }
 
     @Test
     @DisplayName("섬 방의 참가자 중 그 섬에 없는 사람만 내보낸다")
@@ -121,6 +149,106 @@ class LiveKitRoomReconcilerTest {
     }
 
     @Test
+    @DisplayName("이어서 실패하면 첫 차례만 WARN, 그 뒤는 DEBUG이고, 회복하면 INFO를 한 번 남긴다")
+    void logsOnlyWhenStateChanges() {
+        LiveKitRoomReconciler reconciler = reconciler(true);
+        given(roomClient.listRooms())
+                .willThrow(new ResourceAccessException("timeout"))
+                .willThrow(new ResourceAccessException("timeout"))
+                .willThrow(new ResourceAccessException("timeout"))
+                .willReturn(List.of());
+
+        for (int i = 0; i < 4; i++) {
+            reconciler.reconcile();
+        }
+
+        assertThat(lines(Level.WARN))
+                .containsExactly(
+                        "LiveKit 방 목록을 받지 못해 이번 정리를 건너뜁니다: timeout", "LiveKit이 다시 응답할 때까지 이어지는 정리 실패는 DEBUG로만 남깁니다");
+        assertThat(lines(Level.DEBUG))
+                .containsExactly(
+                        "LiveKit 방 목록을 받지 못해 이번 정리를 건너뜁니다: timeout", "LiveKit 방 목록을 받지 못해 이번 정리를 건너뜁니다: timeout");
+        assertThat(lines(Level.INFO)).containsExactly("LiveKit이 다시 응답해 정리를 이어 갑니다 (3번 이어서 실패한 뒤)");
+    }
+
+    @Test
+    @DisplayName("회복한 뒤 다시 실패하면 WARN을 다시 남긴다")
+    void warnsAgainAfterRecovery() {
+        LiveKitRoomReconciler reconciler = reconciler(true);
+        given(roomClient.listRooms())
+                .willThrow(new ResourceAccessException("timeout"))
+                .willReturn(List.of())
+                .willThrow(new ResourceAccessException("refused"));
+
+        for (int i = 0; i < 3; i++) {
+            reconciler.reconcile();
+        }
+
+        assertThat(lines(Level.WARN))
+                .containsExactly(
+                        "LiveKit 방 목록을 받지 못해 이번 정리를 건너뜁니다: timeout",
+                        "LiveKit이 다시 응답할 때까지 이어지는 정리 실패는 DEBUG로만 남깁니다",
+                        "LiveKit 방 목록을 받지 못해 이번 정리를 건너뜁니다: refused",
+                        "LiveKit이 다시 응답할 때까지 이어지는 정리 실패는 DEBUG로만 남깁니다");
+        assertThat(lines(Level.INFO)).containsExactly("LiveKit이 다시 응답해 정리를 이어 갑니다 (1번 이어서 실패한 뒤)");
+    }
+
+    @Test
+    @DisplayName("방 하나의 참가자를 받지 못한 것도 실패한 차례로 센다 (방 목록 실패와 같은 상태)")
+    void countsRoomFailureAsFailedRound() {
+        LiveKitRoomReconciler reconciler = reconciler(true);
+        given(roomClient.listRooms()).willReturn(List.of(new LiveKitRoom("island-4", 1)));
+        given(roomClient.listParticipants("island-4"))
+                .willThrow(new ResourceAccessException("timeout"))
+                .willThrow(new ResourceAccessException("timeout"))
+                .willReturn(List.of());
+
+        for (int i = 0; i < 3; i++) {
+            reconciler.reconcile();
+        }
+
+        assertThat(lines(Level.WARN))
+                .containsExactly(
+                        "LiveKit 방의 참가자를 받지 못해 이 방은 건너뜁니다 (room=island-4): timeout",
+                        "LiveKit이 다시 응답할 때까지 이어지는 정리 실패는 DEBUG로만 남깁니다");
+        assertThat(lines(Level.DEBUG)).containsExactly("LiveKit 방의 참가자를 받지 못해 이 방은 건너뜁니다 (room=island-4): timeout");
+        assertThat(lines(Level.INFO)).containsExactly("LiveKit이 다시 응답해 정리를 이어 갑니다 (2번 이어서 실패한 뒤)");
+    }
+
+    @Test
+    @DisplayName("실패가 이어지던 중 모르는 예외가 나도 회복으로 보지 않는다 (INFO 없음, 다음 실패는 DEBUG)")
+    void unknownExceptionKeepsFailureState() {
+        LiveKitRoomReconciler reconciler = reconciler(true);
+        given(roomClient.listRooms())
+                .willThrow(new ResourceAccessException("timeout"))
+                .willThrow(new IllegalStateException("응답을 읽지 못함"))
+                .willThrow(new ResourceAccessException("timeout"))
+                .willReturn(List.of());
+
+        reconciler.reconcile();
+        assertThatThrownBy(reconciler::reconcile).isInstanceOf(IllegalStateException.class);
+        reconciler.reconcile();
+        reconciler.reconcile();
+
+        assertThat(lines(Level.WARN))
+                .containsExactly(
+                        "LiveKit 방 목록을 받지 못해 이번 정리를 건너뜁니다: timeout", "LiveKit이 다시 응답할 때까지 이어지는 정리 실패는 DEBUG로만 남깁니다");
+        assertThat(lines(Level.DEBUG)).containsExactly("LiveKit 방 목록을 받지 못해 이번 정리를 건너뜁니다: timeout");
+        assertThat(lines(Level.INFO)).containsExactly("LiveKit이 다시 응답해 정리를 이어 갑니다 (2번 이어서 실패한 뒤)");
+    }
+
+    @Test
+    @DisplayName("실패한 적이 없으면 아무 로그도 남기지 않는다")
+    void silentWhenHealthy() {
+        given(roomClient.listRooms()).willReturn(List.of());
+
+        reconciler(true).reconcile();
+        reconciler(true).reconcile();
+
+        assertThat(logs.list).isEmpty();
+    }
+
+    @Test
     @DisplayName("LiveKit 설정이 없으면 아무것도 묻지 않는다")
     void skipsWithoutSettings() {
         reconciler(false).reconcile();
@@ -166,5 +294,12 @@ class LiveKitRoomReconcilerTest {
                 : new LiveKitProperties(null, null, null, Duration.ofMinutes(10));
         LiveKitTokenIssuer issuer = new LiveKitTokenIssuer(properties, new AppTime(Clock.systemUTC()));
         return new LiveKitRoomReconciler(issuer, roomClient, worldFacade);
+    }
+
+    private List<String> lines(Level level) {
+        return logs.list.stream()
+                .filter(event -> event.getLevel() == level)
+                .map(ILoggingEvent::getFormattedMessage)
+                .toList();
     }
 }

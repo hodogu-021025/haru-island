@@ -167,23 +167,25 @@ export function ShopPanel({
         >
           {confirmedOwned ? '닫기' : '취소'}
         </button>
-        <button
-          type="button"
-          className={styles.primary}
-          disabled={!canPurchase || purchasePending}
-          onClick={() => {
-            if (!canPurchase || submitting.current) return
-            confirmationPanel.current?.focus()
-            submitting.current = true
-            purchase.mutate(currentItem)
-          }}
-        >
-          {purchasePending ? (
-            <HaruLoader size="inline" tone="onColor" label="구매 중" />
-          ) : (
-            '구매 확정'
-          )}
-        </button>
+        {!confirmedOwned && (
+          <button
+            type="button"
+            className={styles.primary}
+            disabled={!canPurchase || purchasePending}
+            onClick={() => {
+              if (!canPurchase || submitting.current) return
+              confirmationPanel.current?.focus()
+              submitting.current = true
+              purchase.mutate(currentItem)
+            }}
+          >
+            {purchasePending ? (
+              <HaruLoader size="inline" tone="onColor" label="구매 중" />
+            ) : (
+              '구매 확정'
+            )}
+          </button>
+        )}
       </div>
     </section>
   )
