@@ -112,7 +112,7 @@ export function MyAvatar({
   useFrame((_, rawDelta) => {
     const avatar = avatarRef.current
     if (!avatar) return
-    // group은 가운데(0, 0)에서 시작하는데 거기는 회의 구역 안이다. 처음 자리를 받지 못해도 회의에 끼지 않게 기본 자리에 세운다.
+    // group은 가운데(0, 0)에서 시작하는데 거기는 이야기 탁자의 방석 바로 옆이다. 처음 자리를 받지 못해도 남의 자리와 겹치지 않게 기본 자리에 세운다.
     if (!placedAtDefaultRef.current) {
       placedAtDefaultRef.current = true
       avatar.position.x = DEFAULT_START.x

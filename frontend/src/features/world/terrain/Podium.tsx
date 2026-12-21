@@ -1,8 +1,9 @@
-import { PODIUM } from './islandLayout'
+import { Instance, Instances } from '@react-three/drei'
+import { MEETING_AUDIENCE_SEATS, PODIUM, PODIUM_SPEAKER_BACK } from './islandLayout'
 
 /*
  * 연설 단상 (specs/world.md "연설 단상"): 낮은 마루 위에 마이크가 달린 연설대가 서 있다. 지형 키트에 모델이 없어서 상자와 원기둥으로 만든다
- * (게시판·회의 탁자와 같은 방식). 연설대의 나무 색은 게시판(NoticeBoard.tsx)과, 발판의 파랑은 회의 탁자의 발표자 방석과 맞춘다. 크기는 m 단위다.
+ * (게시판·이야기 탁자와 같은 방식). 연설대의 나무 색은 게시판(NoticeBoard.tsx)과, 방석의 주황·크림은 이야기 탁자의 방석과 맞춘다. 크기는 m 단위다.
  *
  * 이 파일 안에서는 +z가 정면(듣는 사람 쪽)이고 −z가 말하는 사람이 서는 쪽이다. 캐릭터는 머리가 커서 얼굴이 낮다(입이 땅에서 약 0.65m).
  * 그래서 연설대는 가슴 높이(0.5m쯤), 마이크 머리는 0.7m쯤이다.
@@ -15,13 +16,17 @@ const PANEL = '#f3e3c3'
 const MAT = '#4a7fa0'
 const METAL = '#2b2d31'
 const METAL_LIGHT = '#8a9099'
+/** 참여자 방석 색 (MEETING_AUDIENCE_SEATS의 순서: 가운데 둘, 바깥 둘, 다섯째). 화면 왼쪽부터 주황·크림·주황·크림으로 번갈아 온다. */
+const CUSHIONS = ['#f6e6c4', '#e7a65a', '#e7a65a', '#f6e6c4', '#f6e6c4'] as const
+const CUSHION_RADIUS = 0.34
+const CUSHION_HEIGHT = 0.06
 
-/** 마루: 낮아서 밟고 선다 (회의 탁자의 방석과 같은 높이). 연설대 뒤(−z)로 길게 깔아 말하는 사람이 그 위에 선다. */
+/** 마루: 낮아서 밟고 선다 (방석과 같은 높이). 연설대 뒤(−z)로 길게 깔아 말하는 사람이 그 위에 선다. */
 const DECK = { width: 2.4, depth: 1.9, height: 0.06, centerZ: -0.35 } as const
 /** 마루 둘레에 살짝 보이는 어두운 테의 너비. */
 const DECK_TRIM = 0.06
-/** 말하는 사람이 서는 자리의 발판. 연설대에 막혀 멈추는 자리(연설대 가운데에서 0.68m)에 둔다. */
-const MAT_Z = -0.68
+/** 말하는 사람(회의의 발표자)이 서는 자리의 발판. 발표자 자리(islandLayout.ts의 MEETING_PRESENTER_SEAT)와 같은 곳이다. */
+const MAT_Z = -PODIUM_SPEAKER_BACK
 const MAT_RADIUS = 0.36
 
 const PLINTH = { width: 0.84, height: 0.04, depth: 0.42 } as const
@@ -44,10 +49,31 @@ const MIC_HANDLE_LENGTH = 0.18
 const MIC_HEAD_RADIUS = 0.095
 
 /**
- * 연설 단상. 마루, 발판, 연설대(받침·몸통·기운 윗판·정면의 밝은 판), 윗판의 마이크로 이루어진다.
- * 연설대만 아바타가 지나가지 못하고(islandLayout.ts의 BLOCKERS), 마루와 발판은 밟고 선다.
+ * 연설 단상. 마루, 발판, 연설대(받침·몸통·기운 윗판·정면의 밝은 판), 윗판의 마이크, 그리고 연설대 앞의 참여자 방석 5개로 이루어진다.
+ * 연설대만 아바타가 지나가지 못하고(islandLayout.ts의 BLOCKERS), 마루·발판·방석은 밟고 선다.
+ * 회의 구도에서 발표자는 발판에, 참여자는 방석에 선다 (meeting.ts).
  */
 export function Podium() {
+  return (
+    <>
+      <PodiumStand />
+      {/* 참여자 방석 5개를 한 번에 그린다 (인스턴싱). 자리가 섬 좌표라 연설대의 group 밖에 둔다. */}
+      <Instances limit={MEETING_AUDIENCE_SEATS.length} receiveShadow>
+        <cylinderGeometry args={[CUSHION_RADIUS, CUSHION_RADIUS, CUSHION_HEIGHT, 14]} />
+        <meshStandardMaterial roughness={1} />
+        {MEETING_AUDIENCE_SEATS.map((seat, index) => (
+          <Instance
+            key={index}
+            position={[seat.x, CUSHION_HEIGHT / 2, seat.z]}
+            color={CUSHIONS[index % CUSHIONS.length]}
+          />
+        ))}
+      </Instances>
+    </>
+  )
+}
+
+function PodiumStand() {
   return (
     <group position={[PODIUM.x, 0, PODIUM.z]} rotation={[0, PODIUM.rotation, 0]}>
       <mesh position={[0, DECK.height / 4, DECK.centerZ]} receiveShadow>

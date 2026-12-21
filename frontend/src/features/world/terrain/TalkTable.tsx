@@ -1,13 +1,12 @@
 import { Clone, Instance, Instances } from '@react-three/drei'
 import { useModel } from '../assets'
-import { MEETING_SEATS, MEETING_TABLE } from './islandLayout'
+import { TALK_TABLE_SEATS, TALK_TABLE } from './islandLayout'
 
 /*
- * 회의 탁자 (specs/world.md "회의 탁자"). 지형 키트에 탁자 모델이 없어서 원기둥으로 만든다 (게시판과 같은 방식).
+ * 이야기 탁자 (specs/world.md "이야기 탁자"). 지형 키트에 탁자 모델이 없어서 원기둥으로 만든다 (게시판과 같은 방식).
  * 나무 색은 게시판(NoticeBoard.tsx)과 맞추고, 방석은 풀 위에서 눈에 띄게 게시판 일정 칸의 주황과 종이의 크림색을 번갈아 쓴다.
- * 탁자 북쪽의 파란 방석은 회의 구도에서 발표자가 서는 자리다.
  * 상판 가운데에는 꽃병을 둔다: 병은 원기둥으로 만들고, 꽃은 섬에 심은 키 큰 꽃(flowersTall) 모델을 작게 줄여 꽂는다.
- * 크기는 m 단위다. 상판의 반지름은 막는 반지름(MEETING_TABLE.radius)과 같다.
+ * 크기는 m 단위다. 상판의 반지름은 막는 반지름(TALK_TABLE.radius)과 같다.
  */
 
 const WOOD = '#b8673f'
@@ -17,11 +16,8 @@ const VASE = '#4a7fa0'
 const VASE_RIM = '#6f9db9'
 const ORANGE = '#e7a65a'
 const CREAM = '#f6e6c4'
-/**
- * 방석 색 (MEETING_SEATS와 같은 순서). 발표자 방석(맨 앞, 270°)은 꽃병과 같은 파랑으로 구별하고, 참여자 방석(90°·150°·30°·210°·330°)은
- * 탁자 둘레를 따라 주황과 크림이 번갈아 오게 한다: 30° 주황, 90° 크림, 150° 주황, 210° 크림, (270° 파랑), 330° 크림.
- */
-const CUSHIONS = [VASE, CREAM, ORANGE, ORANGE, CREAM, CREAM] as const
+/** 방석 색. 탁자 둘레를 따라(TALK_TABLE_SEATS의 순서) 주황과 크림이 번갈아 온다. */
+const CUSHIONS = [ORANGE, CREAM] as const
 
 const TOP_Y = 0.78
 const TOP_THICKNESS = 0.1
@@ -43,12 +39,12 @@ const FLOWER_SINK = 0.1
 
 /**
  * 섬 가운데 조금 남쪽의 둥근 탁자와 둘레의 방석 6개. 탁자는 아바타가 지나가지 못하고(islandLayout.ts의 BLOCKERS), 방석은 낮아서 밟고 선다.
- * 탁자 곁에 서면 회의에 들어간 것으로 본다 (meeting.ts).
+ * 모이면 근접 음성·화상의 거리 규칙대로 서로 들릴 뿐이고, 탁자에 붙은 기능은 없다 (회의는 연설 단상에서 한다).
  */
-export function MeetingTable() {
+export function TalkTable() {
   const legHeight = TOP_Y - TOP_THICKNESS / 2 - BASE_HEIGHT
   return (
-    <group position={[MEETING_TABLE.x, 0, MEETING_TABLE.z]}>
+    <group position={[TALK_TABLE.x, 0, TALK_TABLE.z]}>
       <mesh position={[0, BASE_HEIGHT / 2, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[BASE_RADIUS, BASE_RADIUS, BASE_HEIGHT, SEGMENTS]} />
         <meshStandardMaterial color={WOOD_DARK} roughness={0.9} />
@@ -59,25 +55,25 @@ export function MeetingTable() {
       </mesh>
       <mesh position={[0, TOP_Y, 0]} castShadow receiveShadow>
         <cylinderGeometry
-          args={[MEETING_TABLE.radius, MEETING_TABLE.radius - 0.06, TOP_THICKNESS, SEGMENTS]}
+          args={[TALK_TABLE.radius, TALK_TABLE.radius - 0.06, TOP_THICKNESS, SEGMENTS]}
         />
         <meshStandardMaterial color={WOOD} roughness={0.9} />
       </mesh>
       {/* 상판 가운데의 흰 깔개. 그 위에 꽃병을 올린다. */}
       <mesh position={[0, TOP_Y + TOP_THICKNESS / 2 + 0.006, 0]} receiveShadow>
         <cylinderGeometry
-          args={[MEETING_TABLE.radius * 0.55, MEETING_TABLE.radius * 0.55, 0.012, SEGMENTS]}
+          args={[TALK_TABLE.radius * 0.55, TALK_TABLE.radius * 0.55, 0.012, SEGMENTS]}
         />
         <meshStandardMaterial color={RUNNER} roughness={1} />
       </mesh>
       {/* 방석 6개를 한 번에 그린다 (인스턴싱) */}
-      <Instances limit={MEETING_SEATS.length} receiveShadow>
+      <Instances limit={TALK_TABLE_SEATS.length} receiveShadow>
         <cylinderGeometry args={[CUSHION_RADIUS, CUSHION_RADIUS, CUSHION_HEIGHT, SEGMENTS]} />
         <meshStandardMaterial roughness={1} />
-        {MEETING_SEATS.map((seat, index) => (
+        {TALK_TABLE_SEATS.map((seat, index) => (
           <Instance
             key={index}
-            position={[seat.x - MEETING_TABLE.x, CUSHION_HEIGHT / 2, seat.z - MEETING_TABLE.z]}
+            position={[seat.x - TALK_TABLE.x, CUSHION_HEIGHT / 2, seat.z - TALK_TABLE.z]}
             color={CUSHIONS[index % CUSHIONS.length]}
           />
         ))}

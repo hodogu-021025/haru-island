@@ -142,98 +142,129 @@ function pointsAround(
 }
 
 /**
- * 회의 탁자 (specs/world.md "회의 탁자"). 섬 가운데에서 남쪽(카메라 쪽, +z)으로 2m 내려온 둥근 탁자이고, 아바타는 지나가지 못한다 (BLOCKERS).
- * radius는 상판의 반지름이자 막는 반지름이다.
- *
- * 가운데(0, 0)에 두면 회의 구역(MEETING_ZONE)의 북쪽 절반이 게시판 센서(NOTICE_BOARD_SENSOR, z −0.6까지)와 겹쳐서, 발표자 방석에
- * 서기만 해도 `[F] 캘린더 열기`가 떴다. z가 1.85 이상이면 두 구역이 닿지 않는다 (회의 구역의 북쪽 끝 z − 2.45 > −0.6).
+ * 이야기 탁자 (specs/world.md "이야기 탁자"). 섬 가운데에서 남쪽(카메라 쪽, +z)으로 2m 내려온 둥근 탁자이고, 아바타는 지나가지 못한다
+ * (BLOCKERS). radius는 상판의 반지름이자 막는 반지름이다. 모여서 근접 음성·화상으로 이야기하는 자리일 뿐이고, 회의는 연설 단상에서 한다
+ * (MEETING_ZONE).
  */
-export const MEETING_TABLE = { x: 0, z: 2, radius: 0.9 } as const
+export const TALK_TABLE = { x: 0, z: 2, radius: 0.9 } as const
 
-/** 처음 서는 자리가 회의 탁자 가운데에서 떨어진 거리 (m). */
+/** 처음 서는 자리가 이야기 탁자 가운데에서 떨어진 거리 (m). */
 const SPAWN_RADIUS = 3
 
 /**
- * 섬에 들어올 때 서는 자리. 섬 인원 상한(6명)만큼 있고, 회의 탁자에서 SPAWN_RADIUS만큼 떨어져 게시판 반대쪽(+z)과 양옆에 둘러선다.
+ * 섬에 들어올 때 서는 자리. 섬 인원 상한(6명)만큼 있고, 이야기 탁자에서 SPAWN_RADIUS만큼 떨어져 게시판 반대쪽(+z)과 양옆에 둘러선다.
  * 탁자 자리에는 설 수 없고, 모두 한 자리에 서면 아바타가 겹쳐서 한 명처럼 보인다. 게시판 센서와 회의 구역 밖이라 들어오자마자 `[F] 캘린더 열기`가 뜨지 않는다.
  * 앞 순서(섬장, 첫 섬원)부터 카메라 앞에서 좌우로 나란히 서게 60°·120°를 먼저 두고 바깥쪽(20°·160°, -20°·200°)으로 넓혀 간다.
  */
 export const SPAWN_POINTS: readonly { x: number; z: number }[] = pointsAround(
-  MEETING_TABLE.x,
-  MEETING_TABLE.z,
+  TALK_TABLE.x,
+  TALK_TABLE.z,
   SPAWN_RADIUS,
   [60, 120, 20, 160, -20, 200],
 )
 
 /**
  * 아바타가 처음 그려질 때 서는 자리. 처음 자리(SPAWN_POINTS)를 정하면 그리로 옮기고, 정하지 못하면(멤버 목록을 받지 못함,
- * 내가 목록에 없음, 섬이 없는 개발 화면) 여기에 그대로 선다. 섬 가운데(0, 0)는 회의 구역 안이라 쓰지 않는다.
+ * 내가 목록에 없음, 섬이 없는 개발 화면) 여기에 그대로 선다. 섬 가운데(0, 0)는 이야기 탁자의 방석 바로 옆이라 쓰지 않는다.
  * 처음 자리들보다 1m 더 카메라 쪽이라 누구의 자리와도 겹치지 않고(가장 가까운 자리와 2m), 회의 구역 밖이다.
  */
 export const DEFAULT_START = {
-  x: MEETING_TABLE.x,
-  z: MEETING_TABLE.z + SPAWN_RADIUS + 1,
+  x: TALK_TABLE.x,
+  z: TALK_TABLE.z + SPAWN_RADIUS + 1,
 } as const
 
 /** 방석이 탁자 가운데에서 떨어진 거리 (m). 탁자에 몸이 닿는 거리(radius + AVATAR_RADIUS = 1.25m)보다 바깥이라 방석 위에 설 수 있다. */
-const MEETING_SEAT_RADIUS = 1.7
+const TALK_TABLE_SEAT_RADIUS = 1.7
 
-/**
- * 발표자 방석: 탁자 북쪽(게시판 쪽, 270°). 회의 구도에서 발표자가 여기 서서 카메라 쪽을 본다 (specs/world.md "회의 구도").
- */
-export const MEETING_PRESENTER_SEAT = pointAround(
-  MEETING_TABLE.x,
-  MEETING_TABLE.z,
-  MEETING_SEAT_RADIUS,
-  270,
+/** 이야기 탁자 둘레의 방석 6개 (섬 인원 상한, 60° 간격). 낮아서 밟고 서며 막지 않는다. 자리마다 뜻은 없다. */
+export const TALK_TABLE_SEATS: readonly { x: number; z: number }[] = pointsAround(
+  TALK_TABLE.x,
+  TALK_TABLE.z,
+  TALK_TABLE_SEAT_RADIUS,
+  [30, 90, 150, 210, 270, 330],
 )
-
-/**
- * 참여자 방석 5개. 섬 멤버 순서로 고정해 쓴다: 섬장 다음 사람이 첫 자리. 카메라 쪽 가운데(90°)부터 양옆(150°·30°), 그다음 발표자
- * 양옆(210°·330°) 순서라, 사람이 적을 때는 모두 화면 아래쪽(탁자 앞)에 선다.
- */
-export const MEETING_AUDIENCE_SEATS: readonly { x: number; z: number }[] = pointsAround(
-  MEETING_TABLE.x,
-  MEETING_TABLE.z,
-  MEETING_SEAT_RADIUS,
-  [90, 150, 30, 210, 330],
-)
-
-/** 탁자 둘레의 방석 6개 (섬 인원 상한): 발표자 방석이 맨 앞, 그다음 참여자 방석. 낮아서 밟고 서며 막지 않는다. */
-export const MEETING_SEATS: readonly { x: number; z: number }[] = [
-  MEETING_PRESENTER_SEAT,
-  ...MEETING_AUDIENCE_SEATS,
-]
-
-/**
- * 회의 구역: 탁자 가운데에서 enterRadius 안에 서면 회의에 들어간 것으로, leaveRadius 밖으로 나가면 나온 것으로 본다
- * (경계에서 깜빡이지 않게 다르게 둔다). 방석(1.7m)은 안쪽이고, 처음 서는 자리(SPAWN_RADIUS 3m)는 바깥이라 섬에 들어오자마자
- * 회의에 끼지 않는다.
- *
- * leaveRadius의 두 배(4.9m)가 근접 음성·화상이 듣기 시작하는 거리(5m, specs/media.md)보다 작아야 한다. 그래야 구역 안의 두 사람이
- * 어디에 서 있든 서로의 소리와 카메라를 받는다 (회의 구도에서 카메라를 켠 사람의 영상이 빠지지 않는다).
- */
-export const MEETING_ZONE = { enterRadius: 2.2, leaveRadius: 2.45 } as const
-
-/**
- * (x, z)에 선 사람이 회의 탁자 곁에 있는지.
- *
- * @param wasAt 직전에 곁에 있었는지. 있었으면 leaveRadius, 아니면 enterRadius로 잰다
- */
-export function isAtMeetingTable(wasAt: boolean, x: number, z: number): boolean {
-  const distance = Math.hypot(x - MEETING_TABLE.x, z - MEETING_TABLE.z)
-  return distance <= (wasAt ? MEETING_ZONE.leaveRadius : MEETING_ZONE.enterRadius)
-}
 
 /**
  * 연설 단상 (specs/world.md "연설 단상"). 섬 동북쪽에 있고, (x, z)는 연설대의 가운데다. rotation 0이면 정면이 남쪽(카메라 쪽, +z)이라
  * 말하는 사람은 연설대 북쪽에 서서 카메라 쪽을 보고, 듣는 사람은 남쪽에 선다 (게시판이 보는 방향과 같다).
+ * 회의는 이 앞에서 한다 (MEETING_ZONE). 회의 구도의 카메라(camera/FollowCamera.tsx)는 정면이 남쪽이라고 보고 잡았다.
  */
 export const PODIUM = { x: 6, z: -2.2, rotation: 0 } as const
 
+/** 연설대의 정면(듣는 사람 쪽)을 가리키는 땅 위의 방향. 발표자는 이쪽을, 참여자는 반대쪽을 본다. */
+export const PODIUM_FORWARD = {
+  x: Math.sin(PODIUM.rotation),
+  z: Math.cos(PODIUM.rotation),
+} as const
+
+/** 연설대 기준의 자리를 섬 좌표로 바꾼다. forward는 정면(듣는 사람 쪽)으로, side는 정면을 볼 때 왼쪽(rotation 0이면 동쪽)으로 잰 거리 (m). */
+function fromPodium(side: number, forward: number) {
+  return {
+    x: PODIUM.x + side * PODIUM_FORWARD.z + forward * PODIUM_FORWARD.x,
+    z: PODIUM.z - side * PODIUM_FORWARD.x + forward * PODIUM_FORWARD.z,
+  }
+}
+
+/**
+ * 말하는 사람이 서는 자리가 연설대 가운데에서 뒤로 떨어진 거리 (m). 연설대에 막혀 멈추는 거리(0.68m: PODIUM_FOOTPRINT의 뒤쪽 끝
+ * 0.33m + AVATAR_RADIUS)보다 조금 뒤라 그 자리에 설 수 있다. 파란 발판(Podium.tsx)도 여기에 둔다.
+ */
+export const PODIUM_SPEAKER_BACK = 0.72
+
+/**
+ * 발표자 자리: 연설대 뒤의 파란 발판. 회의 구도에서 발표자가 여기 서서 정면(카메라 쪽)을 본다 (specs/world.md "회의 구도").
+ */
+export const MEETING_PRESENTER_SEAT = fromPodium(0, -PODIUM_SPEAKER_BACK)
+
+/** 회의 구역의 가운데가 연설대에서 정면으로 떨어진 거리 (m). 발표자 자리와 참여자 방석이 모두 구역 안에 들어오게 잡았다. */
+const MEETING_ZONE_FORWARD = 1.3
+
+/**
+ * 회의 구역 (specs/world.md "회의 구역"): 연설대 앞의 이 점에서 enterRadius 안에 서면 회의에 들어간 것으로, leaveRadius 밖으로 나가면
+ * 나온 것으로 본다 (경계에서 깜빡이지 않게 다르게 둔다). 발표자 자리(2.02m)와 참여자 방석(가장 먼 것이 2.15m)은 안쪽이고, 처음 서는
+ * 자리와 이야기 탁자, 게시판 센서는 모두 바깥이라 섬에 들어오자마자 회의에 끼지 않고 `[F] 캘린더 열기`와도 겹치지 않는다.
+ *
+ * leaveRadius의 두 배(4.9m)가 근접 음성·화상이 듣기 시작하는 거리(5m, specs/media.md)보다 작아야 한다. 그래야 구역 안의 두 사람이
+ * 어디에 서 있든 서로의 소리와 카메라를 받는다 (회의 구도에서 카메라를 켠 사람의 영상이 빠지지 않는다).
+ */
+export const MEETING_ZONE = {
+  ...fromPodium(0, MEETING_ZONE_FORWARD),
+  enterRadius: 2.2,
+  leaveRadius: 2.45,
+} as const
+
+/**
+ * 참여자 방석 5개 (연설대 기준: 옆, 정면으로 떨어진 거리). 회의 구도의 카메라는 참여자들 뒤에서 연설대를 정면으로 낮게 바라보므로
+ * (camera/FollowCamera.tsx), 카메라와 연설대를 잇는 가운데 줄은 비워 둔다. 거기에 서면 그 머리가 연설대와 발표자를 가린다.
+ *
+ * - 가운데 둘 (±0.75, 3.1): 카메라 바로 앞 좌우. 두 머리 사이로 연설대와 발표자가 보인다.
+ * - 바깥 둘 (±1.95, 2.2): 그 양옆. 네 자리가 화면 아래쪽에 뒷모습으로 나란히 온다.
+ * - 다섯째 (−1.7, 0.8): 연설대 왼쪽 앞. 섬이 꽉 찼을 때(6명)만 쓰고, 앞사람들 머리 사이로 보인다.
+ *
+ * 섬 멤버 순서로 고정해 쓴다: 섬장 다음 사람부터 가운데 왼쪽, 가운데 오른쪽, 바깥 왼쪽, 바깥 오른쪽, 다섯째 (왼쪽은 화면 왼쪽).
+ * 모두 회의 구역 안이고(가장 먼 것이 2.15m), 옆 사람과 1.4m 넘게 떨어져 팔을 벌린 캐릭터(약 1.3m)가 겹치지 않는다.
+ */
+export const MEETING_AUDIENCE_SEATS: readonly { x: number; z: number }[] = [
+  fromPodium(-0.75, 3.1),
+  fromPodium(0.75, 3.1),
+  fromPodium(-1.95, 2.2),
+  fromPodium(1.95, 2.2),
+  fromPodium(-1.7, 0.8),
+]
+
+/**
+ * (x, z)에 선 사람이 회의 구역 안에 있는지.
+ *
+ * @param wasAt 직전에 안에 있었는지. 있었으면 leaveRadius, 아니면 enterRadius로 잰다
+ */
+export function isAtMeeting(wasAt: boolean, x: number, z: number): boolean {
+  const distance = Math.hypot(x - MEETING_ZONE.x, z - MEETING_ZONE.z)
+  return distance <= (wasAt ? MEETING_ZONE.leaveRadius : MEETING_ZONE.enterRadius)
+}
+
 /**
  * 소품 배치. 나무·바위·표지판·울타리는 아바타가 지나가지 못한다 (PROP_FOOTPRINTS).
- * 가운데 조금 남쪽에는 회의 탁자(MEETING_TABLE)가, 그 둘레에는 아바타가 처음 서는 자리(SPAWN_POINTS)가 있어 그 근처는 비워 둔다.
+ * 가운데 조금 남쪽에는 이야기 탁자(TALK_TABLE)가, 그 둘레에는 아바타가 처음 서는 자리(SPAWN_POINTS)가 있어 그 근처는 비워 둔다.
  */
 export const PROPS: readonly PropPlacement[] = [
   { model: 'tree', x: -8, z: -8 },
@@ -301,7 +332,7 @@ interface Blocker {
 /**
  * 아바타가 지나가지 못하는 자리. 물리 엔진 없이 원·상자 판정만 한다: 섬이 작고 소품이 스무 개 남짓이라 이것으로 충분하다.
  * 막히면 slideStep이 축마다 따로 막아서, 비스듬히 부딪히면 멈추지 않고 옆으로 비껴 걷는다. 펫도 같은 판정(canStandAt)으로 피한다.
- * 처음 서는 자리(SPAWN_POINTS)와 게시판·섬지기 센서, 섬지기 산책길(KEEPER_PATH), 회의 탁자의 방석(MEETING_SEATS)은 이 자리 밖이다.
+ * 처음 서는 자리(SPAWN_POINTS)와 게시판·섬지기 센서, 섬지기 산책길(KEEPER_PATH), 이야기 탁자의 방석(TALK_TABLE_SEATS), 회의 자리(MEETING_PRESENTER_SEAT·MEETING_AUDIENCE_SEATS)는 이 자리 밖이다.
  * 연설 단상(PODIUM)은 섬 동북쪽에 있어 이들과 멀다.
  */
 const BLOCKERS: readonly Blocker[] = [
@@ -311,10 +342,10 @@ const BLOCKERS: readonly Blocker[] = [
   }),
   { x: NOTICE_BOARD.x, z: NOTICE_BOARD.z, rotation: 0, footprint: NOTICE_BOARD_FOOTPRINT },
   {
-    x: MEETING_TABLE.x,
-    z: MEETING_TABLE.z,
+    x: TALK_TABLE.x,
+    z: TALK_TABLE.z,
     rotation: 0,
-    footprint: { shape: 'circle', radius: MEETING_TABLE.radius },
+    footprint: { shape: 'circle', radius: TALK_TABLE.radius },
   },
   { x: PODIUM.x, z: PODIUM.z, rotation: PODIUM.rotation, footprint: PODIUM_FOOTPRINT },
 ]

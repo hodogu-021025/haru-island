@@ -9,10 +9,10 @@ import { setMeetingView } from './meetingStore'
 const NO_MEMBERS: readonly { userId: number }[] = []
 
 /**
- * 섬 화면의 회의 (specs/world.md "회의 탁자", "회의 구도"). 섬 화면(WorldPage)이 한 번 부른다.
+ * 섬 화면의 회의 (specs/world.md "회의 구역", "회의 구도"). 섬 화면(WorldPage)이 한 번 부른다.
  *
  * 하는 일:
- * - 회의 탁자 곁에 누가 있는지 잰다 (useMeeting). 안내·`[F] 회의 시작`·회의 구도가 모두 이 값을 쓴다.
+ * - 회의 구역(연설 단상 앞)에 누가 있는지 잰다 (useMeeting). 안내·`[F] 회의 시작`·회의 구도가 모두 이 값을 쓴다.
  * - 곁에 있는 동안 `[F] 회의 시작` 안내를 띄운다. 게시판·섬지기와 같은 센서 목록(interactionStore)에 회의 판정을 그대로 넣어서,
  *   "회의 중"이 뜬 사람만 회의를 시작한다 (다른 사람 화면에서도 그 사람이 참여자로 보이는 때와 같다).
  * - 회의 구도(on)를 켜고 끈다. 켜져 있는 동안 3D 장면(카메라, 아바타의 영상)에 발표자와 참여자를 알리고, 내 아바타를 내 방석에 세운다.
@@ -24,8 +24,8 @@ const NO_MEMBERS: readonly { userId: number }[] = []
 export function useMeetingSession(islandId: number | null, myUserId: number | null) {
   const meeting = useMeeting()
   const [started, setStarted] = useState(false)
-  // 회의 구도는 회의 탁자 곁에 있는 동안에만 유지한다. 그동안 아바타가 멈춰 있어 스스로 떠날 수는 없지만, 섬에서 빠지거나
-  // (나감·내보내짐) 섬이 바뀌면 탁자를 떠나게 된다. 그때 끄지 않으면 다른 섬 화면이 앞 섬의 회의 구도로 남는다.
+  // 회의 구도는 회의 구역 안에 있는 동안에만 유지한다. 그동안 아바타가 멈춰 있어 스스로 떠날 수는 없지만, 섬에서 빠지거나
+  // (나감·내보내짐) 섬이 바뀌면 구역을 떠나게 된다. 그때 끄지 않으면 다른 섬 화면이 앞 섬의 회의 구도로 남는다.
   // 효과가 아니라 그리는 중에 바로잡는다 (앞 렌더의 값에 맞춰 상태를 고치는 React의 방식).
   if (started && !meeting.joined) setStarted(false)
 
@@ -61,7 +61,7 @@ export function useMeetingSession(islandId: number | null, myUserId: number | nu
   }, [seat])
 
   return {
-    /** 지금 회의 탁자 곁의 사람들 (회의 안내에 쓴다) */
+    /** 지금 회의 구역 안의 사람들 (회의 안내에 쓴다) */
     meeting,
     /** 내 화면이 회의 구도인지 */
     on,
