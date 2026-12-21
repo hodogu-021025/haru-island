@@ -4,12 +4,7 @@ import type { Placement } from './avatar/placement'
 import { facingToward } from './movement'
 import { useRemoteStore } from './sync/remoteStore'
 import { getMyPosition } from './sync/reportMyPose'
-import {
-  isAtMeeting,
-  MEETING_AUDIENCE_SEATS,
-  MEETING_PRESENTER_SEAT,
-  PODIUM_FORWARD,
-} from './terrain/islandLayout'
+import { isAtMeeting, MEETING_AUDIENCE_SEATS, MEETING_PRESENTER_SEAT } from './terrain/islandLayout'
 
 /** 회의 구역(연설 단상 앞) 안의 사람들: 내가 안에 있는지와, 안에 있는 다른 사람들 (userId, 번호 순). */
 export type Meeting = { joined: boolean; others: number[] }
@@ -41,7 +36,7 @@ export function useMeeting(): Meeting {
 
   useEffect(() => {
     if (islandId === null) return
-    // 직전에 곁에 있던 사람. 들어올 때와 나갈 때의 거리가 달라서 기억해 둔다.
+    // 직전에 구역 안에 있던 사람. 들어올 때와 나갈 때의 거리가 달라서 기억해 둔다.
     let wasJoined = false
     let wasAt = new Set<number>()
     const timer = window.setInterval(() => {
@@ -89,16 +84,13 @@ export function presenterOf(
 }
 
 // 자리는 한 번만 만들어 둔다. 같은 자리는 늘 같은 객체라, 자리가 바뀌었는지를 그대로 비교할 수 있다 (useMeetingSession).
-/** 발표자는 연설대 뒤에서 정면(듣는 사람 쪽, 카메라 쪽)을 본다. */
-const PRESENTER_SEAT: Placement = {
-  ...MEETING_PRESENTER_SEAT,
-  rotY: facingToward(PODIUM_FORWARD.x, PODIUM_FORWARD.z),
-}
+/** 발표자는 연설대 뒤에서 남쪽(듣는 사람 쪽, 카메라 쪽, +z)을 본다. */
+const PRESENTER_SEAT: Placement = { ...MEETING_PRESENTER_SEAT, rotY: facingToward(0, 1) }
 /**
- * 참여자는 모두 연설대 쪽으로 나란히 선다 (정면의 반대). 연설대 가운데를 보게 돌리면 바깥 자리는 옆모습이 되는데, 회의 구도에서는
+ * 참여자는 모두 북쪽(연설대 쪽, −z)으로 나란히 선다. 연설대 가운데를 보게 돌리면 바깥 자리는 옆모습이 되는데, 회의 구도에서는
  * 카메라를 켜지 않은 참여자의 뒷모습이 그 자리에 보여야 한다.
  */
-const AUDIENCE_FACING = facingToward(-PODIUM_FORWARD.x, -PODIUM_FORWARD.z)
+const AUDIENCE_FACING = facingToward(0, -1)
 const AUDIENCE_SEATS: Placement[] = MEETING_AUDIENCE_SEATS.map((seat) => ({
   ...seat,
   rotY: AUDIENCE_FACING,

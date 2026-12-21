@@ -1,5 +1,7 @@
-import { Clone, Instance, Instances } from '@react-three/drei'
+import { Clone } from '@react-three/drei'
 import { useModel } from '../assets'
+import { CUSHION_CREAM, CUSHION_ORANGE } from './cushionColors'
+import { Cushions } from './Cushions'
 import { TALK_TABLE_SEATS, TALK_TABLE } from './islandLayout'
 
 /*
@@ -14,18 +16,14 @@ const WOOD_DARK = '#8f4b2c'
 const RUNNER = '#fffdf9'
 const VASE = '#4a7fa0'
 const VASE_RIM = '#6f9db9'
-const ORANGE = '#e7a65a'
-const CREAM = '#f6e6c4'
 /** 방석 색. 탁자 둘레를 따라(TALK_TABLE_SEATS의 순서) 주황과 크림이 번갈아 온다. */
-const CUSHIONS = [ORANGE, CREAM] as const
+const CUSHIONS = [CUSHION_ORANGE, CUSHION_CREAM] as const
 
 const TOP_Y = 0.78
 const TOP_THICKNESS = 0.1
 const LEG_RADIUS = 0.16
 const BASE_RADIUS = 0.46
 const BASE_HEIGHT = 0.08
-const CUSHION_RADIUS = 0.34
-const CUSHION_HEIGHT = 0.06
 /** 원기둥을 몇 각형으로 그릴지. 키트의 로우폴리 모양에 맞춰 낮게 둔다. */
 const SEGMENTS = 14
 const VASE_HEIGHT = 0.26
@@ -44,42 +42,33 @@ const FLOWER_SINK = 0.1
 export function TalkTable() {
   const legHeight = TOP_Y - TOP_THICKNESS / 2 - BASE_HEIGHT
   return (
-    <group position={[TALK_TABLE.x, 0, TALK_TABLE.z]}>
-      <mesh position={[0, BASE_HEIGHT / 2, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[BASE_RADIUS, BASE_RADIUS, BASE_HEIGHT, SEGMENTS]} />
-        <meshStandardMaterial color={WOOD_DARK} roughness={0.9} />
-      </mesh>
-      <mesh position={[0, BASE_HEIGHT + legHeight / 2, 0]} castShadow>
-        <cylinderGeometry args={[LEG_RADIUS, LEG_RADIUS, legHeight, SEGMENTS]} />
-        <meshStandardMaterial color={WOOD_DARK} roughness={0.9} />
-      </mesh>
-      <mesh position={[0, TOP_Y, 0]} castShadow receiveShadow>
-        <cylinderGeometry
-          args={[TALK_TABLE.radius, TALK_TABLE.radius - 0.06, TOP_THICKNESS, SEGMENTS]}
-        />
-        <meshStandardMaterial color={WOOD} roughness={0.9} />
-      </mesh>
-      {/* 상판 가운데의 흰 깔개. 그 위에 꽃병을 올린다. */}
-      <mesh position={[0, TOP_Y + TOP_THICKNESS / 2 + 0.006, 0]} receiveShadow>
-        <cylinderGeometry
-          args={[TALK_TABLE.radius * 0.55, TALK_TABLE.radius * 0.55, 0.012, SEGMENTS]}
-        />
-        <meshStandardMaterial color={RUNNER} roughness={1} />
-      </mesh>
-      {/* 방석 6개를 한 번에 그린다 (인스턴싱) */}
-      <Instances limit={TALK_TABLE_SEATS.length} receiveShadow>
-        <cylinderGeometry args={[CUSHION_RADIUS, CUSHION_RADIUS, CUSHION_HEIGHT, SEGMENTS]} />
-        <meshStandardMaterial roughness={1} />
-        {TALK_TABLE_SEATS.map((seat, index) => (
-          <Instance
-            key={index}
-            position={[seat.x - TALK_TABLE.x, CUSHION_HEIGHT / 2, seat.z - TALK_TABLE.z]}
-            color={CUSHIONS[index % CUSHIONS.length]}
+    <>
+      <Cushions seats={TALK_TABLE_SEATS} colors={CUSHIONS} />
+      <group position={[TALK_TABLE.x, 0, TALK_TABLE.z]}>
+        <mesh position={[0, BASE_HEIGHT / 2, 0]} castShadow receiveShadow>
+          <cylinderGeometry args={[BASE_RADIUS, BASE_RADIUS, BASE_HEIGHT, SEGMENTS]} />
+          <meshStandardMaterial color={WOOD_DARK} roughness={0.9} />
+        </mesh>
+        <mesh position={[0, BASE_HEIGHT + legHeight / 2, 0]} castShadow>
+          <cylinderGeometry args={[LEG_RADIUS, LEG_RADIUS, legHeight, SEGMENTS]} />
+          <meshStandardMaterial color={WOOD_DARK} roughness={0.9} />
+        </mesh>
+        <mesh position={[0, TOP_Y, 0]} castShadow receiveShadow>
+          <cylinderGeometry
+            args={[TALK_TABLE.radius, TALK_TABLE.radius - 0.06, TOP_THICKNESS, SEGMENTS]}
           />
-        ))}
-      </Instances>
-      <FlowerVase y={TOP_Y + TOP_THICKNESS / 2 + 0.012} />
-    </group>
+          <meshStandardMaterial color={WOOD} roughness={0.9} />
+        </mesh>
+        {/* 상판 가운데의 흰 깔개. 그 위에 꽃병을 올린다. */}
+        <mesh position={[0, TOP_Y + TOP_THICKNESS / 2 + 0.006, 0]} receiveShadow>
+          <cylinderGeometry
+            args={[TALK_TABLE.radius * 0.55, TALK_TABLE.radius * 0.55, 0.012, SEGMENTS]}
+          />
+          <meshStandardMaterial color={RUNNER} roughness={1} />
+        </mesh>
+        <FlowerVase y={TOP_Y + TOP_THICKNESS / 2 + 0.012} />
+      </group>
+    </>
   )
 }
 
