@@ -55,7 +55,9 @@ export function CalendarModal({ open, ...props }: CalendarModalProps) {
 
 export type CalendarEmbedProps = {
   islandId: number
-  /** 쓰던 내용(일정·여행·하루 기록 입력)이 생기거나 없어지면 알린다. 바깥 창이 닫기 전에 물어볼 때 쓴다 */
+  /** Esc를 눌렀는데 안에 닫을 화면(입력·여행 화면)이 없을 때 부른다. 바깥 창이 스스로를 닫는다 */
+  onClose: () => void
+  /** 쓰던 내용(일정·여행·하루 기록 입력)이 생기거나 없어지면 알린다. 바깥 창이 [×]로 닫기 전에 물어볼 때 쓴다 */
   onDirtyChange?: (dirty: boolean) => void
 }
 
@@ -63,15 +65,13 @@ export type CalendarEmbedProps = {
  * 다른 창 안에 끼워 넣는 캘린더 (회의 화면, specs/world.md "회의 화면"). 창으로 띄우는 CalendarModal과 내용·동작은 같고 아래만 다르다.
  * - 어두운 바탕과 [×]가 없고, 부모가 준 자리를 가득 채운다 (넘치면 이 안에서 스크롤).
  * - 창(role="dialog")이 아니라 구역(region)이고, 열릴 때 초점을 가져오지 않는다. 초점은 바깥 창이 맡는다.
- * - Esc는 안에 열린 입력 화면·여행 화면이 있을 때만 그것을 닫고 preventDefault로 썼다고 알린다. 닫을 것이 없으면 건드리지 않아서
- *   바깥 창이 닫힌다.
- * - 입력 화면은 자리가 좁으므로 늘 달력 아래에 연다.
+ * - Esc는 모달과 똑같이 이 캘린더가 받는다: 안에 열린 입력 화면·여행 화면이 있으면 그것부터 닫고, 없으면 onClose를 부른다.
+ *   그래서 바깥 창은 Esc를 따로 듣지 않는다 (둘이 같은 Esc를 들으면 입력 화면과 바깥 창이 함께 닫힌다).
+ * - 입력 화면과 다가오는 일정은 자리가 좁으므로 늘 달력 아래에 둔다.
  */
-export function CalendarEmbed({ islandId, onDirtyChange }: CalendarEmbedProps) {
-  return <CalendarPanel islandId={islandId} onClose={noop} onDirtyChange={onDirtyChange} embedded />
+export function CalendarEmbed(props: CalendarEmbedProps) {
+  return <CalendarPanel {...props} embedded />
 }
-
-function noop() {}
 
 type Editor =
   | { mode: 'create'; form: ScheduleForm }
@@ -161,9 +161,12 @@ function CalendarPanel({
 }) {
   const headingId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
-  // 끼워 넣었을 때는 초점을 가져오지 않는다 (빈 ref를 넘기면 훅이 아무것도 옮기지 않는다).
-  const noPanelRef = useRef<HTMLDivElement>(null)
-  useDialogFocus(embedded ? noPanelRef : panelRef)
+  // 끼워 넣었을 때는 초점을 가져오지도 돌려주지도 않는다. 초점은 바깥 창이 맡는다.
+  useDialogFocus(panelRef, !embedded)
+  // 창으로 띄울 때와 다른 창에 끼워 넣을 때 달라지는 겉틀을 한곳에 모은다: 바탕, 패널 모양, 창인지 구역인지.
+  const frame = embedded
+    ? ({ wrapper: styles.embed, panel: styles.panelEmbedded, role: 'region' } as const)
+    : ({ wrapper: styles.backdrop, panel: styles.panel, role: 'dialog' } as const)
   const sideRef = useRef<HTMLDivElement>(null)
   const upcomingRef = useRef<HTMLDivElement>(null)
   // 다가오는 일정에서 연 일정 번호. 목록 자리에 보기 화면이 열리면 누른 버튼이 사라져 초점을 잃으므로,
@@ -227,10 +230,15 @@ function CalendarPanel({
   }
 
   // 끼워 넣은 바깥 창에 쓰던 내용이 있는지 알린다. 캘린더가 사라질 때는 없는 것으로 돌려놓는다.
+  // 알림 함수는 ref로 읽는다: 부르는 쪽이 렌더마다 새 함수를 넘겨도 다시 알리지 않는다.
+  const onDirtyChangeRef = useRef(onDirtyChange)
   useEffect(() => {
-    onDirtyChange?.(dirty)
-  }, [dirty, onDirtyChange])
-  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
+    onDirtyChangeRef.current = onDirtyChange
+  })
+  useEffect(() => {
+    onDirtyChangeRef.current?.(dirty)
+  }, [dirty])
+  useEffect(() => () => onDirtyChangeRef.current?.(false), [])
 
   /** 쓰던 내용을 버려도 되는지. 쓰던 것이 없으면 묻지 않는다. */
   const canDiscard = useCallback(
@@ -243,13 +251,6 @@ function CalendarPanel({
     const onKeyDown = (event: KeyboardEvent) => {
       // 여행 화면의 메뉴·검색 결과가 먼저 Esc를 받아 닫았으면(preventDefault) 모달은 그대로 둔다.
       if (event.key !== 'Escape' || event.defaultPrevented) return
-      if (embedded) {
-        // 닫을 것이 없으면 바깥 창의 Esc로 둔다. 있으면 여기서 썼다고 알려 바깥 창이 함께 닫히지 않게 한다.
-        const somethingOpen =
-          (tab === 'trip' && tripView.mode !== 'list') || (tab === 'calendar' && editor !== null)
-        if (!somethingOpen) return
-        event.preventDefault()
-      }
       if (!canDiscard()) return
       if (tab === 'trip' && tripView.mode !== 'list') {
         setTripViewState({ mode: 'list' })
@@ -263,7 +264,7 @@ function CalendarPanel({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [editor, onClose, canDiscard, tab, tripView.mode, embedded])
+  }, [editor, onClose, canDiscard, tab, tripView.mode])
 
   /** 탭을 바꾸면 쓰던 내용이 있던 화면은 닫는다. 보던 여행·일정은 그대로 둔다. */
   const switchTab = (next: 'calendar' | 'trip') => {
@@ -382,16 +383,17 @@ function CalendarPanel({
 
   return (
     <div
-      className={embedded ? styles.embed : styles.backdrop}
+      className={frame.wrapper}
+      // 바탕을 눌러 닫는 것은 창일 때만이다. 끼워 넣었을 때는 바탕이 없다.
       onClick={(event) => {
         if (!embedded && event.target === event.currentTarget) close()
       }}
     >
       <div
         ref={panelRef}
-        className={embedded ? styles.panelEmbedded : styles.panel}
-        role={embedded ? 'region' : 'dialog'}
-        aria-modal={embedded ? undefined : 'true'}
+        className={frame.panel}
+        role={frame.role}
+        aria-modal={frame.role === 'dialog' ? 'true' : undefined}
         aria-labelledby={headingId}
         tabIndex={-1}
       >

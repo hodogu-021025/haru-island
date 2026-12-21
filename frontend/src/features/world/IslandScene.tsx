@@ -12,7 +12,7 @@ import { FollowCamera } from './camera/FollowCamera'
 import { useKeyboardInput } from './input/useKeyboardInput'
 import { IslandKeeper } from './keeper/IslandKeeper'
 import { ProximitySensor } from './interaction/ProximitySensor'
-import { MEETING_TABLE, MEETING_ZONE, NOTICE_BOARD_SENSOR } from './terrain/islandLayout'
+import { NOTICE_BOARD_SENSOR } from './terrain/islandLayout'
 import { MeetingTable } from './terrain/MeetingTable'
 import { NoticeBoard } from './terrain/NoticeBoard'
 import { Ground, Props, Sea } from './terrain/Terrain'
@@ -35,8 +35,8 @@ function SceneReady({ onReady }: { onReady: () => void }) {
  * 섬과 내 아바타의 모델을 받는 동안에는 하늘색 바탕에 HARU 로더를 덮는다. 느린 연결에서 몇 초 동안 빈 화면만 보이지 않게 한다.
  *
  * 캘린더 게시판 앞에는 센서가 있어서, 아바타가 들어가면 interactionStore의 nearby가 'calendar'가 된다 (안내와 열기는 부르는 화면이 함).
- * 섬 가운데에는 회의 탁자가 있다 (terrain/MeetingTable). 둘레의 센서에 들어가면 nearby가 'meeting'이 되고, 곁에 서면 뜨는 "회의 중"
- * 안내와 회의 화면은 부르는 화면이 둔다 (MeetingNotice, IslandMeeting).
+ * 섬 가운데에는 회의 탁자가 있다 (terrain/MeetingTable). 곁에 누가 있는지는 장면이 아니라 부르는 화면이 재고(meeting.ts), "회의 중" 안내와
+ * `[F] 회의 화면 열기`, 회의 화면도 거기서 둔다 (MeetingNotice, IslandMeeting).
  * AI 섬지기(keeper/IslandKeeper)는 산책 경로를 돌아다니고, 둘레의 센서에 들어가면 nearby가 'keeper'가 된다.
  *
  * 하늘·바다·조명은 섬 테마의 색 묶음으로 칠한다 (theme/islandThemes.ts). 이름이 바뀌면 바로 바뀐다.
@@ -137,14 +137,6 @@ export function IslandScene({
           center={NOTICE_BOARD_SENSOR}
           enterRadius={NOTICE_BOARD_SENSOR.enterRadius}
           leaveRadius={NOTICE_BOARD_SENSOR.leaveRadius}
-          targetRef={avatarRef}
-        />
-        {/* 회의 구역: 안내(MeetingNotice)가 재는 거리와 같아서, "회의 중"이 뜰 때 `[F] 회의 화면 열기`도 함께 뜬다. */}
-        <ProximitySensor
-          id="meeting"
-          center={MEETING_TABLE}
-          enterRadius={MEETING_ZONE.enterRadius}
-          leaveRadius={MEETING_ZONE.leaveRadius}
           targetRef={avatarRef}
         />
         <FollowCamera targetRef={avatarRef} />

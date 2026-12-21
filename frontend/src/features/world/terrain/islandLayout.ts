@@ -182,8 +182,11 @@ export const MEETING_SEATS: readonly { x: number; z: number }[] = pointsAround(
  * 회의 구역: 탁자 가운데에서 enterRadius 안에 서면 회의에 들어간 것으로, leaveRadius 밖으로 나가면 나온 것으로 본다
  * (경계에서 깜빡이지 않게 다르게 둔다). 방석(1.7m)은 안쪽이고, 처음 서는 자리(SPAWN_RADIUS 3m)는 바깥이라 섬에 들어오자마자
  * 회의에 끼지 않는다.
+ *
+ * leaveRadius의 두 배(4.9m)가 근접 음성·화상이 듣기 시작하는 거리(5m, specs/media.md)보다 작아야 한다. 그래야 구역 안의 두 사람이
+ * 어디에 서 있든 서로의 소리와 카메라를 받는다 (회의 화면의 참여자 칸이 "카메라 꺼짐"으로 남지 않는다).
  */
-export const MEETING_ZONE = { enterRadius: 2.3, leaveRadius: 2.7 } as const
+export const MEETING_ZONE = { enterRadius: 2.2, leaveRadius: 2.45 } as const
 
 /**
  * (x, z)에 선 사람이 회의 탁자 곁에 있는지.

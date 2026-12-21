@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useIsland } from '@/features/island'
 import { useRemoteStore } from './sync/remoteStore'
 
+/** 섬 멤버 목록에서 닉네임을 찾지 못한 사람을 화면에 적는 말 (방금 들어와 목록을 다시 받는 중이거나, 받지 못함). */
+export const UNKNOWN_MEMBER = '섬 멤버'
+
 /**
  * 이 섬 멤버들의 닉네임 (userId → 닉네임). 다른 사람 아바타 머리 위의 이름표에 쓴다.
  *

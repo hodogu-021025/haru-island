@@ -236,7 +236,7 @@
 }
 
 /*
- * 좁은 화면: 위에서 아래로 쌓고 창 전체를 스크롤한다. 발표자 칸은 옆으로 눕혀(카메라 왼쪽, 캐릭터 오른쪽, 이름은 그 아래) 높이를 줄인다.
+ * 좁은 화면: 위에서 아래로 쌓고 창 전체를 스크롤한다.
  */
 @media (width < 840px) {
   .backdrop {
@@ -255,19 +255,20 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* 발표자 칸은 좁은 화면에서도 카메라를 캐릭터 위에 둔다. 높이를 아끼려고 카메라는 가운데에 작게, 캐릭터는 낮게 그린다. */
   .presenter {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: center;
   }
 
-  .figure {
-    height: 140px;
-    min-height: 0;
+  .presenterVideo {
+    width: min(240px, 100%);
   }
 
-  .presenterName {
-    grid-column: 1 / -1;
+  .figure {
+    flex: none;
+    width: 100%;
+    height: 120px;
+    min-height: 0;
   }
 
   /* 머리줄: 제목과 [×]를 첫 줄에 두고, 마이크·카메라 버튼은 그 아래 줄로 내린다. */

@@ -1,7 +1,7 @@
 import { useIsland } from '@/features/island'
 import type { CharacterName } from './assets'
 import { lazyWindow } from './lazyWindow'
-import type { MeetingMember } from './MeetingWindow'
+import type { IslandMemberInfo } from './meeting'
 import { WindowLoading } from './WindowLoading'
 
 /*
@@ -18,13 +18,14 @@ const MeetingWindow = lazyWindow(
 )
 
 /** 멤버 목록을 받기 전에 넘길 빈 목록. 매 렌더 새 배열을 만들지 않게 하나를 둔다. */
-const NO_MEMBERS: readonly MeetingMember[] = []
+const NO_MEMBERS: readonly IslandMemberInfo[] = []
 
 export function IslandMeeting({
   open,
   islandId,
   myUserId,
   myCharacter,
+  others,
   onClose,
 }: {
   open: boolean
@@ -33,6 +34,8 @@ export function IslandMeeting({
   /** 내 회원 번호. 내 정보를 받기 전이면 null이고 열지 않는다 */
   myUserId: number | null
   myCharacter: CharacterName
+  /** 회의 탁자 곁에 있는 다른 사람들 (meeting.ts의 useMeeting) */
+  others: readonly number[]
   onClose: () => void
 }) {
   // 이름표(useMemberNames)·섬 관리 창과 같은 캐시라 요청이 늘지 않는다. 발표자(섬장 먼저)와 이름을 정하는 데 쓴다.
@@ -45,6 +48,7 @@ export function IslandMeeting({
         myUserId={myUserId}
         myCharacter={myCharacter}
         members={data?.members ?? NO_MEMBERS}
+        others={others}
         onClose={onClose}
       />
     </WindowLoading>

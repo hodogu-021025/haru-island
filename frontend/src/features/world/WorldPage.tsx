@@ -23,7 +23,12 @@ import { useLookStore, type LookChange } from './avatar/lookStore'
 import { useCurrentIsland } from './currentIsland'
 import { setMovementBlocked } from './input/inputStore'
 import { TouchJoystick } from './input/TouchJoystick'
-import { useInteractionStore, type InteractionId } from './interaction/interactionStore'
+import {
+  enterSensor,
+  leaveSensor,
+  useInteractionStore,
+  type InteractionId,
+} from './interaction/interactionStore'
 import { endKeeperTalk, startKeeperTalk } from './keeper/keeperTalk'
 import { InteractionPrompt, type InteractionAction } from './InteractionPrompt'
 import { IslandAi } from './IslandAi'
@@ -32,8 +37,9 @@ import { IslandMeeting } from './IslandMeeting'
 import { IslandScene } from './IslandScene'
 import { IslandShopButton } from './IslandShopButton'
 import { IslandSwitchButton } from './IslandSwitchButton'
+import { useMeeting } from './meeting'
 import { MeetingNotice } from './MeetingNotice'
-import { useMemberNames } from './memberNames'
+import { UNKNOWN_MEMBER, useMemberNames } from './memberNames'
 import { useSpawnPoint } from './spawn'
 import { RealtimeNotice } from './RealtimeNotice'
 import { useIslandSync } from './sync/useIslandSync'
@@ -194,6 +200,15 @@ export function WorldPage() {
   }, [aiOpen])
   useEffect(() => endKeeperTalk, [])
 
+  // 회의 탁자 곁에 누가 있는지는 여기서 한 번만 잰다. 회의 안내, `[F] 회의 화면 열기`, 회의 화면이 같은 값을 써서 서로 어긋나지 않는다.
+  const meeting = useMeeting()
+  // `[F]` 안내는 게시판·섬지기와 같은 센서 목록(interactionStore)으로 띄운다. 장면의 센서 대신 회의 판정을 그대로 넣어서,
+  // "회의 중"이 뜬 사람만 회의 화면을 연다 (다른 사람 화면에서도 그 사람이 참여자로 보이는 때와 같다).
+  useEffect(() => {
+    if (!meeting.joined) return
+    enterSensor('meeting')
+    return () => leaveSensor('meeting')
+  }, [meeting.joined])
   // 회의 화면은 섬과 내 정보(누가 나인지)를 받은 뒤에 열 수 있다.
   const canMeet = island.islandId !== null && me !== undefined
   // 센서마다 할 수 있는 것. 텐트 같은 센서를 붙이면 여기에 한 줄씩 더한다.
@@ -432,7 +447,9 @@ export function WorldPage() {
         {/* 회의 탁자 곁에 서 있는 동안: "회의 중 · 3명"과 함께 있는 사람 (specs/world.md "회의 탁자"). */}
         {island.islandId !== null && (
           <MeetingNotice
+            meeting={meeting}
             names={memberNames}
+
             canOpen={canMeet && !windowOpen}
             onOpen={openMeeting}
           />
@@ -445,7 +462,10 @@ export function WorldPage() {
           <div className={styles.media} inert={windowOpen}>
             <MediaControls />
             <div className={styles.videos}>
-              <VideoGrid nameOf={(userId) => memberNames[userId] ?? '섬 멤버'} />
+              {/* 회의 화면이 떠 있는 동안에는 그 창이 같은 영상을 그리므로 뒤에서 한 번 더 그리지 않는다. */}
+              {openWindow?.kind !== 'meeting' && (
+                <VideoGrid nameOf={(userId) => memberNames[userId] ?? UNKNOWN_MEMBER} />
+              )}
             </div>
           </div>
         )}
@@ -475,6 +495,7 @@ export function WorldPage() {
         islandId={island.islandId}
         myUserId={me?.id ?? null}
         myCharacter={look.character}
+        others={meeting.others}
         onClose={closeMeeting}
       />
       <IslandModal
