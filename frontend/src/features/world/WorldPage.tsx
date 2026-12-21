@@ -28,6 +28,7 @@ import { endKeeperTalk, startKeeperTalk } from './keeper/keeperTalk'
 import { InteractionPrompt, type InteractionAction } from './InteractionPrompt'
 import { IslandAi } from './IslandAi'
 import { IslandCalendar, type CalendarRequest } from './IslandCalendar'
+import { IslandMeeting } from './IslandMeeting'
 import { IslandScene } from './IslandScene'
 import { IslandShopButton } from './IslandShopButton'
 import { IslandSwitchButton } from './IslandSwitchButton'
@@ -46,6 +47,7 @@ type OpenWindow =
   | ({ kind: 'calendar' } & CalendarRequest)
   | { kind: 'ai' }
   | { kind: 'island' }
+  | { kind: 'meeting' }
   | { kind: 'notices'; userId: number }
   | { kind: 'inquiries' }
   | { kind: 'shop' }
@@ -154,6 +156,14 @@ export function WorldPage() {
     setOpenWindow({ kind: 'island' })
   }, [rememberOpener])
   const closeIsland = useCallback(() => setOpenWindow((w) => (w?.kind === 'island' ? null : w)), [])
+  const openMeeting = useCallback(() => {
+    rememberOpener()
+    setOpenWindow({ kind: 'meeting' })
+  }, [rememberOpener])
+  const closeMeeting = useCallback(
+    () => setOpenWindow((w) => (w?.kind === 'meeting' ? null : w)),
+    [],
+  )
   const closeNotices = () => setOpenWindow((w) => (w?.kind === 'notices' ? null : w))
   const closeInquiries = () => setOpenWindow((w) => (w?.kind === 'inquiries' ? null : w))
   const closeShop = () => setOpenWindow((w) => (w?.kind === 'shop' ? null : w))
@@ -184,6 +194,8 @@ export function WorldPage() {
   }, [aiOpen])
   useEffect(() => endKeeperTalk, [])
 
+  // 회의 화면은 섬과 내 정보(누가 나인지)를 받은 뒤에 열 수 있다.
+  const canMeet = island.islandId !== null && me !== undefined
   // 센서마다 할 수 있는 것. 텐트 같은 센서를 붙이면 여기에 한 줄씩 더한다.
   const interactions = useMemo<Record<InteractionId, InteractionAction>>(
     () => ({
@@ -197,8 +209,13 @@ export function WorldPage() {
         available: island.islandId !== null,
         onActivate: talkToKeeper,
       },
+      meeting: {
+        label: '회의 화면 열기',
+        available: canMeet,
+        onActivate: openMeeting,
+      },
     }),
-    [island.islandId, showCalendar, talkToKeeper],
+    [island.islandId, showCalendar, talkToKeeper, canMeet, openMeeting],
   )
   const nearSensor = useInteractionStore((state) => state.nearby !== null)
   const [joystickUsed, setJoystickUsed] = useState(readJoystickUsed)
@@ -413,7 +430,13 @@ export function WorldPage() {
           </p>
         )}
         {/* 회의 탁자 곁에 서 있는 동안: "회의 중 · 3명"과 함께 있는 사람 (specs/world.md "회의 탁자"). */}
-        {island.islandId !== null && <MeetingNotice names={memberNames} />}
+        {island.islandId !== null && (
+          <MeetingNotice
+            names={memberNames}
+            canOpen={canMeet && !windowOpen}
+            onOpen={openMeeting}
+          />
+        )}
         {/*
           근접 음성·화상 (features/media): 마이크·카메라 버튼과 안내, 그 아래 가까운 사람 영상(최대 5명, 받는 영상이 없으면 그리지 않음).
           가운데나 아래에 두면 좁은 화면에서 캐릭터 고르기·AI 섬지기·채팅창과 겹쳐서 이 줄에 쌓는다. 창이 떠 있는 동안에는 inert로 막는다.
@@ -446,6 +469,13 @@ export function WorldPage() {
         calendar={openWindow?.kind === 'calendar' ? openWindow : null}
         islandId={island.islandId}
         onClose={closeCalendar}
+      />
+      <IslandMeeting
+        open={openWindow?.kind === 'meeting'}
+        islandId={island.islandId}
+        myUserId={me?.id ?? null}
+        myCharacter={look.character}
+        onClose={closeMeeting}
       />
       <IslandModal
         open={openWindow?.kind === 'island'}

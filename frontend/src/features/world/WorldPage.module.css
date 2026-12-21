@@ -252,7 +252,7 @@
   white-space: nowrap;
 }
 
-/* 회의 탁자 곁에 있는 동안의 안내. 누를 것이 없어 터치는 장면(조이스틱)으로 지나가게 한다. */
+/* 회의 탁자 곁에 있는 동안의 안내. 글자 위의 터치는 장면(조이스틱)으로 지나가게 하고, 버튼만 누를 수 있다. */
 .meeting {
   display: flex;
   flex-direction: column;
@@ -280,6 +280,36 @@
   height: 8px;
   border-radius: 50%;
   background: #3d7a52;
+}
+
+.meetingOpen {
+  align-self: flex-start;
+  min-height: 32px;
+  margin-top: 6px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background: #3d7a52;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.meetingOpen:hover:not(:disabled) {
+  background: #336947;
+}
+
+.meetingOpen:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(61 122 82 / 28%);
+}
+
+.meetingOpen:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 /* 이름은 두 줄까지 보여 준다 (6명이 다 모여도 대부분 들어간다). 넘치면 줄임표. */

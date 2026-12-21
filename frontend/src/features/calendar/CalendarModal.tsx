@@ -53,6 +53,26 @@ export function CalendarModal({ open, ...props }: CalendarModalProps) {
   return <CalendarPanel {...props} />
 }
 
+export type CalendarEmbedProps = {
+  islandId: number
+  /** 쓰던 내용(일정·여행·하루 기록 입력)이 생기거나 없어지면 알린다. 바깥 창이 닫기 전에 물어볼 때 쓴다 */
+  onDirtyChange?: (dirty: boolean) => void
+}
+
+/**
+ * 다른 창 안에 끼워 넣는 캘린더 (회의 화면, specs/world.md "회의 화면"). 창으로 띄우는 CalendarModal과 내용·동작은 같고 아래만 다르다.
+ * - 어두운 바탕과 [×]가 없고, 부모가 준 자리를 가득 채운다 (넘치면 이 안에서 스크롤).
+ * - 창(role="dialog")이 아니라 구역(region)이고, 열릴 때 초점을 가져오지 않는다. 초점은 바깥 창이 맡는다.
+ * - Esc는 안에 열린 입력 화면·여행 화면이 있을 때만 그것을 닫고 preventDefault로 썼다고 알린다. 닫을 것이 없으면 건드리지 않아서
+ *   바깥 창이 닫힌다.
+ * - 입력 화면은 자리가 좁으므로 늘 달력 아래에 연다.
+ */
+export function CalendarEmbed({ islandId, onDirtyChange }: CalendarEmbedProps) {
+  return <CalendarPanel islandId={islandId} onClose={noop} onDirtyChange={onDirtyChange} embedded />
+}
+
+function noop() {}
+
 type Editor =
   | { mode: 'create'; form: ScheduleForm }
   | { mode: 'view'; scheduleId: number }
@@ -132,10 +152,18 @@ function CalendarPanel({
   onClose,
   newScheduleTitle,
   initialDate,
-}: Omit<CalendarModalProps, 'open'>) {
+  embedded = false,
+  onDirtyChange,
+}: Omit<CalendarModalProps, 'open'> & {
+  /** 다른 창 안에 끼워 넣은 것인지 (CalendarEmbed) */
+  embedded?: boolean
+  onDirtyChange?: (dirty: boolean) => void
+}) {
   const headingId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
-  useDialogFocus(panelRef)
+  // 끼워 넣었을 때는 초점을 가져오지 않는다 (빈 ref를 넘기면 훅이 아무것도 옮기지 않는다).
+  const noPanelRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(embedded ? noPanelRef : panelRef)
   const sideRef = useRef<HTMLDivElement>(null)
   const upcomingRef = useRef<HTMLDivElement>(null)
   // 다가오는 일정에서 연 일정 번호. 목록 자리에 보기 화면이 열리면 누른 버튼이 사라져 초점을 잃으므로,
@@ -198,6 +226,12 @@ function CalendarPanel({
     setDirty(false)
   }
 
+  // 끼워 넣은 바깥 창에 쓰던 내용이 있는지 알린다. 캘린더가 사라질 때는 없는 것으로 돌려놓는다.
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
+
   /** 쓰던 내용을 버려도 되는지. 쓰던 것이 없으면 묻지 않는다. */
   const canDiscard = useCallback(
     () => !dirty || window.confirm('쓰던 내용이 사라져요. 닫을까요?'),
@@ -209,6 +243,13 @@ function CalendarPanel({
     const onKeyDown = (event: KeyboardEvent) => {
       // 여행 화면의 메뉴·검색 결과가 먼저 Esc를 받아 닫았으면(preventDefault) 모달은 그대로 둔다.
       if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (embedded) {
+        // 닫을 것이 없으면 바깥 창의 Esc로 둔다. 있으면 여기서 썼다고 알려 바깥 창이 함께 닫히지 않게 한다.
+        const somethingOpen =
+          (tab === 'trip' && tripView.mode !== 'list') || (tab === 'calendar' && editor !== null)
+        if (!somethingOpen) return
+        event.preventDefault()
+      }
       if (!canDiscard()) return
       if (tab === 'trip' && tripView.mode !== 'list') {
         setTripViewState({ mode: 'list' })
@@ -222,7 +263,7 @@ function CalendarPanel({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [editor, onClose, canDiscard, tab, tripView.mode])
+  }, [editor, onClose, canDiscard, tab, tripView.mode, embedded])
 
   /** 탭을 바꾸면 쓰던 내용이 있던 화면은 닫는다. 보던 여행·일정은 그대로 둔다. */
   const switchTab = (next: 'calendar' | 'trip') => {
@@ -242,12 +283,12 @@ function CalendarPanel({
   useEffect(() => {
     const tabChanged = shownTab.current !== tab
     shownTab.current = tab
-    if (tab === 'calendar' && openedKey && window.matchMedia(NARROW_QUERY).matches) {
+    if (tab === 'calendar' && openedKey && (embedded || window.matchMedia(NARROW_QUERY).matches)) {
       sideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     } else if (tabChanged) {
       panelRef.current?.scrollTo({ top: 0 })
     }
-  }, [openedKey, tab])
+  }, [openedKey, tab, embedded])
 
   useEffect(() => {
     const lostFocus = () =>
@@ -341,16 +382,16 @@ function CalendarPanel({
 
   return (
     <div
-      className={styles.backdrop}
+      className={embedded ? styles.embed : styles.backdrop}
       onClick={(event) => {
-        if (event.target === event.currentTarget) close()
+        if (!embedded && event.target === event.currentTarget) close()
       }}
     >
       <div
         ref={panelRef}
-        className={styles.panel}
-        role="dialog"
-        aria-modal="true"
+        className={embedded ? styles.panelEmbedded : styles.panel}
+        role={embedded ? 'region' : 'dialog'}
+        aria-modal={embedded ? undefined : 'true'}
         aria-labelledby={headingId}
         tabIndex={-1}
       >
@@ -408,14 +449,16 @@ function CalendarPanel({
                 </button>
               </>
             )}
-            <button
-              type="button"
-              className={styles.closeButton}
-              onClick={close}
-              aria-label="캘린더 닫기"
-            >
-              ×
-            </button>
+            {!embedded && (
+              <button
+                type="button"
+                className={styles.closeButton}
+                onClick={close}
+                aria-label="캘린더 닫기"
+              >
+                ×
+              </button>
+            )}
           </div>
         </header>
 

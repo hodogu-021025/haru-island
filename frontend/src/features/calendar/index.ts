@@ -5,6 +5,8 @@
  * 이 폴더 안의 다른 파일을 밖에서 직접 가져오면 ESLint가 막는다.
  */
 export { CalendarModal, type CalendarModalProps } from './CalendarModal'
+/** 다른 창(회의 화면) 안에 끼워 넣는 캘린더. 바탕·닫기 버튼이 없고 부모가 준 자리를 채운다. */
+export { CalendarEmbed, type CalendarEmbedProps } from './CalendarModal'
 export { DevPage } from './DevPage'
 /** AI 창의 [등록]: AI 초안 확인 화면의 값(ScheduleInput과 같은 모양)을 그대로 보낸다. */
 export { useCreateSchedule, scheduleKeys } from './queries'
