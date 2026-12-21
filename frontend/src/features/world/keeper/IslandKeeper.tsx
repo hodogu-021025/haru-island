@@ -43,6 +43,12 @@ function greetingFor(nickname: string | null): string {
 const APPROACH_EPSILON = 0.0001
 
 /**
+ * 한 프레임에 이만큼 넘게 움직였으면 걸은 것이 아니라 옮겨진 것으로 본다 (m). 섬에 들어와 처음 자리에 설 때다 (MyAvatar의 spawn).
+ * 한 프레임에 걷는 거리는 길어야 0.4m다 (movement.ts의 WALK_SPEED × MAX_FRAME_DELTA).
+ */
+const MAX_WALK_STEP = 0.5
+
+/**
  * 내 아바타가 섬지기 곁에 있는지. 대화 센서(ProximitySensor)와 같은 거리로, 들어갈 때는 enterRadius 안, 나올 때는 leaveRadius 밖에서
  * 바꾼다 (경계에서 깜빡이지 않게). 센서는 [F] 안내를 위해 가장 나중에 들어간 센서 하나만 알려 주므로(게시판과 겹치면 게시판일 수 있음)
  * 섬지기는 자기 거리를 따로 잰다.
@@ -112,8 +118,10 @@ export function IslandKeeper({
       nearRef.current = isNear(nearRef.current, distance)
       // 섬지기의 지금 자리를 기준으로 앞 프레임의 내 자리와 비교해서, 섬지기가 아니라 내가 움직여 가까워졌는지 본다.
       const before = avatarBeforeRef.current
+      // 처음 자리로 옮겨져 가까워진 것은 걸어온 것이 아니라 뺀다.
       const approaching =
         before !== null &&
+        Math.hypot(avatar.position.x - before.x, avatar.position.z - before.z) <= MAX_WALK_STEP &&
         distance <
           Math.hypot(before.x - group.position.x, before.z - group.position.z) - APPROACH_EPSILON
       const wasEngaged = engagedRef.current
