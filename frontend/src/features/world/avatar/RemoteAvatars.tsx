@@ -9,6 +9,7 @@ import { AvatarVideo } from './AvatarVideo'
 import { PRESENTER_VIDEO_HEIGHT, useMeetingVideoRole } from './meetingVideo'
 import { headTopOf } from './headTop'
 import { Nameplate } from './Nameplate'
+import { useMeetingRole } from '../meetingStore'
 import { Pet } from './Pet'
 import { SpeechBubble } from './SpeechBubble'
 import { useCharacter, type AnimState } from './useCharacter'
@@ -164,6 +165,7 @@ function RemoteBody({
   const typing = useTyping(userId)
   // 회의 구도에서 이 사람의 카메라 영상을 띄울 때의 역할. 발표자면 머리 위에 떠서 말풍선을 그 위로 올린다.
   const videoRole = useMeetingVideoRole(userId)
+  const meetingRole = useMeetingRole(userId)
 
   // 우선순위 -0.9: 부모(-1)가 이번 프레임의 동작을 고른 뒤, 애니메이션(0)을 진행하기 전에 바꾼다.
   useFrame(() => play(animRef.current), -0.9)
@@ -171,7 +173,9 @@ function RemoteBody({
   return (
     <>
       <primitive object={model} scale={CHARACTER_SCALE} />
-      {nickname && <Nameplate nickname={nickname} headTop={headTop} />}
+      {nickname && (
+        <Nameplate nickname={nickname} headTop={headTop} audience={meetingRole === 'audience'} />
+      )}
       <AvatarVideo role={videoRole} userId={userId} headTop={headTop} />
       <SpeechBubble
         text={bubble}
