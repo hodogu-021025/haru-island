@@ -30,6 +30,16 @@ export function MenuIcon() {
   )
 }
 
+/** 캐릭터: 사람 */
+export function CharacterIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="8" r="4" {...stroke} />
+      <path d="M4.5 20c.6-3.9 3.6-6 7.5-6s6.9 2.1 7.5 6" {...stroke} />
+    </Icon>
+  )
+}
+
 /** 섬 관리: 야자수가 있는 작은 섬 */
 export function IslandIcon() {
   return (

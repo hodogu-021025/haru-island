@@ -18,6 +18,7 @@ import { AvatarPicker } from './AvatarPicker'
 import { RailItem } from './RailItem'
 import {
   AdminIcon,
+  CharacterIcon,
   ChatIcon,
   InquiryIcon,
   IslandIcon,
@@ -61,11 +62,12 @@ type OpenWindow =
   | { kind: 'notices'; userId: number }
   | { kind: 'inquiries' }
   | { kind: 'shop' }
+  | { kind: 'look' }
 
 /**
- * 첫 화면(/): 3D 섬. 화면 전체를 섬이 채우고, 아래에 캐릭터·펫 고르기가 있다. 로그인해야 들어온다 (app/router.tsx).
+ * 첫 화면(/): 3D 섬. 화면 전체를 섬이 채운다. 로그인해야 들어온다 (app/router.tsx).
  *
- * 캐릭터·펫은 서버에 저장한 값(GET /api/me)으로 그리고, 고르면 서버에 저장한다. 내 정보를 받는 동안이나 받지 못했을 때는
+ * 캐릭터·펫은 서버에 저장한 값(GET /api/me)으로 그리고, [메뉴]의 [캐릭터]에서 고르면(AvatarPicker) 서버에 저장한다. 내 정보를 받는 동안이나 받지 못했을 때는
  * 이 브라우저(localStorage)에 기억한 값으로 그린다. 내 아바타 머리 위에는 내 닉네임을 띄운다(받기 전에는 띄우지 않음).
  * 화면 버튼은 오른쪽 세로 줄의 동그라미 아이콘이고(RailItem), 이름은 마우스를 올리거나 키보드 초점이 가면 버튼 왼쪽에 뜬다.
  * 자주 쓰지 않는 것은 줄 맨 위 [메뉴]를 누르면 왼쪽으로 펼쳐진다(IslandMenu).
@@ -75,7 +77,7 @@ type OpenWindow =
  * 공지사항, 내 문의(관리자 기능의 MemberNoticeModal·MemberInquiryModal), 상점도 [메뉴]에서 연다.
  * 섬이 둘(내 섬, 초대받은 섬)이면 [메뉴]의 [섬 이동]으로 오가고, 왼쪽 위에 지금 섬 이름을 띄운다.
  * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
- * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(캐릭터·펫 고르기, 오른쪽 세로 줄)은 inert로 막아
+ * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(오른쪽 세로 줄 등)은 inert로 막아
  * Tab이 창 안으로 가게 한다. 닫으면 열 때 누른 버튼으로 초점을 돌려준다.
  * 같은 섬에 들어온 다른 사람들은 실시간 동기화(world/sync)로 받아 그린다. 들어가는 섬은 초대받은 섬이 있으면 그 섬, 없으면 내 섬이고
  * (useCurrentIsland, 섬 기능 창들도 같은 섬), 그 섬에서 빠지면(나감·내보내짐) 내가 속한 섬 목록을 다시 받아 내 섬으로 옮긴다.
@@ -182,6 +184,11 @@ export function WorldPage() {
     rememberOpener()
     setOpenWindow({ kind: 'shop' })
   }
+  const openLook = () => {
+    rememberOpener()
+    setOpenWindow({ kind: 'look' })
+  }
+  const closeLook = useCallback(() => setOpenWindow((w) => (w?.kind === 'look' ? null : w)), [])
   const closeNotices = () => setOpenWindow((w) => (w?.kind === 'notices' ? null : w))
   const closeInquiries = () => setOpenWindow((w) => (w?.kind === 'inquiries' ? null : w))
   const closeShop = () => setOpenWindow((w) => (w?.kind === 'shop' ? null : w))
@@ -330,18 +337,16 @@ export function WorldPage() {
       />
       <TouchJoystick onStart={joystickUsed ? undefined : markJoystickUsed} />
       {/*
-        창이 떠 있는 동안 뒤에서 아직 누를 수 있는 것(캐릭터·펫 고르기, 오른쪽 세로 줄)은 inert로 막는다. 창들은 초점을 창 안으로
+        창이 떠 있는 동안 뒤에서 아직 누를 수 있는 것(오른쪽 세로 줄, 채팅창 등)은 inert로 막는다. 창들은 초점을 창 안으로
         옮기지 않아서, 막지 않으면 Tab이 여기로 간다. 실시간 연결 안내와 오류는 막지 않는다: 창이 떠 있어도 읽어 줘야 한다.
       */}
-      <div className={styles.behindWindow} inert={windowOpen}>
-        <AvatarPicker look={look} onChange={change} />
-      </div>
       {/*
         자주 쓰는 것만 세로 줄에 두고 나머지는 [메뉴] 안에 넣는다. 카메라는 회의에서만 쓰므로 회의 구도일 때만 마이크 아래에 띄우고, 회의가
         끝나면 꺼진다. 마이크와 카메라는 권한이 없으면 왼쪽으로 늘어나 안내한다. 섬이 없으면 음성·화상도 없다.
       */}
       <div className={styles.rail} inert={windowOpen}>
         <IslandMenu blocked={windowOpen}>
+          <IslandMenuItem label="캐릭터" icon={<CharacterIcon />} onClick={openLook} />
           <IslandMenuItem
             label="섬 관리"
             icon={<IslandIcon />}
@@ -533,6 +538,9 @@ export function WorldPage() {
       )}
       {!joystickUsed && !nearSensor && !windowOpen && !meeting.on && (
         <p className={styles.touchHint}>화면을 끌어서 움직여요</p>
+      )}
+      {openWindow?.kind === 'look' && (
+        <AvatarPicker look={look} onChange={change} onClose={closeLook} />
       )}
       <IslandCalendar
         calendar={openWindow?.kind === 'calendar' ? openWindow : null}
