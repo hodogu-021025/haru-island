@@ -1087,6 +1087,13 @@
   background: #336847;
 }
 
+/* 섬지기의 토끼 얼굴. 귀가 동그라미 밖으로 나가지 않는 크기다. */
+.aiFace {
+  width: 84%;
+  height: 84%;
+  object-fit: contain;
+}
+
 /* 창(캘린더, AI 섬지기)을 받는 중이거나 받지 못했을 때: 화면 가운데 작은 안내 */
 .windowStatus {
   position: absolute;

@@ -1,14 +1,14 @@
+import { KEEPER_FACE_URL } from './assets'
 import type { CalendarRequest } from './IslandCalendar'
 import { lazyWindow } from './lazyWindow'
 import { RailItem } from './RailItem'
-import { SparkleIcon } from './railIcons'
 import { WindowLoading } from './WindowLoading'
 import styles from './WorldPage.module.css'
 
 /*
  * 3D 화면의 AI 섬지기 입구 (specs/ai.md, CONVENTIONS "3D 연동 지점").
  *
- * - 화면 오른쪽 아래의 [AI 섬지기] 동그라미 버튼으로 AI 창을 연다. 섬지기 NPC에게 [F]로 말을 걸어도(keeper/IslandKeeper) 같은 창이 열린다.
+ * - 화면 오른쪽 아래의 [AI 섬지기] 동그라미 버튼(섬지기의 토끼 얼굴)으로 AI 창을 연다. 섬지기 NPC에게 [F]로 말을 걸어도(keeper/IslandKeeper) 같은 창이 열린다.
  * - AI 창은 캘린더로 넘길 때 스스로 닫히므로, 여기서는 캘린더를 열라고 알리기만 한다:
  *   [일정 만들기]가 422·429·503으로 실패하면 인식한 글자를 제목으로 새 일정 입력 화면을, 조회 답의 [캘린더에서 보기]는 조회한
  *   기간이 든 달을, 조회 실패는 캘린더 처음 화면을 연다.
@@ -47,7 +47,7 @@ export function IslandAi({
           disabled={!canOpen || islandId === null}
           aria-label="AI 섬지기"
         >
-          <SparkleIcon />
+          <img className={styles.aiFace} src={KEEPER_FACE_URL} alt="" draggable={false} />
         </button>
       </RailItem>
       {open && islandId !== null && (

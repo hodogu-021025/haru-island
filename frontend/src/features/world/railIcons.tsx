@@ -13,9 +13,9 @@ const stroke = {
   strokeLinejoin: 'round',
 } as const
 
-function Icon({ children, size = 22 }: { children: ReactNode; size?: number }) {
+function Icon({ children }: { children: ReactNode }) {
   return (
-    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" focusable="false">
+    <svg viewBox="0 0 24 24" width={22} height={22} aria-hidden="true" focusable="false">
       {children}
     </svg>
   )
@@ -94,22 +94,6 @@ export function LogoutIcon() {
     <Icon>
       <path d="M10 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20H10" {...stroke} />
       <path d="M11 12h9m-3.5-3.5L20 12l-3.5 3.5" {...stroke} />
-    </Icon>
-  )
-}
-
-/** AI 섬지기: 반짝임 */
-export function SparkleIcon() {
-  return (
-    <Icon size={26}>
-      <path
-        d="M11 3.5c.6 3.9 2.6 5.9 6.5 6.5-3.9.6-5.9 2.6-6.5 6.5-.6-3.9-2.6-5.9-6.5-6.5 3.9-.6 5.9-2.6 6.5-6.5Z"
-        {...stroke}
-      />
-      <path
-        d="M18 15.5c.3 1.6 1 2.3 2.5 2.5-1.5.2-2.2.9-2.5 2.5-.3-1.6-1-2.3-2.5-2.5 1.5-.2 2.2-.9 2.5-2.5Z"
-        {...stroke}
-      />
     </Icon>
   )
 }
