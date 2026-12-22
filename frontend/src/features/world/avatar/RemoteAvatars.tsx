@@ -174,7 +174,12 @@ function RemoteBody({
     <>
       <primitive object={model} scale={CHARACTER_SCALE} />
       {nickname && (
-        <Nameplate nickname={nickname} headTop={headTop} audience={meetingRole === 'audience'} />
+        <Nameplate
+          nickname={nickname}
+          headTop={headTop}
+          speaker={userId}
+          audience={meetingRole === 'audience'}
+        />
       )}
       <AvatarVideo show={showsVideo} userId={userId} headTop={headTop} />
       <SpeechBubble
