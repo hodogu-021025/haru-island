@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { Matrix4, Quaternion, Vector3, type Camera, type Object3D } from 'three'
 import { useMeetingStore } from '../meetingStore'
 import { damp, frameDelta } from '../movement'
-import { MEETING_TABLE } from '../terrain/islandLayout'
+import { MEETING_OUTER_SEAT, PODIUM } from '../terrain/islandLayout'
 import { CAMERA_OFFSET } from './cameraOffset'
 
 /** 카메라가 아바타를 따라가는 빠르기. 클수록 바로 붙고, 작을수록 늦게 따라온다. */
@@ -12,27 +12,40 @@ const FOLLOW_SMOOTHING = 6
 const VIEW_SMOOTHING = 3.5
 
 /*
- * 회의 구도 (specs/world.md "회의 구도"): 탁자 남쪽 위에서 탁자를 내려다본다. 화면 위쪽에 발표자(북쪽 방석)가 카메라를 보고 서고,
- * 가운데에 탁자, 아래쪽에 등을 보인 참여자들이 온다. 화면 오른쪽 위에 캘린더가 펴져 있으면 사람들을 그 왼쪽으로 모은다
+ * 회의 구도 (specs/world.md "회의 구도"): 참여자들 뒤(남쪽)에서 연설 단상을 정면으로 바라본다. 위에서 내려다보지 않고 낮게(약 17°) 봐서,
+ * 화면 위쪽에 연설대와 카메라를 보고 선 발표자가, 아래쪽에 등을 보인 참여자들이 크게 온다 (객석에서 무대를 보는 모습).
+ * 화면 오른쪽 위에 캘린더가 펴져 있으면 사람들을 그 왼쪽으로 모은다
  * (얼마나 남는지는 회의 줄이 캘린더의 실제 자리를 재서 알려 준다: MeetingHud, WorldPage.module.css의 .meetingCalendar).
+ * 연설대의 정면이 남쪽이라서(islandLayout.ts의 PODIUM) 카메라도 남쪽에 둔다.
  */
+/** 카메라가 바라보는 점이 연설대에서 정면(남쪽)으로 떨어진 거리 (m). 연설대와 카메라 쪽 참여자 줄 사이다. */
+const LOOK_FORWARD = 1.2
 /**
- * 구도의 가운데. 탁자보다 발표자 쪽(북쪽)을 봐서 사람들이 화면 아래쪽으로 내려온다: 발표자 머리 위의 영상이 왼쪽 위 안내들에
- * 가리지 않고 들어온다.
+ * 카메라가 바라보는 점. 조금 높은 곳을 봐서, 위로는 발표자 머리 위의 영상까지, 아래로는 카메라 쪽 참여자의 몸(영상을 띄우는 자리)까지
+ * 화면에 들어온다.
  */
-const MEETING_CENTER = new Vector3(MEETING_TABLE.x, 1, MEETING_TABLE.z - 1)
+const MEETING_CENTER = new Vector3(PODIUM.x, 1.4, PODIUM.z + LOOK_FORWARD)
+/** 바라보는 점에서 카메라 쪽으로의 방향: 정남쪽으로, 땅에서 약 17° 위. 옆으로는 돌지 않아서 연설대가 정면으로 보인다. */
+const MEETING_DIRECTION = new Vector3(0, 0.3, 1).normalize()
+/** 화면에서 오른쪽이 되는 땅 위의 방향 (동쪽). 사람들을 왼쪽으로 모을 때 바라보는 점을 이쪽으로 민다. */
+const MEETING_RIGHT = new Vector3(1, 0, 0)
+/** 방석 가운데에서 벌린 팔 끝까지 (m). */
+const ARM_REACH = 0.65
 /**
- * 바라보는 점에서 카메라 쪽으로의 방향. 평소(45°)보다 조금 더 위에서 내려다봐서(약 48°) 앞에 선 참여자의 머리가 탁자를 가리지 않고,
- * 서쪽으로 조금 돌아서(−x) 발표자가 캘린더 쪽이 아니라 화면 왼쪽으로 치우쳐 보인다.
+ * 가로로 화면에 들어와야 하는 것: 참여자 가운데 화면 양 끝에 오는 자리 (MEETING_OUTER_SEAT). halfWidth는 가운데에서 그 자리의 팔 끝까지이고,
+ * nearerBy는 그 자리가 바라보는 점보다 카메라에 가까운 거리다 (m). 가까운 것일수록 화면에서 넓게 보여서, 이 자리가 들어오면
+ * 그 뒤의 연설대는 다 들어온다.
  */
-const MEETING_DIRECTION = new Vector3(-0.2, 1.15, 1).normalize()
-/** 화면에서 오른쪽이 되는 땅 위의 방향 (카메라의 오른쪽). 사람들을 왼쪽으로 모을 때 바라보는 점을 이쪽으로 민다. */
-const MEETING_RIGHT = new Vector3(1, 0, MEETING_DIRECTION.x / -MEETING_DIRECTION.z).normalize()
-/** 구도 안에 들어와야 하는 범위의 반 (m, 탁자 가운데 기준). 가로는 방석 6개와 팔, 세로는 발표자 머리 위 영상부터 참여자 발까지. */
-const MEETING_HALF_WIDTH = 2.8
-const MEETING_HALF_HEIGHT = 5
-/** 카메라 거리의 범위 (m). 세로로 긴 화면에서는 가로가 들어오도록 멀어지는데, 너무 멀어 사람이 점이 되지 않게 막는다. */
-const MEETING_DISTANCE = { min: 9, max: 24 }
+const MEETING_NEAR_ROW = {
+  halfWidth: MEETING_OUTER_SEAT.side + ARM_REACH,
+  nearerBy: MEETING_OUTER_SEAT.forward - LOOK_FORWARD,
+} as const
+/**
+ * 카메라 거리의 범위 (m, 바라보는 점에서). min은 넓은 화면에서의 기본 거리다: 카메라가 참여자 머리보다 높이(약 2.9m) 올라가서
+ * 가운데 두 참여자의 머리 사이로 연설대와 발표자가 보인다. 세로로 긴 화면이나 캘린더를 편 화면에서는 바깥 자리가 들어오도록
+ * 멀어지는데, 섬 끝(z 14)을 넘어가지 않게 max로 막는다 (max면 카메라가 z 12.4쯤).
+ */
+const MEETING_DISTANCE = { min: 5.3, max: 14 }
 
 /** 원근 카메라가 아닐 때 쓰는 화각 (도). 섬 화면의 카메라는 늘 원근 카메라(45°)라 실제로는 쓰이지 않는다. */
 const FALLBACK_FOV = 45
@@ -51,22 +64,26 @@ const lookMatrix = new Matrix4()
  *
  * @param aspect 화면 가로 ÷ 세로
  * @param usableWidth 화면 가로 중 사람들이 쓸 수 있는 왼쪽의 비율 (meetingStore). 오른쪽에 캘린더가 펴져 있으면 1보다 작고,
- *   사람들이 그 안에 다 들어오게 멀어지면서 그 가운데로 모은다
+ *   사람들이 그 안에 다 들어오게 멀어지면서 고개를 오른쪽으로 돌려 그 가운데로 모은다
  */
 function aimAtMeeting(camera: Camera, aspect: number, usableWidth: number) {
   const fov = 'fov' in camera && typeof camera.fov === 'number' ? camera.fov : FALLBACK_FOV
   const tanHalf = Math.tan((fov * Math.PI) / 360)
-  const fit = Math.max(
-    MEETING_HALF_WIDTH / (tanHalf * aspect * usableWidth),
-    MEETING_HALF_HEIGHT / tanHalf,
-  )
+  // 화면 가로의 반이 보이는 기울기(tan)와, 사람들을 왼쪽으로 모으려고 고개를 오른쪽으로 돌리는 기울기.
+  const tanHalfWidth = tanHalf * aspect
+  const tanTurn = (1 - usableWidth) * tanHalfWidth
+  // 바깥 자리는 바라보는 점보다 카메라에 가까워서, 그 자리까지의 거리로 가로가 들어오는지 잰다. 고개를 돌리면 왼쪽 끝이
+  // 그만큼 더 밀리므로(돌린 뒤의 기울기 = (halfWidth / 거리 + tanTurn) / (1 − halfWidth / 거리 × tanTurn)) 그것까지 넣는다.
+  const fit =
+    (MEETING_NEAR_ROW.halfWidth * (1 + tanTurn * tanHalfWidth)) / (tanHalfWidth * usableWidth) +
+    MEETING_NEAR_ROW.nearerBy
   const distance = Math.min(Math.max(fit, MEETING_DISTANCE.min), MEETING_DISTANCE.max)
   // 쓸 수 있는 왼쪽의 가운데는 화면 가운데에서 (1 − usableWidth) / 2만큼 왼쪽이다. 바라보는 점을 그만큼 오른쪽으로 밀면
-  // 사람들이 그 가운데로 온다.
-  const visibleWidth = 2 * distance * tanHalf * aspect
-  const shift = ((1 - usableWidth) / 2) * visibleWidth
+  // 사람들이 그 가운데로 온다. 카메라 자리는 옮기지 않고 고개만 돌린다: 카메라가 연설대의 정면에서 벗어나면 앞에 선 참여자가
+  // 연설대 앞으로 겹쳐 보인다 (가까운 사람일수록 화면에서 더 많이 밀린다).
+  const shift = tanTurn * distance
+  goalPosition.copy(MEETING_CENTER).addScaledVector(MEETING_DIRECTION, distance)
   lookAt.copy(MEETING_CENTER).addScaledVector(MEETING_RIGHT, shift)
-  goalPosition.copy(lookAt).addScaledVector(MEETING_DIRECTION, distance)
   // 카메라는 −z 쪽을 본다. Matrix4.lookAt(눈, 대상)이 그 기준의 회전을 만든다.
   goalQuaternion.setFromRotationMatrix(lookMatrix.lookAt(goalPosition, lookAt, UP))
 }
@@ -76,7 +93,7 @@ function aimAtMeeting(camera: Camera, aspect: number, usableWidth: number) {
  *
  * - 평소: 고정 쿼터뷰. 각도는 처음에 한 번만 정하고 회전하지 않으며, 위치만 "아바타 위치 + CAMERA_OFFSET"을 부드럽게 따라간다.
  *   매 프레임 lookAt을 다시 부르면 따라가는 동안 각도가 조금씩 흔들려서 부르지 않는다.
- * - 회의 구도(meetingStore의 view가 있음): 아바타를 따라가지 않고 탁자를 비추는 정해진 자리로 옮겨 가 그쪽을 본다.
+ * - 회의 구도(meetingStore의 view가 있음): 아바타를 따라가지 않고 연설 단상을 비추는 정해진 자리로 옮겨 가 그쪽을 본다.
  *   끝나면 다시 아바타를 따라가며 처음 각도로 돌아온다. 넘어가는 동안 위치와 각도를 함께 부드럽게 바꾼다.
  */
 export function FollowCamera({ targetRef }: { targetRef: RefObject<Object3D | null> }) {

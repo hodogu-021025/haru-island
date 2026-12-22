@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-/** 다가가서 [F]로 여는 것. calendar: 캘린더 게시판, keeper: AI 섬지기, meeting: 회의 탁자. 텐트 같은 센서가 붙으면 여기에 늘린다. */
+/** 다가가서 [F]로 여는 것. calendar: 캘린더 게시판, keeper: AI 섬지기, meeting: 연설 단상의 회의. 텐트 같은 센서가 붙으면 여기에 늘린다. */
 export type InteractionId = 'calendar' | 'keeper' | 'meeting'
 
 interface InteractionState {

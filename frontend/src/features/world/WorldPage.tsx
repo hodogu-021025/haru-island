@@ -161,7 +161,7 @@ export function WorldPage() {
   const closeShop = () => setOpenWindow((w) => (w?.kind === 'shop' ? null : w))
   const windowOpen = openWindow !== null
 
-  // 회의 탁자 곁의 사람들과 내 화면의 회의 구도 (specs/world.md "회의 탁자", "회의 구도").
+  // 회의 구역(연설 단상 앞)의 사람들과 내 화면의 회의 구도 (specs/world.md "회의 구역", "회의 구도").
   const meeting = useMeetingSession(island.islandId, me?.id ?? null)
 
   // 창이 떠 있거나 회의 구도인 동안에는 아바타가 걷지 않는다. 회의 구도에서는 방석에 선 채로 있어야 구도가 유지된다.
@@ -425,7 +425,7 @@ export function WorldPage() {
           </p>
         )}
         {/*
-          회의 탁자 곁에 서 있는 동안: "회의 중 · 3명"과 함께 있는 사람, [회의 시작] (specs/world.md "회의 탁자").
+          회의 구역(연설 단상 앞)에 서 있는 동안: "회의 중 · 3명"과 함께 있는 사람, [회의 시작] (specs/world.md "회의 구역").
           회의 구도인 동안에는 아래 가운데의 회의 줄(MeetingHud)이 대신한다.
         */}
         {island.islandId !== null && !meeting.on && (
@@ -466,7 +466,7 @@ export function WorldPage() {
           </p>
         )}
       </div>
-      {/* 회의 구도에서는 `[F]` 안내 자리에 회의 줄을 띄운다. 발표자 방석은 게시판 센서 안이라, 두면 `[F] 캘린더 열기`가 함께 뜬다. */}
+      {/* 회의 구도에서는 `[F]` 안내 자리에 회의 줄을 띄운다. */}
       {!meeting.on && <InteractionPrompt actions={interactions} canOpen={!windowOpen} />}
       {meeting.on && meeting.presenterId !== null && island.islandId !== null && (
         <MeetingHud
