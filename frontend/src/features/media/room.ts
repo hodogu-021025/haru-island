@@ -42,9 +42,9 @@ type MediaState = {
   /** 사용자에게 보여 줄 안내. 없으면 null */
   notice: string | null
   micOn: boolean
-  /** 마이크를 켜려다 권한이 없어 막혔다. 다시 켜거나 권한이 바뀌면 푼다 */
-  micBlocked: boolean
   cameraOn: boolean
+  /** 켜려다 권한이 없어 막혔는지. 켜는 데 성공하거나 권한이 바뀌면 푼다 */
+  blocked: { microphone: boolean; camera: boolean }
   /** 브라우저가 자동 재생을 막아 소리가 나지 않는다. 사용자가 한 번 눌러야 풀린다 (startAudio) */
   audioBlocked: boolean
   /** 받는 영상. 가까운 순서. 화면은 이 순서로 그린다 */
@@ -61,8 +61,8 @@ const INITIAL: MediaState = {
   status: 'idle',
   notice: null,
   micOn: false,
-  micBlocked: false,
   cameraOn: false,
+  blocked: { microphone: false, camera: false },
   audioBlocked: false,
   videos: [],
   myVideo: null,
@@ -212,15 +212,19 @@ export async function setMicrophone(on: boolean): Promise<void> {
   try {
     await current.localParticipant.setMicrophoneEnabled(on)
     if (current !== room) return
-    useMediaStore.setState({ micOn: on, micBlocked: false, notice: null })
+    useMediaStore.setState((s) => ({
+      micOn: on,
+      blocked: { ...s.blocked, microphone: false },
+      notice: null,
+    }))
     if (!on) stopSpeaking('me')
   } catch (error) {
     if (current === room) {
-      useMediaStore.setState({
+      useMediaStore.setState((s) => ({
         micOn: false,
-        micBlocked: isPermissionError(error),
+        blocked: { ...s.blocked, microphone: isPermissionError(error) },
         notice: deviceNotice(error, '마이크'),
-      })
+      }))
     }
   }
 }
@@ -234,14 +238,20 @@ export async function setCamera(on: boolean): Promise<void> {
     const publication = await current.localParticipant.setCameraEnabled(on)
     if (current !== room) return
     const track = on ? ((publication?.videoTrack as LocalVideoTrack | undefined) ?? null) : null
-    useMediaStore.setState({ cameraOn: on, myVideo: track, notice: null })
+    useMediaStore.setState((s) => ({
+      cameraOn: on,
+      myVideo: track,
+      blocked: { ...s.blocked, camera: false },
+      notice: null,
+    }))
   } catch (error) {
     if (current === room) {
-      useMediaStore.setState({
+      useMediaStore.setState((s) => ({
         cameraOn: false,
         myVideo: null,
+        blocked: { ...s.blocked, camera: isPermissionError(error) },
         notice: deviceNotice(error, '카메라'),
-      })
+      }))
     }
   }
 }

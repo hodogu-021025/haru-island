@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { apiClient } from '@/shared/api'
 import { publish, startStomp, stopStomp, subscribe, useStompStatus } from '@/shared/ws'
+import { CameraButton, MicButton } from './DeviceButtons'
 import { MediaControls } from './MediaControls'
-import { MicButton } from './MicButton'
 import type { GroundPoint, ProximityDecision } from './proximity'
 import { PROXIMITY_INTERVAL_MS, updateProximity, useMediaStore } from './room'
 import { useIslandMedia } from './useIslandMedia'
@@ -202,6 +202,7 @@ export function DevPage() {
       <section>
         <h2>3. 마이크·카메라</h2>
         <MicButton />
+        <CameraButton />
         <MediaControls />
         <VideoGrid nameOf={(userId) => `#${userId}`} />
       </section>

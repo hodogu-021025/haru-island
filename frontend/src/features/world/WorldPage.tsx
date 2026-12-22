@@ -11,7 +11,7 @@ import {
   useApplyIslandTheme,
   useIsland,
 } from '@/features/island'
-import { MediaControls, MicButton, VideoGrid } from '@/features/media'
+import { CameraButton, MediaControls, MicButton, VideoGrid } from '@/features/media'
 import { MemberShop, ShopDialog, type IslandThemeControl } from '@/features/shop'
 import { useStompStatus } from '@/shared/ws'
 import { HaruLoader } from '@/shared/ui'
@@ -303,10 +303,11 @@ export function WorldPage() {
       <div className={styles.behindWindow} inert={windowOpen}>
         <AvatarPicker look={look} onChange={change} />
       </div>
-      {/* 마이크는 자주 켜고 끄므로 [캘린더] 왼쪽에 따로 둔다. 권한이 없으면 왼쪽으로 늘어나 안내한다. 섬이 없으면 음성도 없다. */}
+      {/* 마이크와 카메라는 자주 켜고 끄므로 세로 줄 왼쪽에 따로 둔다. 권한이 없으면 왼쪽으로 늘어나 안내한다. 섬이 없으면 음성·화상도 없다. */}
       {island.islandId !== null && (
-        <div className={styles.mic} inert={windowOpen}>
+        <div className={styles.devices} inert={windowOpen}>
           <MicButton />
+          <CameraButton />
         </div>
       )}
       <div className={styles.rail} inert={windowOpen}>
@@ -451,7 +452,7 @@ export function WorldPage() {
           />
         )}
         {/*
-          근접 음성·화상 (features/media): 카메라 버튼과 안내, 그 아래 가까운 사람 영상(최대 5명, 받는 영상이 없으면 그리지 않음).
+          근접 음성·화상 (features/media): 안내와 [다시 연결]·[소리 켜기], 그 아래 가까운 사람 영상(최대 5명, 받는 영상이 없으면 그리지 않음).
           가운데나 아래에 두면 좁은 화면에서 캐릭터 고르기·AI 섬지기·채팅창과 겹쳐서 이 줄에 쌓는다. 창이 떠 있는 동안에는 inert로 막는다.
         */}
         {island.islandId !== null && (
