@@ -81,8 +81,8 @@ let pending: Pending[] = []
 let meetingSeq = -1
 
 function defaultPose(): RemotePose {
-  // 들어온 뒤 아직 좌표를 보내지 않은 사람(seq -1)의 자리 표시. 어디 있는지 몰라 화면은 그리지 않고(RemoteAvatars),
-  // 회의 판정(meeting.ts)에도 세지 않는다. 섬 가운데(0, 0)에는 회의 탁자가 있다.
+  // 들어온 뒤 아직 좌표를 보내지 않은 사람(seq -1)의 자리 표시. 어디 있는지 몰라 화면은 그리지 않는다(RemoteAvatars).
+  // 섬 가운데(0, 0)는 이야기 탁자(0, 2)의 방석 바로 옆이라, 그리면 탁자 곁에 모여 선 것처럼 보인다.
   return { x: 0, z: 0, rotY: 0, animState: 'IDLE', seq: -1, receivedAt: performance.now() }
 }
 
