@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
-import { MemberInquiryModal, MemberNoticeModal, MemberSupportMenu } from '@/features/admin'
+import { MemberInquiryModal, MemberNoticeModal } from '@/features/admin'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
 import { ChatPanel, useLocalChat, WarningBanner } from '@/features/chat'
 import {
@@ -17,7 +17,15 @@ import { useStompStatus } from '@/shared/ws'
 import { HaruLoader } from '@/shared/ui'
 import { AvatarPicker } from './AvatarPicker'
 import { RailItem } from './RailItem'
-import { AdminIcon, CalendarIcon, ChatIcon, IslandIcon, LogoutIcon } from './railIcons'
+import {
+  AdminIcon,
+  CalendarIcon,
+  ChatIcon,
+  InquiryIcon,
+  IslandIcon,
+  LogoutIcon,
+  NoticeIcon,
+} from './railIcons'
 import { useServerLook } from './avatar/useServerLook'
 import { useLookStore, type LookChange } from './avatar/lookStore'
 import { useCurrentIsland } from './currentIsland'
@@ -64,7 +72,7 @@ type OpenWindow =
  * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 왼쪽 위에 안내한다 (RealtimeNotice).
  * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]나 세로 줄의 [캘린더]로 열고(IslandCalendar),
  * AI 섬지기는 세로 줄 맨 아래 토끼 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 세로 줄의 [섬 관리]로 연다(섬 기능의 IslandModal). 받은 초대가 있으면 그 버튼에 개수를 띄운다(InviteCountBadge).
- * 공지사항과 내 문의는 세로 줄의 [더보기]에서 연다(관리자 기능의 MemberSupportMenu). 상점은 같은 줄의 [상점]에서 연다.
+ * 공지사항, 내 문의(관리자 기능의 MemberNoticeModal·MemberInquiryModal), 상점은 같은 줄의 제 버튼으로 연다.
  * 섬이 둘(내 섬, 초대받은 섬)이면 세로 줄의 [섬 이동]으로 오가고, 왼쪽 위에 지금 섬 이름을 띄운다.
  * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
  * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(캐릭터·펫 고르기, 오른쪽 세로 줄)은 inert로 막아
@@ -161,6 +169,15 @@ export function WorldPage() {
     setOpenWindow({ kind: 'island' })
   }, [rememberOpener])
   const closeIsland = useCallback(() => setOpenWindow((w) => (w?.kind === 'island' ? null : w)), [])
+  const openNotices = () => {
+    if (!me) return
+    rememberOpener()
+    setOpenWindow({ kind: 'notices', userId: me.id })
+  }
+  const openInquiries = () => {
+    rememberOpener()
+    setOpenWindow({ kind: 'inquiries' })
+  }
   const closeNotices = () => setOpenWindow((w) => (w?.kind === 'notices' ? null : w))
   const closeInquiries = () => setOpenWindow((w) => (w?.kind === 'inquiries' ? null : w))
   const closeShop = () => setOpenWindow((w) => (w?.kind === 'shop' ? null : w))
@@ -297,7 +314,7 @@ export function WorldPage() {
         : island.retry
 
   // 세로 줄의 동그라미 버튼 수(토끼 빼고). 채팅창이 줄을 덮지 않게 높이를 정하는 데 쓴다 (WorldPage.module.css의 --rail-bottom).
-  const railButtons = 6 + (island.other ? 1 : 0) + (me?.role === 'ADMIN' ? 1 : 0)
+  const railButtons = 7 + (island.other ? 1 : 0) + (me?.role === 'ADMIN' ? 1 : 0)
 
   return (
     <main
@@ -385,18 +402,27 @@ export function WorldPage() {
             />
           </RailItem>
         )}
-        <RailItem label="더보기">
-          <MemberSupportMenu
-            buttonClassName={styles.railButton}
-            noticesDisabled={!me}
-            onOpen={(kind, opener) => {
-              if (kind === 'notices' && !me) return
-              openerRef.current = opener
-              setOpenWindow(
-                kind === 'notices' && me ? { kind, userId: me.id } : { kind: 'inquiries' },
-              )
-            }}
-          />
+        <RailItem label="공지사항">
+          <button
+            type="button"
+            className={styles.railButton}
+            onClick={openNotices}
+            disabled={!me || windowOpen}
+            aria-label="공지사항"
+          >
+            <NoticeIcon />
+          </button>
+        </RailItem>
+        <RailItem label="내 문의">
+          <button
+            type="button"
+            className={styles.railButton}
+            onClick={openInquiries}
+            disabled={windowOpen}
+            aria-label="내 문의"
+          >
+            <InquiryIcon />
+          </button>
         </RailItem>
         <IslandShopButton
           disabled={!me}

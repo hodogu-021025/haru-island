@@ -90,7 +90,6 @@ export function DevPage() {
           key={supportPreview}
           cornerClassName={worldStyles.rail}
           toolbarClassName={worldStyles.railItem}
-          buttonClassName={worldStyles.railButton}
           simulateDeletedNotice={supportPreview === 'member-support-errors'}
         />
       </main>

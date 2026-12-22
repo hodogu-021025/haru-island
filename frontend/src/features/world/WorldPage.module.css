@@ -2,9 +2,9 @@
  * 섬 화면 위의 자리표. 무엇을 새로 띄우면 여기서 자리를 정하고 이 표도 고친다.
  *
  *   오른쪽 세로 줄  위에서 아래로 동그라미 아이콘 버튼 (RailItem, 44px): [캘린더], [섬 채팅](채팅창 펼치기·접기), [섬 관리](받은
- *                  초대 개수), [섬 이동](섬이 둘일 때), [더보기](공지사항·내 문의, 왼쪽으로 펼침), [상점], [관리자 화면](관리자만),
- *                  한 칸 띄우고 [로그아웃], 그 아래 AI 섬지기(바탕 없이 토끼 얼굴만, 52px. 낮은 화면에서는 [로그아웃]
- *                  왼쪽). 설정·알림도 이 줄에 [로그아웃] 위로 더하고 WorldPage의 railButtons도 늘린다.
+ *                  초대 개수), [섬 이동](섬이 둘일 때), [공지사항], [내 문의], [상점], [관리자 화면](관리자만),
+ *                  한 칸 띄우고 [로그아웃], 그 아래 AI 섬지기(바탕 없이 토끼 얼굴만, 52px. 낮은 화면에서는 줄을
+ *                  둘로 나눔). 설정·알림도 이 줄에 [로그아웃] 위로 더하고 WorldPage의 railButtons도 늘린다.
  *                  이름은 마우스를 올리거나 키보드 초점이 가면 버튼 왼쪽에 뜬다
  *   왼쪽 위        받은 경고(features/chat의 WarningBanner, 확인할 때까지), 이동 안내(키보드가 있는 넓은 화면만), 지금 섬 이름(섬이
  *                  둘일 때), 음성·화상(features/media의 안내와 가까운 사람 영상), 실시간 연결 안내, 오류
@@ -26,7 +26,7 @@
 
 .page {
   /* 세로 줄이 끝나는 높이: 위 16px + 44px 버튼들(간격 8px) + 로그아웃 위 8px + 토끼 52px. 버튼 수(--rail-buttons)는 WorldPage가 넣는다. */
-  --rail-bottom: calc(76px + var(--rail-buttons, 6) * 52px);
+  --rail-bottom: calc(76px + var(--rail-buttons, 7) * 52px);
   /* 채팅창의 아래 끝. 좁은 화면에서는 왼쪽 아래 캐릭터·펫 고르기와 겹치지 않게 그 위로 올린다. */
   --chat-bottom: 16px;
   /* 채팅창 높이. 키가 작은 창에서는 세로 줄에 닿지 않게(간격 12px) 줄인다. 좁은 화면에서 아래 안내를 올릴 때도 쓴다. */
@@ -242,11 +242,6 @@
   right: 0;
   z-index: 1;
   transform: none;
-}
-
-/* 더보기 메뉴가 펼쳐져 있으면 같은 자리라 이름표를 숨긴다. */
-.railItem:has([aria-expanded='true']) .railTip {
-  opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1165,14 +1160,52 @@
   }
 }
 
-/* 키가 작은 화면(눕힌 휴대폰)에서는 세로 줄이 화면 아래로 넘치지 않게 버튼과 간격을 줄인다. */
-@media (height < 440px) {
+/*
+ * 낮은 화면: 한 줄로 세우면 버튼이 가장 많을 때(9개와 토끼, 544px) 아래로 넘치므로 두 줄로 나눈다. 오른쪽 줄에 여섯 개를 놓고, 나머지는
+ * 그 왼쪽 줄에 셋째 칸부터 놓는다 (첫 두 칸의 왼쪽은 마이크·카메라 자리). 오른쪽부터 채우려고 줄에만 rtl을 쓴다.
+ */
+@media (height < 560px) {
   .rail {
-    gap: 5px;
+    --rail-size: 44px;
+
+    display: grid;
+    grid-template-rows: repeat(6, var(--rail-size));
+    grid-auto-columns: var(--rail-size);
+    grid-auto-flow: column;
+    place-items: center;
+    direction: rtl;
+  }
+
+  .rail > * {
+    direction: ltr;
+  }
+
+  .rail > :nth-child(7) {
+    grid-row-start: 3;
   }
 
   .railLogout {
-    margin-top: 4px;
+    margin-top: 0;
+  }
+
+  .aiButton {
+    width: var(--rail-size);
+    height: var(--rail-size);
+  }
+
+  /* 오른쪽 줄의 이름표가 왼쪽 줄 버튼에 가리지 않게 한다. */
+  .rail > :hover,
+  .rail > :has(:focus-visible) {
+    z-index: 1;
+  }
+}
+
+/* 더 낮은 화면(눕힌 휴대폰)에서는 버튼과 간격도 줄인다. */
+@media (height < 440px) {
+  .rail {
+    --rail-size: 40px;
+
+    gap: 5px 8px;
   }
 
   .railButton {
@@ -1185,21 +1218,6 @@
 
     right: 64px;
     gap: 5px;
-  }
-
-  .aiButton {
-    width: 48px;
-    height: 48px;
-  }
-}
-
-/* 낮은 화면에서는 토끼까지 세로로 놓으면 버튼이 가장 많을 때(8개) 아래로 넘친다(492px). [로그아웃] 왼쪽에 둔다. */
-@media (height < 500px) {
-  .aiItem {
-    position: absolute;
-    right: calc(100% + 8px);
-    bottom: 0;
-    margin-inline: 0;
   }
 }
 

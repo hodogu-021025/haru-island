@@ -2,19 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemberInquiryPanel } from './MemberInquiryModal'
 import { MemberNoticePanel } from './MemberNoticeModal'
-import { MemberSupportMenu } from './MemberSupportMenu'
 import { previewInquiryApi, previewNoticeApi } from './memberSupportPreviewApi'
 
 /** 개발용 섬에서 회원 메뉴를 샘플 데이터로 확인한다. */
 export function MemberSupportPreview({
   cornerClassName,
   toolbarClassName,
-  buttonClassName,
   simulateDeletedNotice,
 }: {
   cornerClassName?: string
   toolbarClassName?: string
-  buttonClassName?: string
   simulateDeletedNotice: boolean
 }) {
   const [client] = useState(
@@ -33,13 +30,24 @@ export function MemberSupportPreview({
     <QueryClientProvider client={client}>
       <div className={cornerClassName}>
         <div className={toolbarClassName} inert={open !== undefined}>
-          <MemberSupportMenu
-            buttonClassName={buttonClassName}
-            onOpen={(kind, button) => {
-              opener.current = button
-              setOpen(kind)
+          <button
+            type="button"
+            onClick={(event) => {
+              opener.current = event.currentTarget
+              setOpen('notices')
             }}
-          />
+          >
+            공지사항
+          </button>
+          <button
+            type="button"
+            onClick={(event) => {
+              opener.current = event.currentTarget
+              setOpen('inquiries')
+            }}
+          >
+            내 문의
+          </button>
         </div>
       </div>
       {open === 'notices' && (

@@ -78,6 +78,27 @@ export function ChatIcon() {
   )
 }
 
+/** 공지사항: 확성기 */
+export function NoticeIcon() {
+  return (
+    <Icon>
+      <path d="M4 10v4h3.5L17 18.5v-13L7.5 10H4Z" {...stroke} />
+      <path d="M8 14.2 9.5 20h2.2l-1.2-4.6M20 10.2c.7 1.1.7 2.5 0 3.6" {...stroke} />
+    </Icon>
+  )
+}
+
+/** 내 문의: 동그라미 안의 물음표 */
+export function InquiryIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="8.5" {...stroke} />
+      <path d="M9.6 9.7a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.3 1-1.3 1.9" {...stroke} />
+      <circle cx="12" cy="16.6" r="1" fill="currentColor" />
+    </Icon>
+  )
+}
+
 /** 관리자 화면: 방패 */
 export function AdminIcon() {
   return (
