@@ -96,7 +96,7 @@ export function useIsSpeaking(userId: number | 'me'): boolean {
   return useMediaStore((s) => s.speaking.has(userId))
 }
 
-export const UNAVAILABLE_NOTICE = '지금은 음성·화상을 쓸 수 없어요'
+export const UNAVAILABLE_NOTICE = '음성·화상을 쓸 수 없어요'
 export const CONNECTION_LOST_NOTICE = '섬 연결이 끊겨 음성·화상을 껐어요'
 
 let room: Room | null = null

@@ -17,6 +17,24 @@
   cursor: pointer;
 }
 
+.controls .retry {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.controls .retry:hover {
+  background: #eef1f4;
+}
+
+.controls .retry:focus-visible {
+  outline: 2px solid #2f5d9e;
+  outline-offset: 2px;
+}
+
 .controls button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
