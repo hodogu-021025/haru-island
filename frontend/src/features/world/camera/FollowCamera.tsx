@@ -29,7 +29,7 @@ const MEETING_CENTER = new Vector3(PODIUM.x, 1.4, PODIUM.z + LOOK_FORWARD)
 const MEETING_DIRECTION = new Vector3(0, 0.3, 1).normalize()
 /** 화면에서 오른쪽이 되는 땅 위의 방향 (동쪽). 사람들을 왼쪽으로 모을 때 바라보는 점을 이쪽으로 민다. */
 const MEETING_RIGHT = new Vector3(1, 0, 0)
-/** 방석 가운데에서 벌린 팔 끝까지 (m). */
+/** 자리 가운데에서 벌린 팔 끝까지 (m). */
 const ARM_REACH = 0.65
 /**
  * 가로로 화면에 들어와야 하는 것: 참여자 가운데 화면 양 끝에 오는 자리 (MEETING_OUTER_SEAT). halfWidth는 가운데에서 그 자리의 팔 끝까지이고,
