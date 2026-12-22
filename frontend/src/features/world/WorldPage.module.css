@@ -890,7 +890,8 @@
   cursor: pointer;
 }
 
-.meetingBarButton[aria-pressed='true'] {
+.meetingBarButton[aria-pressed='true'],
+.meetingBarButtonOn {
   border-color: #3d7a52;
   background: #e7f0e9;
   color: #2f6142;
@@ -966,6 +967,16 @@
 @media (width < 900px) {
   .page[data-chat-open='true'] .meetingBottom {
     bottom: calc(96px + var(--chat-height));
+  }
+}
+
+/*
+ * 그보다 넓으면 채팅창(오른쪽 16px에서 너비 360px) 옆에 두되, 가운데에 두면 채팅창을 덮으므로 그 왼쪽에서 가운데를 잡는다.
+ * 1400px부터는 줄이 가장 길 때(발언권 버튼과 긴 이름, 약 640px)도 화면 가운데에서 닿지 않는다.
+ */
+@media (900px <= width < 1400px) {
+  .page[data-chat-open='true'] .meetingBottom {
+    right: 388px;
   }
 }
 

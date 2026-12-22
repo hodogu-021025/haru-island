@@ -5,6 +5,7 @@ import { enterSensor, leaveSensor } from './interaction/interactionStore'
 import { seatFor, useInMeetingZone } from './meeting'
 import { setMeetingView } from './meetingStore'
 import { useRemoteStore } from './sync/remoteStore'
+import { reportMyPose, resendMyPose } from './sync/reportMyPose'
 import { sendMeeting, type MeetingAction } from './sync/sendMeeting'
 
 /** 섬 멤버 목록을 받기 전에 쓰는 빈 목록. 매 렌더 새 배열을 만들지 않게 하나를 둔다. */
@@ -80,13 +81,18 @@ export function useMeetingSession(islandId: number | null, myUserId: number | nu
       ? seatFor(members, hostId, presenterId, myUserId)
       : null
   useEffect(() => {
-    if (seat) placeMyAvatar(seat)
+    if (!seat) return
+    placeMyAvatar(seat)
+    // 숨긴 탭은 프레임이 멈춰서 돌아올 때까지 옮기지도 보내지도 않는다. 연설하던 사람이 다른 탭을 보는 사이 발언권이 넘어가면 다른
+    // 사람 화면에서 둘이 단상에 겹쳐 서므로, 자리만 바로 보낸다. 내 아바타는 돌아온 뒤 위에서 맡긴 자리로 옮겨진다.
+    if (!document.hidden) return
+    resendMyPose()
+    reportMyPose({ ...seat, animState: 'IDLE' })
   }, [seat])
 
   const send = useCallback(
-    (action: MeetingAction, userId?: number) => {
-      if (islandId !== null) sendMeeting(islandId, action, userId)
-    },
+    (action: MeetingAction, userId?: number) =>
+      islandId !== null && sendMeeting(islandId, action, userId),
     [islandId],
   )
 
@@ -120,6 +126,7 @@ export function useMeetingSession(islandId: number | null, myUserId: number | nu
     proceed: useCallback(() => send('PROCEED'), [send]),
     end: useCallback(() => send('END'), [send]),
     requestFloor: useCallback(() => send('REQUEST_FLOOR'), [send]),
+    /** 보냈으면 true (연결이 끊겨 있으면 false) */
     cancelFloor: useCallback(() => send('CANCEL_FLOOR'), [send]),
     acceptFloor: useCallback((userId: number) => send('ACCEPT_FLOOR', userId), [send]),
     declineFloor: useCallback((userId: number) => send('DECLINE_FLOOR', userId), [send]),

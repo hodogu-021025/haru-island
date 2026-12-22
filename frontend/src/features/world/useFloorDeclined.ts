@@ -14,6 +14,8 @@ export function useFloorDeclined(requested: boolean, presenting: boolean) {
   const [declined, setDeclined] = useState(false)
   const wasRequested = useRef(false)
   const cancelled = useRef(false)
+  // 다시 요청했으면 앞의 거절 안내를 끈다. 가리기만 하면 이 요청이 수락되거나 취소된 뒤 앞의 안내가 다시 보인다.
+  if (requested && declined) setDeclined(false)
 
   useEffect(() => {
     const before = wasRequested.current
@@ -34,8 +36,7 @@ export function useFloorDeclined(requested: boolean, presenting: boolean) {
   }, [declined])
 
   return {
-    // 다시 요청했으면 앞의 거절 안내는 치운다.
-    declined: declined && !requested,
+    declined,
     markCancelled: () => {
       cancelled.current = true
     },

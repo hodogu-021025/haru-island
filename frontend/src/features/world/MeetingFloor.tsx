@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react'
 import styles from './WorldPage.module.css'
 
 /**
@@ -19,8 +20,8 @@ export function MeetingFloor({
 }: {
   requests: readonly { userId: number; nickname: string }[]
   declined: boolean
-  onAccept: (userId: number) => void
-  onDecline: (userId: number) => void
+  onAccept: (event: MouseEvent, userId: number) => void
+  onDecline: (event: MouseEvent, userId: number) => void
 }) {
   return (
     <>
@@ -35,7 +36,7 @@ export function MeetingFloor({
               type="button"
               className={styles.floorAccept}
               aria-label={`${nickname}님의 발언권 요청 수락`}
-              onClick={() => onAccept(userId)}
+              onClick={(event) => onAccept(event, userId)}
             >
               수락
             </button>
@@ -43,7 +44,7 @@ export function MeetingFloor({
               type="button"
               className={styles.meetingBarButton}
               aria-label={`${nickname}님의 발언권 요청 거절`}
-              onClick={() => onDecline(userId)}
+              onClick={(event) => onDecline(event, userId)}
             >
               거절
             </button>
