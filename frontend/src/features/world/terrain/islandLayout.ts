@@ -213,7 +213,7 @@ const MEETING_ZONE_FORWARD = 1.3
 /**
  * 회의 구역 (specs/world.md "회의 구역"): 연설대 앞의 이 점에서 enterRadius 안에 서면 구역에 들어간 것으로, leaveRadius 밖으로 나가면
  * 나온 것으로 본다 (경계에서 깜빡이지 않게 다르게 둔다). 섬장이 회의를 여는 자리이고, 회의에 참석한 사람이 서는 발표자 자리(2.02m)와
- * 참여자 방석(가장 먼 것이 2.15m)이 모두 이 안에 있다. 처음 서는 자리와 이야기 탁자, 게시판 센서는 모두 바깥이라 섬에 들어오자마자
+ * 참여자 방석(모두 2.05m)이 모두 이 안에 있다. 처음 서는 자리와 이야기 탁자, 게시판 센서는 모두 바깥이라 섬에 들어오자마자
  * `[F] 회의 시작`이 뜨지 않고 `[F] 캘린더 열기`와도 겹치지 않는다.
  *
  * leaveRadius의 두 배(4.9m)가 근접 음성·화상이 듣기 시작하는 거리(5m, specs/media.md)보다 작아야 한다. 그래야 구역 안의 두 사람이
@@ -226,29 +226,44 @@ export const MEETING_ZONE = {
 } as const
 
 /**
- * 참여자 방석 중 가장 바깥 자리 (연설대 기준: 옆, 정면으로 떨어진 거리, m). 회의 구도의 카메라가 이 자리까지 화면에 들어오게
- * 거리를 잡는다 (camera/FollowCamera.tsx).
+ * 참여자 방석이 놓이는 둥근 줄: 회의 구역의 가운데(연설대에서 정면으로 MEETING_ZONE_FORWARD)를 중심으로 한 원 위에, 정남쪽에서
+ * 좌우로 이 각도만큼 벌어진 곳에 하나씩 놓는다 (가운데, 바깥, 앞 순서). 좌우가 같아서 연설대를 감싼 말굽 모양이 된다.
+ * 옆 방석과는 1.47m 넘게 떨어져(가운데 둘 사이가 가장 가깝다) 팔을 벌린 캐릭터(약 1.3m)가 겹치지 않는다.
  */
-export const MEETING_OUTER_SEAT = { side: 1.95, forward: 2.2 } as const
+const MEETING_SEAT_ARC = { radius: 2.05, degrees: [21, 65, 109] } as const
+
+/** 둥근 줄에서 정남쪽으로부터 그 각도만큼 벌어진 자리 (연설대 기준: 옆, 정면으로 떨어진 거리, m). 옆은 동쪽 것이고 서쪽은 부호를 바꾼다. */
+function arcSeat(degrees: number) {
+  const angle = (degrees * Math.PI) / 180
+  return {
+    side: MEETING_SEAT_ARC.radius * Math.sin(angle),
+    forward: MEETING_ZONE_FORWARD + MEETING_SEAT_ARC.radius * Math.cos(angle),
+  }
+}
 
 /**
- * 참여자 방석 5개 (연설대 기준: 옆, 정면으로 떨어진 거리). 회의 구도의 카메라는 참여자들 뒤에서 연설대를 정면으로 낮게 바라보므로
+ * 회의 구도에서 화면 양 끝에 오는 자리: 둥근 줄의 둘째 자리 (약 ±1.86, 2.17). 연설대 옆의 셋째 자리가 조금 더 옆이지만 카메라에서
+ * 멀어 화면에서는 안쪽에 온다. 회의 구도의 카메라가 이 자리까지 화면에 들어오게 거리를 잡는다 (camera/FollowCamera.tsx).
+ */
+export const MEETING_OUTER_SEAT = arcSeat(MEETING_SEAT_ARC.degrees[1])
+
+/**
+ * 참여자 방석 6개 (MEETING_SEAT_ARC). 회의 구도의 카메라는 참여자들 뒤에서 연설대를 정면으로 낮게 바라보므로
  * (camera/FollowCamera.tsx), 카메라와 연설대를 잇는 가운데 줄은 비워 둔다. 거기에 서면 그 머리가 연설대와 발표자를 가린다.
  *
- * - 가운데 둘 (±0.75, 3.1): 카메라 바로 앞 좌우. 두 머리 사이로 연설대와 발표자가 보인다.
- * - 바깥 둘 (±1.95, 2.2, MEETING_OUTER_SEAT): 그 양옆. 네 자리가 화면 아래쪽에 뒷모습으로 나란히 온다.
- * - 다섯째 (−1.7, 0.8): 연설대의 서쪽 앞(화면 왼쪽). 섬이 꽉 찼을 때(6명)만 쓰고, 앞사람들 머리 사이로 보인다.
+ * - 가운데 둘 (약 ±0.73, 3.21): 카메라 바로 앞 좌우. 두 머리 사이로 연설대와 발표자가 보인다.
+ * - 바깥 둘 (약 ±1.86, 2.17, MEETING_OUTER_SEAT): 그 양옆. 네 자리가 화면 아래쪽에 뒷모습으로 나란히 온다.
+ * - 앞 둘 (약 ±1.94, 0.63): 연설대의 양옆 앞. 앞사람들 머리 사이로 보인다.
  *
- * 섬 멤버 순서로 고정해 쓴다: 섬장 다음 사람부터 가운데 서쪽, 가운데 동쪽, 바깥 서쪽, 바깥 동쪽, 다섯째 (서쪽이 화면 왼쪽).
- * 모두 회의 구역 안이고(가장 먼 것이 2.15m), 옆 사람과 1.4m 넘게 떨어져 팔을 벌린 캐릭터(약 1.3m)가 겹치지 않는다.
+ * 섬 멤버 순서로 고정해 쓴다: 섬장 다음 사람부터 가운데 서쪽, 가운데 동쪽, 바깥 서쪽, 바깥 동쪽, 앞 서쪽 (서쪽이 화면 왼쪽).
+ * 섬 인원 상한이 6명이라 참여자는 5명까지이고, 앞 동쪽 방석은 좌우를 맞추려고 놓은 것이라 늘 비어 있다.
+ * 모두 회의 구역의 가운데에서 2.05m라 구역 안이다 (enterRadius 2.2m).
  */
-export const MEETING_AUDIENCE_SEATS: readonly { x: number; z: number }[] = [
-  fromPodium(-0.75, 3.1),
-  fromPodium(0.75, 3.1),
-  fromPodium(-MEETING_OUTER_SEAT.side, MEETING_OUTER_SEAT.forward),
-  fromPodium(MEETING_OUTER_SEAT.side, MEETING_OUTER_SEAT.forward),
-  fromPodium(-1.7, 0.8),
-]
+export const MEETING_AUDIENCE_SEATS: readonly { x: number; z: number }[] =
+  MEETING_SEAT_ARC.degrees.flatMap((degrees) => {
+    const { side, forward } = arcSeat(degrees)
+    return [fromPodium(-side, forward), fromPodium(side, forward)]
+  })
 
 /**
  * (x, z)에 선 사람이 회의 구역 안에 있는지.

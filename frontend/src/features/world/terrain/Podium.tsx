@@ -17,13 +17,14 @@ const PANEL = '#f3e3c3'
 const MAT = '#4a7fa0'
 const METAL = '#2b2d31'
 const METAL_LIGHT = '#8a9099'
-/** 참여자 방석 색 (MEETING_AUDIENCE_SEATS의 순서: 가운데 둘, 바깥 둘, 다섯째). 화면 왼쪽부터 주황·크림·주황·크림으로 번갈아 온다. */
+/** 참여자 방석 색 (MEETING_AUDIENCE_SEATS의 순서: 가운데 둘, 바깥 둘, 앞 둘). 둥근 줄을 따라 주황과 크림이 번갈아 온다. */
 const CUSHIONS = [
   CUSHION_CREAM,
   CUSHION_ORANGE,
   CUSHION_ORANGE,
   CUSHION_CREAM,
   CUSHION_CREAM,
+  CUSHION_ORANGE,
 ] as const
 
 /** 마루: 낮아서 밟고 선다 (방석과 같은 높이). 연설대 뒤(−z)로 길게 깔아 말하는 사람이 그 위에 선다. */
@@ -55,7 +56,7 @@ const MIC_HANDLE_LENGTH = 0.18
 const MIC_HEAD_RADIUS = 0.095
 
 /**
- * 연설 단상. 마루, 발판, 연설대(받침·몸통·기운 윗판·정면의 밝은 판), 윗판의 마이크, 그리고 연설대 앞의 참여자 방석 5개로 이루어진다.
+ * 연설 단상. 마루, 발판, 연설대(받침·몸통·기운 윗판·정면의 밝은 판), 윗판의 마이크, 그리고 연설대 앞의 참여자 방석 6개로 이루어진다.
  * 연설대만 아바타가 지나가지 못하고(islandLayout.ts의 BLOCKERS), 마루·발판·방석은 밟고 선다.
  * 회의 구도에서 발표자는 발판에, 참여자는 방석에 선다 (meeting.ts).
  */

@@ -32,7 +32,7 @@ const MEETING_RIGHT = new Vector3(1, 0, 0)
 /** 방석 가운데에서 벌린 팔 끝까지 (m). */
 const ARM_REACH = 0.65
 /**
- * 가로로 화면에 들어와야 하는 것: 참여자 줄의 가장 바깥 자리 (MEETING_OUTER_SEAT). halfWidth는 가운데에서 그 자리의 팔 끝까지이고,
+ * 가로로 화면에 들어와야 하는 것: 참여자 가운데 화면 양 끝에 오는 자리 (MEETING_OUTER_SEAT). halfWidth는 가운데에서 그 자리의 팔 끝까지이고,
  * nearerBy는 그 자리가 바라보는 점보다 카메라에 가까운 거리다 (m). 가까운 것일수록 화면에서 넓게 보여서, 이 자리가 들어오면
  * 그 뒤의 연설대는 다 들어온다.
  */
