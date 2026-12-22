@@ -105,7 +105,8 @@ export function setReportIsland(next: number | null): void {
 
 /**
  * 들어가 있는 섬에서 마지막으로 알린 내 위치 (땅 위 x·z). 섬에 들어가기 전이거나, 들어간 뒤 아직 프레임이 없었으면 null.
- * 좌표를 보내지 못하는 동안(연결이 끊김)에도 매 프레임 바뀐다. 가까운 사람의 음성·화상을 고르는 데 쓴다 (useIslandVoice).
+ * 좌표를 보내지 못하는 동안(연결이 끊김)에도 매 프레임 바뀐다. 가까운 사람의 음성·화상을 고르는 데(useIslandVoice)와
+ * 내가 회의 탁자 곁에 있는지 재는 데(meeting.ts의 useMeeting) 쓴다.
  */
 export function getMyPosition(): { x: number; z: number } | null {
   return myPosition
