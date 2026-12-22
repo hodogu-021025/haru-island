@@ -7,6 +7,7 @@ import { AdminInquiries } from './AdminInquiries'
 import { AdminMembers } from './AdminMembers'
 import { AdminNotices } from './AdminNotices'
 import { AdminPayments } from './AdminPayments'
+import { AdminSessions } from './AdminSessions'
 
 /**
  * 관리자 메뉴 목록 (specs/admin.md의 기능과 우선순위).
@@ -49,6 +50,14 @@ export const adminSections: AdminSection[] = [
     owner: 'DOHYEON0330',
     priority: 1,
     element: <AdminActions />,
+  },
+  {
+    key: 'sessions',
+    label: '접속 세션',
+    group: '운영',
+    owner: 'kpj9218',
+    priority: 3,
+    element: <AdminSessions />,
   },
   {
     key: 'reports',

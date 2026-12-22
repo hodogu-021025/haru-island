@@ -172,3 +172,29 @@ export async function unsuspendAdminMember(id: number): Promise<AdminMemberDetai
   const { data } = await apiClient.delete<AdminMemberDetail>(`/admin/members/${id}/suspension`)
   return data
 }
+
+/** 현재 접속자 한 사람 (specs/admin.md "현재 접속자"). */
+export type AdminSession = {
+  userId: number
+  /** 탈퇴한 회원은 "탈퇴한 사용자" */
+  nickname: string | null
+  /** 섬에 들어가기 전이면 null */
+  islandId: number | null
+  /** 섬에 들어가기 전이거나 섬이 지워졌으면 null */
+  islandName: string | null
+  /** false면 연결이 끊겼지만 섬에 남아 있거나(5초 퇴장 대기) 정리 전인 연결 */
+  connected: boolean
+  /** UTC ISO 시각. connected가 false면 null */
+  connectedAt: string | null
+}
+
+/** 현재 접속자 목록. 최근 연결한 사람부터, 연결이 끊긴 사람은 맨 뒤. 쪽을 나누지 않는다. */
+export async function fetchAdminSessions(): Promise<AdminSession[]> {
+  const { data } = await apiClient.get<{ items: AdminSession[] }>('/admin/sessions')
+  return data.items
+}
+
+/** 강제 접속 종료 (close 4008). 그사이 스스로 나갔으면 404. */
+export async function disconnectAdminSession(userId: number): Promise<void> {
+  await apiClient.delete(`/admin/sessions/${userId}`)
+}
