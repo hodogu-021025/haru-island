@@ -7,23 +7,30 @@
 }
 
 .controls button {
-  min-height: 36px;
-  padding: 0 14px;
+  position: relative;
+  min-height: 28px;
+  padding: 0 10px;
   border: 1px solid #bcccdc;
-  border-radius: 18px;
+  border-radius: 6px;
   background: white;
   color: inherit;
   font: inherit;
   cursor: pointer;
 }
 
+/* 낮은 칸에 맞춰 작게 보여도 손가락으로 누르기 쉽게 누르는 자리는 44px로 넓힌다. */
+.controls button::after {
+  position: absolute;
+  inset: -9px;
+  content: '';
+}
+
 .controls .retry {
   display: grid;
   flex: none;
   place-items: center;
-  width: 36px;
+  width: 28px;
   padding: 0;
-  border-radius: 50%;
 }
 
 .controls .retry:hover {

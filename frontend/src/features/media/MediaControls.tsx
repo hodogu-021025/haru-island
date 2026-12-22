@@ -51,7 +51,7 @@ export function MediaControls() {
 /** 시계 방향으로 도는 화살표 */
 function RetryIcon() {
   return (
-    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
       <path
         d="M16.8 17.7A7.5 7.5 0 1 1 18.7 8.6"
         fill="none"

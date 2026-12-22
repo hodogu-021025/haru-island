@@ -349,8 +349,8 @@
   flex-direction: column;
   gap: 8px;
   max-width: min(520px, 100%);
-  padding: 8px;
-  border-radius: 12px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 8px;
   background: rgb(255 255 255 / 80%);
   font-size: 14px;
 }
@@ -363,6 +363,11 @@
   margin-bottom: -8px;
   padding: 0;
   background: none;
+}
+
+/* 가까운 사람 영상이 함께 있으면 사방을 같은 여백으로 둔다. */
+.media:has(li) {
+  padding: 8px;
 }
 
 .videos {
