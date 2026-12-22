@@ -349,6 +349,7 @@
 }
 /*
  * 회의 대기 화면 (MeetingLobby). 뒤의 섬 화면을 덮어 누를 수 없게 하고, 가운데에 섬 멤버의 얼굴 칸을 한 줄로 보여 준다.
+ * 로그인 화면(features/auth/AuthPage.module.css)과 같은 모양이다: 뒤의 섬을 흐리게 비추고 흰 막을 얹으며, 카드는 80%만 불투명하다.
  * 창(z-index 100)과 같은 층이다: 대기 화면이 떠 있는 동안에는 다른 창을 열 수 없다.
  */
 .lobbyBackdrop {
@@ -359,7 +360,8 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgb(15 23 42 / 45%);
+  background: rgb(255 255 255 / 30%);
+  backdrop-filter: blur(8px);
 }
 .lobby {
   display: flex;
@@ -370,9 +372,10 @@
   max-height: 100%;
   padding: 24px 28px;
   overflow: auto;
+  border: 1px solid rgb(255 255 255 / 60%);
   border-radius: 16px;
-  background: #fffdf9;
-  box-shadow: 0 12px 40px rgb(15 23 42 / 30%);
+  background: rgb(255 255 255 / 80%);
+  box-shadow: 0 12px 32px rgb(31 41 51 / 18%);
   color: #1f2933;
 }
 .lobbyTitle {
