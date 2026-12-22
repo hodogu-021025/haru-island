@@ -15,13 +15,13 @@ import { CameraButton, MediaControls, MicButton, VideoGrid } from '@/features/me
 import {
   MemberShop,
   ShopDialog,
-  useDrawnModels,
   type AvatarControl,
   type DrawType,
   type IslandThemeControl,
 } from '@/features/shop'
 import { useStompStatus } from '@/shared/ws'
-import { AvatarPicker, type PickerTab } from './AvatarPicker'
+import type { PickerTab } from './AvatarPicker'
+import { MemberAvatarPicker } from './MemberAvatarPicker'
 import { RailItem } from './RailItem'
 import {
   AdminIcon,
@@ -296,15 +296,8 @@ export function WorldPage() {
   }, [])
 
   const look = server.look ?? { character, pet }
-  // 내 정보를 받는 동안 고른 것. 받은 뒤 서버에 저장한다: 그냥 두면 받자마자 서버 값으로 되돌아가 고른 것이 사라진다.
-  const pendingRef = useRef<LookChange | null>(null)
-  // 서버 값이 있으면 서버에 저장하고, 다음에 받는 동안 보일 값도 같게 이 브라우저에 기억한다.
-  const change: typeof changeLocal = (next) => {
-    changeLocal(next)
-    if (server.look) server.change(next)
-    else if (server.loading) pendingRef.current = { ...pendingRef.current, ...next }
-  }
-  const drawnModels = useDrawnModels(me?.id ?? null)
+  // 저장된 값만 이 브라우저에 기억해, 다음에 내 정보를 받는 동안 보인다 (갖지 않은 것이면 서버가 거절한다).
+  const change = (next: LookChange) => server.change(next, changeLocal)
   // 상점의 뽑기에 넘긴다. 로그인한 내 정보가 있을 때만 상점이 열리므로 서버에 저장하기를 기다린다.
   const avatarControl: AvatarControl = {
     imageUrl: modelImageUrl,
@@ -312,18 +305,9 @@ export function WorldPage() {
     use: async (modelName) => {
       const next = lookChangeFor(modelName)
       if (!next) throw new Error('이 화면에 없는 모델')
-      await server.changeAndWait(next)
-      changeLocal(next)
+      changeLocal(await server.changeAndWait(next))
     },
   }
-  const serverReady = server.look !== null
-  const saveServerLook = server.change
-  useEffect(() => {
-    if (!serverReady || !pendingRef.current) return
-    saveServerLook(pendingRef.current)
-    pendingRef.current = null
-  }, [serverReady, saveServerLook])
-
   const logout = async () => {
     if (leaving) return
     setLeaving(true)
@@ -375,7 +359,12 @@ export function WorldPage() {
       */}
       <div className={styles.rail} inert={windowOpen}>
         <IslandMenu blocked={windowOpen}>
-          <IslandMenuItem label="캐릭터" icon={<CharacterIcon />} onClick={openLook} />
+          <IslandMenuItem
+            label="캐릭터"
+            icon={<CharacterIcon />}
+            onClick={openLook}
+            disabled={!me}
+          />
           <IslandMenuItem
             label="섬 관리"
             icon={<IslandIcon />}
@@ -573,12 +562,12 @@ export function WorldPage() {
       {!joystickUsed && !nearSensor && !windowOpen && !meeting.on && (
         <p className={styles.touchHint}>화면을 끌어서 움직여요</p>
       )}
-      {openWindow?.kind === 'look' && (
-        <AvatarPicker
+      {openWindow?.kind === 'look' && me && (
+        <MemberAvatarPicker
+          userId={me.id}
           look={look}
           onChange={change}
           onClose={closeLook}
-          drawn={drawnModels}
           onDraw={openDraw}
         />
       )}

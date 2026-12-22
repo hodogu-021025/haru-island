@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { HaruLoader } from '@/shared/ui'
 import { characterFaceUrl, CHARACTERS, FREE_CHARACTERS, PETS, petPreviewUrl } from './assets'
 import { CHARACTER_LABELS, PET_LABELS } from './avatar/lookLabels'
 import type { AvatarLook, LookChange } from './avatar/lookStore'
@@ -19,7 +20,8 @@ const PANEL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
  * - 뽑지 않은 것은 자물쇠와 함께 흐리게, 목록 뒤쪽에 보인다. 누르면 상점의 뽑기로 간다 (specs/shop.md "캐릭터·펫 뽑기").
  *
  * @param look 지금 캐릭터와 펫
- * @param drawn 뽑아 가진 모델 이름. null이면 아직 모르는 것이라 잠그지 않는다 (서버가 다시 확인한다)
+ * @param drawn 뽑아 가진 모델 이름. null이면 모르는 것이라 잠그지 않는다 (서버가 다시 확인한다)
+ * @param loading 뽑아 가진 것을 받는 중. 자물쇠가 나중에 나타나 순서가 바뀌지 않게, 받을 때까지 목록을 그리지 않는다
  * @param onDraw 잠긴 것을 눌렀을 때. 보고 있던 탭을 받는다
  * @param onChange 고를 때마다 바꾼 쪽만 받는다 (로그인했으면 서버에, 아니면 이 브라우저에 저장)
  * @param status 목록 위에 보여 줄 한 줄 (저장 중, 저장 실패 등)
@@ -30,6 +32,7 @@ export function AvatarPicker({
   onClose,
   status,
   drawn = null,
+  loading = false,
   onDraw,
 }: {
   look: AvatarLook
@@ -37,6 +40,7 @@ export function AvatarPicker({
   onClose: () => void
   status?: { text: string; error: boolean } | null
   drawn?: ReadonlySet<string> | null
+  loading?: boolean
   onDraw?: (tab: PickerTab) => void
 }) {
   const [tab, setTab] = useState<PickerTab>('character')
@@ -45,7 +49,7 @@ export function AvatarPicker({
 
   useEffect(() => {
     gridRef.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus()
-  }, [])
+  }, [loading])
 
   // 창 안의 빈 곳을 누르면 포커스가 창을 벗어나므로 Esc는 문서에서 받는다.
   useEffect(() => {
@@ -113,9 +117,11 @@ export function AvatarPicker({
         </p>
       )}
 
+      {loading && <HaruLoader label="가진 캐릭터와 펫을 확인하는 중" />}
+
       {/* 탭을 바꾸면 목록을 새로 그려 맨 위부터 보이게 한다 (key). */}
       <div key={tab} ref={gridRef} className={styles.grid}>
-        {tab === 'character' ? (
+        {loading ? null : tab === 'character' ? (
           unlockedFirst(CHARACTERS).map((name) => (
             <Option
               key={name}

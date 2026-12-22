@@ -21,13 +21,14 @@ export function useServerLook(enabled: boolean) {
     character: next.character ?? current.character,
     pet: next.pet !== undefined ? next.pet : current.pet,
   })
-  const change = (next: LookChange) => {
-    if (saved) update.mutate(merge(saved, next))
+  const change = (next: LookChange, onSaved: (look: AvatarLook) => void) => {
+    if (!saved) return
+    update.mutate(merge(saved, next), { onSuccess: (avatar) => onSaved(toAvatarLook(avatar)) })
   }
-  /** change와 같고, 저장이 끝나기를 기다린다. 실패하면 서버 오류를 그대로 던진다 (상점의 [바로 사용하기]). */
-  const changeAndWait = async (next: LookChange) => {
+  /** change와 같고, 저장된 모습을 돌려준다. 실패하면 서버 오류를 그대로 던진다 (상점의 [바로 사용하기]). */
+  const changeAndWait = async (next: LookChange): Promise<AvatarLook> => {
     if (!saved) throw new Error('내 정보를 아직 받지 못함')
-    await update.mutateAsync(merge(saved, next))
+    return toAvatarLook(await update.mutateAsync(merge(saved, next)))
   }
 
   const look: AvatarLook | null = saved ? toAvatarLook(saved) : null

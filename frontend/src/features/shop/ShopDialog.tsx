@@ -1,6 +1,7 @@
 import { useIsMutating } from '@tanstack/react-query'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { shopKeys } from './queries'
 import styles from './MemberShop.module.css'
 
 /**
@@ -8,8 +9,8 @@ import styles from './MemberShop.module.css'
  */
 export function ShopDialog({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  // 상점의 요청 키(['member-shop', 회원, 'purchase'·'draw'])의 앞부분. 이 키로 거는 요청은 구매와 뽑기뿐이다.
-  const purchasing = useIsMutating({ mutationKey: ['member-shop'] }) > 0
+  // 상점의 키로 거는 요청은 조개를 쓰는 구매와 뽑기뿐이다 (shopKeys.purchase·draw).
+  const spending = useIsMutating({ mutationKey: shopKeys.root }) > 0
 
   useEffect(() => {
     const element = dialog.current
@@ -29,11 +30,11 @@ export function ShopDialog({ onClose, children }: { onClose: () => void; childre
         // 구매 중에 Esc를 연달아 누르면 Chromium은 두 번째 닫기(cancel)를 막지 못한다. 키에서 막아 닫기 요청이 생기지 않게 한다.
         event.preventDefault()
         event.stopPropagation()
-        if (!purchasing && !event.repeat) onClose()
+        if (!spending && !event.repeat) onClose()
       }}
       onCancel={(event) => {
         event.preventDefault()
-        if (!purchasing) onClose()
+        if (!spending) onClose()
       }}
       // 그래도 브라우저가 창을 닫았으면 화면 상태도 닫는다. 창만 닫히면 섬의 버튼과 이동이 잠긴 채 남는다.
       onClose={(event) => {

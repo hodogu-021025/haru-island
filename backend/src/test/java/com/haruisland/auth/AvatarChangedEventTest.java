@@ -7,15 +7,19 @@ import com.haruisland.auth.dto.AvatarRequest;
 import com.haruisland.auth.repository.UserRepository;
 import com.haruisland.auth.service.MeService;
 import com.haruisland.support.IntegrationTest;
+import com.haruisland.support.TestUsers;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -31,6 +35,8 @@ class AvatarChangedEventTest {
 
     private static final AtomicInteger SEQ = new AtomicInteger();
 
+    private final List<Long> userIds = new ArrayList<>();
+
     @Autowired
     MeService meService;
 
@@ -45,6 +51,14 @@ class AvatarChangedEventTest {
 
     @Autowired
     Recorder recorder;
+
+    @Autowired
+    StringRedisTemplate redisTemplate;
+
+    @AfterEach
+    void deleteUsers() {
+        TestUsers.delete(jdbcTemplate, redisTemplate, userIds);
+    }
 
     @BeforeEach
     void clear() {
@@ -90,22 +104,16 @@ class AvatarChangedEventTest {
         assertThat(meService.findAvatar(userId)).isEqualTo(new AvatarLook("character-male-a", null));
     }
 
-    /** 상점에서 뽑아 가진 것과 같게 만든다. */
     private void own(long userId, String... modelNames) {
-        for (String modelName : modelNames) {
-            int added = jdbcTemplate.update(
-                    "INSERT INTO user_items (user_id, item_id, created_at, updated_at)"
-                            + " SELECT ?, id, now(), now() FROM items WHERE asset_key = ?",
-                    userId,
-                    modelName);
-            assertThat(added).isOne();
-        }
+        TestUsers.ownAvatarItems(jdbcTemplate, userId, modelNames);
     }
 
     private long newUser() {
-        return userRepository
+        long userId = userRepository
                 .saveAndFlush(User.signUpWithGoogle("바뀜" + SEQ.incrementAndGet()))
                 .getId();
+        userIds.add(userId);
+        return userId;
     }
 
     @TestConfiguration

@@ -3,8 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getApiError } from '@/shared/api'
 import { HaruLoader } from '@/shared/ui'
 import type { DrawList, DrawResult, DrawType, ShopApi, Wallet } from './shopApi'
-import { focusOnMount } from './shared'
-import { drawsKey } from './useDrawnModels'
+import { shopKeys } from './queries'
+import { focusOnMount, number } from './shared'
 import shopStyles from './MemberShop.module.css'
 import styles from './DrawPanel.module.css'
 
@@ -21,8 +21,9 @@ export type AvatarControl = {
   use: (modelName: string) => Promise<void>
 }
 
-const number = new Intl.NumberFormat('ko-KR')
 const percent = new Intl.NumberFormat('ko-KR', { style: 'percent', maximumFractionDigits: 1 })
+
+type Drawn = Pick<DrawResult, 'itemId' | 'name' | 'assetKey'>
 
 const KINDS = {
   CHARACTER: {
@@ -42,6 +43,8 @@ export function DrawPanel({
   wallet,
   busy,
   avatar,
+  confirming,
+  onConfirmingChange: setConfirming,
   onCharge,
 }: {
   type: DrawType
@@ -52,25 +55,28 @@ export function DrawPanel({
   /** 상점에서 다른 요청을 처리하는 중 */
   busy: boolean
   avatar?: AvatarControl
+  /** 뽑을지 묻는 중. 충전하고 돌아와도 이어서 뽑게 상점이 들고 있다 */
+  confirming: boolean
+  onConfirmingChange: (confirming: boolean) => void
   onCharge: () => void
 }) {
   const client = useQueryClient()
   const kind = KINDS[type]
-  const draws = useQuery({ queryKey: drawsKey(userId), queryFn: api.draws })
-  const [confirming, setConfirming] = useState(false)
-  const [result, setResult] = useState<DrawResult | null>(null)
+  const draws = useQuery({ queryKey: shopKeys.draws(userId), queryFn: api.draws })
+  const [result, setResult] = useState<Drawn | null>(null)
   const submitting = useRef(false)
   const panel = useRef<HTMLElement>(null)
   const draw = useMutation({
-    mutationKey: ['member-shop', userId, 'draw'],
+    mutationKey: shopKeys.draw(userId),
     mutationFn: (price: number) => api.draw(type, price),
+    onMutate: () => ownedItems(client.getQueryData<DrawList>(shopKeys.draws(userId)), type),
     onSuccess: (drawn) => {
       client.setQueryData<Wallet>(
-        ['member-shop', userId, 'wallet'],
+        shopKeys.wallet(userId),
         (previous) => previous && { ...previous, balance: drawn.balance },
       )
       client.setQueryData<DrawList>(
-        drawsKey(userId),
+        shopKeys.draws(userId),
         (previous) =>
           previous && {
             ...previous,
@@ -81,9 +87,29 @@ export function DrawPanel({
       )
       setResult(drawn)
       setConfirming(false)
+      // 잔액과 나온 것은 위에서 바로 고쳤으므로, 다시 받기(내역·보유 목록)를 기다리지 않고 버튼을 푼다.
+      for (const queryKey of [
+        shopKeys.wallet(userId),
+        shopKeys.draws(userId),
+        shopKeys.owned(userId),
+      ])
+        void client.invalidateQueries({ queryKey })
     },
-    onSettled: async () => {
-      await client.invalidateQueries({ queryKey: ['member-shop', userId] })
+    onError: async (error, _price, before) => {
+      const lost = getApiError(error) === undefined
+      // 응답이 끊겼으면 이미 뽑혔을 수도 있다. 그대로 다시 누르면 한 번 더 뽑히므로 처음부터 다시 묻게 한다.
+      if (lost) setConfirming(false)
+      // 잔액과 목록을 다시 받을 때까지 버튼을 풀지 않는다.
+      await client.invalidateQueries({ queryKey: shopKeys.all(userId) })
+      if (!lost || !before) return
+      const beforeIds = new Set(before.map((item) => item.itemId))
+      const added = ownedItems(client.getQueryData<DrawList>(shopKeys.draws(userId)), type).filter(
+        (item) => !beforeIds.has(item.itemId),
+      )
+      // 그사이 새로 생긴 것이 하나면 그것이 끊긴 뽑기의 결과다.
+      if (added.length === 1 && added[0]) setResult(added[0])
+    },
+    onSettled: () => {
       submitting.current = false
     },
   })
@@ -95,7 +121,8 @@ export function DrawPanel({
   })
 
   if (draws.isPending) return <HaruLoader label="뽑기 목록을 불러오는 중" />
-  if (draws.isError)
+  // 받아 둔 목록이 있으면 다시 받기에 실패해도 그대로 보인다: 뽑은 직후라면 결과가 오류 문구로 바뀌어 버린다.
+  if (!draws.data)
     return (
       <p role="alert">
         뽑기 목록을 불러오지 못했어요.{' '}
@@ -119,11 +146,12 @@ export function DrawPanel({
     setResult(null)
     setConfirming(true)
   }
+  // 누른 버튼이 잠기거나 사라지면 초점이 페이지 맨 앞으로 빠지므로 이 칸에 둔다.
+  const keepFocus = () => panel.current?.focus()
   const submit = () => {
     if (submitting.current || !wallet || shortage > 0) return
     submitting.current = true
-    // 누른 버튼이 잠기면 초점이 페이지 맨 앞으로 빠지므로, 결과가 뜰 때까지 이 칸에 둔다.
-    panel.current?.focus()
+    keepFocus()
     draw.mutate(price)
   }
 
@@ -152,7 +180,10 @@ export function DrawPanel({
                   type="button"
                   className={shopStyles.primary}
                   disabled={busy || use.isPending}
-                  onClick={() => use.mutate(result.assetKey)}
+                  onClick={() => {
+                    keepFocus()
+                    use.mutate(result.assetKey)
+                  }}
                 >
                   {use.isPending ? (
                     <HaruLoader size="inline" tone="onColor" label="바꾸는 중" />
@@ -195,7 +226,14 @@ export function DrawPanel({
               <div className={shopStyles.actions}>
                 {confirming ? (
                   <>
-                    <button type="button" disabled={busy} onClick={() => setConfirming(false)}>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        keepFocus()
+                        setConfirming(false)
+                      }}
+                    >
                       취소
                     </button>
                     {shortage > 0 ? (
@@ -259,6 +297,10 @@ export function DrawPanel({
   )
 }
 
+function ownedItems(list: DrawList | undefined, type: DrawType) {
+  return list?.items.filter((item) => item.type === type && item.owned) ?? []
+}
+
 /** 캐릭터·펫 그림. 이름을 옆에 글자로 쓰므로 대체 글은 비운다. 그림이 없으면 물음표. */
 function ModelImage({
   src,
@@ -270,7 +312,7 @@ function ModelImage({
   className: string | undefined
 }) {
   return src ? (
-    <img className={className} src={src} alt="" width={size} height={size} />
+    <img className={className} src={src} alt="" width={size} height={size} loading="lazy" />
   ) : (
     <span className={className} data-empty aria-hidden="true">
       ?

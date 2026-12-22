@@ -3,6 +3,10 @@ import { apiClient } from '@/shared/api'
 /** 뽑아서만 얻는 것. 한 번에 한 종류에서만 뽑는다. */
 export type DrawType = 'CHARACTER' | 'PET'
 
+export function isDrawType(type: string): type is DrawType {
+  return type === 'CHARACTER' || type === 'PET'
+}
+
 /** 뽑기에서 나오는 캐릭터·펫. assetKey는 3D 모델 이름 (예: character-robot). */
 export type DrawItem = {
   itemId: number

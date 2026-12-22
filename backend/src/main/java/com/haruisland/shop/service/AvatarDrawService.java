@@ -17,6 +17,7 @@ import com.haruisland.shop.repository.ItemRepository;
 import com.haruisland.shop.repository.UserItemRepository;
 import com.haruisland.shop.repository.WalletRepository;
 import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +32,9 @@ public class AvatarDrawService {
     /** 한 번 뽑는 값 (조개). 캐릭터와 펫이 같다. */
     public static final long PRICE = 30;
 
+    private static final List<ItemType> DRAWABLE_TYPES =
+            Arrays.stream(DrawType.values()).map(DrawType::getItemType).toList();
+
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final ItemRepository itemRepository;
@@ -44,7 +48,7 @@ public class AvatarDrawService {
         Set<Long> ownedItemIds = userItemRepository.findItemIdsByUserId(userId);
         return new DrawListResponse(
                 PRICE,
-                itemRepository.findByTypeInOrderByIdAsc(List.of(ItemType.CHARACTER, ItemType.PET)).stream()
+                itemRepository.findByTypeInOrderByIdAsc(DRAWABLE_TYPES).stream()
                         .map(item -> DrawItem.of(item, ownedItemIds.contains(item.getId())))
                         .toList());
     }

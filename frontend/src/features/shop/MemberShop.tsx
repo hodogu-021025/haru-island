@@ -4,15 +4,22 @@ import { getApiError } from '@/shared/api'
 import { HaruLoader } from '@/shared/ui'
 import nightImage from './assets/night.jpg'
 import sunsetImage from './assets/sunset.jpg'
-import { shopApi, type DrawType, type ShopApi, type ShopItem, type Wallet } from './shopApi'
+import {
+  isDrawType,
+  shopApi,
+  type DrawType,
+  type ShopApi,
+  type ShopItem,
+  type Wallet,
+} from './shopApi'
 import styles from './MemberShop.module.css'
 import { ChargePackages } from './ChargePackages'
 import { DrawPanel, type AvatarControl } from './DrawPanel'
 import { MemberPaymentHistory } from './MemberPaymentHistory'
 import { OwnedItems, type IslandThemeControl } from './OwnedItems'
-import { dateFormat, focusOnMount } from './shared'
+import { shopKeys } from './queries'
+import { dateFormat, focusOnMount, number } from './shared'
 
-const number = new Intl.NumberFormat('ko-KR')
 const themePreviews = new Map([
   ['sunset', { image: sunsetImage, description: '주황빛 하늘과 노을이 비치는 바다' }],
   ['night', { image: nightImage, description: '남색 하늘과 달빛이 비치는 바다' }],
@@ -72,10 +79,8 @@ export function ShopPanel({
   initialDraw?: DrawType
 }) {
   const client = useQueryClient()
-  const key = ['member-shop', userId] as const
-  const purchaseKey = [...key, 'purchase'] as const
   // 구매와 뽑기는 둘 다 조개를 쓰므로 하나를 처리하는 동안 다른 하나도 막는다.
-  const purchasePending = useIsMutating({ mutationKey: key }) > 0
+  const spending = useIsMutating({ mutationKey: shopKeys.all(userId) }) > 0
   const [charging, setCharging] = useState(false)
   const restoreBalanceFocus = useRef(false)
   const balanceCard = useRef<HTMLButtonElement>(null)
@@ -85,13 +90,14 @@ export function ShopPanel({
       balanceCard.current?.focus()
     }
   }, [charging])
-  const wallet = useQuery({ queryKey: [...key, 'wallet'], queryFn: api.wallet })
-  const items = useQuery({ queryKey: [...key, 'items'], queryFn: api.items })
-  const owned = useQuery({ queryKey: [...key, 'owned'], queryFn: api.owned })
+  const wallet = useQuery({ queryKey: shopKeys.wallet(userId), queryFn: api.wallet })
+  const items = useQuery({ queryKey: shopKeys.items(userId), queryFn: api.items })
+  const owned = useQuery({ queryKey: shopKeys.owned(userId), queryFn: api.owned })
   const [tab, setTab] = useState<'items' | DrawType | 'owned' | 'history' | 'payments'>(
     initialDraw ?? 'items',
   )
   const [selected, setSelected] = useState<ShopItem>()
+  const [drawConfirming, setDrawConfirming] = useState(false)
   const [purchasedName, setPurchasedName] = useState('')
   const submitting = useRef(false)
   const confirmationPanel = useRef<HTMLElement>(null)
@@ -102,21 +108,21 @@ export function ShopPanel({
   const shop = useRef<HTMLElement>(null)
   const itemsTab = useRef<HTMLButtonElement>(null)
   const purchase = useMutation({
-    mutationKey: purchaseKey,
+    mutationKey: shopKeys.purchase(userId),
     mutationFn: (item: ShopItem) => api.purchase(item.id, item.price),
     onSuccess: (result, item) => {
       client.setQueryData<Wallet>(
-        [...key, 'wallet'],
+        shopKeys.wallet(userId),
         (previous) => previous && { ...previous, balance: result.balance },
       )
-      client.setQueryData<ShopItem[]>([...key, 'items'], (previous) =>
+      client.setQueryData<ShopItem[]>(shopKeys.items(userId), (previous) =>
         previous?.map((row) => (row.id === result.itemId ? { ...row, owned: true } : row)),
       )
       setPurchasedName(item.name)
       setSelected(undefined)
     },
     onSettled: async () => {
-      await client.invalidateQueries({ queryKey: key })
+      await client.invalidateQueries({ queryKey: shopKeys.all(userId) })
       submitting.current = false
     },
   })
@@ -124,6 +130,7 @@ export function ShopPanel({
     setTab(next)
     setPurchasedName('')
     setSelected(undefined)
+    setDrawConfirming(false)
     purchase.reset()
   }
   const currentItem = items.data?.find((item) => item.id === selected?.id)
@@ -158,7 +165,7 @@ export function ShopPanel({
       {shortage > 0 && (
         <div className={styles.actions}>
           <p>조개가 {number.format(shortage)}개 더 필요해요.</p>
-          <button type="button" disabled={purchasePending} onClick={() => setCharging(true)}>
+          <button type="button" disabled={spending} onClick={() => setCharging(true)}>
             충전하기
           </button>
         </div>
@@ -172,7 +179,7 @@ export function ShopPanel({
       <div className={styles.actions}>
         <button
           type="button"
-          disabled={purchasePending}
+          disabled={spending}
           onClick={() => {
             setSelected(undefined)
             const target =
@@ -188,7 +195,7 @@ export function ShopPanel({
           <button
             type="button"
             className={styles.primary}
-            disabled={!canPurchase || purchasePending}
+            disabled={!canPurchase || spending}
             onClick={() => {
               if (!canPurchase || submitting.current) return
               confirmationPanel.current?.focus()
@@ -196,11 +203,7 @@ export function ShopPanel({
               purchase.mutate(currentItem)
             }}
           >
-            {purchasePending ? (
-              <HaruLoader size="inline" tone="onColor" label="구매 중" />
-            ) : (
-              '구매 확정'
-            )}
+            {spending ? <HaruLoader size="inline" tone="onColor" label="구매 중" /> : '구매 확정'}
           </button>
         )}
       </div>
@@ -226,7 +229,7 @@ export function ShopPanel({
               className={styles.backButton}
               aria-label={charging ? '상점으로 돌아가기' : '섬으로 돌아가기'}
               title={charging ? '상점으로 돌아가기' : '섬으로 돌아가기'}
-              disabled={purchasePending}
+              disabled={spending}
               onClick={() => {
                 if (charging) {
                   setCharging(false)
@@ -259,7 +262,7 @@ export function ShopPanel({
             ref={balanceCard}
             type="button"
             className={styles.balanceCard}
-            disabled={purchasePending}
+            disabled={spending}
             onClick={() => {
               restoreBalanceFocus.current = true
               setCharging(true)
@@ -290,7 +293,7 @@ export function ShopPanel({
               ref={itemsTab}
               type="button"
               aria-pressed={tab === 'items'}
-              disabled={purchasePending}
+              disabled={spending}
               onClick={() => changeTab('items')}
             >
               아이템
@@ -298,7 +301,7 @@ export function ShopPanel({
             <button
               type="button"
               aria-pressed={tab === 'CHARACTER'}
-              disabled={purchasePending}
+              disabled={spending}
               onClick={() => changeTab('CHARACTER')}
             >
               캐릭터
@@ -306,7 +309,7 @@ export function ShopPanel({
             <button
               type="button"
               aria-pressed={tab === 'PET'}
-              disabled={purchasePending}
+              disabled={spending}
               onClick={() => changeTab('PET')}
             >
               펫
@@ -314,7 +317,7 @@ export function ShopPanel({
             <button
               type="button"
               aria-pressed={tab === 'owned'}
-              disabled={purchasePending}
+              disabled={spending}
               onClick={() => changeTab('owned')}
             >
               보유 아이템
@@ -322,7 +325,7 @@ export function ShopPanel({
             <button
               type="button"
               aria-pressed={tab === 'history'}
-              disabled={purchasePending}
+              disabled={spending}
               onClick={() => changeTab('history')}
             >
               재화 내역
@@ -330,7 +333,7 @@ export function ShopPanel({
             <button
               type="button"
               aria-pressed={tab === 'payments'}
-              disabled={purchasePending}
+              disabled={spending}
               onClick={() => changeTab('payments')}
             >
               결제 내역
@@ -378,7 +381,7 @@ export function ShopPanel({
                             type="button"
                             className={styles.purchaseButton}
                             aria-label={`${item.name} 구매하기 · 조개 ${number.format(item.price)}개`}
-                            disabled={purchasePending}
+                            disabled={spending}
                             data-purchase-item={item.id}
                             onClick={() => {
                               setPurchasedName('')
@@ -401,15 +404,17 @@ export function ShopPanel({
               {!currentItem && confirmation}
             </section>
           )}
-          {(tab === 'CHARACTER' || tab === 'PET') && (
+          {isDrawType(tab) && (
             <DrawPanel
               key={tab}
               type={tab}
               userId={userId}
               api={api}
               wallet={wallet.data}
-              busy={purchasePending}
+              busy={spending}
               avatar={avatar}
+              confirming={drawConfirming}
+              onConfirmingChange={setDrawConfirming}
               onCharge={() => setCharging(true)}
             />
           )}
@@ -429,7 +434,7 @@ export function ShopPanel({
                 <OwnedItems
                   items={owned.data}
                   islandTheme={islandTheme}
-                  disabled={purchasePending}
+                  disabled={spending}
                   onFailure={() => void owned.refetch()}
                 />
               )}
