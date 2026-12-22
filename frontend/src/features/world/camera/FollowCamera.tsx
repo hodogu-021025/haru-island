@@ -1,7 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { Matrix4, Quaternion, Vector3, type Camera, type Object3D } from 'three'
-import { useMeetingStore } from '../meetingStore'
+import { peopleArea, useMeetingStore } from '../meetingStore'
 import { damp, frameDelta } from '../movement'
 import { MEETING_OUTER_SEAT, PODIUM } from '../terrain/islandLayout'
 import { CAMERA_OFFSET } from './cameraOffset'
@@ -21,13 +21,13 @@ const VIEW_SMOOTHING = 3.5
 /** 카메라가 바라보는 점이 연설대에서 정면(남쪽)으로 떨어진 거리 (m). 연설대와 카메라 쪽 참여자 줄 사이다. */
 const LOOK_FORWARD = 1.2
 /**
- * 카메라가 바라보는 점. 조금 높은 곳을 봐서, 위로는 발표자 머리 위의 영상까지, 아래로는 카메라 쪽 참여자의 몸(영상을 띄우는 자리)까지
+ * 카메라가 바라보는 점. 조금 높은 곳을 봐서, 위로는 발표자 머리 위의 영상까지, 아래로는 카메라 쪽 참여자의 몸까지
  * 화면에 들어온다.
  */
 const MEETING_CENTER = new Vector3(PODIUM.x, 1.4, PODIUM.z + LOOK_FORWARD)
 /** 바라보는 점에서 카메라 쪽으로의 방향: 정남쪽으로, 땅에서 약 17° 위. 옆으로는 돌지 않아서 연설대가 정면으로 보인다. */
 const MEETING_DIRECTION = new Vector3(0, 0.3, 1).normalize()
-/** 화면에서 오른쪽이 되는 땅 위의 방향 (동쪽). 사람들을 왼쪽으로 모을 때 바라보는 점을 이쪽으로 민다. */
+/** 화면에서 오른쪽이 되는 땅 위의 방향 (동쪽). 사람들을 옆으로 모을 때 바라보는 점을 이쪽으로 민다 (음수면 반대쪽). */
 const MEETING_RIGHT = new Vector3(1, 0, 0)
 /** 방석 가운데에서 벌린 팔 끝까지 (m). */
 const ARM_REACH = 0.65
@@ -63,23 +63,27 @@ const lookMatrix = new Matrix4()
  * 회의 구도의 카메라 자리와 각도를 모듈의 goalPosition·goalQuaternion에 적는다 (매 프레임 새 객체를 만들지 않으려고 돌려주지 않는다).
  *
  * @param aspect 화면 가로 ÷ 세로
- * @param usableWidth 화면 가로 중 사람들이 쓸 수 있는 왼쪽의 비율 (meetingStore). 오른쪽에 캘린더가 펴져 있으면 1보다 작고,
- *   사람들이 그 안에 다 들어오게 멀어지면서 고개를 오른쪽으로 돌려 그 가운데로 모은다
+ * @param area 화면 가로 중 사람들이 쓸 자리 (meetingStore의 peopleArea). 왼쪽의 참석자 칸과 오른쪽의 캘린더를 뺀 곳이고,
+ *   사람들이 그 안에 다 들어오게 멀어지면서 고개를 옆으로 돌려 그 가운데로 모은다
  */
-function aimAtMeeting(camera: Camera, aspect: number, usableWidth: number) {
+function aimAtMeeting(camera: Camera, aspect: number, area: { left: number; right: number }) {
   const fov = 'fov' in camera && typeof camera.fov === 'number' ? camera.fov : FALLBACK_FOV
   const tanHalf = Math.tan((fov * Math.PI) / 360)
-  // 화면 가로의 반이 보이는 기울기(tan)와, 사람들을 왼쪽으로 모으려고 고개를 오른쪽으로 돌리는 기울기.
+  // 화면 가로의 반이 보이는 기울기(tan)와, 화면 가운데에서 쓸 자리의 왼쪽 끝·오른쪽 끝까지의 기울기.
   const tanHalfWidth = tanHalf * aspect
-  const tanTurn = (1 - usableWidth) * tanHalfWidth
-  // 바깥 자리는 바라보는 점보다 카메라에 가까워서, 그 자리까지의 거리로 가로가 들어오는지 잰다. 고개를 돌리면 왼쪽 끝이
-  // 그만큼 더 밀리므로(돌린 뒤의 기울기 = (halfWidth / 거리 + tanTurn) / (1 − halfWidth / 거리 × tanTurn)) 그것까지 넣는다.
-  const fit =
-    (MEETING_NEAR_ROW.halfWidth * (1 + tanTurn * tanHalfWidth)) / (tanHalfWidth * usableWidth) +
-    MEETING_NEAR_ROW.nearerBy
+  const tanLeft = (1 - 2 * area.left) * tanHalfWidth
+  const tanRight = (2 * area.right - 1) * tanHalfWidth
+  // 쓸 자리의 가운데로 사람들을 모으려고 고개를 돌리는 기울기. 양수면 오른쪽으로 돌려 사람들이 왼쪽으로 간다.
+  const tanTurn = (tanLeft - tanRight) / 2
+  // 바깥 자리는 바라보는 점보다 카메라에 가까워서, 그 자리까지의 거리로 가로가 들어오는지 잰다. 고개를 돌리면 양 끝이 똑같이 밀리지
+  // 않으므로(돌린 뒤의 기울기 = (기울기 ± tanTurn) / (1 ∓ 기울기 × tanTurn)) 왼쪽 끝과 오른쪽 끝을 따로 재서 더 좁은 쪽에 맞춘다.
+  const reach = Math.min(
+    (tanLeft - tanTurn) / (1 + tanTurn * tanLeft),
+    (tanRight + tanTurn) / (1 - tanTurn * tanRight),
+  )
+  const fit = MEETING_NEAR_ROW.halfWidth / reach + MEETING_NEAR_ROW.nearerBy
   const distance = Math.min(Math.max(fit, MEETING_DISTANCE.min), MEETING_DISTANCE.max)
-  // 쓸 수 있는 왼쪽의 가운데는 화면 가운데에서 (1 − usableWidth) / 2만큼 왼쪽이다. 바라보는 점을 그만큼 오른쪽으로 밀면
-  // 사람들이 그 가운데로 온다. 카메라 자리는 옮기지 않고 고개만 돌린다: 카메라가 연설대의 정면에서 벗어나면 앞에 선 참여자가
+  // 바라보는 점을 옆으로 밀어 고개를 돌린다. 카메라 자리는 옮기지 않는다: 카메라가 연설대의 정면에서 벗어나면 앞에 선 참여자가
   // 연설대 앞으로 겹쳐 보인다 (가까운 사람일수록 화면에서 더 많이 밀린다).
   const shift = tanTurn * distance
   goalPosition.copy(MEETING_CENTER).addScaledVector(MEETING_DIRECTION, distance)
@@ -118,11 +122,11 @@ export function FollowCamera({ targetRef }: { targetRef: RefObject<Object3D | nu
     if (!target) return
     const delta = frameDelta(rawDelta)
     const from = camera.position
-    const { view, usableWidth } = useMeetingStore.getState()
+    const { view, tilesEdge, calendarEdge } = useMeetingStore.getState()
     const inMeeting = view !== null
 
     if (inMeeting) {
-      aimAtMeeting(camera, size.width / size.height, usableWidth)
+      aimAtMeeting(camera, size.width / size.height, peopleArea(tilesEdge, calendarEdge))
     } else {
       const to = target.position
       goalPosition.set(to.x + CAMERA_OFFSET.x, to.y + CAMERA_OFFSET.y, to.z + CAMERA_OFFSET.z)

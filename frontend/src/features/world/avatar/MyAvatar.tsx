@@ -18,7 +18,7 @@ import {
 import { type Body, clearOfBodies, pushOutOf } from './bodies'
 import { headTopOf } from './headTop'
 import { AvatarVideo } from './AvatarVideo'
-import { PRESENTER_VIDEO_HEIGHT, useMeetingVideoRole } from './meetingVideo'
+import { presenterVideoHeight, useShowsPresenterVideo } from './presenterVideo'
 import { Nameplate } from './Nameplate'
 import { useMeetingRole } from '../meetingStore'
 import { takePlacement } from './placement'
@@ -105,8 +105,8 @@ export function MyAvatar({
   const bubble = useBubble(myUserId)
   // 내가 채팅을 쓰는 중인지. 서버가 돌려주지 않아서 채팅창이 바로 켜고 끈다. 말풍선이 떠 있으면 말풍선이 먼저다.
   const typing = useTyping(myUserId)
-  // 회의 구도에서 내 카메라 영상을 띄울 때의 역할. 발표자면 머리 위에 떠서 말풍선을 그 위로 올린다.
-  const videoRole = useMeetingVideoRole(myUserId, true)
+  // 회의 구도에서 내 카메라 영상을 머리 위에 띄울지 (발표자이고 카메라를 켰을 때). 띄우면 말풍선을 그 위로 올린다.
+  const showsVideo = useShowsPresenterVideo(myUserId, true)
   const meetingRole = useMeetingRole(myUserId)
 
   // 우선순위 -1: 카메라(0)보다 먼저 움직여서 카메라가 이번 프레임 위치를 따라가게 한다. 같은 우선순위면 먼저 붙은 순서대로 도는데,
@@ -187,12 +187,12 @@ export function MyAvatar({
       {nickname && (
         <Nameplate nickname={nickname} headTop={headTop} audience={meetingRole === 'audience'} />
       )}
-      <AvatarVideo role={videoRole} userId={myUserId} mine headTop={headTop} />
+      <AvatarVideo show={showsVideo} userId={myUserId} mine headTop={headTop} />
       <SpeechBubble
         text={bubble}
         typing={typing}
         headTop={headTop}
-        lift={videoRole === 'presenter' ? PRESENTER_VIDEO_HEIGHT : 0}
+        lift={showsVideo ? presenterVideoHeight() : 0}
       />
     </group>
   )
