@@ -299,7 +299,7 @@
   border: 2px solid #c93f3f;
 }
 
-.menuItem:hover:not(:disabled) .menuDanger {
+.menuItem:hover:not(:disabled, [aria-disabled='true']) .menuDanger {
   background: #fbeaea;
 }
 
@@ -340,7 +340,6 @@
   font-size: 14px;
 }
 
-/* 지금 섬 이름 (섬이 둘일 때). 이름이 길면 줄임표로 줄인다. */
 /*
  * 음성·화상: 안내([다시 연결]·[소리 켜기] 포함)를 섬 위에서도 읽히게 흰 바탕에 올린다. 안내·영상의 모양은 features/media가 정한다.
  * 영상이 여러 개면 옆으로 넘쳐 줄을 바꾸고, 너무 길어지면(좁은 화면에서 4명 이상 등) 이 칸 안에서 스크롤한다.
@@ -375,6 +374,7 @@
   display: none;
 }
 
+/* 지금 섬 이름 (섬이 둘일 때)과 로그아웃하는 중 안내. 길면 줄임표로 줄인다. */
 .islandName {
   max-width: 240px;
   margin: 0;
@@ -1069,7 +1069,7 @@
   display: none;
 }
 
-/* 채팅창이 펴져 있으면(오른쪽 아래) 그 위에서 끝나게 줄인다 (간격 12px). */
+/* 채팅창이 펴져 있으면(오른쪽 아래) 그 위에서 끝나게 줄인다 (간격 12px). 900px 미만에서는 채팅창이 펴져 있는 동안 캘린더를 숨긴다 (MeetingHud). */
 .page[data-chat-open='true'] .meetingCalendar {
   height: min(
     620px,
@@ -1091,13 +1091,6 @@
     left: 16px;
     width: auto;
     height: min(560px, calc(100dvh - 206px - var(--calendar-top)));
-  }
-
-  .page[data-chat-open='true'] .meetingCalendar {
-    height: min(
-      560px,
-      calc(100dvh - var(--chat-bottom) - 12px - var(--calendar-top) - var(--chat-height))
-    );
   }
 }
 
@@ -1223,7 +1216,7 @@
 }
 
 /* 낮은 화면(눕힌 휴대폰)에서는 채팅창이 세로 줄 버튼을 덮으므로, 세로 줄 왼쪽에 놓는다. */
-@media (width >= 660px) and (height < 500px) {
+@media (width >= 460px) and (height < 500px) {
   .chat {
     right: 76px;
   }

@@ -149,7 +149,13 @@ export function WorldPage() {
   const openerRef = useRef<HTMLElement | null>(null)
   const rememberOpener = useCallback(() => {
     const active = document.activeElement
-    openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null
+    if (!(active instanceof HTMLElement) || active === document.body) {
+      openerRef.current = null
+      return
+    }
+    // 메뉴의 항목은 창이 뜨면 메뉴와 함께 숨으므로 [메뉴] 버튼으로 돌려준다 (항목에 초점을 둔 채 [F]로 연 경우).
+    openerRef.current =
+      active.closest('[data-island-menu]')?.querySelector<HTMLElement>('button') ?? active
   }, [])
   // 제목 없이 처음 화면으로 연다: 게시판 앞 [F]
   const showCalendar = useCallback(() => {
@@ -297,6 +303,7 @@ export function WorldPage() {
   }, [serverReady, saveServerLook])
 
   const logout = async () => {
+    if (leaving) return
     setLeaving(true)
     setLogoutError(null)
     try {
@@ -371,13 +378,11 @@ export function WorldPage() {
           />
           <IslandMenuItem label="내 문의" icon={<InquiryIcon />} onClick={openInquiries} />
           <IslandMenuItem
-            // 나가는 동안 보이게 메뉴를 닫지 않는다.
-            data-keep-open
-            label={leaving ? '나가는 중…' : '로그아웃'}
+            label="로그아웃"
             icon={<LogoutIcon />}
             danger
             onClick={() => void logout()}
-            disabled={leaving}
+            aria-disabled={leaving || undefined}
           />
           {me?.role === 'ADMIN' && (
             <Link to="/admin" className={styles.menuItem}>
@@ -434,10 +439,15 @@ export function WorldPage() {
           <WarningBanner />
         </div>
         <p className={styles.hint}>WASD 또는 방향키로 이동{hasIsland && ' · Enter로 채팅'}</p>
-        {/* 섬이 둘일 때만 지금 섬을 알려 준다. [섬 이동]을 눌러도 초점은 버튼에 남아서, 바뀐 섬을 화면 낭독기가 읽게 한다. */}
+        {/* 섬이 둘일 때만 지금 섬을 알려 준다. [섬 이동]을 누르면 초점은 [메뉴]로 가므로, 바뀐 섬을 화면 낭독기가 읽게 한다. */}
         {island.other && island.current && (
           <p className={styles.islandName} aria-live="polite">
             {island.current.name}에 있어요
+          </p>
+        )}
+        {leaving && (
+          <p className={styles.islandName} role="status">
+            로그아웃하는 중…
           </p>
         )}
         {/*
@@ -505,6 +515,8 @@ export function WorldPage() {
             meeting.isPresenter ? '나' : (memberNames[meeting.presenterId] ?? UNKNOWN_MEMBER)
           }
           blocked={windowOpen}
+          chatOpen={chatOpen}
+          onCloseChat={() => setChatOpen(false)}
           isHost={meeting.isHost}
           onEnd={meeting.isHost ? meeting.end : meeting.leave}
           floor={{

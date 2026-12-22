@@ -8,8 +8,8 @@
   flex-direction: column;
   gap: 10px;
   box-sizing: border-box;
-  width: 360px;
-  max-width: calc(100vw - 92px);
+  /* 화면 가운데에 선 내 아바타(이름표 포함 약 68px)를 덮지 않게, 좁아지면 창도 줄인다. */
+  width: min(360px, calc(50vw - 110px));
   max-height: min(480px, calc(100dvh - 32px));
   padding: 12px;
   border-radius: 16px;
@@ -26,7 +26,6 @@
     bottom: 16px;
     left: 16px;
     width: auto;
-    max-width: none;
     max-height: 42dvh;
   }
 }

@@ -23,13 +23,13 @@
 }
 
 /*
- * 마이크·카메라 버튼 (DeviceButtons): 오른쪽 끝의 동그라미(섬 화면의 세로 줄 버튼과 같은 크기. 섬 화면이 --device-size로 줄인다). 권한이 없으면 왼쪽으로 늘어난 반투명 흰 바탕에
+ * 마이크·카메라 버튼 (DeviceButtons): 오른쪽 끝의 동그라미(섬 화면의 세로 줄 버튼과 같은 크기). 권한이 없으면 왼쪽으로 늘어난 반투명 흰 바탕에
  * 안내가 붙고, 그 전체를 누른다.
  */
 .device {
   display: flex;
   align-items: center;
-  height: var(--device-size, 44px);
+  height: 44px;
   padding: 0;
   border: none;
   border-radius: 22px;
@@ -56,8 +56,8 @@
 
   display: grid;
   place-items: center;
-  width: var(--device-size, 44px);
-  height: var(--device-size, 44px);
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   background: var(--device-color);
   box-shadow: 0 2px 6px rgb(15 23 42 / 14%);

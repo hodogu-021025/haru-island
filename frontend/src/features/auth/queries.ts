@@ -17,12 +17,15 @@ export function useMe(enabled = true) {
  *
  * - 빠르게 여러 번 골라도 요청을 한 줄로 보내서(scope), 늦게 끝난 앞 요청이 나중에 고른 값을 덮어쓰지 않는다.
  * - 보내기 전에 캐시를 고른 값으로 바꾸고(바로 보이게), 끝나면 서버가 돌려준 값으로 맞춘다.
+ *   뒤에 줄 선 요청이 있으면 맞추지 않는다: 나중에 고른 값이 앞 요청의 답으로 잠깐 되돌아가지 않게 한다.
  * - 이미 받은 내 정보가 있으면 받는 중이던 다시 읽기를 취소한다. 옛 값이 늦게 도착해 고른 값을 되돌리지 않게 한다.
  *   처음 읽는 중(아직 값이 없음)이면 취소하지 않는다: 취소하면 값 없이 멈춰 "불러오는 중"이 계속 남는다.
  * - 줄 선 요청이 모두 끝나면 한 번 다시 읽어 서버와 맞춘다 (실패했으면 서버에 있는 값으로 돌아간다).
  */
 export function useUpdateMyAvatar() {
   const queryClient = useQueryClient()
+  // 지금 끝나는 요청이 마지막인지 (남은 것이 자기 하나).
+  const isLast = () => queryClient.isMutating({ mutationKey: updateAvatarKey }) <= 1
   return useMutation({
     mutationKey: updateAvatarKey,
     scope: { id: 'update-my-avatar' },
@@ -33,13 +36,13 @@ export function useUpdateMyAvatar() {
       }
       queryClient.setQueryData<Me>(meKeys.me, (me) => (me ? { ...me, avatar } : me))
     },
-    onSuccess: (avatar) =>
-      queryClient.setQueryData<Me>(meKeys.me, (me) => (me ? { ...me, avatar } : me)),
-    onSettled: () => {
-      // 지금 끝나는 이 요청이 마지막이면(남은 것이 자기 하나) 서버 값을 다시 읽는다.
-      if (queryClient.isMutating({ mutationKey: updateAvatarKey }) <= 1) {
-        return queryClient.invalidateQueries({ queryKey: meKeys.me })
+    onSuccess: (avatar) => {
+      if (isLast()) {
+        queryClient.setQueryData<Me>(meKeys.me, (me) => (me ? { ...me, avatar } : me))
       }
+    },
+    onSettled: () => {
+      if (isLast()) return queryClient.invalidateQueries({ queryKey: meKeys.me })
     },
   })
 }
