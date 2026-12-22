@@ -11,7 +11,7 @@ import {
   useApplyIslandTheme,
   useIsland,
 } from '@/features/island'
-import { MediaControls, VideoGrid } from '@/features/media'
+import { MediaControls, MicButton, VideoGrid } from '@/features/media'
 import { MemberShop, ShopDialog, type IslandThemeControl } from '@/features/shop'
 import { useStompStatus } from '@/shared/ws'
 import { HaruLoader } from '@/shared/ui'
@@ -303,6 +303,12 @@ export function WorldPage() {
       <div className={styles.behindWindow} inert={windowOpen}>
         <AvatarPicker look={look} onChange={change} />
       </div>
+      {/* 마이크는 자주 켜고 끄므로 [캘린더] 왼쪽에 따로 둔다. 권한이 없으면 왼쪽으로 늘어나 안내한다. 섬이 없으면 음성도 없다. */}
+      {island.islandId !== null && (
+        <div className={styles.mic} inert={windowOpen}>
+          <MicButton />
+        </div>
+      )}
       <div className={styles.rail} inert={windowOpen}>
         <RailItem label="캘린더">
           <button
@@ -432,8 +438,7 @@ export function WorldPage() {
           </p>
         )}
         {/*
-          회의 안내: 열린 회의에 아직 참석하지 않았으면 [참석], 열린 회의가 없고 연설 단상 앞에 서 있으면 [회의 시작]
-          (specs/world.md "회의 알림과 참석"). 참석한 뒤에는 대기 화면(MeetingLobby)이나 회의 줄(MeetingHud)이 대신한다.
+          회의 안내: 열린 회의에 아직 참석하지 않았으면 [참석] (specs/world.md "회의 알림과 참석"). 참석한 뒤에는 대기 화면(MeetingLobby)이나 회의 줄(MeetingHud)이 대신한다.
         */}
         {island.islandId !== null && (
           <MeetingNotice
@@ -441,14 +446,12 @@ export function WorldPage() {
             running={meeting.inProgress}
             count={meeting.attendees.length}
             hostName={meetingHostName}
-            canStart={meeting.canStart}
             canAct={!windowOpen}
-            onStart={meeting.start}
             onJoin={meeting.join}
           />
         )}
         {/*
-          근접 음성·화상 (features/media): 마이크·카메라 버튼과 안내, 그 아래 가까운 사람 영상(최대 5명, 받는 영상이 없으면 그리지 않음).
+          근접 음성·화상 (features/media): 카메라 버튼과 안내, 그 아래 가까운 사람 영상(최대 5명, 받는 영상이 없으면 그리지 않음).
           가운데나 아래에 두면 좁은 화면에서 캐릭터 고르기·AI 섬지기·채팅창과 겹쳐서 이 줄에 쌓는다. 창이 떠 있는 동안에는 inert로 막는다.
         */}
         {island.islandId !== null && (

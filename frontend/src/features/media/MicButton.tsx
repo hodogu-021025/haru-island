@@ -1,0 +1,66 @@
+import { setMicrophone, useMediaStore } from './room'
+import { useMicPermission } from './useMicPermission'
+import styles from './Media.module.css'
+
+/**
+ * 마이크 버튼: 동그라미 아이콘 하나. 섬 화면이 원하는 자리에 둔다 (배치는 3D 쪽).
+ *
+ * - 켜져 있으면 초록색, 꺼져 있으면 빨간색에 빗금이 그어진 마이크다. 색만으로 구분하지 않게 모양도 바꾼다.
+ * - 브라우저가 마이크를 허용하지 않았으면(아직 묻지 않았거나 막음) 버튼이 왼쪽으로 늘어나 "권한 허용을 해주세요!"를 보여 준다. 늘어난
+ *   곳을 눌러도 마이크를 켠다: 아직 묻지 않았으면 이때 브라우저가 권한을 묻는다.
+ * - 음성·화상에 연결되지 않았으면 끄고, 권한 안내도 하지 않는다 (허용해도 켤 수 없다). 그 안내는 MediaControls가 한다.
+ */
+export function MicButton() {
+  const ready = useMediaStore((s) => s.status === 'connected')
+  const micOn = useMediaStore((s) => s.micOn)
+  const blocked = useMediaStore((s) => s.micBlocked)
+  const permission = useMicPermission()
+  const asking = ready && !micOn && (blocked || permission === 'prompt' || permission === 'denied')
+  const label = micOn ? '마이크 끄기' : '마이크 켜기'
+
+  return (
+    <button
+      type="button"
+      className={asking ? `${styles.mic} ${styles.micAsking}` : styles.mic}
+      // 섬 화면이 좁은 화면에서 왼쪽 위 안내를 이 아래로 내리는 데 쓴다 (WorldPage.module.css).
+      data-mic-asking={asking || undefined}
+      aria-label={asking ? `${label}. ${ASK_TEXT}` : label}
+      disabled={!ready}
+      onClick={() => void setMicrophone(!micOn)}
+    >
+      {asking && <span className={styles.micAsk}>{ASK_TEXT}</span>}
+      <span className={micOn ? `${styles.micCircle} ${styles.micOn}` : styles.micCircle}>
+        <MicIcon off={!micOn} />
+      </span>
+    </button>
+  )
+}
+
+const ASK_TEXT = '권한 허용을 해주세요!'
+
+function MicIcon({ off }: { off: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={24}
+      height={24}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect x="9" y="3.5" width="6" height="11" rx="3" />
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6" />
+      {off && (
+        <>
+          {/* 빗금 둘레를 바탕색으로 두껍게 지워, 겹친 마이크 선과 빗금이 붙어 보이지 않게 한다. */}
+          <path d="M19 3.5 5 20.5" className={styles.micSlashGap} />
+          <path d="M19 3.5 5 20.5" strokeWidth={2} />
+        </>
+      )}
+    </svg>
+  )
+}

@@ -106,7 +106,7 @@ export function useMeetingSession(islandId: number | null, myUserId: number | nu
     attending,
     /** 내가 회의를 연 사람인지. 진행과 끝내기는 연 사람만 한다 */
     isHost: hostId !== null && hostId === myUserId,
-    /** `[F] 회의 시작`과 회의 안내의 [회의 시작]을 띄울지: 내가 구역 안에 있고 열린 회의가 없을 때 */
+    /** `[F] 회의 시작`을 띄울지: 내가 구역 안에 있고 열린 회의가 없을 때 */
     canStart,
     hostId,
     /** 지금 연설하는 사람 (처음에는 연 사람). 회의가 없으면 null */

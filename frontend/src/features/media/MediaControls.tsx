@@ -1,17 +1,16 @@
 import { HaruLoader } from '@/shared/ui'
 import { useStompStatus } from '@/shared/ws'
-import { retryIslandMedia, setCamera, setMicrophone, unblockAudio, useMediaStore } from './room'
+import { retryIslandMedia, setCamera, unblockAudio, useMediaStore } from './room'
 import styles from './Media.module.css'
 
 /**
- * 마이크·카메라 버튼과 안내. 섬 화면이 원하는 자리에 둔다 (배치는 3D 쪽).
+ * 카메라 버튼과 음성·화상 안내. 섬 화면이 원하는 자리에 둔다 (배치는 3D 쪽). 마이크는 아이콘 버튼으로 따로 둔다 (MicButton).
  * 연결되지 않았으면 버튼을 끈다. 안내 문구는 role="status"라 화면 읽기 프로그램도 읽는다.
  * 들어가지 못했거나 끊겼으면 [다시 연결]을 보여 준다. 섬 연결(STOMP)이 아직 끊겨 있으면 눌러도 들어갈 수 없어 꺼 둔다.
  */
 export function MediaControls() {
   const status = useMediaStore((s) => s.status)
   const notice = useMediaStore((s) => s.notice)
-  const micOn = useMediaStore((s) => s.micOn)
   const cameraOn = useMediaStore((s) => s.cameraOn)
   const audioBlocked = useMediaStore((s) => s.audioBlocked)
   const ready = status === 'connected'
@@ -20,14 +19,6 @@ export function MediaControls() {
 
   return (
     <div className={styles.controls}>
-      <button
-        type="button"
-        aria-pressed={micOn}
-        disabled={!ready}
-        onClick={() => void setMicrophone(!micOn)}
-      >
-        {micOn ? '마이크 끄기' : '마이크 켜기'}
-      </button>
       <button
         type="button"
         aria-pressed={cameraOn}

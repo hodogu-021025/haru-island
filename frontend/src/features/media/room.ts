@@ -42,6 +42,8 @@ type MediaState = {
   /** 사용자에게 보여 줄 안내. 없으면 null */
   notice: string | null
   micOn: boolean
+  /** 마이크를 켜려다 권한이 없어 막혔다. 다시 켜거나 권한이 바뀌면 푼다 */
+  micBlocked: boolean
   cameraOn: boolean
   /** 브라우저가 자동 재생을 막아 소리가 나지 않는다. 사용자가 한 번 눌러야 풀린다 (startAudio) */
   audioBlocked: boolean
@@ -59,6 +61,7 @@ const INITIAL: MediaState = {
   status: 'idle',
   notice: null,
   micOn: false,
+  micBlocked: false,
   cameraOn: false,
   audioBlocked: false,
   videos: [],
@@ -209,11 +212,16 @@ export async function setMicrophone(on: boolean): Promise<void> {
   try {
     await current.localParticipant.setMicrophoneEnabled(on)
     if (current !== room) return
-    useMediaStore.setState({ micOn: on, notice: null })
+    useMediaStore.setState({ micOn: on, micBlocked: false, notice: null })
     if (!on) stopSpeaking('me')
   } catch (error) {
-    if (current === room)
-      useMediaStore.setState({ micOn: false, notice: deviceNotice(error, '마이크') })
+    if (current === room) {
+      useMediaStore.setState({
+        micOn: false,
+        micBlocked: isPermissionError(error),
+        notice: deviceNotice(error, '마이크'),
+      })
+    }
   }
 }
 
@@ -398,9 +406,15 @@ function disconnectedNotice(reason: DisconnectReason | undefined): string {
   return '음성·화상 연결이 끊겼어요'
 }
 
+function isPermissionError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'NotAllowedError'
+}
+
 function deviceNotice(error: unknown, device: '마이크' | '카메라'): string {
   const name = error instanceof Error ? error.name : ''
-  if (name === 'NotAllowedError') return `${device} 권한을 허용해 주세요`
+  // 한 번 막으면 버튼을 다시 눌러도 브라우저가 묻지 않아서, 어디서 바꾸는지 알려 준다.
+  if (isPermissionError(error))
+    return `${device} 권한이 꺼져 있어요. 주소창 옆 아이콘에서 허용해 주세요`
   if (name === 'NotFoundError') return `${device}를 찾지 못했어요`
   if (name === 'NotReadableError') return `${device}를 다른 프로그램이 쓰고 있어요`
   return `${device}를 켜지 못했어요`
