@@ -11,5 +11,15 @@ public enum MeetingAction {
     /** 모으기를 마치고 회의 진행. 연 사람만 */
     PROCEED,
     /** 회의 끝내기. 연 사람만 */
-    END
+    END,
+    /** 발언권 요청. 진행 중인 회의에서 연설하지 않는 참석자만 (연 사람은 요청하지 않고 RETURN_FLOOR로 가져온다) */
+    REQUEST_FLOOR,
+    /** 내 발언권 요청 취소 */
+    CANCEL_FLOOR,
+    /** 요청한 사람(userId)에게 발언권 넘기기. 지금 연설하는 사람만 */
+    ACCEPT_FLOOR,
+    /** 요청한 사람(userId)의 요청 거절. 지금 연설하는 사람만 */
+    DECLINE_FLOOR,
+    /** 발언권을 연 사람에게 돌리기. 연설하는 사람이 마치거나, 연 사람이 가져온다 */
+    RETURN_FLOOR
 }

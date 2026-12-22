@@ -98,7 +98,8 @@ class IslandEnterServiceTest {
     @Test
     @DisplayName("스냅샷에 그 섬 회의의 현재 상태를 넣는다")
     void snapshotCarriesMeeting() {
-        MeetingEvent meeting = new MeetingEvent(7, new MeetingState(USER, MeetingPhase.GATHERING, List.of(USER)));
+        MeetingEvent meeting =
+                new MeetingEvent(7, new MeetingState(USER, USER, MeetingPhase.GATHERING, List.of(USER), List.of()));
         given(meetings.current(ISLAND)).willReturn(meeting);
         given(registry.enterIfCurrent(any(), anyString(), any(), any())).willReturn(Optional.of(List.of()));
 

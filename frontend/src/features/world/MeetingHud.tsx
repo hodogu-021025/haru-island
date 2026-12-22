@@ -1,7 +1,9 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { HaruLoader } from '@/shared/ui'
 import { lazyWindow } from './lazyWindow'
+import { MeetingFloor } from './MeetingFloor'
 import { setMeetingCalendarEdge } from './meetingStore'
+import { useFloorDeclined } from './useFloorDeclined'
 import styles from './WorldPage.module.css'
 
 /*
@@ -27,6 +29,7 @@ const CALENDAR_GAP = 12
  * @param blocked 다른 창이 떠 있어 누를 수 없게 막을지 (뒤의 다른 버튼들과 같이 inert)
  * @param isHost 내가 회의를 연 사람인지. 연 사람은 [회의 끝내기](모두의 회의가 끝남), 참석한 사람은 [회의 나가기](나만 나감)
  * @param onEnd 회의를 끝내거나(연 사람) 나간다(참석한 사람)
+ * @param floor 발언권 (specs/world.md "발언권"): 내 상태와, 내가 답할 요청, 누를 때 할 일
  */
 export function MeetingHud({
   islandId,
@@ -35,6 +38,7 @@ export function MeetingHud({
   blocked,
   isHost,
   onEnd,
+  floor,
 }: {
   islandId: number
   count: number
@@ -42,7 +46,22 @@ export function MeetingHud({
   blocked: boolean
   isHost: boolean
   onEnd: () => void
+  floor: {
+    /** 내가 지금 연설하는 사람인지 */
+    presenting: boolean
+    /** 내가 요청하고 기다리는 중인지 */
+    requested: boolean
+    /** 기다리는 요청 (요청한 순서). 연설하는 사람에게만 보인다 */
+    requests: readonly { userId: number; nickname: string }[]
+    onRequest: () => void
+    onCancel: () => void
+    onAccept: (userId: number) => void
+    onDecline: (userId: number) => void
+    /** 발언권을 연 사람에게 돌린다 (연설을 마침, 연 사람이 가져옴) */
+    onReturn: () => void
+  }
 }) {
+  const { declined, markCancelled } = useFloorDeclined(floor.requested, floor.presenting)
   const [calendarOpen, setCalendarOpen] = useState(() => window.matchMedia(WIDE_QUERY).matches)
   // 한 번 편 뒤에는 접어도 붙여 둔다(hidden): 보던 달과 쓰던 내용이 남고, 다시 펼 때 새로 받지 않는다.
   const [calendarMounted, setCalendarMounted] = useState(calendarOpen)
@@ -111,24 +130,57 @@ export function MeetingHud({
           </Suspense>
         </div>
       )}
-      <div className={styles.meetingBar} role="group" aria-label="회의" inert={blocked}>
-        <p className={styles.meetingBarStatus} role="status">
-          <span className={styles.meetingDot} aria-hidden="true" />
-          회의 중 · {count}명
-          <span className={styles.meetingBarPresenter}>발표자 {presenterName}</span>
-        </p>
-        <button
-          ref={firstButtonRef}
-          type="button"
-          className={styles.meetingBarButton}
-          aria-pressed={calendarOpen}
-          onClick={toggleCalendar}
-        >
-          캘린더
-        </button>
-        <button type="button" className={styles.meetingBarEnd} onClick={end}>
-          {isHost ? '회의 끝내기' : '회의 나가기'}
-        </button>
+      <div className={styles.meetingBottom} inert={blocked}>
+        <MeetingFloor
+          requests={floor.presenting ? floor.requests : []}
+          declined={declined}
+          onAccept={floor.onAccept}
+          onDecline={floor.onDecline}
+        />
+        <div className={styles.meetingBar} role="group" aria-label="회의">
+          <p className={styles.meetingBarStatus} role="status">
+            <span className={styles.meetingDot} aria-hidden="true" />
+            회의 중 · {count}명
+            <span className={styles.meetingBarPresenter}>발표자 {presenterName}</span>
+          </p>
+          <button
+            ref={firstButtonRef}
+            type="button"
+            className={styles.meetingBarButton}
+            aria-pressed={calendarOpen}
+            onClick={toggleCalendar}
+          >
+            캘린더
+          </button>
+          {/* 연 사람은 요청하지 않고 바로 가져온다. 연 사람이 연설 중이면 돌릴 곳이 없어 버튼이 없다. */}
+          {isHost ? (
+            !floor.presenting && (
+              <button type="button" className={styles.meetingBarButton} onClick={floor.onReturn}>
+                발언권 가져오기
+              </button>
+            )
+          ) : floor.presenting ? (
+            <button type="button" className={styles.meetingBarButton} onClick={floor.onReturn}>
+              연설 마치기
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={styles.meetingBarButton}
+              aria-pressed={floor.requested}
+              onClick={() => {
+                if (!floor.requested) return floor.onRequest()
+                markCancelled()
+                floor.onCancel()
+              }}
+            >
+              {floor.requested ? '요청 취소' : '발언권 요청'}
+            </button>
+          )}
+          <button type="button" className={styles.meetingBarEnd} onClick={end}>
+            {isHost ? '회의 끝내기' : '회의 나가기'}
+          </button>
+        </div>
       </div>
     </>
   )

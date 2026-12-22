@@ -56,12 +56,12 @@ public class IslandStompController {
     }
 
     /**
-     * 섬 회의 요청 (열기·참석·나가기·진행·끝내기). 받아들이면 바뀐 상태를 {@code /topic/island/{islandId}/meeting}으로 그 섬에 알린다.
+     * 섬 회의 요청 (열기·참석·나가기·진행·끝내기, 발언권). 받아들이면 바뀐 상태를 {@code /topic/island/{islandId}/meeting}으로 그 섬에 알린다.
      * 그 섬에 들어와 있지 않거나 할 수 없는 요청이면 아무 일도 하지 않는다 (specs/world.md "회의 알림과 참석").
      */
     @MessageMapping("/island/{islandId}/meeting")
     public void meeting(
             @DestinationVariable Long islandId, @Payload @Valid MeetingRequest request, StompPrincipal principal) {
-        meetings.handle(principal.user().userId(), islandId, request.action());
+        meetings.handle(principal.user().userId(), islandId, request.action(), request.userId());
     }
 }

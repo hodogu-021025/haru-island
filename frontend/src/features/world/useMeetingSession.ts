@@ -9,7 +9,7 @@ import { sendMeeting, type MeetingAction } from './sync/sendMeeting'
 
 /** 섬 멤버 목록을 받기 전에 쓰는 빈 목록. 매 렌더 새 배열을 만들지 않게 하나를 둔다. */
 const NO_MEMBERS: readonly { userId: number; nickname: string }[] = []
-const NO_ATTENDEES: readonly number[] = []
+const NO_ONE: readonly number[] = []
 
 /**
  * 내 화면에서 본 회의의 단계.
@@ -23,12 +23,13 @@ export type MeetingStage = 'none' | 'invited' | 'gathering' | 'running'
 /**
  * 섬 화면의 회의 (specs/world.md "회의 알림과 참석", "회의 구도"). 섬 화면(WorldPage)이 한 번 부른다.
  *
- * 회의의 상태(누가 열었고 누가 참석했는지, 모으는 중인지 진행 중인지)는 서버가 들고 있고, 화면은 받은 상태(remoteStore의 meeting)대로만
+ * 회의의 상태(누가 열었고 누가 참석했는지, 모으는 중인지 진행 중인지, 누가 연설하는지)는 서버가 들고 있고, 화면은 받은 상태(remoteStore의 meeting)대로만
  * 그린다. 버튼은 요청을 보내기만 하고, 화면은 서버가 돌려준 상태가 오면 바뀐다.
  *
  * 하는 일:
  * - 내가 회의 구역(연설 단상 앞)에 서 있고 열린 회의가 없으면 `[F] 회의 시작`을 띄운다. 섬장이 아니어도 연다.
  * - 내가 참석해 있는 동안 내 아바타를 내 자리에 세운다 (모으는 중에도 세워서, 진행되면 모두 자리에 있다).
+ *   발언권이 넘어가면 연설하게 된 사람은 단상으로, 연설하던 사람은 참여자 자리로 옮겨진다.
  * - 진행 중이고 내가 참석했으면 3D 장면(카메라, 발표자 머리 위 영상, 이름표)에 발표자와 참여자를 알려 회의 구도로 바꾼다.
  *
  * @param islandId 지금 섬. 아직 모르면 null
@@ -42,7 +43,9 @@ export function useMeetingSession(islandId: number | null, myUserId: number | nu
     useIsland(islandId).data?.members ?? NO_MEMBERS
 
   const hostId = server?.hostId ?? null
-  const attendees = server?.attendees ?? NO_ATTENDEES
+  const presenterId = server?.presenterId ?? null
+  const attendees = server?.attendees ?? NO_ONE
+  const floorRequests = server?.floorRequests ?? NO_ONE
   const attending = myUserId !== null && attendees.includes(myUserId)
   const stage: MeetingStage =
     server === null
@@ -66,21 +69,23 @@ export function useMeetingSession(islandId: number | null, myUserId: number | nu
   // 참석자가 바뀔 때 껐다 켜지 않게(영상이 떨어졌다 붙지 않게) 값만 바꾸고, 화면을 떠날 때 한 번 끈다.
   useEffect(() => {
     setMeetingView(
-      on && hostId !== null ? { presenterId: hostId, participants: new Set(attendees) } : null,
+      on && presenterId !== null ? { presenterId, participants: new Set(attendees) } : null,
     )
-  }, [on, hostId, attendees])
+  }, [on, presenterId, attendees])
   useEffect(() => () => setMeetingView(null), [])
 
   // 같은 자리는 늘 같은 객체라(meeting.ts) 자리가 바뀔 때만 다시 세운다. 나갔다 다시 참석하면 null을 거쳐 다시 세운다.
   const seat =
-    attending && hostId !== null && myUserId !== null ? seatFor(members, hostId, myUserId) : null
+    attending && hostId !== null && presenterId !== null && myUserId !== null
+      ? seatFor(members, hostId, presenterId, myUserId)
+      : null
   useEffect(() => {
     if (seat) placeMyAvatar(seat)
   }, [seat])
 
   const send = useCallback(
-    (action: MeetingAction) => {
-      if (islandId !== null) sendMeeting(islandId, action)
+    (action: MeetingAction, userId?: number) => {
+      if (islandId !== null) sendMeeting(islandId, action, userId)
     },
     [islandId],
   )
@@ -98,6 +103,14 @@ export function useMeetingSession(islandId: number | null, myUserId: number | nu
     /** `[F] 회의 시작`과 회의 안내의 [회의 시작]을 띄울지: 내가 구역 안에 있고 열린 회의가 없을 때 */
     canStart,
     hostId,
+    /** 지금 연설하는 사람 (처음에는 연 사람). 회의가 없으면 null */
+    presenterId,
+    /** 내가 지금 연설하는 사람인지. 발언권 요청에 답하는 것은 이 사람만 한다 */
+    isPresenter: presenterId !== null && presenterId === myUserId,
+    /** 발언권을 요청하고 기다리는 사람들 (요청한 순서) */
+    floorRequests,
+    /** 내가 발언권을 요청하고 기다리는 중인지 */
+    floorRequested: myUserId !== null && floorRequests.includes(myUserId),
     /** 참석한 사람들 (연 사람 포함, 참석한 순서). 회의가 없으면 빈 목록 */
     attendees,
     members,
@@ -106,5 +119,10 @@ export function useMeetingSession(islandId: number | null, myUserId: number | nu
     leave: useCallback(() => send('LEAVE'), [send]),
     proceed: useCallback(() => send('PROCEED'), [send]),
     end: useCallback(() => send('END'), [send]),
+    requestFloor: useCallback(() => send('REQUEST_FLOOR'), [send]),
+    cancelFloor: useCallback(() => send('CANCEL_FLOOR'), [send]),
+    acceptFloor: useCallback((userId: number) => send('ACCEPT_FLOOR', userId), [send]),
+    declineFloor: useCallback((userId: number) => send('DECLINE_FLOOR', userId), [send]),
+    returnFloor: useCallback(() => send('RETURN_FLOOR'), [send]),
   }
 }
