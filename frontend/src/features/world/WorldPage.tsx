@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { MemberInquiryModal, MemberNoticeModal, MemberSupportMenu } from '@/features/admin'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
@@ -26,7 +26,7 @@ import { TouchJoystick } from './input/TouchJoystick'
 import { useInteractionStore, type InteractionId } from './interaction/interactionStore'
 import { endKeeperTalk, startKeeperTalk } from './keeper/keeperTalk'
 import { InteractionPrompt, type InteractionAction } from './InteractionPrompt'
-import { IslandAi } from './IslandAi'
+import { IslandAi, IslandAiButton } from './IslandAi'
 import { IslandCalendar, type CalendarRequest } from './IslandCalendar'
 import { IslandScene } from './IslandScene'
 import { IslandShopButton } from './IslandShopButton'
@@ -63,7 +63,7 @@ type OpenWindow =
  * 화면 버튼은 오른쪽 세로 줄의 동그라미 아이콘이고(RailItem), 이름은 마우스를 올리거나 키보드 초점이 가면 버튼 왼쪽에 뜬다.
  * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 왼쪽 위에 안내한다 (RealtimeNotice).
  * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]나 세로 줄의 [캘린더]로 열고(IslandCalendar),
- * AI 섬지기는 오른쪽 아래 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 세로 줄의 [섬 관리]로 연다(섬 기능의 IslandModal). 받은 초대가 있으면 그 버튼에 개수를 띄운다(InviteCountBadge).
+ * AI 섬지기는 세로 줄 맨 아래 토끼 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 세로 줄의 [섬 관리]로 연다(섬 기능의 IslandModal). 받은 초대가 있으면 그 버튼에 개수를 띄운다(InviteCountBadge).
  * 공지사항과 내 문의는 세로 줄의 [더보기]에서 연다(관리자 기능의 MemberSupportMenu). 상점은 같은 줄의 [상점]에서 연다.
  * 섬이 둘(내 섬, 초대받은 섬)이면 세로 줄의 [섬 이동]으로 오가고, 왼쪽 위에 지금 섬 이름을 띄운다.
  * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
@@ -187,7 +187,7 @@ export function WorldPage() {
     if (opener?.isConnected) opener.focus()
   }, [windowOpen])
 
-  // 섬지기에게 말을 걸면 오른쪽 아래 버튼과 같은 AI 창을 연다. 창이 떠 있는 동안 섬지기는 내 화면에서 멈춰 나를 바라본다.
+  // 섬지기에게 말을 걸면 세로 줄의 토끼 버튼과 같은 AI 창을 연다. 창이 떠 있는 동안 섬지기는 내 화면에서 멈춰 나를 바라본다.
   const talkToKeeper = useCallback(() => {
     startKeeperTalk()
     openAi()
@@ -296,8 +296,15 @@ export function WorldPage() {
         ? null
         : island.retry
 
+  // 세로 줄의 동그라미 버튼 수(토끼 빼고). 채팅창이 줄을 덮지 않게 높이를 정하는 데 쓴다 (WorldPage.module.css의 --rail-bottom).
+  const railButtons = 6 + (island.other ? 1 : 0) + (me?.role === 'ADMIN' ? 1 : 0)
+
   return (
-    <main className={styles.page} data-chat-open={chatOpen && island.islandId !== null}>
+    <main
+      className={styles.page}
+      style={{ '--rail-buttons': railButtons } as CSSProperties}
+      data-chat-open={chatOpen && island.islandId !== null}
+    >
       <IslandScene
         look={look}
         nickname={nickname}
@@ -425,6 +432,7 @@ export function WorldPage() {
             )}
           </button>
         </RailItem>
+        <IslandAiButton disabled={island.islandId === null || windowOpen} onOpen={openAi} />
       </div>
       {/*
         접어도 붙여 둔다(hidden): 보낸 직후 접어도 거부 안내와 10초 잠금을 놓치지 않고, 쓰던 글과 읽던 자리도 남는다.
@@ -568,8 +576,6 @@ export function WorldPage() {
       <IslandAi
         open={openWindow?.kind === 'ai'}
         islandId={island.islandId}
-        canOpen={!windowOpen}
-        onOpen={openAi}
         onClose={closeAi}
         onOpenCalendar={openCalendar}
       />

@@ -143,7 +143,7 @@ export function petPreviewUrl(name: PetName): string {
 }
 
 /**
- * AI 섬지기의 얼굴 그림 주소 (화면 오른쪽 아래 AI 버튼). 섬지기 모델(keeper/IslandKeeper의 KEEPER_MODEL)을 정면에서 찍어 만들었다
+ * AI 섬지기의 얼굴 그림 주소 (세로 줄의 AI 버튼). 섬지기 모델(keeper/IslandKeeper의 KEEPER_MODEL)을 정면에서 찍어 만들었다
  * (192px, 배경 투명). 섬지기 모델을 바꾸면 이 그림도 바꾼다.
  */
 export const KEEPER_FACE_URL = `${PET_PREVIEW_BASE}/animal-bunny-face.png`
