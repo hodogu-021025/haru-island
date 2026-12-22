@@ -3,8 +3,13 @@ import { Suspense, useMemo, useState } from 'react'
 import { Shape } from 'three'
 import { FONT_URL } from '../assets'
 
-/** 글자 크기 (m). 카메라가 늘 같은 거리(약 18m)에 있어서 화면에서도 늘 같은 크기로 보인다. */
+/** 글자 크기 (m). 평소에는 카메라가 늘 같은 거리(약 18m)에 있어서 화면에서도 늘 같은 크기로 보인다. */
 const FONT_SIZE = 0.3
+/**
+ * 회의 구도에서 참여자 이름표에 곱하는 배율 (specs/world.md "회의 구도"). 카메라가 참여자 바로 뒤(3.5~6m)에 있어서, 그대로 두면
+ * 평소보다 3~5배 크게 보여 그 뒤의 연설대와 발표자를 가린다. 이만큼 줄이면 화면에서 평소와 비슷한 크기가 된다.
+ */
+const AUDIENCE_SCALE = 0.35
 /** 글자와 알약 가장자리 사이 (m). */
 const PADDING_X = 0.16
 const PADDING_Y = 0.05
@@ -42,8 +47,17 @@ type Bounds = { centerX: number; centerY: number; width: number; height: number 
  *
  * @param nickname 보여 줄 닉네임 (2~12자라 줄을 바꾸지 않는다)
  * @param headTop 아바타 기준점(발)에서 머리 꼭대기까지 (m). headTop.ts의 headTopOf로 구한다
+ * @param audience 내 화면이 회의 구도이고 이 사람이 참여자인지. 그러면 작게 그린다 (AUDIENCE_SCALE)
  */
-export function Nameplate({ nickname, headTop }: { nickname: string; headTop: number }) {
+export function Nameplate({
+  nickname,
+  headTop,
+  audience = false,
+}: {
+  nickname: string
+  headTop: number
+  audience?: boolean
+}) {
   const [bounds, setBounds] = useState<Bounds | null>(null)
 
   // 글자를 배치한 뒤(onSync) 실제 글자 폭을 받아 알약 크기를 맞춘다. troika의 Text에는 글자 뒤 배경 기능이 없다.
@@ -62,9 +76,10 @@ export function Nameplate({ nickname, headTop }: { nickname: string; headTop: nu
   }
 
   const pillHeight = (bounds?.height ?? FONT_SIZE) + PADDING_Y * 2
+  const scale = audience ? AUDIENCE_SCALE : 1
 
   return (
-    <Billboard position={[0, headTop + GAP_ABOVE_HEAD + pillHeight / 2, 0]}>
+    <Billboard position={[0, headTop + (GAP_ABOVE_HEAD + pillHeight / 2) * scale, 0]} scale={scale}>
       <Suspense fallback={null}>
         {bounds && (
           <Pill

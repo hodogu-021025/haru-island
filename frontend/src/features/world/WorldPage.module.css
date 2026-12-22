@@ -327,6 +327,203 @@
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
+/* 열린 회의에 아직 참석하지 않았을 때의 알림. 평소 안내보다 눈에 띄게 테두리를 두르고 점을 깜빡인다. */
+.meetingInvite {
+  background: #fff;
+  box-shadow:
+    0 0 0 2px #3d7a52,
+    0 4px 14px rgb(15 23 42 / 18%);
+}
+.meetingInvite .meetingDot {
+  animation: meeting-invite-blink 1.2s ease-in-out infinite;
+}
+@keyframes meeting-invite-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .meetingInvite .meetingDot {
+    animation: none;
+  }
+}
+/*
+ * 회의 대기 화면 (MeetingLobby). 뒤의 섬 화면을 덮어 누를 수 없게 하고, 가운데에 섬 멤버의 얼굴 칸을 한 줄로 보여 준다.
+ * 로그인 화면(features/auth/AuthPage.module.css)과 같은 모양이다: 뒤의 섬을 흐리게 비추고 흰 막을 얹으며, 카드는 80%만 불투명하다.
+ * 창(z-index 100)과 같은 층이다: 대기 화면이 떠 있는 동안에는 다른 창을 열 수 없다.
+ */
+.lobbyBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(255 255 255 / 30%);
+  backdrop-filter: blur(8px);
+}
+.lobby {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  max-width: 100%;
+  max-height: 100%;
+  padding: 24px 28px;
+  overflow: auto;
+  border: 1px solid rgb(255 255 255 / 60%);
+  border-radius: 16px;
+  background: rgb(255 255 255 / 80%);
+  box-shadow: 0 12px 32px rgb(31 41 51 / 18%);
+  color: #1f2933;
+}
+.lobbyTitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+.lobbyStatus {
+  margin: 0;
+  color: #52606d;
+  font-size: 14px;
+}
+.lobbyMembers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: center;
+  margin: 14px 0 10px;
+  padding: 0;
+  list-style: none;
+}
+.lobbyMember {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  width: 96px;
+}
+/* 회의를 연 사람은 맨 왼쪽에 두고 나머지와 조금 띄운다. */
+.lobbyHost {
+  margin-right: 18px;
+}
+.lobbyName {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lobbyFace {
+  display: block;
+  box-sizing: border-box;
+  width: 96px;
+  height: 96px;
+  overflow: hidden;
+  border: 3px solid #3d7a52;
+  border-radius: 14px;
+  background: #e6f0e4;
+}
+.lobbyFace img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* 글자색은 카드가 어두운 테마(밤) 위에서 비쳐 어두워져도 읽히게 고른다 (#dfe1e6쯤의 바탕에서 4.5:1 이상). */
+.lobbyState {
+  color: #2f6341;
+  font-size: 12px;
+  font-weight: 600;
+}
+/* 참석 전: 얼굴과 테두리의 색을 뺀다. 참석하면 색이 들어온다. */
+.lobbyAbsent .lobbyName,
+.lobbyAbsent .lobbyState {
+  color: #52606d;
+}
+.lobbyAbsent .lobbyFace {
+  border-color: #cbd2d9;
+  background: #e4e7eb;
+}
+.lobbyAbsent .lobbyFace img {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.lobbyFace,
+.lobbyFace img,
+.lobbyName,
+.lobbyState {
+  transition:
+    filter 0.3s,
+    opacity 0.3s,
+    color 0.3s,
+    border-color 0.3s,
+    background-color 0.3s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lobbyFace,
+  .lobbyFace img,
+  .lobbyName,
+  .lobbyState {
+    transition: none;
+  }
+}
+.lobbyActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+}
+.lobbyWaiting {
+  margin: 0;
+  color: #52606d;
+  font-size: 14px;
+}
+.lobbyPrimary,
+.lobbySecondary {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid #d9e2ec;
+  border-radius: 10px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lobbyPrimary {
+  border-color: transparent;
+  background: #3d7a52;
+  color: #fff;
+}
+.lobbyPrimary:hover {
+  background: #336947;
+}
+.lobbySecondary:hover {
+  background: #f0f4f8;
+}
+.lobbyPrimary:focus-visible,
+.lobbySecondary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(61 122 82 / 28%);
+}
+@media (width < 520px) {
+  .lobby {
+    padding: 20px 16px;
+  }
+  .lobbyMember,
+  .lobbyFace {
+    width: 76px;
+  }
+  .lobbyFace {
+    height: 76px;
+  }
+  .lobbyOwner {
+    margin-right: 8px;
+  }
+}
 
 /* 실시간 연결: 다시 연결하는 중 (작게, 누를 것 없음) */
 .realtime {

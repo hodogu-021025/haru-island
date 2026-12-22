@@ -11,5 +11,7 @@ import java.util.List;
  * @param theme 섬 테마 이름 (상점 테마 코드, 예: sunset. {@code IslandFacade.themeName}으로 꺼냄). null이면 기본 테마. 들어온 뒤
  *     바뀌면 presence 채널의 {@code THEME}으로 알린다
  * @param serverTime 서버 시각. 섬지기 위치 계산에 쓴다 (specs/ai.md)
+ * @param meeting 그 섬 회의의 현재 상태 (specs/world.md "회의 알림과 참석"). 회의가 없어도 번호({@code seq})는 담아 보낸다
  */
-public record IslandSnapshot(Long islandId, List<PresentUser> users, String theme, Instant serverTime) {}
+public record IslandSnapshot(
+        Long islandId, List<PresentUser> users, String theme, Instant serverTime, MeetingEvent meeting) {}

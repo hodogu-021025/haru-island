@@ -27,6 +27,7 @@ public class IslandEnterService {
     private final AuthFacade authFacade;
     private final StompSessionRegistry registry;
     private final SnapshotSender snapshotSender;
+    private final IslandMeetings meetings;
     private final AppTime appTime;
     private final DailyVisitors dailyVisitors;
     private final RateLimiter rateLimiter;
@@ -65,7 +66,7 @@ public class IslandEnterService {
         // 관리자 대시보드의 오늘 접속자. 섬에 실제로 들어간 사람만 센다.
         dailyVisitors.record(userId);
         List<PresentUser> users = entered.get();
-        IslandSnapshot snapshot = new IslandSnapshot(islandId, users, theme, appTime.now());
+        IslandSnapshot snapshot = new IslandSnapshot(islandId, users, theme, appTime.now(), meetings.current(islandId));
         // 브로커가 스냅샷 구독을 아직 등록하지 못했어도 버려지지 않게 그 구독으로 바로 보낸다 (SnapshotSender).
         snapshotSender.send(userId, sessionId, snapshot);
     }

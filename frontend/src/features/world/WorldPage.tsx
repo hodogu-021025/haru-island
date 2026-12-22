@@ -32,6 +32,7 @@ import { IslandScene } from './IslandScene'
 import { IslandShopButton } from './IslandShopButton'
 import { IslandSwitchButton } from './IslandSwitchButton'
 import { MeetingHud } from './MeetingHud'
+import { MeetingLobby } from './MeetingLobby'
 import { MeetingNotice } from './MeetingNotice'
 import { useMeetingSession } from './useMeetingSession'
 import { UNKNOWN_MEMBER, useMemberNames } from './memberNames'
@@ -159,16 +160,20 @@ export function WorldPage() {
   const closeNotices = () => setOpenWindow((w) => (w?.kind === 'notices' ? null : w))
   const closeInquiries = () => setOpenWindow((w) => (w?.kind === 'inquiries' ? null : w))
   const closeShop = () => setOpenWindow((w) => (w?.kind === 'shop' ? null : w))
-  const windowOpen = openWindow !== null
-
-  // 회의 구역(연설 단상 앞)의 사람들과 내 화면의 회의 구도 (specs/world.md "회의 구역", "회의 구도").
+  // 섬 회의: 참석 알림, 대기 화면, 회의 구도 (specs/world.md "회의 알림과 참석", "회의 구도").
   const meeting = useMeetingSession(island.islandId, me?.id ?? null)
+  // 회의 대기 화면도 창처럼 뒤의 섬 화면을 가린다 (뒤의 버튼·단축키·걷기를 막는 기준이 창과 같다).
+  const lobbyOpen = meeting.stage === 'gathering'
+  // 회의를 연 사람의 닉네임 (참석 알림과 대기 화면에 쓴다). 멤버 목록을 받기 전이면 "섬 멤버".
+  const meetingHostName =
+    meeting.hostId === null ? UNKNOWN_MEMBER : (memberNames[meeting.hostId] ?? UNKNOWN_MEMBER)
+  const windowOpen = openWindow !== null || lobbyOpen
 
-  // 창이 떠 있거나 회의 구도인 동안에는 아바타가 걷지 않는다. 회의 구도에서는 방석에 선 채로 있어야 구도가 유지된다.
+  // 창이 떠 있거나 회의에 참석해 있는 동안에는 아바타가 걷지 않는다. 회의에서는 자리에 선 채로 있어야 구도가 유지된다.
   useEffect(() => {
-    setMovementBlocked(windowOpen || meeting.on)
+    setMovementBlocked(windowOpen || meeting.attending)
     return () => setMovementBlocked(false)
-  }, [windowOpen, meeting.on])
+  }, [windowOpen, meeting.attending])
 
   // 창이 닫히면 연 버튼으로 초점을 돌려준다. 그 버튼이 사라졌으면(게시판에서 멀어진 [F] 안내) 그냥 둔다.
   useEffect(() => {
@@ -341,7 +346,7 @@ export function WorldPage() {
             <IslandSwitchButton
               destination={island.other.name}
               // 회의 구도에서 섬을 옮기면 회의가 묻지 않고 끝나 캘린더에 쓰던 내용이 사라진다. 회의를 끝낸 뒤에 옮기게 한다.
-              disabled={windowOpen || meeting.on}
+              disabled={windowOpen || meeting.attending}
               onMove={island.moveToOther}
             />
           </RailItem>
@@ -425,15 +430,19 @@ export function WorldPage() {
           </p>
         )}
         {/*
-          회의 구역(연설 단상 앞)에 서 있는 동안: "회의 중 · 3명"과 함께 있는 사람, [회의 시작] (specs/world.md "회의 구역").
-          회의 구도인 동안에는 아래 가운데의 회의 줄(MeetingHud)이 대신한다.
+          회의 안내: 열린 회의에 아직 참석하지 않았으면 [참석], 열린 회의가 없고 연설 단상 앞에 서 있으면 [회의 시작]
+          (specs/world.md "회의 알림과 참석"). 참석한 뒤에는 대기 화면(MeetingLobby)이나 회의 줄(MeetingHud)이 대신한다.
         */}
-        {island.islandId !== null && !meeting.on && (
+        {island.islandId !== null && (
           <MeetingNotice
-            meeting={meeting.meeting}
-            names={memberNames}
-            canStart={meeting.canStart && !windowOpen}
+            stage={meeting.stage}
+            running={meeting.inProgress}
+            count={meeting.attendees.length}
+            hostName={meetingHostName}
+            canStart={meeting.canStart}
+            canAct={!windowOpen}
             onStart={meeting.start}
+            onJoin={meeting.join}
           />
         )}
         {/*
@@ -446,7 +455,7 @@ export function WorldPage() {
             <div className={styles.videos}>
               {/*
                 회의 구도에서는 참여자의 영상을 아바타에 띄우므로 여기에 한 번 더 그리지 않는다.
-                회의 구역 밖 5m 안에서 영상을 받고 있는 사람은 그동안 보이지 않는다 (회의에는 참여자만 보임).
+                참석하지 않고 5m 안에 있어 영상을 받고 있는 사람은 그동안 보이지 않는다 (회의에는 참여자만 보임).
               */}
               {!meeting.on && (
                 <VideoGrid nameOf={(userId) => memberNames[userId] ?? UNKNOWN_MEMBER} />
@@ -468,17 +477,28 @@ export function WorldPage() {
       </div>
       {/* 회의 구도에서는 `[F]` 안내 자리에 회의 줄을 띄운다. */}
       {!meeting.on && <InteractionPrompt actions={interactions} canOpen={!windowOpen} />}
-      {meeting.on && meeting.presenterId !== null && island.islandId !== null && (
+      {meeting.on && meeting.hostId !== null && island.islandId !== null && (
         <MeetingHud
           islandId={island.islandId}
-          count={meeting.count}
-          presenterName={
-            meeting.presenterId === me?.id
-              ? '나'
-              : (memberNames[meeting.presenterId] ?? UNKNOWN_MEMBER)
-          }
+          count={meeting.attendees.length}
+          presenterName={meeting.isHost ? '나' : (memberNames[meeting.hostId] ?? UNKNOWN_MEMBER)}
           blocked={windowOpen}
-          onEnd={meeting.end}
+          isHost={meeting.isHost}
+          onEnd={meeting.isHost ? meeting.end : meeting.leave}
+        />
+      )}
+      {lobbyOpen && meeting.hostId !== null && (
+        <MeetingLobby
+          members={meeting.members}
+          hostId={meeting.hostId}
+          hostName={meetingHostName}
+          attendees={meeting.attendees}
+          myUserId={me?.id ?? null}
+          myCharacter={look.character}
+          isHost={meeting.isHost}
+          onProceed={meeting.proceed}
+          onCancel={meeting.end}
+          onLeave={meeting.leave}
         />
       )}
       {!joystickUsed && !nearSensor && !windowOpen && !meeting.on && (

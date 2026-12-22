@@ -29,13 +29,31 @@ export type SnapshotUser = {
  * 섬 입장 스냅샷 (`/user/queue/island/snapshot`). users에는 나도 있다.
  * theme은 그 섬의 테마 이름(상점 테마 코드, 예: 'sunset'), null이면 기본 테마.
  * serverTime은 섬지기 위치 계산용 서버 시각(없으면 null).
+ * meeting은 그 섬 회의의 현재 상태(없거나 모양이 다르면 null).
  */
 export type SnapshotMessage = {
   islandId: number
   users: SnapshotUser[]
   theme: string | null
   serverTime: string | null
+  meeting: MeetingMessage | null
 }
+
+/** 지금 열려 있는 섬 회의 (specs/world.md "회의 알림과 참석"). */
+export type ServerMeeting = {
+  /** 회의를 연 사람 (섬장이 아닐 수 있다). 발표자이기도 하다 */
+  hostId: number
+  /** GATHERING: 사람을 모으는 중(대기 화면), RUNNING: 진행 중(회의 구도) */
+  phase: 'GATHERING' | 'RUNNING'
+  /** 참석한 사람들 (연 사람 포함, 참석한 순서) */
+  attendees: number[]
+}
+
+/**
+ * 섬 회의의 현재 상태 (`/topic/island/{islandId}/meeting`, 스냅샷의 meeting). 바뀐 부분이 아니라 늘 상태 전체가 온다.
+ * seq는 서버가 회의 상태를 바꿀 때마다 커지는 번호라, 받은 것 중 가장 큰 것만 쓴다. meeting이 null이면 회의가 없다.
+ */
+export type MeetingMessage = { seq: number; meeting: ServerMeeting | null }
 
 /** 접속자 알림 (`/topic/island/{islandId}/presence`). */
 export type PresenceMessage =
@@ -102,7 +120,31 @@ export function parseSnapshot(body: unknown): SnapshotMessage | null {
     users.push({ userId: user.userId, pose: toPose(user), avatar })
   }
   const serverTime = typeof body.serverTime === 'string' ? body.serverTime : null
-  return { islandId: body.islandId, users, theme: toTheme(body.theme), serverTime }
+  return {
+    islandId: body.islandId,
+    users,
+    theme: toTheme(body.theme),
+    serverTime,
+    meeting: parseMeeting(body.meeting),
+  }
+}
+
+/** 회의 상태. 모양이 다르면 null (회의가 없는 것과 다르다: 그때는 seq가 있고 meeting만 null이다). */
+export function parseMeeting(body: unknown): MeetingMessage | null {
+  if (!isFields(body) || !isNumber(body.seq)) return null
+  const { meeting } = body
+  if (meeting === null) return { seq: body.seq, meeting: null }
+  if (!isFields(meeting) || !isNumber(meeting.hostId) || !Array.isArray(meeting.attendees))
+    return null
+  if (meeting.phase !== 'GATHERING' && meeting.phase !== 'RUNNING') return null
+  return {
+    seq: body.seq,
+    meeting: {
+      hostId: meeting.hostId,
+      phase: meeting.phase,
+      attendees: meeting.attendees.filter(isNumber),
+    },
+  }
 }
 
 export function parsePresence(body: unknown): PresenceMessage | null {

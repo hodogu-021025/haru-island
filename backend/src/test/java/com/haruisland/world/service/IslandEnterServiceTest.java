@@ -19,7 +19,10 @@ import com.haruisland.common.ratelimit.RateLimitProperties;
 import com.haruisland.common.ratelimit.RateLimiter;
 import com.haruisland.common.time.AppTime;
 import com.haruisland.island.IslandFacade;
+import com.haruisland.world.domain.MeetingPhase;
 import com.haruisland.world.dto.IslandSnapshot;
+import com.haruisland.world.dto.MeetingEvent;
+import com.haruisland.world.dto.MeetingState;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -38,12 +41,14 @@ class IslandEnterServiceTest {
     private final IslandFacade islandFacade = mock(IslandFacade.class);
     private final StompSessionRegistry registry = mock(StompSessionRegistry.class);
     private final SnapshotSender snapshotSender = mock(SnapshotSender.class);
+    private final IslandMeetings meetings = mock(IslandMeetings.class);
     private final DailyVisitors dailyVisitors = mock(DailyVisitors.class);
     private final IslandEnterService service = new IslandEnterService(
             islandFacade,
             mock(AuthFacade.class),
             registry,
             snapshotSender,
+            meetings,
             mock(AppTime.class),
             dailyVisitors,
             mock(RateLimiter.class),
@@ -88,6 +93,20 @@ class IslandEnterServiceTest {
         ArgumentCaptor<IslandSnapshot> sent = ArgumentCaptor.forClass(IslandSnapshot.class);
         verify(snapshotSender).send(eq(USER), eq(SESSION), sent.capture());
         assertThat(sent.getValue().theme()).isEqualTo("sunset");
+    }
+
+    @Test
+    @DisplayName("스냅샷에 그 섬 회의의 현재 상태를 넣는다")
+    void snapshotCarriesMeeting() {
+        MeetingEvent meeting = new MeetingEvent(7, new MeetingState(USER, MeetingPhase.GATHERING, List.of(USER)));
+        given(meetings.current(ISLAND)).willReturn(meeting);
+        given(registry.enterIfCurrent(any(), anyString(), any(), any())).willReturn(Optional.of(List.of()));
+
+        service.enter(USER, SESSION, ISLAND);
+
+        ArgumentCaptor<IslandSnapshot> sent = ArgumentCaptor.forClass(IslandSnapshot.class);
+        verify(snapshotSender).send(eq(USER), eq(SESSION), sent.capture());
+        assertThat(sent.getValue().meeting()).isEqualTo(meeting);
     }
 
     @Test

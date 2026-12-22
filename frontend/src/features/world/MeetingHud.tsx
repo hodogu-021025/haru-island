@@ -27,19 +27,22 @@ const MIN_USABLE_WIDTH = 0.35
  * @param count 회의 참여자 수 (나 포함)
  * @param presenterName 발표자의 닉네임. 내가 발표자면 "나"
  * @param blocked 다른 창이 떠 있어 누를 수 없게 막을지 (뒤의 다른 버튼들과 같이 inert)
- * @param onEnd 회의 구도를 끝낸다
+ * @param isHost 내가 회의를 연 사람인지. 연 사람은 [회의 끝내기](모두의 회의가 끝남), 참석한 사람은 [회의 나가기](나만 나감)
+ * @param onEnd 회의를 끝내거나(연 사람) 나간다(참석한 사람)
  */
 export function MeetingHud({
   islandId,
   count,
   presenterName,
   blocked,
+  isHost,
   onEnd,
 }: {
   islandId: number
   count: number
   presenterName: string
   blocked: boolean
+  isHost: boolean
   onEnd: () => void
 }) {
   const [calendarOpen, setCalendarOpen] = useState(() => window.matchMedia(WIDE_QUERY).matches)
@@ -67,12 +70,23 @@ export function MeetingHud({
     }
   }, [calendarOpen, calendarMounted])
 
+  // 회의 줄이 뜨기 직전에 누른 버튼(대기 화면의 [회의 진행], 알림의 [참석])은 사라져서 초점이 갈 곳을 잃는다.
+  // 그때만 회의 줄의 첫 버튼으로 옮긴다 (다른 곳에 초점이 있으면 뺏지 않는다).
+  const firstButtonRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const active = document.activeElement
+    if (active === null || active === document.body) firstButtonRef.current?.focus()
+  }, [])
+
   const toggleCalendar = () => {
     setCalendarOpen((open) => !open)
     setCalendarMounted(true)
   }
   const end = () => {
-    if (calendarDirty && !window.confirm('캘린더에 쓰던 내용이 사라져요. 회의를 끝낼까요?')) return
+    const question = isHost
+      ? '캘린더에 쓰던 내용이 사라져요. 회의를 끝낼까요?'
+      : '캘린더에 쓰던 내용이 사라져요. 회의에서 나갈까요?'
+    if (calendarDirty && !window.confirm(question)) return
     onEnd()
   }
 
@@ -107,6 +121,7 @@ export function MeetingHud({
           <span className={styles.meetingBarPresenter}>발표자 {presenterName}</span>
         </p>
         <button
+          ref={firstButtonRef}
           type="button"
           className={styles.meetingBarButton}
           aria-pressed={calendarOpen}
@@ -115,7 +130,7 @@ export function MeetingHud({
           캘린더
         </button>
         <button type="button" className={styles.meetingBarEnd} onClick={end}>
-          회의 끝내기
+          {isHost ? '회의 끝내기' : '회의 나가기'}
         </button>
       </div>
     </>

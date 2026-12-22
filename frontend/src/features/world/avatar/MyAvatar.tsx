@@ -20,6 +20,7 @@ import { headTopOf } from './headTop'
 import { AvatarVideo } from './AvatarVideo'
 import { PRESENTER_VIDEO_HEIGHT, useMeetingVideoRole } from './meetingVideo'
 import { Nameplate } from './Nameplate'
+import { useMeetingRole } from '../meetingStore'
 import { takePlacement } from './placement'
 import { SpeechBubble } from './SpeechBubble'
 import { useCharacter } from './useCharacter'
@@ -106,6 +107,7 @@ export function MyAvatar({
   const typing = useTyping(myUserId)
   // 회의 구도에서 내 카메라 영상을 띄울 때의 역할. 발표자면 머리 위에 떠서 말풍선을 그 위로 올린다.
   const videoRole = useMeetingVideoRole(myUserId, true)
+  const meetingRole = useMeetingRole(myUserId)
 
   // 우선순위 -1: 카메라(0)보다 먼저 움직여서 카메라가 이번 프레임 위치를 따라가게 한다. 같은 우선순위면 먼저 붙은 순서대로 도는데,
   // 아바타는 모델을 받은 뒤에 붙어서 카메라가 한 프레임 전 위치를 쫓게 된다. 음수는 R3F의 자동 렌더를 끄지 않는다.
@@ -128,8 +130,10 @@ export function MyAvatar({
       }
       resendMyPose()
     }
-    // 걸어가지 않고 세워 달라는 요청(회의 구도의 방석)이 있으면 그 자리로 옮기고, 멈춰 있어도 한 번 보낸다.
-    const placement = takePlacement()
+    // 걸어가지 않고 세워 달라는 요청(회의의 내 자리)이 있으면 그 자리로 옮기고, 멈춰 있어도 한 번 보낸다.
+    // 처음 자리를 아직 정하지 못했으면 꺼내지 않고 둔다: 먼저 세우면 뒤에 정해지는 처음 자리가 덮는다
+    // (회의 중에 새로고침하면 회의 상태가 섬 멤버 목록보다 먼저 올 수 있다).
+    const placement = placing && !spawn.ready ? null : takePlacement()
     if (placement) {
       avatar.position.x = placement.x
       avatar.position.z = placement.z
@@ -180,7 +184,9 @@ export function MyAvatar({
   return (
     <group ref={avatarRef}>
       <primitive object={model} scale={CHARACTER_SCALE} />
-      {nickname && <Nameplate nickname={nickname} headTop={headTop} />}
+      {nickname && (
+        <Nameplate nickname={nickname} headTop={headTop} audience={meetingRole === 'audience'} />
+      )}
       <AvatarVideo role={videoRole} userId={myUserId} mine headTop={headTop} />
       <SpeechBubble
         text={bubble}
