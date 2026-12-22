@@ -53,8 +53,10 @@ function DeviceButton({
 }) {
   const ready = useMediaStore((s) => s.status === 'connected')
   const blocked = useMediaStore((s) => s.blocked[device])
+  const allowed = useMediaStore((s) => s.allowed[device])
   const permission = useDevicePermission(device)
-  const asking = ready && !on && (blocked || permission === 'prompt' || permission === 'denied')
+  const asking =
+    ready && !on && (blocked || permission === 'denied' || (permission === 'prompt' && !allowed))
   const label = `${name} ${on ? '끄기' : '켜기'}`
 
   return (

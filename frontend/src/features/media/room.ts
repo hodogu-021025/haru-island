@@ -45,6 +45,8 @@ type MediaState = {
   cameraOn: boolean
   /** 켜려다 권한이 없어 막혔는지. 켜는 데 성공하거나 권한이 바뀌면 푼다 */
   blocked: { microphone: boolean; camera: boolean }
+  /** 이 화면에서 한 번이라도 켰는지. 허용한 뒤에도 권한을 "아직 묻지 않음"으로 알려 주는 브라우저에서 권한 안내를 다시 띄우지 않는 데 쓴다 */
+  allowed: { microphone: boolean; camera: boolean }
   /** 브라우저가 자동 재생을 막아 소리가 나지 않는다. 사용자가 한 번 눌러야 풀린다 (startAudio) */
   audioBlocked: boolean
   /** 받는 영상. 가까운 순서. 화면은 이 순서로 그린다 */
@@ -57,7 +59,8 @@ type MediaState = {
 
 const NOBODY: ReadonlySet<number | 'me'> = new Set()
 
-const INITIAL: MediaState = {
+/** 방에 들어가고 나올 때 되돌리는 값. allowed는 방과 상관없어서 넣지 않는다 (그대로 남는다). */
+const INITIAL: Omit<MediaState, 'allowed'> = {
   status: 'idle',
   notice: null,
   micOn: false,
@@ -70,7 +73,10 @@ const INITIAL: MediaState = {
 }
 
 /** 음성·화상 상태. 화면은 읽기만 하고, 바꾸는 것은 이 파일의 함수다. */
-export const useMediaStore = create<MediaState>(() => INITIAL)
+export const useMediaStore = create<MediaState>(() => ({
+  ...INITIAL,
+  allowed: { microphone: false, camera: false },
+}))
 
 /**
  * 그 사람의 영상을 지금 받고 있는지 ('me'면 내 카메라가 켜져 있는지). MemberVideo가 영상을 그릴지와 같은 기준이다.
@@ -214,11 +220,13 @@ export async function setMicrophone(on: boolean): Promise<void> {
   if (!current || useMediaStore.getState().status !== 'connected') return
   void unblockAudio()
   try {
-    await current.localParticipant.setMicrophoneEnabled(on)
-    if (current !== room) return
+    const publication = await current.localParticipant.setMicrophoneEnabled(on)
+    // 켜기를 기다리는 중에 또 누르면 LiveKit이 앞의 것을 10초 기다리다 빈 값으로 끝낸다. 켜진 것이 아니므로 앞의 것에 맡긴다.
+    if (current !== room || (on && !publication)) return
     useMediaStore.setState((s) => ({
       micOn: on,
       blocked: { ...s.blocked, microphone: false },
+      allowed: { ...s.allowed, microphone: s.allowed.microphone || on },
       notice: null,
     }))
     if (!on) stopSpeaking('me')
@@ -241,7 +249,8 @@ export async function setCamera(on: boolean): Promise<void> {
   void unblockAudio()
   try {
     const publication = await current.localParticipant.setCameraEnabled(on)
-    if (current !== room) return
+    // 빈 값은 켜진 것이 아니다 (setMicrophone과 같음).
+    if (current !== room || (on && !publication)) return
     if (on && !cameraWanted) {
       await current.localParticipant.setCameraEnabled(false)
       return
@@ -251,7 +260,9 @@ export async function setCamera(on: boolean): Promise<void> {
       cameraOn: on,
       myVideo: track,
       blocked: { ...s.blocked, camera: false },
-      notice: null,
+      allowed: { ...s.allowed, camera: s.allowed.camera || on },
+      // 회의가 끝나 저절로 꺼질 때(releaseCamera) 마이크 안내까지 지우지 않게, 끌 때는 카메라 안내만 지운다.
+      notice: on || s.notice === cameraNotice ? null : s.notice,
     }))
   } catch (error) {
     if (current === room) {
@@ -296,6 +307,16 @@ function createRoom(): Room {
   next
     .on(RoomEvent.TrackPublished, (_publication, participant) => {
       if (next === room) applyTo(participant)
+    })
+    .on(RoomEvent.TrackMuted, (publication, participant) => {
+      // 켜 둔 채 브라우저에서 권한을 막거나 장치를 빼면 LiveKit이 스스로 끈다. 버튼이 켜진 색으로 남지 않게 맞춘다.
+      if (next !== room || !participant.isLocal) return
+      if (publication.source === Track.Source.Microphone) {
+        useMediaStore.setState({ micOn: false })
+        stopSpeaking('me')
+      } else if (publication.source === Track.Source.Camera) {
+        useMediaStore.setState({ cameraOn: false, myVideo: null })
+      }
     })
     .on(RoomEvent.TrackSubscribed, (track, _publication, participant) => {
       if (next === room) onSubscribed(track, participant)
@@ -444,9 +465,9 @@ function isPermissionError(error: unknown): boolean {
 
 function deviceNotice(error: unknown, device: '마이크' | '카메라'): string {
   const name = error instanceof Error ? error.name : ''
-  // 한 번 막으면 버튼을 다시 눌러도 브라우저가 묻지 않아서, 어디서 바꾸는지 알려 준다.
+  // 권한 창을 닫기만 했으면 다시 누를 때 또 묻지만, 막았으면 묻지 않는다. 둘을 구분할 수 없는 브라우저가 있어 두 방법을 함께 알려 준다.
   if (isPermissionError(error))
-    return `${device} 권한이 꺼져 있어요. 주소창 옆 아이콘에서 허용해 주세요`
+    return `${device} 권한이 없어요. 다시 눌러도 묻지 않으면 주소창 옆 아이콘에서 허용해 주세요`
   if (name === 'NotFoundError') return `${device}를 찾지 못했어요`
   if (name === 'NotReadableError') return `${device}를 다른 프로그램이 쓰고 있어요`
   return `${device}를 켜지 못했어요`

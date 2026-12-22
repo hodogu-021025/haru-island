@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useRealtimeChecking } from '@/features/auth'
+import { getApiError } from '@/shared/api'
 import { useStompStatus } from '@/shared/ws'
 
 /**
@@ -23,23 +24,38 @@ export function useReconnecting(): boolean {
   )
 }
 
+/** 끊긴 동안 받지 못한 것을 다시 받아 볼 간격 */
+const REFETCH_INTERVAL_MS = 10_000
+
 /**
- * 연결이 새로 맺어지면, 화면이 쓰는 서버 데이터 중 받지 못한 것을 저절로 다시 받는다. 끊긴 동안 안내를 감췄으므로 [다시 시도]를 누르게 하지
- * 않는다. 섬 화면이 한 번 부른다.
+ * 서버에 닿지 못해 받지 못한 데이터(화면이 쓰는 것만)를 저절로 다시 받는다. 끊긴 동안 안내를 감췄으므로 [다시 시도]를 누르게 하지 않는다.
+ * 섬 화면이 한 번 부른다.
  *
- * effect로 connectionId를 보지 않고 바로 구독한다: 다시 그리기 전에 받기를 시작해야, 연결된 순간 옛 오류가 잠깐 보이지 않는다.
+ * - 연결이 새로 맺어지면 바로 받는다. effect로 connectionId를 보지 않고 구독하는 것은, 다시 그리기 전에 받기를 시작해야 연결된 순간
+ *   옛 오류가 잠깐 보이지 않기 때문이다.
+ * - 다시 잇는 동안에도 가끔 받아 본다. 실시간 연결만 막히고 API는 되는 망에서, 캘린더 등이 이유도 버튼도 없이 잠긴 채로 남지 않게 한다.
+ *
+ * @param reconnecting 다시 잇는 중인지 (useReconnecting)
  */
-export function useRefetchFailedOnReconnect(): void {
+export function useRefetchFailed(reconnecting: boolean): void {
   const queryClient = useQueryClient()
   useEffect(
     () =>
       useStompStatus.subscribe((state, previous) => {
-        if (state.connectionId === previous.connectionId) return
-        void queryClient.refetchQueries({
-          type: 'active',
-          predicate: (query) => query.state.status === 'error',
-        })
+        if (state.connectionId !== previous.connectionId) refetchFailed(queryClient)
       }),
     [queryClient],
   )
+  useEffect(() => {
+    if (!reconnecting) return
+    const timer = window.setInterval(() => refetchFailed(queryClient), REFETCH_INTERVAL_MS)
+    return () => window.clearInterval(timer)
+  }, [reconnecting, queryClient])
+}
+
+function refetchFailed(queryClient: QueryClient): void {
+  void queryClient.refetchQueries({
+    type: 'active',
+    predicate: ({ state }) => state.status === 'error' && getApiError(state.error) === undefined,
+  })
 }

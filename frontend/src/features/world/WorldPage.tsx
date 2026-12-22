@@ -39,7 +39,7 @@ import { useMeetingSession } from './useMeetingSession'
 import { UNKNOWN_MEMBER, useMemberNames } from './memberNames'
 import { useSpawnPoint } from './spawn'
 import { RealtimeNotice } from './RealtimeNotice'
-import { useReconnecting, useRefetchFailedOnReconnect } from './reconnecting'
+import { useReconnecting, useRefetchFailed } from './reconnecting'
 import { useIslandSync } from './sync/useIslandSync'
 import { useIslandVoice } from './sync/useIslandVoice'
 import { useNotifications } from './sync/useNotifications'
@@ -98,8 +98,8 @@ export function WorldPage() {
   // 가까운 사람의 말풍선은 채팅창을 접어 두어도 받는다.
   useLocalChat(island.islandId)
   useNotifications()
-  useRefetchFailedOnReconnect()
   const reconnecting = useReconnecting()
+  useRefetchFailed(reconnecting)
   const memberNames = useMemberNames(island.islandId)
   // 섬 테마: 입장 스냅샷을 받은 뒤에는 실시간 값(스냅샷·THEME), 그 전에는 섬 목록의 값. 섬 번호가 다르면 앞 섬의 값이라 쓰지 않는다.
   // 연결이 끊긴 동안에도 섬 목록의 값을 쓴다: 그동안은 THEME을 받지 못해, 내가 방금 적용한 테마가 화면에 반영되지 않는다.
@@ -280,15 +280,21 @@ export function WorldPage() {
       setLogoutError('로그아웃하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.')
     }
   }
-  // 서버와 끊겨 받지 못한 것은 연결 안내(RealtimeNotice) 하나로 알리고, 다시 붙으면 저절로 다시 받는다 (useRefetchFailedOnReconnect).
-  const serverError = reconnecting && server.unreachable ? null : server.error
+  // 서버와 끊겨 받지 못한 것은 연결 안내(RealtimeNotice) 하나로 알리고, 다시 붙으면 저절로 다시 받는다 (useRefetchFailed).
+  const loadError = reconnecting && server.unreachable ? null : server.loadError
   const islandError =
     island.failed && !(reconnecting && island.unreachable)
       ? '섬 정보를 불러오지 못해 캘린더, 섬 관리, AI 섬지기를 열 수 없어요.'
       : null
-  const error = logoutError ?? serverError ?? islandError
+  const error = logoutError ?? loadError ?? server.saveError ?? islandError
   // 보이는 오류와 같은 것을 다시 받는다. 둘 다 실패했으면 내 정보를 받은 뒤 섬 목록의 오류와 버튼이 이어서 보인다.
-  const retry = logoutError ? null : serverError ? server.retry : island.retry
+  const retry = logoutError
+    ? null
+    : loadError
+      ? server.retry
+      : server.saveError
+        ? null
+        : island.retry
 
   return (
     <main className={styles.page} data-chat-open={chatOpen && island.islandId !== null}>
@@ -312,12 +318,18 @@ export function WorldPage() {
       {/* 마이크와 카메라는 자주 켜고 끄므로 세로 줄 왼쪽에 따로 둔다. 카메라는 회의에서만 쓰므로 회의 구도일 때만 띄우고, 회의가 끝나면 꺼진다. 권한이 없으면 왼쪽으로 늘어나 안내한다. 섬이 없으면 음성·화상도 없다. */}
       {island.islandId !== null && (
         <div className={styles.devices} inert={windowOpen}>
-          <MicButton />
-          {meeting.on && <CameraButton />}
+          <RailItem label="마이크">
+            <MicButton />
+          </RailItem>
+          {meeting.on && (
+            <RailItem label="카메라">
+              <CameraButton />
+            </RailItem>
+          )}
         </div>
       )}
       <div className={styles.rail} inert={windowOpen}>
-        <RailItem label="캘린더">
+        <RailItem label="캘린더" className={styles.railBesideDevices}>
           <button
             type="button"
             className={styles.railButton}
@@ -328,7 +340,7 @@ export function WorldPage() {
             <CalendarIcon />
           </button>
         </RailItem>
-        <RailItem label="섬 채팅">
+        <RailItem label="섬 채팅" className={styles.railBesideDevices}>
           <button
             type="button"
             className={styles.railButton}

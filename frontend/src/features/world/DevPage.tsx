@@ -62,8 +62,9 @@ export function DevPage() {
   const changeLook = (change: LookChange) =>
     loggedIn ? serverLook.change(change) : changeLocal(change)
 
-  const status = serverLook.error
-    ? { text: serverLook.error, error: true }
+  const lookError = serverLook.loadError ?? serverLook.saveError
+  const status = lookError
+    ? { text: lookError, error: true }
     : serverLook.loading
       ? { text: '서버에서 불러오는 중', error: false }
       : serverLook.saving
