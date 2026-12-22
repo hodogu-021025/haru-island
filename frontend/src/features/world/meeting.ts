@@ -75,24 +75,28 @@ const AUDIENCE_SEATS: Placement[] = MEETING_AUDIENCE_SEATS.map((seat) => ({
 /**
  * 회의에 참석한 그 사람이 설 자리 (specs/world.md "회의 구도").
  *
- * - 회의를 연 사람(발표자)은 연설대 뒤의 발판에 선다.
+ * - 지금 연설하는 사람(발표자)은 연설대 뒤의 발판에 선다.
  * - 나머지는 **섬 멤버 순서로 고정된** 자리에 선다: 연 사람을 뺀 멤버 목록에서 첫 사람이 첫 자리, 그다음 사람이 둘째 자리.
  *   지금 누가 참석했는지와 상관없이 사람마다 자리가 정해져 있어서, 사람이 오가도 남은 사람은 움직이지 않고 둘이 같은 자리를
  *   고르지도 않는다.
+ * - 다른 사람이 연설하는 동안 **연 사람은 그 사람의 빈 자리**에 선다. 발언권을 넘기면 두 사람만 자리를 맞바꾸고 나머지는 그대로다.
  *
  * @param members 섬 멤버 (섬장이 먼저, 그다음 들어온 순서)
  * @param hostId 회의를 연 사람
+ * @param presenterId 지금 연설하는 사람
  * @returns 멤버 목록에 없는 사람(목록을 받기 전, 방금 들어온 섬원)은 자리를 모르므로 null. 목록이 온 뒤에 세운다
  */
 export function seatFor(
   members: readonly { userId: number }[],
   hostId: number,
+  presenterId: number,
   userId: number,
 ): Placement | null {
-  if (userId === hostId) return PRESENTER_SEAT
+  if (userId === presenterId) return PRESENTER_SEAT
+  const seatOwner = userId === hostId ? presenterId : userId
   const index = members
     .filter((member) => member.userId !== hostId)
-    .findIndex((member) => member.userId === userId)
+    .findIndex((member) => member.userId === seatOwner)
   if (index < 0) return null
   return AUDIENCE_SEATS[index % AUDIENCE_SEATS.length] ?? null
 }

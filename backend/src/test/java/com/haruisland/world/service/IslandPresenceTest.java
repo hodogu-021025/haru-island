@@ -513,7 +513,7 @@ class IslandPresenceTest {
     }
 
     @Test
-    @DisplayName("섬장이 아닌 섬원이 연 회의도 그 섬에 알려지고, 진행은 섬장이 아니라 연 사람이 한다")
+    @DisplayName("섬장이 아닌 섬원이 연 회의도 그 섬에 알려지고, 진행과 발언권 수락은 섬장이 아니라 연 사람이 한다")
     void memberOpensMeeting() throws Exception {
         RawStompClient aliceClient = connect(alice);
         enterAndWait(aliceClient, alice, home);
@@ -537,6 +537,27 @@ class IslandPresenceTest {
         assertThat(JsonPath.<String>read(running, "$.meeting.phase")).isEqualTo("RUNNING");
         assertThat(JsonPath.<Number>read(running, "$.seq").longValue())
                 .isEqualTo(JsonPath.<Number>read(started, "$.seq").longValue() + 1);
+
+        // 섬장이 발언권을 요청하고, 연설하는 사람(연 사람)이 회원 번호로 수락한다.
+        aliceClient.sendJson(sendMeeting(home), "{\"action\": \"REQUEST_FLOOR\"}");
+        assertThat(aliceClient.nextMessage(meeting(home), QUIET))
+                .as("참석하지 않으면 요청할 수 없다")
+                .isNull();
+        aliceClient.sendJson(sendMeeting(home), "{\"action\": \"JOIN\"}");
+        aliceClient.nextMessage(meeting(home));
+        aliceClient.sendJson(sendMeeting(home), "{\"action\": \"REQUEST_FLOOR\"}");
+        String requested = aliceClient.nextMessage(meeting(home));
+        assertThat(JsonPath.<Number>read(requested, "$.meeting.presenterId").longValue())
+                .isEqualTo(bob);
+        assertThat(JsonPath.<List<Number>>read(requested, "$.meeting.floorRequests"))
+                .extracting(Number::longValue)
+                .containsExactly(alice);
+        bobClient.sendJson(sendMeeting(home), "{\"action\": \"ACCEPT_FLOOR\", \"userId\": " + alice + "}");
+        String accepted = aliceClient.nextMessage(meeting(home));
+        assertThat(JsonPath.<Number>read(accepted, "$.meeting.presenterId").longValue())
+                .isEqualTo(alice);
+        assertThat(JsonPath.<Number>read(accepted, "$.meeting.hostId").longValue())
+                .isEqualTo(bob);
 
         bobClient.sendJson(sendMeeting(home), "{\"action\": \"END\"}");
         String ended = aliceClient.nextMessage(meeting(home));

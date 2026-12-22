@@ -482,6 +482,8 @@ export function WorldPage() {
             members={meeting.members}
             attendees={meeting.attendees}
             hostId={meeting.hostId}
+            presenterId={meeting.presenterId ?? meeting.hostId}
+            floorRequests={meeting.floorRequests}
             myUserId={me?.id ?? null}
             myCharacter={look.character}
           />
@@ -489,14 +491,29 @@ export function WorldPage() {
       </div>
       {/* 회의 구도에서는 `[F]` 안내 자리에 회의 줄을 띄운다. */}
       {!meeting.on && <InteractionPrompt actions={interactions} canOpen={!windowOpen} />}
-      {meeting.on && meeting.hostId !== null && island.islandId !== null && (
+      {meeting.on && meeting.presenterId !== null && island.islandId !== null && (
         <MeetingHud
           islandId={island.islandId}
           count={meeting.attendees.length}
-          presenterName={meeting.isHost ? '나' : (memberNames[meeting.hostId] ?? UNKNOWN_MEMBER)}
+          presenterName={
+            meeting.isPresenter ? '나' : (memberNames[meeting.presenterId] ?? UNKNOWN_MEMBER)
+          }
           blocked={windowOpen}
           isHost={meeting.isHost}
           onEnd={meeting.isHost ? meeting.end : meeting.leave}
+          floor={{
+            presenting: meeting.isPresenter,
+            requested: meeting.floorRequested,
+            requests: meeting.floorRequests.map((userId) => ({
+              userId,
+              nickname: memberNames[userId] ?? UNKNOWN_MEMBER,
+            })),
+            onRequest: meeting.requestFloor,
+            onCancel: meeting.cancelFloor,
+            onAccept: meeting.acceptFloor,
+            onDecline: meeting.declineFloor,
+            onReturn: meeting.returnFloor,
+          }}
         />
       )}
       {lobbyOpen && meeting.hostId !== null && (
