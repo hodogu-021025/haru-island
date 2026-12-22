@@ -6,7 +6,13 @@ import type { AdminSession } from './api'
 import { useAdminSessions, useDisconnectSession } from './queries'
 import styles from './AdminPage.module.css'
 
-const TIME = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'short', timeStyle: 'medium' })
+/** 연결 시각. 좁은 창에서도 [접속 끊기]가 보이게 연도와 초는 빼고 줄바꿈을 막지 않는다. */
+const TIME = new Intl.DateTimeFormat('ko-KR', {
+  month: 'numeric',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+})
 
 /** 회원 메뉴의 그 회원 상세 주소 (AdminMembers의 ?member=). */
 function memberPath(userId: number): string {
@@ -105,7 +111,7 @@ export function AdminSessions() {
               {items.map((session) => (
                 <tr key={session.userId}>
                   <td className={styles.nowrap}>#{session.userId}</td>
-                  <td>
+                  <td className={styles.breakable}>
                     {session.nickname === null ? (
                       '-'
                     ) : (
@@ -114,8 +120,8 @@ export function AdminSessions() {
                       </Link>
                     )}
                   </td>
-                  <td>{islandText(session)}</td>
-                  <td className={styles.nowrap}>
+                  <td className={styles.breakable}>{islandText(session)}</td>
+                  <td>
                     {session.connected && session.connectedAt !== null
                       ? `${TIME.format(new Date(session.connectedAt))}부터`
                       : '연결 끊김'}

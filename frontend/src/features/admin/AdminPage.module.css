@@ -438,6 +438,11 @@
   white-space: nowrap;
 }
 
+/* 좁은 창에서 표가 옆으로 넘치지 않게, 띄어쓰기가 없는 긴 이름도 줄을 바꾼다. */
+.breakable {
+  overflow-wrap: anywhere;
+}
+
 .reason {
   min-width: 160px;
   /* 관리자가 쓴 글은 일반 텍스트로만 보여 준다. 줄바꿈은 살린다. */
