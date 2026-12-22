@@ -23,7 +23,7 @@ export const useInputStore = /* @__PURE__ */ create<InputState>((set) => ({
 
 /**
  * 3D 위에 창이 떠 있거나 회의 구도라서 아바타 이동과 3D 키(게시판 앞 F 등)를 쉬는 중인지.
- * (이름은 창만 가리키지만, 창이 없는 회의 구도에서도 true다: 방석에 선 채로 있어야 구도가 유지된다.)
+ * (이름은 창만 가리키지만, 창이 없는 회의 구도에서도 true다: 자리에 선 채로 있어야 구도가 유지된다.)
  *
  * - WorldPage가 띄운 창(캘린더, AI 섬지기)과 회의 구도는 setMovementBlocked로 알린다.
  * - 그 밖의 창(상점, 설정, 알림 등)은 `role="dialog"`와 `aria-modal="true"`만 달면 된다 (CONVENTIONS "3D 연동 지점").
