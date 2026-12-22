@@ -14,6 +14,8 @@ import { IslandKeeper } from './keeper/IslandKeeper'
 import { ProximitySensor } from './interaction/ProximitySensor'
 import { NOTICE_BOARD_SENSOR } from './terrain/islandLayout'
 import { NoticeBoard } from './terrain/NoticeBoard'
+import { Podium } from './terrain/Podium'
+import { TalkTable } from './terrain/TalkTable'
 import { Ground, Props, Sea } from './terrain/Terrain'
 import { resolveIslandTheme } from './theme/islandThemes'
 import type { SpawnPlan } from './spawn'
@@ -34,6 +36,8 @@ function SceneReady({ onReady }: { onReady: () => void }) {
  * 섬과 내 아바타의 모델을 받는 동안에는 하늘색 바탕에 HARU 로더를 덮는다. 느린 연결에서 몇 초 동안 빈 화면만 보이지 않게 한다.
  *
  * 캘린더 게시판 앞에는 센서가 있어서, 아바타가 들어가면 interactionStore의 nearby가 'calendar'가 된다 (안내와 열기는 부르는 화면이 함).
+ * 섬 가운데 조금 남쪽에는 이야기 탁자(terrain/TalkTable)가, 동북쪽에는 회의를 하는 연설 단상(terrain/Podium)이 있다. 회의의 상태는 서버가 들고 있고 장면이 아니라 부르는 화면이 받아서(useMeetingSession),
+ * 참석 알림·대기 화면·회의 줄도 거기서 둔다 (MeetingNotice, MeetingLobby, MeetingHud). 회의 구도의 카메라와 머리 위 영상은 장면 안에 있다.
  * AI 섬지기(keeper/IslandKeeper)는 산책 경로를 돌아다니고, 둘레의 센서에 들어가면 nearby가 'keeper'가 된다.
  *
  * 하늘·바다·조명은 섬 테마의 색 묶음으로 칠한다 (theme/islandThemes.ts). 이름이 바뀌면 바로 바뀐다.
@@ -107,6 +111,8 @@ export function IslandScene({
           <Ground />
           <Props />
           <NoticeBoard />
+          <TalkTable />
+          <Podium />
           <MyAvatar
             avatarRef={avatarRef}
             keeperRef={keeperRef}

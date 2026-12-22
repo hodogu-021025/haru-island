@@ -2,13 +2,14 @@
 
 `public/` 아래에 넣은 외부 에셋의 출처와 라이선스입니다. 다른 게임의 캐릭터·모델·텍스처는 쓰지 않고, 라이선스를 확인한 것만 넣습니다. 새 에셋을 넣으면 이 표에 한 줄을 추가합니다.
 
-| 폴더                                    | 출처                                                                              | 버전  | 라이선스                                               |
-| --------------------------------------- | --------------------------------------------------------------------------------- | ----- | ------------------------------------------------------ |
-| `public/models/kenney-platformer/`      | [Kenney Platformer Kit](https://kenney.nl/assets/platformer-kit)                  | 4.1   | CC0 (출처 표기 의무 없음, 원문은 폴더의 `License.txt`) |
-| `public/models/kenney-mini-characters/` | [Kenney Mini Characters](https://kenney.nl/assets/mini-characters)                | 2.0   | CC0 (출처 표기 의무 없음, 원문은 폴더의 `License.txt`) |
-| `public/models/kenney-cube-pets/`       | [Kenney Cube Pets](https://kenney.nl/assets/cube-pets)                            | 2.0   | CC0 (출처 표기 의무 없음, 원문은 폴더의 `License.txt`) |
-| `public/images/kenney-cube-pets/`       | Kenney Cube Pets의 `Previews` (펫 고르기 화면의 미리보기 그림)                    | 2.0   | CC0                                                    |
-| `public/fonts/`                         | [Pretendard](https://github.com/orioncactus/pretendard) Medium에서 글자를 나눈 판 | 1.3.9 | SIL OFL 1.1 (원문은 폴더의 `Pretendard-LICENSE.txt`)   |
+| 폴더                                    | 출처                                                                               | 버전  | 라이선스                                               |
+| --------------------------------------- | ---------------------------------------------------------------------------------- | ----- | ------------------------------------------------------ |
+| `public/models/kenney-platformer/`      | [Kenney Platformer Kit](https://kenney.nl/assets/platformer-kit)                   | 4.1   | CC0 (출처 표기 의무 없음, 원문은 폴더의 `License.txt`) |
+| `public/models/kenney-mini-characters/` | [Kenney Mini Characters](https://kenney.nl/assets/mini-characters)                 | 2.0   | CC0 (출처 표기 의무 없음, 원문은 폴더의 `License.txt`) |
+| `public/models/kenney-cube-pets/`       | [Kenney Cube Pets](https://kenney.nl/assets/cube-pets)                             | 2.0   | CC0 (출처 표기 의무 없음, 원문은 폴더의 `License.txt`) |
+| `public/images/kenney-cube-pets/`       | Kenney Cube Pets의 `Previews` (펫 고르기 화면의 미리보기 그림)                     | 2.0   | CC0                                                    |
+| `public/images/kenney-mini-characters/` | Kenney Mini Characters의 모델을 정면에서 찍은 얼굴 그림 (회의 대기 화면의 얼굴 칸) | 2.0   | CC0                                                    |
+| `public/fonts/`                         | [Pretendard](https://github.com/orioncactus/pretendard) Medium에서 글자를 나눈 판  | 1.3.9 | SIL OFL 1.1 (원문은 폴더의 `Pretendard-LICENSE.txt`)   |
 
 세 키트 모두 텍스처 파일 이름이 `Textures/colormap.png`이지만 그림이 다릅니다. 그래서 키트마다 폴더를 따로 두고, 코드도 텍스처를 키트별로 합칩니다 (`src/features/world/assets.ts`의 `shareTextures`). 한 폴더에 섞으면 한쪽 모델이 다른 키트의 색으로 칠해집니다.
 
@@ -48,3 +49,4 @@
 - 원래 키가 1.4~2.0(가운데 약 1.6)이라서 0.4배(`PET_SCALE`)로 줄여 약 0.65m로 씁니다.
 - 장면을 열 때는 기본 펫만 미리 받고, 다른 펫은 고를 때 받습니다 (24종 합계 약 3.3MB).
 - 미리보기 그림(`public/images/kenney-cube-pets/`, 장당 약 2KB)은 키트의 `Previews` 폴더를 그대로 복사했습니다.
+- 캐릭터 얼굴 그림(`public/images/kenney-mini-characters/`, 192px, 장당 약 20KB, 20종)은 키트에 없어서 `public/models/kenney-mini-characters/`의 모델을 브라우저에서 정면으로 그려(three.js, 배경 투명) 만들었습니다. 캐릭터를 더하면 같은 방법으로 그림도 더합니다.

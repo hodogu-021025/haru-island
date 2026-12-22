@@ -4,8 +4,9 @@ import { useMe } from '@/features/auth'
 import { islandKeys } from '@/features/island'
 import { apiClient } from '@/shared/api'
 import { clearStompNotice, publish, subscribe, useStompStatus } from '@/shared/ws'
-import { parseErrorCode, parseMove, parsePresence, parseSnapshot } from './messages'
+import { parseErrorCode, parseMeeting, parseMove, parsePresence, parseSnapshot } from './messages'
 import {
+  applyMeeting,
   applyMove,
   applyPresence,
   applySnapshot,
@@ -170,6 +171,10 @@ export function useIslandSync(islandId: number | null, onAccessLost: () => void)
       subscribe(`/topic/island/${islandId}/move`, (body) => {
         const message = parseMove(body)
         if (message) applyMove(message)
+      }),
+      subscribe(`/topic/island/${islandId}/meeting`, (body) => {
+        const message = parseMeeting(body)
+        if (message) applyMeeting(message)
       }),
     ]
     // 스냅샷 큐를 먼저 구독한 뒤 입장을 보낸다. 같은 연결에서 보낸 프레임은 순서대로 간다.

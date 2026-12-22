@@ -35,15 +35,18 @@ const TEXT_PREFIX = 'text:'
  * @param text 띄울 말 (chat의 useBubble). null이면 쓰는 중 표시만 본다
  * @param typing 채팅 입력칸에 쓰는 중인지 (chat의 useTyping). 말이 없을 때만 "• • •"로 보인다
  * @param headTop 아바타 기준점(발)에서 머리 꼭대기까지 (m). 이름표와 같은 값
+ * @param lift 말풍선을 화면에서 더 올릴 높이 (px). 회의 구도에서 머리 위 영상에 가리지 않게 그 높이만큼 올린다 (기본 0)
  */
 export function SpeechBubble({
   text,
   typing = false,
   headTop,
+  lift = 0,
 }: {
   text: string | null
   typing?: boolean
   headTop: number
+  lift?: number
 }) {
   const content = text !== null ? TEXT_PREFIX + text : typing ? TYPING : null
   const { shown, leaving } = useFadeOut(content, FADE_OUT_MS)
@@ -58,15 +61,18 @@ export function SpeechBubble({
       // 사라지는 동안에는 같은 key라 떼었다 붙이지 않고, 클래스만 바꿔 사라지는 움직임을 튼다.
       key={shown}
     >
-      {shown === TYPING ? (
-        <p className={`${bubble} ${styles.typing}`} role="img" aria-label="채팅 입력 중">
-          <span className={styles.dot} />
-          <span className={styles.dot} />
-          <span className={styles.dot} />
-        </p>
-      ) : (
-        <p className={bubble}>{shown.slice(TEXT_PREFIX.length)}</p>
-      )}
+      {/* 올릴 높이는 감싸개에 건다. 말풍선 자신의 transform은 나타나고 사라지는 움직임이 쓴다. */}
+      <div style={lift > 0 ? { transform: `translateY(-${lift}px)` } : undefined}>
+        {shown === TYPING ? (
+          <p className={`${bubble} ${styles.typing}`} role="img" aria-label="채팅 입력 중">
+            <span className={styles.dot} />
+            <span className={styles.dot} />
+            <span className={styles.dot} />
+          </p>
+        ) : (
+          <p className={bubble}>{shown.slice(TEXT_PREFIX.length)}</p>
+        )}
+      </div>
     </Html>
   )
 }

@@ -123,39 +123,175 @@ export const KEEPER_SENSOR = { enterRadius: 1.8, leaveRadius: 2.2 } as const
  */
 export const KEEPER_RADIUS = 0.4
 
-/** 처음 서는 자리가 섬 가운데에서 떨어진 거리 (m). */
+/**
+ * (centerX, centerZ)를 둘러싼 원 위의 점들. 각도는 +x에서 +z 쪽으로 잰다 (도).
+ * 카메라가 +z 쪽에서 보므로 90°가 화면 앞쪽(카메라 쪽), 270°가 뒤쪽(게시판 쪽)이다.
+ */
+function pointAround(centerX: number, centerZ: number, radius: number, degree: number) {
+  const radians = (degree * Math.PI) / 180
+  return { x: centerX + radius * Math.cos(radians), z: centerZ + radius * Math.sin(radians) }
+}
+
+function pointsAround(
+  centerX: number,
+  centerZ: number,
+  radius: number,
+  degrees: readonly number[],
+): { x: number; z: number }[] {
+  return degrees.map((degree) => pointAround(centerX, centerZ, radius, degree))
+}
+
+/**
+ * 이야기 탁자 (specs/world.md "이야기 탁자"). 섬 가운데에서 남쪽(카메라 쪽, +z)으로 2m 내려온 둥근 탁자이고, 아바타는 지나가지 못한다
+ * (BLOCKERS). radius는 상판의 반지름이자 막는 반지름이다. 모여서 근접 음성·화상으로 이야기하는 자리일 뿐이고, 회의는 연설 단상에서 한다
+ * (MEETING_ZONE).
+ */
+export const TALK_TABLE = { x: 0, z: 2, radius: 0.9 } as const
+
+/** 처음 서는 자리가 이야기 탁자 가운데에서 떨어진 거리 (m). */
 const SPAWN_RADIUS = 3
 
 /**
- * 섬에 들어올 때 서는 자리. 섬 인원 상한(6명)만큼 있고, 가운데에서 SPAWN_RADIUS만큼 떨어져 게시판 반대쪽(+z)과 양옆에 둘러선다.
- * 모두 가운데(0, 0)에 서면 아바타가 겹쳐서 한 명처럼 보인다. 게시판 센서 밖이라 들어오자마자 `[F] 캘린더 열기`가 뜨지 않는다.
- * 각도는 +x에서 +z 쪽으로 잰다. 카메라가 +z 쪽에서 보므로, 앞 순서(섬장, 첫 섬원)부터 카메라 앞에서 좌우로 나란히 서게
- * 60°·120°를 먼저 두고 바깥쪽(20°·160°, -20°·200°)으로 넓혀 간다.
+ * 섬에 들어올 때 서는 자리. 섬 인원 상한(6명)만큼 있고, 이야기 탁자에서 SPAWN_RADIUS만큼 떨어져 게시판 반대쪽(+z)과 양옆에 둘러선다.
+ * 탁자 자리에는 설 수 없고, 모두 한 자리에 서면 아바타가 겹쳐서 한 명처럼 보인다. 게시판 센서와 회의 구역 밖이라 들어오자마자 `[F] 캘린더 열기`가 뜨지 않는다.
+ * 앞 순서(섬장, 첫 섬원)부터 카메라 앞에서 좌우로 나란히 서게 60°·120°를 먼저 두고 바깥쪽(20°·160°, -20°·200°)으로 넓혀 간다.
  */
-export const SPAWN_POINTS: readonly { x: number; z: number }[] = [60, 120, 20, 160, -20, 200].map(
-  (degrees) => {
-    const radians = (degrees * Math.PI) / 180
-    return { x: SPAWN_RADIUS * Math.cos(radians), z: SPAWN_RADIUS * Math.sin(radians) }
-  },
+export const SPAWN_POINTS: readonly { x: number; z: number }[] = pointsAround(
+  TALK_TABLE.x,
+  TALK_TABLE.z,
+  SPAWN_RADIUS,
+  [60, 120, 20, 160, -20, 200],
 )
 
 /**
+ * 아바타가 처음 그려질 때 서는 자리. 처음 자리(SPAWN_POINTS)를 정하면 그리로 옮기고, 정하지 못하면(멤버 목록을 받지 못함,
+ * 내가 목록에 없음, 섬이 없는 개발 화면) 여기에 그대로 선다. 섬 가운데(0, 0)는 이야기 탁자의 방석 바로 옆이라 쓰지 않는다.
+ * 처음 자리들보다 1m 더 카메라 쪽이라 누구의 자리와도 겹치지 않고(가장 가까운 자리와 2m), 회의 구역 밖이다.
+ */
+export const DEFAULT_START = {
+  x: TALK_TABLE.x,
+  z: TALK_TABLE.z + SPAWN_RADIUS + 1,
+} as const
+
+/** 방석이 탁자 가운데에서 떨어진 거리 (m). 탁자에 몸이 닿는 거리(radius + AVATAR_RADIUS = 1.25m)보다 바깥이라 방석 위에 설 수 있다. */
+const TALK_TABLE_SEAT_RADIUS = 1.7
+
+/** 이야기 탁자 둘레의 방석 6개 (섬 인원 상한, 60° 간격). 낮아서 밟고 서며 막지 않는다. 자리마다 뜻은 없다. */
+export const TALK_TABLE_SEATS: readonly { x: number; z: number }[] = pointsAround(
+  TALK_TABLE.x,
+  TALK_TABLE.z,
+  TALK_TABLE_SEAT_RADIUS,
+  [30, 90, 150, 210, 270, 330],
+)
+
+/**
+ * 연설 단상 (specs/world.md "연설 단상"). 섬 동북쪽에 있고, (x, z)는 연설대의 가운데다. 정면이 남쪽(카메라 쪽, +z)이라 말하는 사람은
+ * 연설대 북쪽에 서서 카메라 쪽을 보고, 듣는 사람은 남쪽에 선다 (게시판이 보는 방향과 같다). 회의는 이 앞에서 한다 (MEETING_ZONE).
+ * 방향을 돌릴 수 있게 하지 않았다: 회의 구도의 카메라(camera/FollowCamera.tsx)가 남쪽에서 정면으로 보는 것으로 정해져 있다.
+ */
+export const PODIUM = { x: 6, z: -2.2 } as const
+
+/** 연설대 기준의 자리를 섬 좌표로 바꾼다. side는 동쪽(화면 오른쪽, +x)으로, forward는 정면인 남쪽(카메라·듣는 사람 쪽, +z)으로 잰 거리 (m). */
+function fromPodium(side: number, forward: number) {
+  return { x: PODIUM.x + side, z: PODIUM.z + forward }
+}
+
+/**
+ * 말하는 사람이 서는 자리가 연설대 가운데에서 뒤로 떨어진 거리 (m). 연설대에 막혀 멈추는 거리(0.68m: PODIUM_FOOTPRINT의 뒤쪽 끝
+ * 0.33m + AVATAR_RADIUS)보다 조금 뒤라 그 자리에 설 수 있다. 파란 발판(Podium.tsx)도 여기에 둔다.
+ */
+export const PODIUM_SPEAKER_BACK = 0.72
+
+/**
+ * 발표자 자리: 연설대 뒤의 파란 발판. 회의 구도에서 발표자가 여기 서서 남쪽(카메라 쪽)을 본다 (specs/world.md "회의 구도").
+ */
+export const MEETING_PRESENTER_SEAT = fromPodium(0, -PODIUM_SPEAKER_BACK)
+
+/** 회의 구역의 가운데가 연설대에서 정면으로 떨어진 거리 (m). 발표자 자리와 참여자 방석이 모두 구역 안에 들어오게 잡았다. */
+const MEETING_ZONE_FORWARD = 1.3
+
+/**
+ * 회의 구역 (specs/world.md "회의 구역"): 연설대 앞의 이 점에서 enterRadius 안에 서면 구역에 들어간 것으로, leaveRadius 밖으로 나가면
+ * 나온 것으로 본다 (경계에서 깜빡이지 않게 다르게 둔다). 회의를 여는 자리이고, 회의에 참석한 사람이 서는 발표자 자리(2.02m)와
+ * 참여자 방석(모두 2.05m)이 모두 이 안에 있다. 처음 서는 자리와 이야기 탁자, 게시판 센서는 모두 바깥이라 섬에 들어오자마자
+ * `[F] 회의 시작`이 뜨지 않고 `[F] 캘린더 열기`와도 겹치지 않는다.
+ *
+ * leaveRadius의 두 배(4.9m)가 근접 음성·화상이 듣기 시작하는 거리(5m, specs/media.md)보다 작아야 한다. 그래야 구역 안의 두 사람이
+ * 어디에 서 있든 서로의 소리와 카메라를 받는다 (회의 구도에서 자리에 선 참석자의 영상이 빠지지 않는다).
+ */
+export const MEETING_ZONE = {
+  ...fromPodium(0, MEETING_ZONE_FORWARD),
+  enterRadius: 2.2,
+  leaveRadius: 2.45,
+} as const
+
+/**
+ * 참여자 방석이 놓이는 둥근 줄: 회의 구역의 가운데(연설대에서 정면으로 MEETING_ZONE_FORWARD)를 중심으로 한 원 위에, 정남쪽에서
+ * 좌우로 이 각도만큼 벌어진 곳에 하나씩 놓는다 (가운데, 바깥, 앞 순서). 좌우가 같아서 연설대를 감싼 말굽 모양이 된다.
+ * 옆 방석과는 1.47m 넘게 떨어져(가운데 둘 사이가 가장 가깝다) 팔을 벌린 캐릭터(약 1.3m)가 겹치지 않는다.
+ */
+const MEETING_SEAT_ARC = { radius: 2.05, degrees: [21, 65, 109] } as const
+
+/** 둥근 줄에서 정남쪽으로부터 그 각도만큼 벌어진 자리 (연설대 기준: 옆, 정면으로 떨어진 거리, m). 옆은 동쪽 것이고 서쪽은 부호를 바꾼다. */
+function arcSeat(degrees: number) {
+  const angle = (degrees * Math.PI) / 180
+  return {
+    side: MEETING_SEAT_ARC.radius * Math.sin(angle),
+    forward: MEETING_ZONE_FORWARD + MEETING_SEAT_ARC.radius * Math.cos(angle),
+  }
+}
+
+/**
+ * 회의 구도에서 화면 양 끝에 오는 자리: 둥근 줄의 둘째 자리 (약 ±1.86, 2.17). 연설대 옆의 셋째 자리가 조금 더 옆이지만 카메라에서
+ * 멀어 화면에서는 안쪽에 온다. 회의 구도의 카메라가 이 자리까지 화면에 들어오게 거리를 잡는다 (camera/FollowCamera.tsx).
+ */
+export const MEETING_OUTER_SEAT = arcSeat(MEETING_SEAT_ARC.degrees[1])
+
+/**
+ * 참여자 방석 6개 (MEETING_SEAT_ARC). 회의 구도의 카메라는 참여자들 뒤에서 연설대를 정면으로 낮게 바라보므로
+ * (camera/FollowCamera.tsx), 카메라와 연설대를 잇는 가운데 줄은 비워 둔다. 거기에 서면 그 머리가 연설대와 발표자를 가린다.
+ *
+ * - 가운데 둘 (약 ±0.73, 3.21): 카메라 바로 앞 좌우. 두 머리 사이로 연설대와 발표자가 보인다.
+ * - 바깥 둘 (약 ±1.86, 2.17, MEETING_OUTER_SEAT): 그 양옆. 네 자리가 화면 아래쪽에 뒷모습으로 나란히 온다.
+ * - 앞 둘 (약 ±1.94, 0.63): 연설대의 양옆 앞. 앞사람들 머리 사이로 보인다.
+ *
+ * 섬 멤버 순서로 고정해 쓴다: 연 사람을 뺀 멤버 목록의 첫 사람부터 가운데 서쪽, 가운데 동쪽, 바깥 서쪽, 바깥 동쪽, 앞 서쪽 (서쪽이 화면 왼쪽).
+ * 섬 인원 상한이 6명이라 참여자는 5명까지이고, 앞 동쪽 방석은 좌우를 맞추려고 놓은 것이라 늘 비어 있다.
+ * 모두 회의 구역의 가운데에서 2.05m라 구역 안이다 (enterRadius 2.2m).
+ */
+export const MEETING_AUDIENCE_SEATS: readonly { x: number; z: number }[] =
+  MEETING_SEAT_ARC.degrees.flatMap((degrees) => {
+    const { side, forward } = arcSeat(degrees)
+    return [fromPodium(-side, forward), fromPodium(side, forward)]
+  })
+
+/**
+ * (x, z)에 선 사람이 회의 구역 안에 있는지.
+ *
+ * @param wasAt 직전에 안에 있었는지. 있었으면 leaveRadius, 아니면 enterRadius로 잰다
+ */
+export function isAtMeeting(wasAt: boolean, x: number, z: number): boolean {
+  const distance = Math.hypot(x - MEETING_ZONE.x, z - MEETING_ZONE.z)
+  return distance <= (wasAt ? MEETING_ZONE.leaveRadius : MEETING_ZONE.enterRadius)
+}
+
+/**
  * 소품 배치. 나무·바위·표지판·울타리는 아바타가 지나가지 못한다 (PROP_FOOTPRINTS).
- * 아바타가 처음 서는 자리(SPAWN_POINTS)가 있는 가운데 근처는 비워 둔다.
+ * 가운데 조금 남쪽에는 이야기 탁자(TALK_TABLE)가, 그 둘레에는 아바타가 처음 서는 자리(SPAWN_POINTS)가 있어 그 근처는 비워 둔다.
  */
 export const PROPS: readonly PropPlacement[] = [
   { model: 'tree', x: -8, z: -8 },
   { model: 'tree', x: 9, z: -6, rotation: 1.2 },
   { model: 'treePine', x: -10, z: 2 },
   { model: 'treePine', x: -6, z: -11, rotation: 0.6 },
-  { model: 'tree', x: 7, z: 9, rotation: 2.4 },
+  // 연설 단상의 정남쪽(x 6)은 비워 둔다. 회의 구도의 카메라가 세로로 긴 화면에서 z 12쯤까지 물러나는데, 그 앞에 나무가 서면 화면을 가린다.
+  { model: 'tree', x: 10.5, z: 9.5, rotation: 2.4 },
   { model: 'treePine', x: 11, z: 3 },
   // 게시판 오른쪽 끝과 사이에 아바타가 곧장 지나갈 틈을 둔다. 더 붙이면 곧장은 막히고 비스듬히만 몸이 겹치며 빠져나간다.
   { model: 'sign', x: 3, z: -3, rotation: -0.3 },
   { model: 'flowers', x: -3, z: 4 },
   { model: 'flowers', x: 4, z: 5 },
   { model: 'flowersTall', x: -5, z: -3 },
-  { model: 'flowersTall', x: 6, z: -2 },
   { model: 'grass', x: -2, z: -6 },
   { model: 'grass', x: 3, z: 8 },
   { model: 'grass', x: -9, z: 7 },
@@ -194,6 +330,12 @@ const PROP_FOOTPRINTS: Partial<Record<ModelName, Footprint>> = {
 /** 캘린더 게시판이 막는 모양 (NoticeBoard.tsx의 두 기둥과 판, BOARD_SCALE을 곱한 크기). */
 const NOTICE_BOARD_FOOTPRINT: Footprint = { shape: 'box', halfX: 1.35, halfZ: 0.18, offsetZ: -0.05 }
 
+/**
+ * 연설대가 막는 상자 (연설대 기준). 윗판(가로 0.9m × 앞뒤 0.46m)보다 뒤쪽(말하는 사람 쪽, −z)으로 조금 더 막고, 마루와 발판은 막지 않아
+ * 밟고 선다. 말하는 사람은 연설대 가운데에서 0.68m 뒤에 멈춘다. 마이크 머리가 0.2m 뒤까지 나와 있어서, 그 몸에 닿지 않게 둔 거리다.
+ */
+const PODIUM_FOOTPRINT: Footprint = { shape: 'box', halfX: 0.47, halfZ: 0.29, offsetZ: -0.04 }
+
 interface Blocker {
   x: number
   z: number
@@ -204,7 +346,9 @@ interface Blocker {
 /**
  * 아바타가 지나가지 못하는 자리. 물리 엔진 없이 원·상자 판정만 한다: 섬이 작고 소품이 스무 개 남짓이라 이것으로 충분하다.
  * 막히면 slideStep이 축마다 따로 막아서, 비스듬히 부딪히면 멈추지 않고 옆으로 비껴 걷는다. 펫도 같은 판정(canStandAt)으로 피한다.
- * 처음 서는 자리(SPAWN_POINTS)와 게시판·섬지기 센서, 섬지기 산책길(KEEPER_PATH)은 이 자리 밖이다.
+ * 처음 서는 자리(SPAWN_POINTS)와 게시판·섬지기 센서, 섬지기 산책길(KEEPER_PATH), 이야기 탁자의 방석(TALK_TABLE_SEATS)은 이 자리 밖이다.
+ * 연설 단상(PODIUM)은 섬 동북쪽에 있어 이들과 멀다. 회의 자리(MEETING_PRESENTER_SEAT·MEETING_AUDIENCE_SEATS)도 막힌 자리 밖인데,
+ * 발표자 자리만은 연설대에 막혀 멈추는 곳보다 0.04m 뒤일 뿐이라 PODIUM_FOOTPRINT를 키우면 함께 옮겨야 한다.
  */
 const BLOCKERS: readonly Blocker[] = [
   ...PROPS.flatMap(({ model, x, z, rotation = 0 }) => {
@@ -212,6 +356,13 @@ const BLOCKERS: readonly Blocker[] = [
     return footprint ? [{ x, z, rotation, footprint }] : []
   }),
   { x: NOTICE_BOARD.x, z: NOTICE_BOARD.z, rotation: 0, footprint: NOTICE_BOARD_FOOTPRINT },
+  {
+    x: TALK_TABLE.x,
+    z: TALK_TABLE.z,
+    rotation: 0,
+    footprint: { shape: 'circle', radius: TALK_TABLE.radius },
+  },
+  { x: PODIUM.x, z: PODIUM.z, rotation: 0, footprint: PODIUM_FOOTPRINT },
 ]
 
 /** (x, z)에 선 아바타의 몸(반지름 AVATAR_RADIUS)이 이 막힌 자리에 닿는지. */

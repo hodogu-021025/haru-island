@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
-/** 다가가서 [F]로 여는 것. calendar: 캘린더 게시판, keeper: AI 섬지기. 텐트 같은 센서가 붙으면 여기에 늘린다. */
-export type InteractionId = 'calendar' | 'keeper'
+/** 다가가서 [F]로 여는 것. calendar: 캘린더 게시판, keeper: AI 섬지기, meeting: 연설 단상의 회의. 텐트 같은 센서가 붙으면 여기에 늘린다. */
+export type InteractionId = 'calendar' | 'keeper' | 'meeting'
 
 interface InteractionState {
   /** 안내를 띄울 센서: 들어가 있는 센서 중 가장 나중에 들어간 것. 없으면 null. 화면이 `[F] …` 안내를 띄우는 데 쓴다. */

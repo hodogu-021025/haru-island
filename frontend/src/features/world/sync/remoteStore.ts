@@ -1,7 +1,13 @@
 import { create } from 'zustand'
 import type { AnimState } from '../avatar/useCharacter'
 import { toAvatarLook, type AvatarLook } from '../avatar/lookStore'
-import type { MoveMessage, PresenceMessage, SnapshotMessage } from './messages'
+import type {
+  MeetingMessage,
+  MoveMessage,
+  PresenceMessage,
+  ServerMeeting,
+  SnapshotMessage,
+} from './messages'
 
 /** 다른 사람 한 명의 목표 좌표. 그리는 쪽이 매 프레임 이 값으로 보간한다. */
 export type RemotePose = {
@@ -32,9 +38,21 @@ type RemoteState = {
    * 그대로 둔다: 그 사이 화면의 사람들을 그대로 두는 것과 같다. 서버가 지금 들어가 있는 섬의 일만 받아 주는 기능(음성·화상 토큰 등)이 이 값을 쓴다.
    */
   enteredIslandId: number | null
+  /**
+   * 그 섬에 열려 있는 회의 (specs/world.md "회의 알림과 참석"). 없으면 null. 스냅샷과 회의 알림 때 바뀐다.
+   * 다시 연결하는 동안에는 새 스냅샷이 올 때까지 그대로 둔다 (화면의 사람들과 같음).
+   */
+  meeting: ServerMeeting | null
 }
 
-const EMPTY: RemoteState = { userIds: [], poses: {}, looks: {}, theme: null, enteredIslandId: null }
+const EMPTY: RemoteState = {
+  userIds: [],
+  poses: {},
+  looks: {},
+  theme: null,
+  enteredIslandId: null,
+  meeting: null,
+}
 
 /**
  * 같은 섬에 있는 다른 사람들 (specs/world.md 받는 쪽, 입장·퇴장과 좌표 정리). 쓰기는 world/sync만 하고, 그리는 쪽은 읽기만 한다.
@@ -56,9 +74,15 @@ let current: { islandId: number; myUserId: number } | null = null
 /** 이번 입장의 스냅샷을 받았는지. 받기 전에 온 알림과 이동은 pending에 모은다. */
 let ready = false
 let pending: Pending[] = []
+/**
+ * 이번 입장에서 받은 회의 상태 중 가장 큰 번호. 이보다 작거나 같은 것은 늦게 온 옛 상태라 버린다. 서버를 다시 켜면 번호가 0부터라,
+ * 입장을 보낼 때마다(awaitSnapshot) 잊는다.
+ */
+let meetingSeq = -1
 
 function defaultPose(): RemotePose {
-  // 들어온 뒤 아직 움직이지 않은 사람은 섬 시작 위치에 그린다.
+  // 들어온 뒤 아직 좌표를 보내지 않은 사람(seq -1)의 자리 표시. 어디 있는지 몰라 화면은 그리지 않는다(RemoteAvatars).
+  // 섬 가운데(0, 0)는 이야기 탁자(0, 2)의 방석 바로 옆이라, 그리면 탁자 곁에 모여 선 것처럼 보인다.
   return { x: 0, z: 0, rotY: 0, animState: 'IDLE', seq: -1, receivedAt: performance.now() }
 }
 
@@ -67,6 +91,7 @@ export function startIsland(islandId: number, myUserId: number): void {
   current = { islandId, myUserId }
   ready = false
   pending = []
+  meetingSeq = -1
   useRemoteStore.setState(EMPTY)
 }
 
@@ -75,6 +100,7 @@ export function leaveIsland(): void {
   current = null
   ready = false
   pending = []
+  meetingSeq = -1
   useRemoteStore.setState(EMPTY)
 }
 
@@ -84,6 +110,7 @@ export function leaveIsland(): void {
 export function awaitSnapshot(): void {
   ready = false
   pending = []
+  meetingSeq = -1
 }
 
 /** 이번 입장의 스냅샷을 받았는지. 받지 못했으면 입장을 한 번 더 보낸다. */
@@ -104,6 +131,8 @@ export function applySnapshot(snapshot: SnapshotMessage): void {
     looks: {},
     theme: { islandId: current.islandId, name: snapshot.theme },
     enteredIslandId: current.islandId,
+    // 회의는 번호로 거르므로 여기서 덮지 않고 아래에서 적용한다 (스냅샷보다 먼저 온 새 알림을 옛 스냅샷이 되돌리지 않게).
+    meeting: useRemoteStore.getState().meeting,
   }
   for (const user of snapshot.users) {
     if (user.userId === current.myUserId) continue
@@ -112,6 +141,9 @@ export function applySnapshot(snapshot: SnapshotMessage): void {
     next.looks[user.userId] = toAvatarLook(user.avatar)
   }
   useRemoteStore.setState(next)
+  // 회의 상태가 없는 스냅샷(회의 기능 전의 서버)이면 회의가 없는 것으로 본다.
+  if (snapshot.meeting) applyMeeting(snapshot.meeting)
+  else if (meetingSeq < 0) useRemoteStore.setState({ meeting: null })
   ready = true
   const queued = pending
   pending = []
@@ -182,4 +214,14 @@ export function applyMove(message: MoveMessage): void {
 
 function queue(item: Pending): void {
   if (pending.length < MAX_PENDING) pending.push(item)
+}
+
+/**
+ * 섬 회의의 상태 (알림이나 스냅샷). 스냅샷을 기다리지 않고 바로 적용한다: 늘 상태 전체가 오고 번호(seq)가 큰 것만 받으므로,
+ * 스냅샷과 알림 중 어느 것이 먼저 와도 마지막 상태가 남는다.
+ */
+export function applyMeeting(message: MeetingMessage): void {
+  if (!current || message.seq <= meetingSeq) return
+  meetingSeq = message.seq
+  useRemoteStore.setState({ meeting: message.meeting })
 }

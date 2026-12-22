@@ -5,8 +5,11 @@ import { useBubble, useTyping } from '@/features/chat'
 import { CHARACTER_SCALE, type CharacterName } from '../assets'
 import { damp, dampAngle, frameDelta } from '../movement'
 import { useRemoteStore, type RemotePose } from '../sync/remoteStore'
+import { AvatarVideo } from './AvatarVideo'
+import { PRESENTER_VIDEO_HEIGHT, useMeetingVideoRole } from './meetingVideo'
 import { headTopOf } from './headTop'
 import { Nameplate } from './Nameplate'
+import { useMeetingRole } from '../meetingStore'
 import { Pet } from './Pet'
 import { SpeechBubble } from './SpeechBubble'
 import { useCharacter, type AnimState } from './useCharacter'
@@ -51,6 +54,9 @@ export function RemoteAvatars({ nicknames }: { nicknames: Record<number, string>
 /**
  * 다른 사람 한 명. 위치를 맡는 group은 기다리지 않고(Suspense 밖) 바로 붙여서, 모델을 받는 동안에도 좌표를 따라간다.
  * 캐릭터와 펫은 따로 기다린다: 한 사람의 모델을 받는 동안 다른 사람과 섬이 사라지지 않게 한다.
+ *
+ * 들어와서 아직 좌표를 보내지 않은 사람(seq -1)은 그리지 않는다. 스토어는 그동안 가운데(0, 0)를 넣어 두는데 거기는 이야기 탁자 바로 옆이라,
+ * 그대로 그리면 탁자 곁에 모여 선 것처럼 보인다. 첫 좌표가 오면 그 자리에 바로 세운다 (가운데에서 미끄러져 오지 않게).
  */
 function RemoteAvatar({ userId, nickname }: { userId: number; nickname: string | null }) {
   // 생김새는 이 사람 것만 구독한다. 문자열이라 다른 사람이 바뀌어도 다시 그리지 않는다.
@@ -62,14 +68,29 @@ function RemoteAvatar({ userId, nickname }: { userId: number; nickname: string |
   // 처음 붙을 때 받은 자리에 둔다. 펫이 처음 자리를 주인 위치로 잡으므로(Pet의 layout effect) 그 전에 정해져 있어야 한다.
   const [initial] = useState(() => {
     const pose = useRemoteStore.getState().poses[userId]
-    return { position: [pose?.x ?? 0, 0, pose?.z ?? 0] as const, rotY: pose?.rotY ?? 0 }
+    return {
+      position: [pose?.x ?? 0, 0, pose?.z ?? 0] as const,
+      rotY: pose?.rotY ?? 0,
+      placed: (pose?.seq ?? -1) >= 0,
+    }
   })
+  // 첫 좌표를 받아 자리에 세웠는지. 세우기 전에는 몸도 펫도 그리지 않는다. 매 프레임 읽는 쪽은 ref, 그리는 쪽은 상태를 쓴다.
+  const placedRef = useRef(initial.placed)
+  const [placed, setPlaced] = useState(initial.placed)
 
   // 우선순위 -1: 내 아바타와 같이 펫(-0.5)과 애니메이션(0)보다 먼저 움직인다.
   useFrame((_, rawDelta) => {
     const group = groupRef.current
     const pose = useRemoteStore.getState().poses[userId]
     if (!group || !pose) return
+    if (!placedRef.current) {
+      if (pose.seq < 0) return
+      group.position.x = pose.x
+      group.position.z = pose.z
+      group.rotation.y = pose.rotY
+      placedRef.current = true
+      setPlaced(true)
+    }
     const now = performance.now()
     followRef.current = followPose(group, pose, followRef.current, frameDelta(rawDelta))
     animRef.current =
@@ -78,7 +99,7 @@ function RemoteAvatar({ userId, nickname }: { userId: number; nickname: string |
 
   return (
     <>
-      <group ref={groupRef} position={initial.position} rotation-y={initial.rotY}>
+      <group ref={groupRef} position={initial.position} rotation-y={initial.rotY} visible={placed}>
         <Suspense fallback={null}>
           {character && (
             <RemoteBody
@@ -90,7 +111,7 @@ function RemoteAvatar({ userId, nickname }: { userId: number; nickname: string |
           )}
         </Suspense>
       </group>
-      <Suspense fallback={null}>{pet && <Pet name={pet} ownerRef={groupRef} />}</Suspense>
+      <Suspense fallback={null}>{placed && pet && <Pet name={pet} ownerRef={groupRef} />}</Suspense>
     </>
   )
 }
@@ -142,6 +163,9 @@ function RemoteBody({
   // 이 사람의 말풍선과 쓰는 중 표시만 구독한다: 다른 사람이 말하거나 써도 다시 그리지 않는다.
   const bubble = useBubble(userId)
   const typing = useTyping(userId)
+  // 회의 구도에서 이 사람의 카메라 영상을 띄울 때의 역할. 발표자면 머리 위에 떠서 말풍선을 그 위로 올린다.
+  const videoRole = useMeetingVideoRole(userId)
+  const meetingRole = useMeetingRole(userId)
 
   // 우선순위 -0.9: 부모(-1)가 이번 프레임의 동작을 고른 뒤, 애니메이션(0)을 진행하기 전에 바꾼다.
   useFrame(() => play(animRef.current), -0.9)
@@ -149,8 +173,16 @@ function RemoteBody({
   return (
     <>
       <primitive object={model} scale={CHARACTER_SCALE} />
-      {nickname && <Nameplate nickname={nickname} headTop={headTop} />}
-      <SpeechBubble text={bubble} typing={typing} headTop={headTop} />
+      {nickname && (
+        <Nameplate nickname={nickname} headTop={headTop} audience={meetingRole === 'audience'} />
+      )}
+      <AvatarVideo role={videoRole} userId={userId} headTop={headTop} />
+      <SpeechBubble
+        text={bubble}
+        typing={typing}
+        headTop={headTop}
+        lift={videoRole === 'presenter' ? PRESENTER_VIDEO_HEIGHT : 0}
+      />
     </>
   )
 }
