@@ -15,6 +15,7 @@ import { ProximitySensor } from './interaction/ProximitySensor'
 import { NOTICE_BOARD_SENSOR } from './terrain/islandLayout'
 import { NoticeBoard } from './terrain/NoticeBoard'
 import { Podium } from './terrain/Podium'
+import { SignpostBubble } from './terrain/SignpostBubble'
 import { TalkTable } from './terrain/TalkTable'
 import { Ground, Props, Sea } from './terrain/Terrain'
 import { resolveIslandTheme } from './theme/islandThemes'
@@ -38,6 +39,7 @@ function SceneReady({ onReady }: { onReady: () => void }) {
  * 캘린더 게시판 앞에는 센서가 있어서, 아바타가 들어가면 interactionStore의 nearby가 'calendar'가 된다 (안내와 열기는 부르는 화면이 함).
  * 섬 가운데 조금 남쪽에는 이야기 탁자(terrain/TalkTable)가, 동북쪽에는 회의를 하는 연설 단상(terrain/Podium)이 있다. 회의의 상태는 서버가 들고 있고 장면이 아니라 부르는 화면이 받아서(useMeetingSession),
  * 참석 알림·대기 화면·회의 줄도 거기서 둔다 (MeetingNotice, MeetingLobby, MeetingHud). 회의 구도의 카메라와 머리 위 영상은 장면 안에 있다.
+ * 게시판 왼쪽의 표지판에 다가가면 섬 이름 말풍선이 뜬다 (terrain/SignpostBubble).
  * AI 섬지기(keeper/IslandKeeper)는 산책 경로를 돌아다니고, 둘레의 센서에 들어가면 nearby가 'keeper'가 된다.
  *
  * 하늘·바다·조명은 섬 테마의 색 묶음으로 칠한다 (theme/islandThemes.ts). 이름이 바뀌면 바로 바뀐다.
@@ -49,6 +51,7 @@ function SceneReady({ onReady }: { onReady: () => void }) {
  * @param theme 섬 테마 이름 (예: 'sunset'). 없거나 모르는 이름이면 기본 테마
  * @param memberNames 다른 사람 아바타의 이름표에 쓸 userId → 닉네임. 다른 사람은 world/sync의 접속자 목록대로 그리고, 목록이
  *   비어 있으면(동기화를 붙이지 않은 개발 화면) 아무도 그리지 않는다
+ * @param islandName 지금 섬의 이름. 표지판에 다가가면 말풍선으로 띄운다. 없으면 띄우지 않는다
  * @param spawn 이 섬에서 내 아바타가 처음 설 자리 (spawn.ts). 없으면 서 있던 자리 그대로
  */
 export function IslandScene({
@@ -57,6 +60,7 @@ export function IslandScene({
   myUserId = null,
   theme = null,
   memberNames = NO_NAMES,
+  islandName = null,
   spawn = null,
 }: {
   look: AvatarLook
@@ -65,6 +69,7 @@ export function IslandScene({
   myUserId?: number | null
   theme?: string | null
   memberNames?: Record<number, string>
+  islandName?: string | null
   spawn?: SpawnPlan | null
 }) {
   preloadModels(look)
@@ -141,6 +146,7 @@ export function IslandScene({
           leaveRadius={NOTICE_BOARD_SENSOR.leaveRadius}
           targetRef={avatarRef}
         />
+        <SignpostBubble avatarRef={avatarRef} islandName={islandName} />
         <FollowCamera targetRef={avatarRef} />
       </Canvas>
       {/* 캔버스 뒤에 두어야 그 위에 그려진다. 옆의 버튼들은 이 뒤에 오므로 가리지 않는다. */}

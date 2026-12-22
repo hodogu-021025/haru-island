@@ -290,6 +290,7 @@ export function WorldPage() {
         nickname={nickname}
         myUserId={me?.id ?? null}
         memberNames={memberNames}
+        islandName={island.current?.name ?? null}
         spawn={spawn}
         theme={theme}
       />
