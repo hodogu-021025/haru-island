@@ -108,6 +108,9 @@
   gap: 8px;
   align-items: flex-end;
   pointer-events: none;
+  /* [메뉴]가 다 접힐 때까지 위 층에 남긴다 (.menuPanel). */
+  z-index: 0;
+  transition: z-index 0s 0.18s;
 }
 
 .rail > * {
@@ -206,6 +209,7 @@
  */
 .rail:has(.menuPanel:not([hidden])) {
   z-index: 2;
+  transition-delay: 0s;
 }
 
 .menu:has([aria-expanded='true']) .railTip {
@@ -226,21 +230,24 @@
   border-radius: 18px;
   background: rgb(255 255 255 / 94%);
   box-shadow: 0 6px 24px rgb(15 23 42 / 22%);
-  animation: menu-expand 0.18s ease-out;
+  /* 버튼 쪽에서 왼쪽으로 펼쳐지고, 닫으면 버튼 쪽으로 접힌다. 여백(-24px)은 그림자가 잘리지 않게 한다. */
+  clip-path: inset(-24px);
+  /* 접히는 동안 display를 남겨 둔다(allow-discrete). 지원하지 않는 브라우저에서는 바로 사라진다. */
+  transition:
+    clip-path 0.18s ease-out,
+    display 0.18s allow-discrete;
+}
+
+@starting-style {
+  .menuPanel {
+    clip-path: inset(-24px -24px -24px 100%);
+  }
 }
 
 .menuPanel[hidden] {
   display: none;
-}
-
-@keyframes menu-expand {
-  from {
-    clip-path: inset(-24px -24px -24px 100%);
-  }
-
-  to {
-    clip-path: inset(-24px);
-  }
+  clip-path: inset(-24px -24px -24px 100%);
+  pointer-events: none;
 }
 
 .menuItem {
@@ -305,8 +312,9 @@
     transition: none;
   }
 
+  .rail,
   .menuPanel {
-    animation: none;
+    transition: none;
   }
 }
 
