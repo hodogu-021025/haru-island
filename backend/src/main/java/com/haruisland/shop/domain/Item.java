@@ -35,7 +35,7 @@ public class Item extends BaseTimeEntity {
     @Column(nullable = false)
     private long price;
 
-    /** 테마는 프론트에 정의한 색 묶음 이름(예: sunset), 아바타·섬 꾸미기는 모델·이미지 경로. */
+    /** 테마는 프론트에 정의한 색 묶음 이름(예: sunset), 아바타·섬 꾸미기는 모델·이미지 경로, 캐릭터·펫은 3D 모델 이름. */
     @Column(name = "asset_key", nullable = false, length = 100)
     private String assetKey;
 

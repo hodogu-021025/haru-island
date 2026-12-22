@@ -236,10 +236,11 @@ Authorization: Bearer <Access Token>
 ```
 
 - 두 값을 모두 덮어씁니다. `character`는 필수, `pet`은 펫을 두지 않으려면 `null`입니다 (빈 문자열 `""`은 목록에 없는 이름으로 보고 400).
-- 고를 수 있는 이름은 프론트의 3D 모델 목록과 같습니다: 캐릭터 20종(`character-male-a` ~ `character-zombie`, Kenney Mini Characters), 펫 24종(`animal-beaver` ~ `animal-tiger`, Kenney Cube Pets). 서버의 목록은 `auth.domain.AvatarCatalog`, 프론트는 `features/world/assets.ts`이고 모델을 늘리면 둘을 함께 고칩니다.
+- 고를 수 있는 이름은 프론트의 3D 모델 목록과 같습니다: 캐릭터 20종(`character-male-a` ~ `character-zombie`, Kenney Mini Characters), 펫 24종(`animal-beaver` ~ `animal-tiger`, Kenney Cube Pets). 서버의 목록은 `auth.domain.AvatarCatalog`, 프론트는 `features/world/assets.ts`이고 모델을 늘리면 둘을 함께 고치고 뽑기 아이템도 넣습니다.
+- **가진 것만 쓸 수 있습니다.** 남자 A(`character-male-a`), 여자 A(`character-female-a`), 펫 없음은 누구나 쓰고, 나머지는 상점에서 [뽑아야](shop.md#draw) 씁니다. 갖지 않은 것으로 바꾸면 `403 AVATAR_NOT_OWNED`이고 아무것도 바뀌지 않습니다. 지금 쓰고 있는 값을 그대로 보낸 쪽은 확인하지 않습니다.
 - 목록에 없는 이름이나 빠진 캐릭터는 `400 INVALID_INPUT`이고 `fieldErrors[].field`가 `character` 또는 `pet`입니다.
 - 고른 적이 없는 회원은 `character-male-a`, 펫 없음입니다.
-- 화면: 섬 화면 오른쪽 위 [메뉴]의 **[캐릭터]**를 누르면 [캐릭터]·[펫] 탭이 있는 창이 뜹니다. 고르면 바로 바뀌고, 바뀐 모습을 보며 더 고를 수 있게 창은 닫히지 않습니다 (`world/AvatarPicker`).
+- 화면: 섬 화면 오른쪽 위 [메뉴]의 **[캐릭터]**를 누르면 [캐릭터]·[펫] 탭이 있는 창이 뜹니다. 고르면 바로 바뀌고, 바뀐 모습을 보며 더 고를 수 있게 창은 닫히지 않습니다 (`world/AvatarPicker`). 뽑지 않은 것은 자물쇠와 함께 목록 뒤쪽에 보이고, 누르면 상점의 뽑기 탭이 열립니다.
 - 실제로 바뀌면 `AvatarChangedEvent(userId, character, pet)`를 발행합니다 (같은 값이면 발행하지 않음). 받는 기능은 [커밋 뒤에](../CONVENTIONS.md#after-commit) 처리합니다. 다른 기능이 섬 입장 때 읽을 때는 `AuthFacade.findAvatar(userId)`를 씁니다.
 - 상점의 "아바타 꾸미기" 아이템(산 것을 착용)은 이것과 따로, 상점 설계 때 정합니다.
 

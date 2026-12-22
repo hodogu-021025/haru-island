@@ -55,4 +55,10 @@ public class OwnedItemService {
     public boolean ownsTheme(Long userId, Long themeItemId) {
         return userItemRepository.ownsTheme(userId, themeItemId);
     }
+
+    /** 그 회원이 그 이름의 캐릭터나 펫을 뽑아 가졌는지. */
+    @Transactional(readOnly = true)
+    public boolean ownsAvatarItem(Long userId, String assetKey) {
+        return userItemRepository.ownsAvatarItem(userId, assetKey);
+    }
 }

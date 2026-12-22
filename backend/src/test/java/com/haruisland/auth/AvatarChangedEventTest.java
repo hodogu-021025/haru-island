@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -40,6 +41,9 @@ class AvatarChangedEventTest {
     TransactionTemplate transactionTemplate;
 
     @Autowired
+    JdbcTemplate jdbcTemplate;
+
+    @Autowired
     Recorder recorder;
 
     @BeforeEach
@@ -51,6 +55,7 @@ class AvatarChangedEventTest {
     @DisplayName("바꾸면 커밋된 뒤 바뀐 값으로 이벤트가 한 번 나간다")
     void publishesAfterCommit() {
         long userId = newUser();
+        own(userId, "character-knight", "animal-fox");
 
         meService.changeAvatar(userId, new AvatarRequest("character-knight", "animal-fox"));
 
@@ -61,6 +66,7 @@ class AvatarChangedEventTest {
     @DisplayName("같은 값으로 바꾸면 이벤트를 내지 않는다")
     void noEventWhenUnchanged() {
         long userId = newUser();
+        own(userId, "character-knight");
         meService.changeAvatar(userId, new AvatarRequest("character-knight", null));
         recorder.events.clear();
 
@@ -73,6 +79,7 @@ class AvatarChangedEventTest {
     @DisplayName("바꾸는 트랜잭션이 롤백되면 이벤트도 나가지 않고 값도 그대로다")
     void noEventWhenRolledBack() {
         long userId = newUser();
+        own(userId, "character-zombie", "animal-crab");
 
         transactionTemplate.executeWithoutResult(status -> {
             meService.changeAvatar(userId, new AvatarRequest("character-zombie", "animal-crab"));
@@ -81,6 +88,18 @@ class AvatarChangedEventTest {
 
         assertThat(recorder.events).isEmpty();
         assertThat(meService.findAvatar(userId)).isEqualTo(new AvatarLook("character-male-a", null));
+    }
+
+    /** 상점에서 뽑아 가진 것과 같게 만든다. */
+    private void own(long userId, String... modelNames) {
+        for (String modelName : modelNames) {
+            int added = jdbcTemplate.update(
+                    "INSERT INTO user_items (user_id, item_id, created_at, updated_at)"
+                            + " SELECT ?, id, now(), now() FROM items WHERE asset_key = ?",
+                    userId,
+                    modelName);
+            assertThat(added).isOne();
+        }
     }
 
     private long newUser() {
