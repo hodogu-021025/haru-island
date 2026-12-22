@@ -191,19 +191,22 @@
 - 회원 상세의 **속한 섬 수(`islandCount`)는 `IslandFacade.countIslandsOf`**로 셉니다 (섬장인 내 섬 포함, 나간 섬 제외). **받은 경고 수(`warningCount`)는 `ChatFacade.countWarnings`**로 셉니다 (회원이 확인했는지와 상관없이 전부). 이메일은 목록·상세에 보여 주지 않습니다.
 - 정지·해제는 `suspend` / `unsuspend` 동사 대신 **정지라는 자원을 만들고 지우는** 형태로 둬서, 다른 관리자 API와 모양을 맞췄습니다.
 - **현재 접속자**: `{items: [{userId, nickname, islandId, islandName, connected, connectedAt}]}`. 서버 메모리에서 읽으므로 쪽을 나누지 않습니다 (서버 1대, 몇십 명 규모).
-  - 대상은 **실시간 연결이 있는 사람**과 **연결은 끊겼지만 아직 섬에 남아 있는 사람**(5초 퇴장 대기)입니다. 뒤의 사람은 `connected: false`, `connectedAt: null`입니다. 멈춘 세션이나 유령 아바타를 찾는 화면이라 둘 다 보여 줍니다.
+  - 대상은 **실시간 연결이 있는 사람**과 **연결은 끊겼지만 아직 섬에 남아 있는 사람**(5초 퇴장 대기)입니다. 뒤의 사람은 `connected: false`, `connectedAt: null`입니다. 멈춘 세션이나 유령 아바타를 찾는 화면이라 둘 다 보여 주고, 화면은 `connected: false`인 줄을 "연결 끊김"으로 따로 표시합니다.
   - `connected`는 연결이 실제로 열려 있는지로 봅니다. 연결 직후 끊긴 연결은 1분 만료 확인이 지울 때까지 세션 매핑에 남지만 `connected: false`(`connectedAt: null`)입니다.
   - `islandId`·`islandName`은 지금 들어가 있는 섬입니다. 연결만 있고 섬에 들어가기 전이면 둘 다 `null`, 섬이 지워졌으면 `islandName`만 `null`입니다.
   - 순서는 연결한 시각이 최근인 사람부터이고, `connected: false`인 사람은 맨 뒤입니다.
-  - 좌표·캐릭터·접속 IP는 주지 않습니다. 닉네임은 회원 목록과 같게 탈퇴한 회원이면 "탈퇴한 사용자"입니다.
+  - 좌표·캐릭터·접속 IP는 주지 않습니다. 회원 상태와 역할도 주지 않습니다: 정지하면 접속이 바로 4007로 끊기고, 관리자도 끊을 수 있어 나눌 일이 없습니다. 더 필요하면 `userId`로 회원 상세를 엽니다. 닉네임은 회원 목록과 같게 탈퇴한 회원이면 "탈퇴한 사용자"입니다.
   - 목록은 `WorldFacade.onlineUsers()`로 받고, 닉네임은 관리자 기능이 회원 표에서, 섬 이름은 `IslandFacade`에서 읽습니다 (섬 이름을 여러 개 한 번에 읽는 메서드는 섬 담당과 정함).
   - 예:
 
     ```json
     { "items": [
-      { "userId": 7, "nickname": "하루", "islandId": 3, "islandName": "노을섬", "connected": true, "connectedAt": "2026-12-22T10:15:00+09:00" },
-      { "userId": 9, "nickname": "바다", "islandId": null, "islandName": null, "connected": true, "connectedAt": "2026-12-22T10:02:41+09:00" },
+      { "userId": 7, "nickname": "하루", "islandId": 3, "islandName": "노을섬", "connected": true, "connectedAt": "2026-12-22T01:15:00Z" },
+      { "userId": 9, "nickname": "바다", "islandId": null, "islandName": null, "connected": true, "connectedAt": "2026-12-22T01:02:41Z" },
       { "userId": 4, "nickname": "별", "islandId": 3, "islandName": "노을섬", "connected": false, "connectedAt": null }
     ] }
     ```
-- **강제 접속 종료**: `WorldFacade.isOnline(userId)`로 연결이나 섬 접속이 있는지 먼저 보고, 없으면 404 `NOT_FOUND`입니다 (이력도 남기지 않음). 있으면 조치 이력(`FORCE_DISCONNECT`, 대상 `USER`, 사유 없음)을 남기고, **커밋된 뒤에** `WorldFacade.disconnect(userId, FORCE_DISCONNECTED)`로 끊습니다 ([커밋 뒤에 실행할 일](../CONVENTIONS.md#after-commit)). 확인과 끊기 사이에 스스로 나갔으면 끊을 것이 없어 아무 일도 없고, 이력은 남습니다. 관리자 자신이나 다른 관리자도 끊을 수 있습니다 (로그인은 그대로라 새로고침하면 다시 들어옴).
+  - 화면: 관리자 왼쪽 메뉴에 "접속 세션" 칸을 더합니다 (`features/admin/sections.tsx`). 줄마다 [접속 끊기]가 있습니다.
+- **강제 접속 종료**: `WorldFacade.isOnline(userId)`로 현재 접속자 목록에 나오는 사람인지 먼저 보고, 아니면 404 `NOT_FOUND`입니다 (이력도 남기지 않음). 있으면 조치 이력(`FORCE_DISCONNECT`, 대상 `USER`, 사유 없음)을 남기고, **커밋된 뒤에** `WorldFacade.disconnect(userId, FORCE_DISCONNECTED)`로 끊습니다 ([커밋 뒤에 실행할 일](../CONVENTIONS.md#after-commit)). 확인과 끊기 사이에 스스로 나갔으면 끊을 것이 없어 아무 일도 없고, 이력은 남습니다. 관리자 자신이나 다른 관리자도 끊을 수 있습니다 (로그인은 그대로라 새로고침하면 다시 들어옴).
+  - 목록과 같은 대상으로 확인하므로, 목록에 보이는 사람을 끊으려다 404가 나는 것은 그사이 스스로 나간 경우뿐입니다. 화면은 이 404를 에러로 보이지 않고 "이미 접속이 끊겼어요"를 띄운 뒤 목록을 다시 불러옵니다.
+  - 사유는 받지 않습니다 (`DELETE` 그대로). 사유를 꼭 받는 조치(정지, 환불, 재화 지급·회수)는 회원에게 영향이 남지만, 강제 접속 종료는 로그인을 그대로 두는 정리용이라 이력만 남겨도 충분합니다.
