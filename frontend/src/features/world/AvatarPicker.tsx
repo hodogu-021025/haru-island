@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { characterFaceUrl, CHARACTERS, PETS, petPreviewUrl } from './assets'
+import { characterFaceUrl, CHARACTERS, FREE_CHARACTERS, PETS, petPreviewUrl } from './assets'
 import { CHARACTER_LABELS, PET_LABELS } from './avatar/lookLabels'
 import type { AvatarLook, LookChange } from './avatar/lookStore'
 import styles from './AvatarPicker.module.css'
 
-type Tab = 'character' | 'pet'
+export type PickerTab = 'character' | 'pet'
 
 /** 목록 안에서 쓰는 키. 창 전체의 이동 입력(useKeyboardInput)으로 새지 않게 막는다. */
 const PANEL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
@@ -16,7 +16,11 @@ const PANEL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
  * - 열리면 지금 고른 캐릭터에 포커스가 간다. [닫기], Esc, 창 밖을 누르면 닫힌다. 연 버튼으로 포커스를 돌려주는 것은 여는 쪽이 한다.
  * - 목록 안의 방향키는 목록 스크롤에 쓰고 아바타를 움직이지 않는다.
  *
+ * - 뽑지 않은 것은 자물쇠와 함께 흐리게, 목록 뒤쪽에 보인다. 누르면 상점의 뽑기로 간다 (specs/shop.md "캐릭터·펫 뽑기").
+ *
  * @param look 지금 캐릭터와 펫
+ * @param drawn 뽑아 가진 모델 이름. null이면 아직 모르는 것이라 잠그지 않는다 (서버가 다시 확인한다)
+ * @param onDraw 잠긴 것을 눌렀을 때. 보고 있던 탭을 받는다
  * @param onChange 고를 때마다 바꾼 쪽만 받는다 (로그인했으면 서버에, 아니면 이 브라우저에 저장)
  * @param status 목록 위에 보여 줄 한 줄 (저장 중, 저장 실패 등)
  */
@@ -25,13 +29,17 @@ export function AvatarPicker({
   onChange,
   onClose,
   status,
+  drawn = null,
+  onDraw,
 }: {
   look: AvatarLook
   onChange: (change: LookChange) => void
   onClose: () => void
   status?: { text: string; error: boolean } | null
+  drawn?: ReadonlySet<string> | null
+  onDraw?: (tab: PickerTab) => void
 }) {
-  const [tab, setTab] = useState<Tab>('character')
+  const [tab, setTab] = useState<PickerTab>('character')
   const panelRef = useRef<HTMLDivElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
 
@@ -54,6 +62,17 @@ export function AvatarPicker({
       document.removeEventListener('keydown', onKeyDown)
     }
   }, [onClose])
+
+  // 지금 쓰는 것은 보유 기록이 없어도 잠그지 않는다 (서버도 그대로 두게 한다).
+  const isLocked = (name: string) =>
+    drawn !== null &&
+    onDraw !== undefined &&
+    !drawn.has(name) &&
+    name !== look.character &&
+    name !== look.pet &&
+    !(FREE_CHARACTERS as readonly string[]).includes(name)
+  const unlockedFirst = <Name extends string>(names: readonly Name[]) =>
+    names.toSorted((a, b) => Number(isLocked(a)) - Number(isLocked(b)))
 
   const keepArrowKeys = (event: KeyboardEvent<HTMLDivElement>) => {
     if (PANEL_KEYS.has(event.key)) event.nativeEvent.stopPropagation()
@@ -97,13 +116,16 @@ export function AvatarPicker({
       {/* 탭을 바꾸면 목록을 새로 그려 맨 위부터 보이게 한다 (key). */}
       <div key={tab} ref={gridRef} className={styles.grid}>
         {tab === 'character' ? (
-          CHARACTERS.map((name) => (
+          unlockedFirst(CHARACTERS).map((name) => (
             <Option
               key={name}
               label={CHARACTER_LABELS[name]}
               image={characterFaceUrl(name)}
               selected={name === look.character}
-              onSelect={() => onChange({ character: name })}
+              locked={isLocked(name)}
+              onSelect={() =>
+                isLocked(name) ? onDraw?.('character') : onChange({ character: name })
+              }
             />
           ))
         ) : (
@@ -114,13 +136,14 @@ export function AvatarPicker({
               selected={look.pet === null}
               onSelect={() => onChange({ pet: null })}
             />
-            {PETS.map((name) => (
+            {unlockedFirst(PETS).map((name) => (
               <Option
                 key={name}
                 label={PET_LABELS[name]}
                 image={petPreviewUrl(name)}
                 selected={name === look.pet}
-                onSelect={() => onChange({ pet: name })}
+                locked={isLocked(name)}
+                onSelect={() => (isLocked(name) ? onDraw?.('pet') : onChange({ pet: name }))}
               />
             ))}
           </>
@@ -134,12 +157,15 @@ function Option({
   label,
   image,
   selected,
+  locked = false,
   onSelect,
 }: {
   label: string
   /** 그림 주소. 없으면(펫 없음) ✕를 그린다 */
   image: string | null
   selected: boolean
+  /** 아직 뽑지 않아 쓸 수 없다 */
+  locked?: boolean
   onSelect: () => void
 }) {
   return (
@@ -147,6 +173,8 @@ function Option({
       type="button"
       className={selected ? styles.optionSelected : styles.option}
       aria-pressed={selected}
+      aria-label={locked ? `${label}, 잠김. 상점에서 뽑기` : undefined}
+      data-locked={locked}
       onClick={() => {
         if (!selected) onSelect()
       }}
@@ -159,6 +187,12 @@ function Option({
         </span>
       )}
       {label}
+      {locked && (
+        <svg className={styles.lock} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="5" y="11" width="14" height="9" rx="2" fill="currentColor" />
+          <path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" strokeWidth="2.2" />
+        </svg>
+      )}
     </button>
   )
 }

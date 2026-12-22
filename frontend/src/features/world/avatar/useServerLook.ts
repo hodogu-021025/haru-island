@@ -17,12 +17,17 @@ export function useServerLook(enabled: boolean) {
    * 바꾼 쪽만 받아 서버에 보낸다. 바꾸지 않은 쪽은 서버에 있던 글자 그대로 보낸다: 이 화면이 아직 모르는 모델이라도(프론트가 더 오래된
    * 배포) 지우지 않게 한다.
    */
+  const merge = (current: NonNullable<typeof saved>, next: LookChange) => ({
+    character: next.character ?? current.character,
+    pet: next.pet !== undefined ? next.pet : current.pet,
+  })
   const change = (next: LookChange) => {
-    if (!saved) return
-    update.mutate({
-      character: next.character ?? saved.character,
-      pet: next.pet !== undefined ? next.pet : saved.pet,
-    })
+    if (saved) update.mutate(merge(saved, next))
+  }
+  /** change와 같고, 저장이 끝나기를 기다린다. 실패하면 서버 오류를 그대로 던진다 (상점의 [바로 사용하기]). */
+  const changeAndWait = async (next: LookChange) => {
+    if (!saved) throw new Error('내 정보를 아직 받지 못함')
+    await update.mutateAsync(merge(saved, next))
   }
 
   const look: AvatarLook | null = saved ? toAvatarLook(saved) : null
@@ -41,6 +46,7 @@ export function useServerLook(enabled: boolean) {
   return {
     look,
     change,
+    changeAndWait,
     saving: update.isPending,
     loading: enabled && me.isPending,
     /** 캐릭터·펫을 저장하지 못했다. 서버와 끊기면 loadError와 함께 생기므로 따로 준다 */

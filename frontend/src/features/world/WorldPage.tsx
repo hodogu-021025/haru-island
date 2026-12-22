@@ -12,9 +12,16 @@ import {
   useIsland,
 } from '@/features/island'
 import { CameraButton, MediaControls, MicButton, VideoGrid } from '@/features/media'
-import { MemberShop, ShopDialog, type IslandThemeControl } from '@/features/shop'
+import {
+  MemberShop,
+  ShopDialog,
+  useDrawnModels,
+  type AvatarControl,
+  type DrawType,
+  type IslandThemeControl,
+} from '@/features/shop'
 import { useStompStatus } from '@/shared/ws'
-import { AvatarPicker } from './AvatarPicker'
+import { AvatarPicker, type PickerTab } from './AvatarPicker'
 import { RailItem } from './RailItem'
 import {
   AdminIcon,
@@ -27,7 +34,7 @@ import {
   ShopIcon,
 } from './railIcons'
 import { useServerLook } from './avatar/useServerLook'
-import { useLookStore, type LookChange } from './avatar/lookStore'
+import { lookChangeFor, modelImageUrl, useLookStore, type LookChange } from './avatar/lookStore'
 import { useCurrentIsland } from './currentIsland'
 import { setMovementBlocked } from './input/inputStore'
 import { TouchJoystick } from './input/TouchJoystick'
@@ -61,13 +68,13 @@ type OpenWindow =
   | { kind: 'island' }
   | { kind: 'notices'; userId: number }
   | { kind: 'inquiries' }
-  | { kind: 'shop' }
+  | { kind: 'shop'; draw?: DrawType }
   | { kind: 'look' }
 
 /**
  * 첫 화면(/): 3D 섬. 화면 전체를 섬이 채운다. 로그인해야 들어온다 (app/router.tsx).
  *
- * 캐릭터·펫은 서버에 저장한 값(GET /api/me)으로 그리고, [메뉴]의 [캐릭터]에서 고르면(AvatarPicker) 서버에 저장한다. 내 정보를 받는 동안이나 받지 못했을 때는
+ * 캐릭터·펫은 서버에 저장한 값(GET /api/me)으로 그리고, [메뉴]의 [캐릭터]에서 고르면(AvatarPicker) 서버에 저장한다. 뽑지 않은 것은 잠겨 있고, 누르면 상점의 뽑기로 간다. 내 정보를 받는 동안이나 받지 못했을 때는
  * 이 브라우저(localStorage)에 기억한 값으로 그린다. 내 아바타 머리 위에는 내 닉네임을 띄운다(받기 전에는 띄우지 않음).
  * 화면 버튼은 오른쪽 세로 줄의 동그라미 아이콘이고(RailItem), 이름은 마우스를 올리거나 키보드 초점이 가면 버튼 왼쪽에 뜬다.
  * 자주 쓰지 않는 것은 줄 맨 위 [메뉴]를 누르면 왼쪽으로 펼쳐진다(IslandMenu).
@@ -194,6 +201,9 @@ export function WorldPage() {
     rememberOpener()
     setOpenWindow({ kind: 'look' })
   }
+  // 캐릭터 창에서 상점으로 넘어갈 때는 초점을 돌려줄 버튼을 바꾸지 않는다 (AI 창에서 캘린더로 넘어갈 때와 같다).
+  const openDraw = (tab: PickerTab) =>
+    setOpenWindow({ kind: 'shop', draw: tab === 'pet' ? 'PET' : 'CHARACTER' })
   const closeLook = useCallback(() => setOpenWindow((w) => (w?.kind === 'look' ? null : w)), [])
   const closeNotices = () => setOpenWindow((w) => (w?.kind === 'notices' ? null : w))
   const closeInquiries = () => setOpenWindow((w) => (w?.kind === 'inquiries' ? null : w))
@@ -293,6 +303,18 @@ export function WorldPage() {
     changeLocal(next)
     if (server.look) server.change(next)
     else if (server.loading) pendingRef.current = { ...pendingRef.current, ...next }
+  }
+  const drawnModels = useDrawnModels(me?.id ?? null)
+  // 상점의 뽑기에 넘긴다. 로그인한 내 정보가 있을 때만 상점이 열리므로 서버에 저장하기를 기다린다.
+  const avatarControl: AvatarControl = {
+    imageUrl: modelImageUrl,
+    current: look,
+    use: async (modelName) => {
+      const next = lookChangeFor(modelName)
+      if (!next) throw new Error('이 화면에 없는 모델')
+      await server.changeAndWait(next)
+      changeLocal(next)
+    },
   }
   const serverReady = server.look !== null
   const saveServerLook = server.change
@@ -552,7 +574,13 @@ export function WorldPage() {
         <p className={styles.touchHint}>화면을 끌어서 움직여요</p>
       )}
       {openWindow?.kind === 'look' && (
-        <AvatarPicker look={look} onChange={change} onClose={closeLook} />
+        <AvatarPicker
+          look={look}
+          onChange={change}
+          onClose={closeLook}
+          drawn={drawnModels}
+          onDraw={openDraw}
+        />
       )}
       <IslandCalendar
         calendar={openWindow?.kind === 'calendar' ? openWindow : null}
@@ -580,7 +608,13 @@ export function WorldPage() {
       />
       {openWindow?.kind === 'shop' && me && (
         <ShopDialog onClose={closeShop}>
-          <MemberShop userId={me.id} onClose={closeShop} islandTheme={islandTheme} />
+          <MemberShop
+            userId={me.id}
+            onClose={closeShop}
+            islandTheme={islandTheme}
+            avatar={avatarControl}
+            initialDraw={openWindow.draw}
+          />
         </ShopDialog>
       )}
     </main>

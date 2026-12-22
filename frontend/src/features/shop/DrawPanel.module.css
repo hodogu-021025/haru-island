@@ -1,0 +1,115 @@
+.panel {
+  display: grid;
+  gap: 16px;
+}
+
+/* 뽑는 동안 초점을 잠시 두는 곳이라 표시하지 않는다. */
+.panel:focus,
+.result:focus,
+.question:focus {
+  outline: none;
+}
+
+.machine,
+.result {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+  min-height: 150px;
+  padding: 20px 16px;
+  border-radius: 12px;
+  background: #edf3fb;
+  text-align: center;
+}
+
+.question {
+  font-weight: 700;
+}
+
+.resultImage {
+  width: 128px;
+  height: 128px;
+  object-fit: contain;
+  animation: appear 420ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .resultImage {
+    animation: none;
+  }
+}
+
+.count {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-weight: 700;
+}
+
+.count span {
+  color: #52606d;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.grid li {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border: 1px solid #d9e2ec;
+  border-radius: 10px;
+  font-size: 0.875rem;
+}
+
+.grid li span {
+  color: #52606d;
+  font-size: 0.8125rem;
+}
+
+.grid li[data-owned='true'] {
+  border-color: #8fc7ae;
+  background: #e3f4ec;
+}
+
+.grid li[data-owned='true'] > span:last-child {
+  color: #17654d;
+  font-weight: 700;
+}
+
+.image {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+}
+
+/* 아직 갖지 않은 것은 그림만 흐리게 한다. 이름과 확률은 읽을 수 있어야 한다. */
+.grid li[data-owned='false'] .image {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+
+.image[data-empty],
+.resultImage[data-empty] {
+  display: grid;
+  place-items: center;
+  font-size: 1.75rem;
+}

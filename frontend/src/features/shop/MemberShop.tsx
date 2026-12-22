@@ -4,9 +4,10 @@ import { getApiError } from '@/shared/api'
 import { HaruLoader } from '@/shared/ui'
 import nightImage from './assets/night.jpg'
 import sunsetImage from './assets/sunset.jpg'
-import { shopApi, type ShopApi, type ShopItem, type Wallet } from './shopApi'
+import { shopApi, type DrawType, type ShopApi, type ShopItem, type Wallet } from './shopApi'
 import styles from './MemberShop.module.css'
 import { ChargePackages } from './ChargePackages'
+import { DrawPanel, type AvatarControl } from './DrawPanel'
 import { MemberPaymentHistory } from './MemberPaymentHistory'
 import { OwnedItems, type IslandThemeControl } from './OwnedItems'
 import { dateFormat, focusOnMount } from './shared'
@@ -19,6 +20,7 @@ const themePreviews = new Map([
 const reasons: Record<string, string> = {
   CHARGE: '조개 충전',
   PURCHASE: '아이템 구매',
+  DRAW: '캐릭터·펫 뽑기',
   REFUND: '환불',
   REFUND_ROLLBACK: '환불 되돌림',
   ADMIN_GRANT: '조개 지급',
@@ -29,10 +31,15 @@ export function MemberShop({
   userId,
   onClose,
   islandTheme,
+  avatar,
+  initialDraw,
 }: {
   userId: number
   onClose: () => void
   islandTheme?: IslandThemeControl
+  avatar?: AvatarControl
+  /** 넘기면 그 뽑기 탭을 연 채로 시작한다 (캐릭터 창에서 잠긴 것을 눌렀을 때) */
+  initialDraw?: DrawType
 }) {
   return (
     <ShopPanel
@@ -41,6 +48,8 @@ export function MemberShop({
       api={shopApi}
       onClose={onClose}
       islandTheme={islandTheme}
+      avatar={avatar}
+      initialDraw={initialDraw}
     />
   )
 }
@@ -50,17 +59,23 @@ export function ShopPanel({
   api,
   onClose,
   islandTheme,
+  avatar,
+  initialDraw,
 }: {
   userId: number | 'preview'
   api: ShopApi
   onClose?: () => void
   /** 넘기면 보유 아이템의 테마를 내 섬에 적용할 수 있다 */
   islandTheme?: IslandThemeControl
+  /** 넘기면 뽑기에 그림이 보이고 뽑은 것을 바로 쓸 수 있다 */
+  avatar?: AvatarControl
+  initialDraw?: DrawType
 }) {
   const client = useQueryClient()
   const key = ['member-shop', userId] as const
   const purchaseKey = [...key, 'purchase'] as const
-  const purchasePending = useIsMutating({ mutationKey: purchaseKey, exact: true }) > 0
+  // 구매와 뽑기는 둘 다 조개를 쓰므로 하나를 처리하는 동안 다른 하나도 막는다.
+  const purchasePending = useIsMutating({ mutationKey: key }) > 0
   const [charging, setCharging] = useState(false)
   const restoreBalanceFocus = useRef(false)
   const balanceCard = useRef<HTMLButtonElement>(null)
@@ -73,7 +88,9 @@ export function ShopPanel({
   const wallet = useQuery({ queryKey: [...key, 'wallet'], queryFn: api.wallet })
   const items = useQuery({ queryKey: [...key, 'items'], queryFn: api.items })
   const owned = useQuery({ queryKey: [...key, 'owned'], queryFn: api.owned })
-  const [tab, setTab] = useState<'items' | 'owned' | 'history' | 'payments'>('items')
+  const [tab, setTab] = useState<'items' | DrawType | 'owned' | 'history' | 'payments'>(
+    initialDraw ?? 'items',
+  )
   const [selected, setSelected] = useState<ShopItem>()
   const [purchasedName, setPurchasedName] = useState('')
   const submitting = useRef(false)
@@ -280,6 +297,22 @@ export function ShopPanel({
             </button>
             <button
               type="button"
+              aria-pressed={tab === 'CHARACTER'}
+              disabled={purchasePending}
+              onClick={() => changeTab('CHARACTER')}
+            >
+              캐릭터
+            </button>
+            <button
+              type="button"
+              aria-pressed={tab === 'PET'}
+              disabled={purchasePending}
+              onClick={() => changeTab('PET')}
+            >
+              펫
+            </button>
+            <button
+              type="button"
               aria-pressed={tab === 'owned'}
               disabled={purchasePending}
               onClick={() => changeTab('owned')}
@@ -367,6 +400,18 @@ export function ShopPanel({
               </ul>
               {!currentItem && confirmation}
             </section>
+          )}
+          {(tab === 'CHARACTER' || tab === 'PET') && (
+            <DrawPanel
+              key={tab}
+              type={tab}
+              userId={userId}
+              api={api}
+              wallet={wallet.data}
+              busy={purchasePending}
+              avatar={avatar}
+              onCharge={() => setCharging(true)}
+            />
           )}
           {tab === 'owned' && (
             <section aria-label="보유 아이템">

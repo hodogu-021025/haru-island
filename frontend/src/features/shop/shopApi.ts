@@ -1,9 +1,26 @@
 import { apiClient } from '@/shared/api'
 
+/** 뽑아서만 얻는 것. 한 번에 한 종류에서만 뽑는다. */
+export type DrawType = 'CHARACTER' | 'PET'
+
+/** 뽑기에서 나오는 캐릭터·펫. assetKey는 3D 모델 이름 (예: character-robot). */
+export type DrawItem = {
+  itemId: number
+  type: DrawType
+  name: string
+  assetKey: string
+  owned: boolean
+}
+
+/** 한 번 뽑는 값과 나오는 것 전부 */
+export type DrawList = { price: number; items: DrawItem[] }
+
+export type DrawResult = Omit<DrawItem, 'owned'> & { balance: number }
+
 export type ShopItem = {
   id: number
   name: string
-  type: 'THEME' | 'AVATAR' | 'ISLAND'
+  type: 'THEME' | 'AVATAR' | 'ISLAND' | DrawType
   price: number
   assetKey: string
   owned: boolean
@@ -84,9 +101,15 @@ export const shopApi = {
       )
     ).data
   },
+  async draws() {
+    return (await apiClient.get<DrawList>('/shop/draws')).data
+  },
+  async draw(type: DrawType, expectedPrice: number) {
+    return (await apiClient.post<DrawResult>('/shop/draws', { type, expectedPrice })).data
+  },
 }
 
 export type ShopApi = Pick<
   typeof shopApi,
-  'packages' | 'wallet' | 'items' | 'owned' | 'purchase' | 'listPayments'
+  'packages' | 'wallet' | 'items' | 'owned' | 'purchase' | 'listPayments' | 'draws' | 'draw'
 >

@@ -85,7 +85,10 @@ export function OwnedItems({
             <li key={item.itemId}>
               <div>
                 <strong>{item.name}</strong>
-                <span>{dateFormat.format(new Date(item.purchasedAt))} 구매</span>
+                <span>
+                  {dateFormat.format(new Date(item.purchasedAt))}{' '}
+                  {item.type === 'CHARACTER' || item.type === 'PET' ? '획득' : '구매'}
+                </span>
               </div>
               {islandTheme && item.type === 'THEME' && (
                 <div className={styles.actions}>
