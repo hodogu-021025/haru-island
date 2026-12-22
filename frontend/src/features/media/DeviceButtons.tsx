@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { setCamera, setMicrophone, useMediaStore } from './room'
+import { useEffect, type ReactNode } from 'react'
+import { releaseCamera, setCamera, setMicrophone, useMediaStore } from './room'
 import { useDevicePermission } from './useDevicePermission'
 import styles from './Media.module.css'
 
@@ -16,9 +16,10 @@ export function MicButton() {
   )
 }
 
-/** 카메라를 켜고 끄는 아이콘 버튼. */
+/** 카메라를 켜고 끄는 아이콘 버튼. 섬 화면은 회의 중에만 띄운다. 버튼이 사라지면 카메라도 끈다 (끌 버튼 없이 켜져 있지 않게). */
 export function CameraButton() {
   const on = useMediaStore((s) => s.cameraOn)
+  useEffect(() => () => void releaseCamera(), [])
   return (
     <DeviceButton device="camera" name="카메라" on={on} onToggle={setCamera}>
       <rect x="3" y="6.5" width="12.5" height="11" rx="2.5" />

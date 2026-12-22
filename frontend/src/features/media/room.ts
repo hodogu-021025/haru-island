@@ -103,6 +103,10 @@ let hearing: ReadonlySet<number> = new Set()
 /** 마지막으로 정한 영상 순서와 볼륨. 새 사람이 트랙을 올리면 이 결정대로 바로 맞춘다 */
 let videoOrder: number[] = []
 let volumes: ReadonlyMap<number, number> = new Map()
+/** 카메라가 켜져 있기를 바라는지. 권한 창을 기다리는 사이 releaseCamera가 불렸으면, 늦게 켜진 카메라를 바로 끄는 데 쓴다 */
+let cameraWanted = false
+/** 카메라 때문에 띄운 안내. 카메라 버튼이 사라질 때 이 안내만 지운다 */
+let cameraNotice: string | null = null
 /** 받는 소리를 재생하는 <audio>를 넣어 두는 곳. 화면에는 보이지 않는다 */
 let audioHolder: HTMLElement | null = null
 /** 소리 트랙마다 붙인 <audio>. 구독을 끊을 때 이것을 지운다 */
@@ -233,10 +237,15 @@ export async function setMicrophone(on: boolean): Promise<void> {
 export async function setCamera(on: boolean): Promise<void> {
   const current = room
   if (!current || useMediaStore.getState().status !== 'connected') return
+  cameraWanted = on
   void unblockAudio()
   try {
     const publication = await current.localParticipant.setCameraEnabled(on)
     if (current !== room) return
+    if (on && !cameraWanted) {
+      await current.localParticipant.setCameraEnabled(false)
+      return
+    }
     const track = on ? ((publication?.videoTrack as LocalVideoTrack | undefined) ?? null) : null
     useMediaStore.setState((s) => ({
       cameraOn: on,
@@ -246,14 +255,27 @@ export async function setCamera(on: boolean): Promise<void> {
     }))
   } catch (error) {
     if (current === room) {
+      // 버튼이 이미 사라졌으면(releaseCamera) 안내할 것이 없다.
+      cameraNotice = on && !cameraWanted ? null : deviceNotice(error, '카메라')
       useMediaStore.setState((s) => ({
         cameraOn: false,
         myVideo: null,
         blocked: { ...s.blocked, camera: isPermissionError(error) },
-        notice: deviceNotice(error, '카메라'),
+        notice: cameraNotice ?? s.notice,
       }))
     }
   }
+}
+
+/**
+ * 카메라 버튼이 화면에서 사라질 때 카메라를 끈다 (CameraButton이 부름). 끌 버튼이 없는데 켜져 있는 일이 없게 한다.
+ * 권한 창을 기다리는 중이었으면, 나중에 허용해도 켜진 채로 두지 않는다 (setCamera).
+ */
+export async function releaseCamera(): Promise<void> {
+  cameraWanted = false
+  const { cameraOn, notice } = useMediaStore.getState()
+  if (notice !== null && notice === cameraNotice) useMediaStore.setState({ notice: null })
+  if (cameraOn) await setCamera(false)
 }
 
 /** 브라우저가 막은 소리 재생을 푼다. 사용자가 무언가를 누른 순간에만 성공한다. */

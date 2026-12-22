@@ -303,11 +303,11 @@ export function WorldPage() {
       <div className={styles.behindWindow} inert={windowOpen}>
         <AvatarPicker look={look} onChange={change} />
       </div>
-      {/* 마이크와 카메라는 자주 켜고 끄므로 세로 줄 왼쪽에 따로 둔다. 권한이 없으면 왼쪽으로 늘어나 안내한다. 섬이 없으면 음성·화상도 없다. */}
+      {/* 마이크와 카메라는 자주 켜고 끄므로 세로 줄 왼쪽에 따로 둔다. 카메라는 회의에서만 쓰므로 회의 구도일 때만 띄우고, 회의가 끝나면 꺼진다. 권한이 없으면 왼쪽으로 늘어나 안내한다. 섬이 없으면 음성·화상도 없다. */}
       {island.islandId !== null && (
         <div className={styles.devices} inert={windowOpen}>
           <MicButton />
-          <CameraButton />
+          {meeting.on && <CameraButton />}
         </div>
       )}
       <div className={styles.rail} inert={windowOpen}>
