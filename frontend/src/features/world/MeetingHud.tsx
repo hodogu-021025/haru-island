@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { HaruLoader } from '@/shared/ui'
 import { lazyWindow } from './lazyWindow'
-import { setMeetingUsableWidth } from './meetingStore'
+import { setMeetingCalendarEdge } from './meetingStore'
 import styles from './WorldPage.module.css'
 
 /*
@@ -19,8 +19,6 @@ const MeetingCalendar = lazyWindow(
 const WIDE_QUERY = '(width >= 840px)'
 /** 캘린더와 사람들 사이에 두는 틈 (px). */
 const CALENDAR_GAP = 12
-/** 캘린더 왼쪽에 남는 너비가 화면의 이 비율보다 작으면 사람들을 모으지 않는다 (좁은 화면의 캘린더는 화면 폭을 다 쓴다). */
-const MIN_USABLE_WIDTH = 0.35
 
 /**
  * @param islandId 회의하는 섬
@@ -57,16 +55,15 @@ export function MeetingHud({
   useEffect(() => {
     const measure = () => {
       const panel = calendarOpen ? calendarRef.current : null
-      const usable = panel
-        ? (panel.getBoundingClientRect().left - CALENDAR_GAP) / window.innerWidth
-        : 1
-      setMeetingUsableWidth(usable >= MIN_USABLE_WIDTH ? usable : 1)
+      setMeetingCalendarEdge(
+        panel ? (panel.getBoundingClientRect().left - CALENDAR_GAP) / window.innerWidth : 1,
+      )
     }
     measure()
     window.addEventListener('resize', measure)
     return () => {
       window.removeEventListener('resize', measure)
-      setMeetingUsableWidth(1)
+      setMeetingCalendarEdge(1)
     }
   }, [calendarOpen, calendarMounted])
 

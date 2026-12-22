@@ -1,10 +1,8 @@
-import { CUSHION_CREAM, CUSHION_ORANGE } from './cushionColors'
-import { Cushions } from './Cushions'
-import { MEETING_AUDIENCE_SEATS, PODIUM, PODIUM_SPEAKER_BACK } from './islandLayout'
+import { PODIUM, PODIUM_SPEAKER_BACK } from './islandLayout'
 
 /*
  * 연설 단상 (specs/world.md "연설 단상"): 낮은 마루 위에 마이크가 달린 연설대가 서 있다. 지형 키트에 모델이 없어서 상자와 원기둥으로 만든다
- * (게시판·이야기 탁자와 같은 방식). 연설대의 나무 색은 게시판(NoticeBoard.tsx)과, 방석의 주황·크림은 이야기 탁자의 방석과 맞춘다. 크기는 m 단위다.
+ * (게시판·이야기 탁자와 같은 방식). 연설대의 나무 색은 게시판(NoticeBoard.tsx)과 맞춘다. 크기는 m 단위다.
  *
  * 이 파일 안에서는 +z가 정면(듣는 사람 쪽)이고 −z가 말하는 사람이 서는 쪽이다. 캐릭터는 머리가 커서 얼굴이 낮다(입이 땅에서 약 0.65m).
  * 그래서 연설대는 가슴 높이(0.5m쯤)이고, 마이크 머리는 얼굴 앞(가운데가 약 0.75m)에 온다.
@@ -17,17 +15,8 @@ const PANEL = '#f3e3c3'
 const MAT = '#4a7fa0'
 const METAL = '#2b2d31'
 const METAL_LIGHT = '#8a9099'
-/** 참여자 방석 색 (MEETING_AUDIENCE_SEATS의 순서: 가운데 둘, 바깥 둘, 앞 둘). 둥근 줄을 따라 주황과 크림이 번갈아 온다. */
-const CUSHIONS = [
-  CUSHION_CREAM,
-  CUSHION_ORANGE,
-  CUSHION_ORANGE,
-  CUSHION_CREAM,
-  CUSHION_CREAM,
-  CUSHION_ORANGE,
-] as const
 
-/** 마루: 낮아서 밟고 선다 (방석과 같은 높이). 연설대 뒤(−z)로 길게 깔아 말하는 사람이 그 위에 선다. */
+/** 마루: 낮아서 밟고 선다. 연설대 뒤(−z)로 길게 깔아 말하는 사람이 그 위에 선다. */
 const DECK = { width: 2.4, depth: 1.9, height: 0.06, centerZ: -0.35 } as const
 /** 마루 둘레에 살짝 보이는 어두운 테의 너비. */
 const DECK_TRIM = 0.06
@@ -56,21 +45,11 @@ const MIC_HANDLE_LENGTH = 0.18
 const MIC_HEAD_RADIUS = 0.095
 
 /**
- * 연설 단상. 마루, 발판, 연설대(받침·몸통·기운 윗판·정면의 밝은 판), 윗판의 마이크, 그리고 연설대 앞의 참여자 방석 6개로 이루어진다.
- * 연설대만 아바타가 지나가지 못하고(islandLayout.ts의 BLOCKERS), 마루·발판·방석은 밟고 선다.
- * 회의 구도에서 발표자는 발판에, 참여자는 방석에 선다 (meeting.ts).
+ * 연설 단상. 마루, 발판, 연설대(받침·몸통·기운 윗판·정면의 밝은 판), 윗판의 마이크로 이루어진다.
+ * 연설대만 아바타가 지나가지 못하고(islandLayout.ts의 BLOCKERS), 마루와 발판은 밟고 선다.
+ * 회의 구도에서 발표자는 발판에, 참여자는 연설대 앞의 정해진 자리에 선다 (meeting.ts). 참여자 자리에는 표시를 두지 않는다.
  */
 export function Podium() {
-  return (
-    <>
-      <PodiumStand />
-      {/* 자리가 섬 좌표라 연설대의 group 밖에 둔다. */}
-      <Cushions seats={MEETING_AUDIENCE_SEATS} colors={CUSHIONS} />
-    </>
-  )
-}
-
-function PodiumStand() {
   return (
     <group position={[PODIUM.x, 0, PODIUM.z]}>
       <mesh position={[0, DECK.height / 4, DECK.centerZ]} receiveShadow>

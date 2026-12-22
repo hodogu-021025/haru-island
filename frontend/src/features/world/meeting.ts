@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Placement } from './avatar/placement'
+import { UNKNOWN_MEMBER } from './memberNames'
 import { facingToward } from './movement'
 import { useRemoteStore } from './sync/remoteStore'
 import { getMyPosition } from './sync/reportMyPose'
@@ -35,12 +36,35 @@ export function useInMeetingZone(): boolean {
   return islandId !== null && inZone
 }
 
+/**
+ * 회의 화면(대기 화면, 참석자 칸)에 사람을 늘어놓는 순서: 회의를 연 사람이 맨 앞, 나머지는 섬 멤버 순서.
+ * 멤버 목록을 아직 받지 못했거나 목록이 낡아 참석자가 목록에 없으면, 그 참석자는 이름 없이("섬 멤버") 끝에 둔다.
+ * 연 사람은 목록에 없어도 맨 앞이다.
+ */
+export function rosterOf(
+  members: readonly { userId: number; nickname: string }[],
+  attendees: readonly number[],
+  hostId: number,
+): { userId: number; nickname: string }[] {
+  const listed = new Set(members.map((member) => member.userId))
+  const everyone = [
+    ...members,
+    ...attendees
+      .filter((userId) => !listed.has(userId))
+      .map((userId) => ({ userId, nickname: UNKNOWN_MEMBER })),
+  ]
+  return [
+    ...everyone.filter((member) => member.userId === hostId),
+    ...everyone.filter((member) => member.userId !== hostId),
+  ]
+}
+
 // 자리는 한 번만 만들어 둔다. 같은 자리는 늘 같은 객체라, 자리가 바뀌었는지를 그대로 비교할 수 있다 (useMeetingSession).
 /** 발표자는 연설대 뒤에서 남쪽(듣는 사람 쪽, 카메라 쪽, +z)을 본다. */
 const PRESENTER_SEAT: Placement = { ...MEETING_PRESENTER_SEAT, rotY: facingToward(0, 1) }
 /**
  * 참여자는 모두 북쪽(연설대 쪽, −z)으로 나란히 선다. 연설대 가운데를 보게 돌리면 바깥 자리는 옆모습이 되는데, 회의 구도에서는
- * 카메라를 켜지 않은 참여자의 뒷모습이 그 자리에 보여야 한다.
+ * 참여자들의 뒷모습이 나란히 보여야 한다 (객석에서 무대를 보는 모습).
  */
 const AUDIENCE_FACING = facingToward(0, -1)
 const AUDIENCE_SEATS: Placement[] = MEETING_AUDIENCE_SEATS.map((seat) => ({
@@ -52,7 +76,7 @@ const AUDIENCE_SEATS: Placement[] = MEETING_AUDIENCE_SEATS.map((seat) => ({
  * 회의에 참석한 그 사람이 설 자리 (specs/world.md "회의 구도").
  *
  * - 회의를 연 사람(발표자)은 연설대 뒤의 발판에 선다.
- * - 나머지는 **섬 멤버 순서로 고정된** 방석에 선다: 연 사람을 뺀 멤버 목록에서 첫 사람이 첫 자리, 그다음 사람이 둘째 자리.
+ * - 나머지는 **섬 멤버 순서로 고정된** 자리에 선다: 연 사람을 뺀 멤버 목록에서 첫 사람이 첫 자리, 그다음 사람이 둘째 자리.
  *   지금 누가 참석했는지와 상관없이 사람마다 자리가 정해져 있어서, 사람이 오가도 남은 사람은 움직이지 않고 둘이 같은 자리를
  *   고르지도 않는다.
  *

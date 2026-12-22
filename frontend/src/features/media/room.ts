@@ -49,7 +49,11 @@ type MediaState = {
   videos: { userId: number; track: RemoteVideoTrack }[]
   /** 내 카메라 미리 보기 */
   myVideo: LocalVideoTrack | null
+  /** 지금 말하는 사람들. 나는 'me'. LiveKit은 소리를 받고 있는 사람과 나에 대해서만 알려 준다 */
+  speaking: ReadonlySet<number | 'me'>
 }
+
+const NOBODY: ReadonlySet<number | 'me'> = new Set()
 
 const INITIAL: MediaState = {
   status: 'idle',
@@ -59,6 +63,7 @@ const INITIAL: MediaState = {
   audioBlocked: false,
   videos: [],
   myVideo: null,
+  speaking: NOBODY,
 }
 
 /** 음성·화상 상태. 화면은 읽기만 하고, 바꾸는 것은 이 파일의 함수다. */
@@ -72,6 +77,14 @@ export function useHasVideo(userId: number | 'me'): boolean {
   return useMediaStore((s) =>
     userId === 'me' ? s.myVideo !== null : s.videos.some((video) => video.userId === userId),
   )
+}
+
+/**
+ * 그 사람이 지금 말하고 있는지 ('me'면 나). LiveKit이 소리의 크기로 정해 알려 주므로 말을 시작하고 조금 뒤에 켜지고 멈추면 꺼진다.
+ * 마이크를 껐거나, 멀어서 소리를 받지 않거나, 음성·화상에 연결되지 않았으면 false.
+ */
+export function useIsSpeaking(userId: number | 'me'): boolean {
+  return useMediaStore((s) => s.speaking.has(userId))
 }
 
 export const UNAVAILABLE_NOTICE = '지금은 음성·화상을 쓸 수 없어요'
@@ -195,7 +208,9 @@ export async function setMicrophone(on: boolean): Promise<void> {
   void unblockAudio()
   try {
     await current.localParticipant.setMicrophoneEnabled(on)
-    if (current === room) useMediaStore.setState({ micOn: on, notice: null })
+    if (current !== room) return
+    useMediaStore.setState({ micOn: on, notice: null })
+    if (!on) stopSpeaking('me')
   } catch (error) {
     if (current === room)
       useMediaStore.setState({ micOn: false, notice: deviceNotice(error, '마이크') })
@@ -245,9 +260,19 @@ function createRoom(): Room {
     .on(RoomEvent.TrackSubscribed, (track, _publication, participant) => {
       if (next === room) onSubscribed(track, participant)
     })
-    .on(RoomEvent.TrackUnsubscribed, (track) => {
+    .on(RoomEvent.TrackUnsubscribed, (track, _publication, participant) => {
       detachAudio(track)
-      if (next === room) syncVideos()
+      if (next !== room) return
+      syncVideos()
+      // 소리를 받지 않게 된 사람은 말을 멈췄다는 알림도 오지 않는다. 켜진 채로 남지 않게 여기서 끈다.
+      if (track.kind === Track.Kind.Audio) stopSpeaking(Number(participant.identity))
+    })
+    .on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
+      // 지금 말하는 사람 전체가 온다 (바뀐 사람만이 아님).
+      if (next !== room) return
+      useMediaStore.setState({
+        speaking: new Set(speakers.map((p) => (p.isLocal ? 'me' : Number(p.identity)))),
+      })
     })
     .on(RoomEvent.ParticipantDisconnected, () => {
       if (next === room) syncVideos()
@@ -268,6 +293,13 @@ function createRoom(): Room {
       })
     })
   return next
+}
+
+/** 말하는 사람들에서 뺀다. 알림을 기다리지 않고 바로 꺼야 할 때 쓴다 (마이크를 끔, 소리를 받지 않게 됨). */
+function stopSpeaking(userId: number | 'me'): void {
+  const { speaking } = useMediaStore.getState()
+  if (!speaking.has(userId)) return
+  useMediaStore.setState({ speaking: new Set([...speaking].filter((id) => id !== userId)) })
 }
 
 /** 한 사람의 트랙을 지금 결정대로 받거나 끊고, 볼륨을 맞춘다. */
