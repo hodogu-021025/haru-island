@@ -1,18 +1,17 @@
 /*
  * 섬 화면 위의 자리표. 무엇을 새로 띄우면 여기서 자리를 정하고 이 표도 고친다.
  *
- *   오른쪽 세로 줄  위에서 아래로 동그라미 아이콘 버튼 (RailItem, 44px): [캘린더], [섬 채팅](채팅창 펼치기·접기), [섬 관리](받은
- *                  초대 개수), [섬 이동](섬이 둘일 때), [공지사항], [내 문의], [상점], [관리자 화면](관리자만),
- *                  한 칸 띄우고 [로그아웃], 그 아래 AI 섬지기(바탕 없이 토끼 얼굴만, 52px. 낮은 화면에서는 줄을
- *                  둘로 나눔). 설정·알림도 이 줄에 [로그아웃] 위로 더하고 WorldPage의 railButtons도 늘린다.
- *                  이름은 마우스를 올리거나 키보드 초점이 가면 버튼 왼쪽에 뜬다
+ *   오른쪽 세로 줄  위에서 아래로 동그라미 아이콘 버튼 (RailItem, 44px): [메뉴](IslandMenu, 누르면 왼쪽으로 펼쳐짐), 마이크, 카메라(회의
+ *                  중에만. 둘 다 features/media의 DeviceButtons, 권한이 없으면 왼쪽으로 늘어나 안내), [섬 채팅](채팅창 펼치기·접기),
+ *                  AI 섬지기(바탕 없이 토끼 얼굴만, 52px). 이름은 마우스를 올리거나 키보드 초점이 가면 버튼 왼쪽에 뜬다.
+ *                  [메뉴] 안: 섬 관리(받은 초대 개수), 섬 이동(섬이 둘일 때), 상점, 공지사항, 내 문의, 로그아웃, 관리자 메뉴(관리자만).
+ *                  설정·알림도 [메뉴] 안에 더한다
  *   왼쪽 위        받은 경고(features/chat의 WarningBanner, 확인할 때까지), 이동 안내(키보드가 있는 넓은 화면만), 지금 섬 이름(섬이
  *                  둘일 때), 음성·화상(features/media의 안내와 가까운 사람 영상), 실시간 연결 안내, 오류
  *   왼쪽 아래      캐릭터·펫 고르기 (AvatarPicker, 16~216px)
  *   가운데 아래    센서 안내 `[F] …`, 처음 한 번 "화면을 끌어서 움직여요" (bottom 96px). 좁은 화면에서 채팅창이 펼쳐져 있으면
  *                  채팅창 위로 올라간다. 회의 구도에서는 이 자리에 회의 줄(회의 중 · N명, [캘린더], [회의 끝내기])이 뜬다
- *   오른쪽 위      [캘린더]·[섬 채팅] 버튼 왼쪽에 마이크와 카메라 버튼을 위아래로 (features/media의 DeviceButtons. 권한이 없으면
- *                  왼쪽으로 늘어나 안내). 회의 구도일 때 그 왼쪽(좁은 화면은 아래)에 캘린더 (features/calendar의 CalendarEmbed, 접을 수 있음)
+ *   오른쪽 위      회의 구도일 때 세로 줄 왼쪽에 캘린더 (features/calendar의 CalendarEmbed, 접을 수 있음)
  *   오른쪽 아래    섬 채팅창 (features/chat의 ChatPanel, bottom 16px. 좁은 화면은 캐릭터·펫 고르기 위인 84px).
  *                  접은 채로 시작하고, [섬 채팅] 버튼이나 걷는 중의 Enter로 펼친다 (빈 입력칸의 Enter로 접음)
  *   아바타 머리 위  이름표(WebGL 글자), 그 위에 근접 말풍선 (drei Html, 말이 있을 때 4초만. 말이 없고 채팅을 쓰는 중이면 "• • •").
@@ -25,8 +24,8 @@
  */
 
 .page {
-  /* 세로 줄이 끝나는 높이: 위 16px + 44px 버튼들(간격 8px) + 로그아웃 위 8px + 토끼 52px. 버튼 수(--rail-buttons)는 WorldPage가 넣는다. */
-  --rail-bottom: calc(76px + var(--rail-buttons, 7) * 52px);
+  /* 세로 줄이 끝나는 높이 (회의 중이라 카메라까지 있을 때): 위 16px + 44px 버튼 넷과 간격 8px + 토끼 52px */
+  --rail-bottom: 276px;
   /* 채팅창의 아래 끝. 좁은 화면에서는 왼쪽 아래 캐릭터·펫 고르기와 겹치지 않게 그 위로 올린다. */
   --chat-bottom: 16px;
   /* 채팅창 높이. 키가 작은 창에서는 세로 줄에 닿지 않게(간격 12px) 줄인다. 좁은 화면에서 아래 안내를 올릴 때도 쓴다. */
@@ -40,22 +39,18 @@
   touch-action: none;
 }
 
-.page:has([data-asking='microphone']) {
-  --calendar-top: 72px;
-}
-
-.page:has([data-asking='camera']) {
-  --calendar-top: 124px;
-}
-
 @media (width < 840px) {
   .page {
     --calendar-top: 124px;
   }
+}
 
-  .page:has([data-asking='microphone']) {
-    --calendar-top: 124px;
-  }
+.page:has([data-asking='microphone']) {
+  --calendar-top: 124px;
+}
+
+.page:has([data-asking='camera']) {
+  --calendar-top: 176px;
 }
 
 /* 창이 떠 있는 동안 캐릭터·펫 고르기를 inert로 막는 감싸개. 자리는 안의 요소가 정하므로 상자를 만들지 않는다. */
@@ -65,7 +60,7 @@
 
 /*
  * 왼쪽 위: 받은 경고, 이동 안내, 지금 섬 이름, 회의 안내(회의 구도가 아닐 때), 음성·화상, 실시간 연결 안내, 오류를 차례로 쌓는다 (둘이 함께 떠도 겹치지 않게).
- * 오른쪽은 세로 줄과 마이크·카메라 버튼 자리라서 그 폭(16 + 44 + 8 + 44 + 20px)만큼 비워 둔다.
+ * 오른쪽은 세로 줄 자리라서 그 폭(16 + 44 + 20px)보다 조금 넉넉히 비워 둔다.
  */
 .status {
   position: absolute;
@@ -75,18 +70,18 @@
   flex-direction: column;
   gap: 8px;
   align-items: flex-start;
-  max-width: calc(100% - 148px);
+  max-width: calc(100% - 96px);
   pointer-events: none;
 }
 
 /* 좁은 화면에서 마이크·카메라 버튼이 권한 안내로 늘어나면 왼쪽 위까지 닿는다. 그동안 안내들을 늘어난 버튼 아래로 내린다. */
 @media (width < 840px) {
   .page:has([data-asking='microphone']) .status {
-    top: 68px;
+    top: 120px;
   }
 
   .page:has([data-asking='camera']) .status {
-    top: 120px;
+    top: 172px;
   }
 }
 
@@ -108,22 +103,6 @@
   pointer-events: none;
 }
 
-/* 마이크·카메라 버튼: 세로 줄의 첫 두 칸([캘린더]·[섬 채팅]) 왼쪽 (16 + 44 + 8px)에 같은 간격으로 쌓는다. 늘어날 때는 왼쪽으로 늘어난다. */
-.devices {
-  position: absolute;
-  top: 16px;
-  right: 68px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: flex-end;
-  pointer-events: none;
-}
-
-.devices > * {
-  pointer-events: auto;
-}
-
 /* 오른쪽 세로 줄. 버튼만 누를 수 있고 사이 틈은 장면(터치 조이스틱)으로 지나간다. */
 .rail {
   position: absolute;
@@ -132,7 +111,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  align-items: center;
+  align-items: flex-end;
   pointer-events: none;
 }
 
@@ -144,11 +123,6 @@
 .railItem {
   position: relative;
   display: grid;
-}
-
-/* 로그아웃은 실수로 누르지 않게 위 버튼들과 한 칸 더 띄운다. */
-.railLogout {
-  margin-top: 8px;
 }
 
 .railButton {
@@ -193,11 +167,6 @@
   margin-left: 0;
 }
 
-/* 로그아웃하는 중의 HARU 글자: 44px 동그라미 안에 들어가게 줄인다. */
-.railLoading {
-  font-size: 9px;
-}
-
 /* 화면에는 안 보이고 화면 낭독기만 읽는 글자 */
 .srOnly {
   position: absolute;
@@ -236,17 +205,113 @@
   opacity: 1;
 }
 
-/* [캘린더]와 [섬 채팅]의 왼쪽은 마이크·카메라 자리라, 이름표가 그 아이콘을 덮지 않게 버튼 아래에 띄운다 (다음 버튼보다 위에 그림). */
-.railBesideDevices .railTip {
-  top: calc(100% + 4px);
-  right: 0;
+/*
+ * [메뉴]를 누르면 버튼 왼쪽으로 펼쳐지는 판 (IslandMenu). 좁은 화면에서는 줄을 바꾼다. 펼친 동안에는 왼쪽 위 안내, 회의 캘린더, 채팅창보다
+ * 위에 그리고, 같은 자리에 뜨는 [메뉴] 이름표는 숨긴다.
+ */
+.rail:has(.menuPanel:not([hidden])) {
+  z-index: 2;
+}
+
+.menu:has([aria-expanded='true']) .railTip {
+  opacity: 0;
+}
+
+.menuPanel {
+  position: absolute;
+  top: -8px;
+  right: calc(100% + 8px);
   z-index: 1;
-  transform: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  width: max-content;
+  max-width: calc(100vw - 84px);
+  padding: 8px;
+  border-radius: 18px;
+  background: rgb(255 255 255 / 94%);
+  box-shadow: 0 6px 24px rgb(15 23 42 / 22%);
+  animation: menu-expand 0.18s ease-out;
+}
+
+.menuPanel[hidden] {
+  display: none;
+}
+
+@keyframes menu-expand {
+  from {
+    clip-path: inset(-24px -24px -24px 100%);
+  }
+
+  to {
+    clip-path: inset(-24px);
+  }
+}
+
+.menuItem {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  width: 66px;
+  padding: 0 0 2px;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  color: #1f2933;
+  font: inherit;
+  font-size: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.menuItem:disabled,
+.menuItem[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.menuItem:focus-visible {
+  outline: 2px solid #2f5d9e;
+  outline-offset: 2px;
+}
+
+.menuCircle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgb(0 0 0 / 12%);
+  border-radius: 50%;
+  background: #fff;
+}
+
+.menuItem:hover:not(:disabled, [aria-disabled='true']) .menuCircle {
+  background: #e7f0e9;
+}
+
+/* 로그아웃: 다른 항목과 헷갈려 누르지 않게 빨간 테두리를 두른다. */
+.menuDanger {
+  border: 2px solid #c93f3f;
+}
+
+.menuItem:hover:not(:disabled) .menuDanger {
+  background: #fbeaea;
+}
+
+.menuItem .railBadge {
+  right: 4px;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .railTip {
     transition: none;
+  }
+
+  .menuPanel {
+    animation: none;
   }
 }
 
@@ -820,7 +885,7 @@
     --tile-size: 64px;
 
     grid-template-columns: repeat(auto-fill, var(--tile-size));
-    width: calc(100vw - 148px);
+    width: calc(100vw - 96px);
     max-width: 434px;
   }
 }
@@ -985,7 +1050,7 @@
 }
 
 /*
- * 회의 구도의 캘린더: 오른쪽 위, 마이크·카메라 버튼(16 + 44 + 8 + 44 + 16px) 왼쪽. 그 버튼이 권한 안내로 늘어나면 그 아래로 내려가
+ * 회의 구도의 캘린더: 오른쪽 위, 세로 줄(16 + 44 + 16px) 왼쪽. 마이크·카메라 버튼이 권한 안내로 늘어나면 그 아래로 내려가
  * 캘린더의 버튼을 가리지 않게 한다 (--calendar-top). 왼쪽 위 안내들과 겹치지 않게 화면의 절반을 넘지 않는다.
  * 모양과 색은 features/calendar가 정하고(CalendarEmbed가 이 칸을 가득 채움), 여기서는 자리와 크기, 넘칠 때의 스크롤만 정한다.
  */
@@ -994,9 +1059,9 @@
   isolation: isolate;
   position: absolute;
   top: var(--calendar-top);
-  right: 128px;
+  right: 76px;
   display: flex;
-  width: min(500px, calc(50% - 46px));
+  width: min(500px, calc(50% + 6px));
   height: min(620px, calc(100dvh - 174px - var(--calendar-top)));
   overflow: hidden;
   border-radius: 16px;
@@ -1045,7 +1110,7 @@
  */
 @media (width >= 560px) and (height < 440px) {
   .meetingCalendar {
-    --calendar-right: 120px;
+    --calendar-right: 76px;
     --calendar-top: 16px;
 
     right: var(--calendar-right);
@@ -1055,7 +1120,7 @@
   }
 
   .page:has([data-asking]) .meetingCalendar {
-    --calendar-right: 290px;
+    --calendar-right: 242px;
   }
 }
 
@@ -1076,7 +1141,7 @@
 }
 
 /*
- * AI 섬지기 버튼: 세로 줄 맨 아래, [로그아웃] 밑. 동그라미 바탕 없이 섬지기의 토끼 얼굴만 보이고, 누르는 자리는 52px이다.
+ * AI 섬지기 버튼: 세로 줄 맨 아래. 동그라미 바탕 없이 섬지기의 토끼 얼굴만 보이고, 누르는 자리는 52px이다.
  * 다른 버튼(44px)보다 큰 만큼 양옆으로 내밀어, 줄의 폭이 늘어 위 버튼들이 밀리지 않게 한다.
  */
 .aiItem {
@@ -1160,64 +1225,14 @@
   }
 }
 
-/*
- * 낮은 화면: 한 줄로 세우면 버튼이 가장 많을 때(9개와 토끼, 544px) 아래로 넘치므로 두 줄로 나눈다. 오른쪽 줄에 여섯 개를 놓고, 나머지는
- * 그 왼쪽 줄에 셋째 칸부터 놓는다 (첫 두 칸의 왼쪽은 마이크·카메라 자리). 오른쪽부터 채우려고 줄에만 rtl을 쓴다.
- */
-@media (height < 560px) {
-  .rail {
-    --rail-size: 44px;
-
-    display: grid;
-    grid-template-rows: repeat(6, var(--rail-size));
-    grid-auto-columns: var(--rail-size);
-    grid-auto-flow: column;
-    place-items: center;
-    direction: rtl;
+/* 낮은 화면(눕힌 휴대폰)에서는 채팅창이 세로 줄 버튼을 덮으므로, 세로 줄 왼쪽에 놓고 아래 끝까지 내린다. */
+@media (width >= 660px) and (height < 500px) {
+  .page {
+    --chat-bottom: 16px;
   }
 
-  .rail > * {
-    direction: ltr;
-  }
-
-  .rail > :nth-child(7) {
-    grid-row-start: 3;
-  }
-
-  .railLogout {
-    margin-top: 0;
-  }
-
-  .aiButton {
-    width: var(--rail-size);
-    height: var(--rail-size);
-  }
-
-  /* 오른쪽 줄의 이름표가 왼쪽 줄 버튼에 가리지 않게 한다. */
-  .rail > :hover,
-  .rail > :has(:focus-visible) {
-    z-index: 1;
-  }
-}
-
-/* 더 낮은 화면(눕힌 휴대폰)에서는 버튼과 간격도 줄인다. */
-@media (height < 440px) {
-  .rail {
-    --rail-size: 40px;
-
-    gap: 5px 8px;
-  }
-
-  .railButton {
-    width: 40px;
-    height: 40px;
-  }
-
-  .devices {
-    --device-size: 40px;
-
-    right: 64px;
-    gap: 5px;
+  .chat {
+    right: 76px;
   }
 }
 

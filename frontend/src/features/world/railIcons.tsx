@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 /**
- * 섬 화면 오른쪽 세로 줄(RailItem)의 동그라미 버튼 안 아이콘. 아이콘 라이브러리가 없어 선 아이콘을 직접 그린다 (auth/icons.tsx와 같은 방식).
+ * 섬 화면 오른쪽 세로 줄(RailItem)과 [메뉴](IslandMenu)의 동그라미 버튼 안 아이콘. 아이콘 라이브러리가 없어 선 아이콘을 직접 그린다 (auth/icons.tsx와 같은 방식).
  * 모두 꾸밈용이라 화면 낭독기는 읽지 않는다. 이름은 버튼의 aria-label이 알린다.
  */
 
@@ -21,13 +21,11 @@ function Icon({ children }: { children: ReactNode }) {
   )
 }
 
-export function CalendarIcon() {
+/** 메뉴: 가로줄 셋 */
+export function MenuIcon() {
   return (
     <Icon>
-      <rect x="3.5" y="5" width="17" height="15" rx="2.5" {...stroke} />
-      <path d="M3.5 10h17M8 3v4M16 3v4" {...stroke} />
-      <circle cx="8.5" cy="14.5" r="1" fill="currentColor" />
-      <circle cx="12" cy="14.5" r="1" fill="currentColor" />
+      <path d="M4.5 7h15M4.5 12h15M4.5 17h15" {...stroke} />
     </Icon>
   )
 }

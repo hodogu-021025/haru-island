@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ShopPreview } from '@/features/shop'
-import { IslandShopButton } from './IslandShopButton'
+import { IslandMenuItem } from './IslandMenu'
+import { ShopIcon } from './railIcons'
 import styles from './WorldPage.module.css'
 
 export function IslandShopPreview({ scenario }: { scenario: string | null }) {
@@ -14,9 +15,11 @@ export function IslandShopPreview({ scenario }: { scenario: string | null }) {
   return (
     <>
       <div className={styles.rail} inert={open}>
-        <IslandShopButton
-          onOpen={(button) => {
-            opener.current = button
+        <IslandMenuItem
+          label="상점"
+          icon={<ShopIcon />}
+          onClick={(event) => {
+            opener.current = event.currentTarget
             setOpen(true)
           }}
         />

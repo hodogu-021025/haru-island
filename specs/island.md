@@ -80,7 +80,7 @@ WebSocket 연결(CONNECT)만으로는 그 사람이 **어느 섬에 있는지** 
 3. 그 섬의 `/topic/island/{islandId}/presence`에 `JOIN` 발행, 들어온 사람에게는 `/user/queue/island/snapshot`으로 현재 접속자·좌표·착용 아이템, 섬 테마, 섬 회의의 현재 상태([회의 알림과 참석](world.md#meeting-attend))와 `serverTime`(섬지기 위치 계산용, [⑨](ai.md#ai-npc))을 한 번에 전달
 
 - **3D 화면은 초대받은 섬이 있으면 그 섬에, 없으면 내 섬에 들어갑니다.** 다른 섬에 속해 있는 동안에는 내 섬에 섬원이 있을 수 없어서(위 규칙), 내 섬에 들어가면 늘 혼자이기 때문입니다. 캘린더·섬 관리·AI 섬지기도 그 섬으로 엽니다.
-  - 섬이 둘이면 화면 오른쪽 세로 줄의 [섬 이동]으로 다른 섬에 들어갑니다(입장 메시지를 그 섬으로 다시 보냄). 고른 섬은 그 탭에만 기억하고, 새로고침하면 위 기본으로 돌아갑니다. 지금 섬 이름은 섬이 둘일 때만 띄웁니다.
+  - 섬이 둘이면 화면 오른쪽 위 [메뉴]의 [섬 이동]으로 다른 섬에 들어갑니다(입장 메시지를 그 섬으로 다시 보냄). 고른 섬은 그 탭에만 기억하고, 새로고침하면 위 기본으로 돌아갑니다. 지금 섬 이름은 섬이 둘일 때만 띄웁니다.
   - 고른 섬에서 나가거나 내보내지면 기본으로 돌아가고, 내 섬을 고른 사이 새 초대를 받아들이면 그 섬으로 갑니다. 내 섬에 있는 동안 초대받은 섬에서 내보내지면 알림(`ISLAND_REMOVED`)을 받아 섬 목록을 다시 불러와야 [섬 이동]이 사라집니다.
 - 아바타는 하나라서 **한 번에 한 섬에만** 들어가 있습니다. 다른 섬에 입장 메시지를 보내면 기존 섬에 `LEAVE`, 새 섬에 `JOIN`을 발행하고 좌표도 옮깁니다 ([입장·퇴장](world.md#presence)).
 - 이동·채팅 메시지는 **지금 들어가 있는 섬**으로 보낸 것만 받습니다 ([③ 채팅의 공통 규칙](chat.md)).
@@ -151,7 +151,7 @@ WebSocket 연결(CONNECT)만으로는 그 사람이 **어느 섬에 있는지** 
 
 **섬 테마 적용**: `PUT /api/islands/{islandId}/theme` `{ "itemId": 5 }` (기본 테마는 `{ "itemId": null }`) → `204`. 섬장이 아니거나 없는 섬 `403 NOT_ISLAND_OWNER`, 갖지 않은 테마 `404 NOT_FOUND`(상점의 `ShopFacade.ownsTheme`으로 확인). 바뀌면 커밋 뒤 `IslandThemeChangedEvent(islandId, themeItemId, themeName)`을 받아 실시간 기능이 presence 채널로 `THEME`을 보냅니다 ([world.md](world.md#presence), `world/service/IslandThemeListener`). 이미 적용한 테마를 다시 보내면 아무것도 하지 않습니다.
 
-**초대 알림** (`/user/queue/notifications`, 초대가 커밋된 뒤에만 보냄. 접속 중이 아니면 받은 초대 목록에서 봅니다). 프론트는 알림을 받으면 받은 초대 목록을 다시 불러오고, 섬 화면의 [섬 관리] 버튼 옆에 받은 초대 개수를 띄웁니다(0건이면 안 띄움, 10건부터 "9+". `features/island`의 `InviteCountBadge`). 섬 관리 창을 닫고 있어도 초대가 온 것을 알 수 있게 하기 위해서입니다.
+**초대 알림** (`/user/queue/notifications`, 초대가 커밋된 뒤에만 보냄. 접속 중이 아니면 받은 초대 목록에서 봅니다). 프론트는 알림을 받으면 받은 초대 목록을 다시 불러오고, 섬 화면의 [메뉴]와 그 안의 [섬 관리]에 받은 초대 개수를 띄웁니다(0건이면 안 띄움, 10건부터 "9+". `features/island`의 `InviteCountBadge`). 섬 관리 창을 닫고 있어도 초대가 온 것을 알 수 있게 하기 위해서입니다.
 
 ```json
 { "type": "ISLAND_INVITE", "inviteId": 41, "islandId": 12, "islandName": "하루의 섬", "inviterNickname": "하루", "expiresAt": "2026-12-14T03:00:00Z" }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { IslandMenuItem } from './IslandMenu'
 import { SwitchIcon } from './railIcons'
-import styles from './WorldPage.module.css'
 
 /**
  * 누른 뒤 이만큼 다시 누르지 못한다 (ms). 섬을 옮길 때마다 서버가 두 섬에 퇴장·입장을 알려서, 연달아 누르면 다른 사람 화면에서
@@ -9,7 +9,7 @@ import styles from './WorldPage.module.css'
 const COOLDOWN_MS = 1000
 
 /**
- * 오른쪽 세로 줄의 [섬 이동] 동그라미 버튼. 섬이 둘(내 섬, 초대받은 섬)일 때만 섬 화면이 붙인다.
+ * [메뉴] 안의 [섬 이동]. 섬이 둘(내 섬, 초대받은 섬)일 때만 섬 화면이 붙인다.
  *
  * 잠깐 막을 때는 disabled 대신 aria-disabled를 쓴다: disabled가 되면 브라우저가 초점을 빼서, 키보드로 누른 사람이 자리를 잃고
  * 화면 낭독기도 바뀐 섬 이름을 버튼에서 듣지 못한다.
@@ -44,15 +44,14 @@ export function IslandSwitchButton({
   }
 
   return (
-    <button
-      type="button"
-      className={styles.railButton}
+    <IslandMenuItem
+      label="섬 이동"
+      icon={<SwitchIcon />}
       onClick={move}
       disabled={disabled}
       aria-disabled={cooling || undefined}
       aria-label={`섬 이동, 갈 섬 ${destination}`}
-    >
-      <SwitchIcon />
-    </button>
+      title={destination}
+    />
   )
 }

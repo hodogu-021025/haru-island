@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { MemberInquiryModal, MemberNoticeModal } from '@/features/admin'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
@@ -14,17 +14,16 @@ import {
 import { CameraButton, MediaControls, MicButton, VideoGrid } from '@/features/media'
 import { MemberShop, ShopDialog, type IslandThemeControl } from '@/features/shop'
 import { useStompStatus } from '@/shared/ws'
-import { HaruLoader } from '@/shared/ui'
 import { AvatarPicker } from './AvatarPicker'
 import { RailItem } from './RailItem'
 import {
   AdminIcon,
-  CalendarIcon,
   ChatIcon,
   InquiryIcon,
   IslandIcon,
   LogoutIcon,
   NoticeIcon,
+  ShopIcon,
 } from './railIcons'
 import { useServerLook } from './avatar/useServerLook'
 import { useLookStore, type LookChange } from './avatar/lookStore'
@@ -37,7 +36,7 @@ import { InteractionPrompt, type InteractionAction } from './InteractionPrompt'
 import { IslandAi, IslandAiButton } from './IslandAi'
 import { IslandCalendar, type CalendarRequest } from './IslandCalendar'
 import { IslandScene } from './IslandScene'
-import { IslandShopButton } from './IslandShopButton'
+import { IslandMenu, IslandMenuItem, IslandMenuItemFace } from './IslandMenu'
 import { IslandSwitchButton } from './IslandSwitchButton'
 import { MeetingHud } from './MeetingHud'
 import { MeetingLobby } from './MeetingLobby'
@@ -69,11 +68,12 @@ type OpenWindow =
  * 캐릭터·펫은 서버에 저장한 값(GET /api/me)으로 그리고, 고르면 서버에 저장한다. 내 정보를 받는 동안이나 받지 못했을 때는
  * 이 브라우저(localStorage)에 기억한 값으로 그린다. 내 아바타 머리 위에는 내 닉네임을 띄운다(받기 전에는 띄우지 않음).
  * 화면 버튼은 오른쪽 세로 줄의 동그라미 아이콘이고(RailItem), 이름은 마우스를 올리거나 키보드 초점이 가면 버튼 왼쪽에 뜬다.
+ * 자주 쓰지 않는 것은 줄 맨 위 [메뉴]를 누르면 왼쪽으로 펼쳐진다(IslandMenu).
  * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 왼쪽 위에 안내한다 (RealtimeNotice).
- * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]나 세로 줄의 [캘린더]로 열고(IslandCalendar),
- * AI 섬지기는 세로 줄 맨 아래 토끼 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 세로 줄의 [섬 관리]로 연다(섬 기능의 IslandModal). 받은 초대가 있으면 그 버튼에 개수를 띄운다(InviteCountBadge).
- * 공지사항, 내 문의(관리자 기능의 MemberNoticeModal·MemberInquiryModal), 상점은 같은 줄의 제 버튼으로 연다.
- * 섬이 둘(내 섬, 초대받은 섬)이면 세로 줄의 [섬 이동]으로 오가고, 왼쪽 위에 지금 섬 이름을 띄운다.
+ * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]로 열고(IslandCalendar),
+ * AI 섬지기는 세로 줄 맨 아래 토끼 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 [메뉴]의 [섬 관리]로 연다(섬 기능의 IslandModal). 받은 초대가 있으면 그 버튼과 [메뉴]에 개수를 띄운다(InviteCountBadge).
+ * 공지사항, 내 문의(관리자 기능의 MemberNoticeModal·MemberInquiryModal), 상점도 [메뉴]에서 연다.
+ * 섬이 둘(내 섬, 초대받은 섬)이면 [메뉴]의 [섬 이동]으로 오가고, 왼쪽 위에 지금 섬 이름을 띄운다.
  * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
  * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(캐릭터·펫 고르기, 오른쪽 세로 줄)은 inert로 막아
  * Tab이 창 안으로 가게 한다. 닫으면 열 때 누른 버튼으로 초점을 돌려준다.
@@ -149,7 +149,7 @@ export function WorldPage() {
     const active = document.activeElement
     openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null
   }, [])
-  // 제목 없이 처음 화면으로 연다: [캘린더] 바로가기와 게시판 앞 [F]
+  // 제목 없이 처음 화면으로 연다: 게시판 앞 [F]
   const showCalendar = useCallback(() => {
     rememberOpener()
     openCalendar()
@@ -177,6 +177,10 @@ export function WorldPage() {
   const openInquiries = () => {
     rememberOpener()
     setOpenWindow({ kind: 'inquiries' })
+  }
+  const openShop = () => {
+    rememberOpener()
+    setOpenWindow({ kind: 'shop' })
   }
   const closeNotices = () => setOpenWindow((w) => (w?.kind === 'notices' ? null : w))
   const closeInquiries = () => setOpenWindow((w) => (w?.kind === 'inquiries' ? null : w))
@@ -313,15 +317,8 @@ export function WorldPage() {
         ? null
         : island.retry
 
-  // 세로 줄의 동그라미 버튼 수(토끼 빼고). 채팅창이 줄을 덮지 않게 높이를 정하는 데 쓴다 (WorldPage.module.css의 --rail-bottom).
-  const railButtons = 7 + (island.other ? 1 : 0) + (me?.role === 'ADMIN' ? 1 : 0)
-
   return (
-    <main
-      className={styles.page}
-      style={{ '--rail-buttons': railButtons } as CSSProperties}
-      data-chat-open={chatOpen && island.islandId !== null}
-    >
+    <main className={styles.page} data-chat-open={chatOpen && island.islandId !== null}>
       <IslandScene
         look={look}
         nickname={nickname}
@@ -339,32 +336,61 @@ export function WorldPage() {
       <div className={styles.behindWindow} inert={windowOpen}>
         <AvatarPicker look={look} onChange={change} />
       </div>
-      {/* 마이크와 카메라는 자주 켜고 끄므로 세로 줄 왼쪽에 따로 둔다. 카메라는 회의에서만 쓰므로 회의 구도일 때만 띄우고, 회의가 끝나면 꺼진다. 권한이 없으면 왼쪽으로 늘어나 안내한다. 섬이 없으면 음성·화상도 없다. */}
-      {island.islandId !== null && (
-        <div className={styles.devices} inert={windowOpen}>
+      {/*
+        자주 쓰는 것만 세로 줄에 두고 나머지는 [메뉴] 안에 넣는다. 카메라는 회의에서만 쓰므로 회의 구도일 때만 마이크 아래에 띄우고, 회의가
+        끝나면 꺼진다. 마이크와 카메라는 권한이 없으면 왼쪽으로 늘어나 안내한다. 섬이 없으면 음성·화상도 없다.
+      */}
+      <div className={styles.rail} inert={windowOpen}>
+        <IslandMenu blocked={windowOpen}>
+          <IslandMenuItem
+            label="섬 관리"
+            icon={<IslandIcon />}
+            badge={<InviteCountBadge />}
+            onClick={openIsland}
+            disabled={island.islandId === null}
+          />
+          {island.other && (
+            <IslandSwitchButton
+              destination={island.other.name}
+              // 회의 구도에서 섬을 옮기면 회의가 묻지 않고 끝나 캘린더에 쓰던 내용이 사라진다. 회의를 끝낸 뒤에 옮기게 한다.
+              disabled={meeting.attending}
+              onMove={island.moveToOther}
+            />
+          )}
+          <IslandMenuItem label="상점" icon={<ShopIcon />} onClick={openShop} disabled={!me} />
+          <IslandMenuItem
+            label="공지사항"
+            icon={<NoticeIcon />}
+            onClick={openNotices}
+            disabled={!me}
+          />
+          <IslandMenuItem label="내 문의" icon={<InquiryIcon />} onClick={openInquiries} />
+          <IslandMenuItem
+            // 나가는 동안 보이게 메뉴를 닫지 않는다.
+            data-keep-open
+            label={leaving ? '나가는 중…' : '로그아웃'}
+            icon={<LogoutIcon />}
+            danger
+            onClick={() => void logout()}
+            disabled={leaving}
+          />
+          {me?.role === 'ADMIN' && (
+            <Link to="/admin" className={styles.menuItem}>
+              <IslandMenuItemFace label="관리자 메뉴" icon={<AdminIcon />} />
+            </Link>
+          )}
+        </IslandMenu>
+        {island.islandId !== null && (
           <RailItem label="마이크">
             <MicButton />
           </RailItem>
-          {meeting.on && (
-            <RailItem label="카메라">
-              <CameraButton />
-            </RailItem>
-          )}
-        </div>
-      )}
-      <div className={styles.rail} inert={windowOpen}>
-        <RailItem label="캘린더" className={styles.railBesideDevices}>
-          <button
-            type="button"
-            className={styles.railButton}
-            onClick={showCalendar}
-            disabled={island.islandId === null || windowOpen}
-            aria-label="캘린더"
-          >
-            <CalendarIcon />
-          </button>
-        </RailItem>
-        <RailItem label="섬 채팅" className={styles.railBesideDevices}>
+        )}
+        {island.islandId !== null && meeting.on && (
+          <RailItem label="카메라">
+            <CameraButton />
+          </RailItem>
+        )}
+        <RailItem label="섬 채팅">
           <button
             type="button"
             className={styles.railButton}
@@ -375,87 +401,6 @@ export function WorldPage() {
             aria-controls="island-chat"
           >
             <ChatIcon />
-          </button>
-        </RailItem>
-        <RailItem label="섬 관리">
-          <button
-            type="button"
-            className={styles.railButton}
-            onClick={openIsland}
-            disabled={island.islandId === null || windowOpen}
-          >
-            <IslandIcon />
-            {/* aria-label 대신 숨긴 글자로 이름을 붙인다: 그래야 배지의 "받은 초대 N건"까지 버튼 이름으로 함께 읽힌다. */}
-            <span className={styles.srOnly}>섬 관리</span>
-            <span className={styles.railBadge}>
-              <InviteCountBadge />
-            </span>
-          </button>
-        </RailItem>
-        {island.other && (
-          <RailItem label={`섬 이동 · ${island.other.name}`}>
-            <IslandSwitchButton
-              destination={island.other.name}
-              // 회의 구도에서 섬을 옮기면 회의가 묻지 않고 끝나 캘린더에 쓰던 내용이 사라진다. 회의를 끝낸 뒤에 옮기게 한다.
-              disabled={windowOpen || meeting.attending}
-              onMove={island.moveToOther}
-            />
-          </RailItem>
-        )}
-        <RailItem label="공지사항">
-          <button
-            type="button"
-            className={styles.railButton}
-            onClick={openNotices}
-            disabled={!me || windowOpen}
-            aria-label="공지사항"
-          >
-            <NoticeIcon />
-          </button>
-        </RailItem>
-        <RailItem label="내 문의">
-          <button
-            type="button"
-            className={styles.railButton}
-            onClick={openInquiries}
-            disabled={windowOpen}
-            aria-label="내 문의"
-          >
-            <InquiryIcon />
-          </button>
-        </RailItem>
-        <IslandShopButton
-          disabled={!me}
-          onOpen={(opener) => {
-            openerRef.current = opener
-            setOpenWindow({ kind: 'shop' })
-          }}
-        />
-        {me?.role === 'ADMIN' && (
-          <RailItem label="관리자 화면">
-            <Link to="/admin" className={styles.railButton} aria-label="관리자 화면">
-              <AdminIcon />
-            </Link>
-          </RailItem>
-        )}
-        <RailItem label="로그아웃" className={styles.railLogout}>
-          <button
-            type="button"
-            className={styles.railButton}
-            onClick={() => void logout()}
-            disabled={leaving}
-          >
-            {/* aria-label을 두면 나가는 동안에도 "로그아웃"으로만 읽히므로, 이름은 안의 글자(숨긴 글자, 받는 중 안내)로 붙인다. */}
-            {leaving ? (
-              <span className={styles.railLoading}>
-                <HaruLoader size="inline" label="로그아웃하는 중" />
-              </span>
-            ) : (
-              <>
-                <LogoutIcon />
-                <span className={styles.srOnly}>로그아웃</span>
-              </>
-            )}
           </button>
         </RailItem>
         <IslandAiButton disabled={island.islandId === null || windowOpen} onOpen={openAi} />
