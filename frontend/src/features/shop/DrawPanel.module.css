@@ -21,6 +21,8 @@
   border-radius: 12px;
   background: #edf3fb;
   text-align: center;
+  /* 좁은 화면에서 낱말 중간에 줄이 바뀌지 않게 한다. */
+  word-break: keep-all;
 }
 
 .question {

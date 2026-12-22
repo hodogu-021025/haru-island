@@ -203,12 +203,16 @@ export function DrawPanel({
         <div className={styles.machine}>
           <h2>{kind.label} 뽑기</h2>
           {chance === null ? (
-            <p>{kind.object} 모두 모았어요!</p>
+            <>
+              <p>{kind.object} 모두 모았어요!</p>
+              <p>섬 화면 [메뉴]의 [캐릭터]에서 골라 쓸 수 있어요.</p>
+            </>
           ) : (
             <>
               <p>
-                남은 {remaining}종 가운데 하나가 똑같은 확률(각 {chance})로 나와요. 이미 가진 것은
-                나오지 않아요.
+                {remaining === 1
+                  ? '마지막 1종이 남았어요. 뽑으면 반드시 나와요.'
+                  : `남은 ${remaining}종 가운데 하나가 똑같은 확률(각 ${chance})로 나와요. 이미 가진 것은 나오지 않아요.`}
               </p>
               {confirming && (
                 <p tabIndex={-1} ref={focusOnMount} className={styles.question}>

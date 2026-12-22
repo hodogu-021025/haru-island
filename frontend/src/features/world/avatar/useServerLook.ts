@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import { getApiError } from '@/shared/api'
 import { useMe, useUpdateMyAvatar } from '@/features/auth'
 import { toAvatarLook, type AvatarLook, type LookChange } from './lookStore'
@@ -31,6 +32,12 @@ export function useServerLook(enabled: boolean) {
     return toAvatarLook(await update.mutateAsync(merge(saved, next)))
   }
 
+  const { isError: saveFailed, reset: resetSave } = update
+  /** 저장 실패 문구를 지운다 (고르기 창을 닫을 때). 저장하는 중이면 그대로 둔다. */
+  const clearSaveError = useCallback(() => {
+    if (saveFailed) resetSave()
+  }, [saveFailed, resetSave])
+
   const look: AvatarLook | null = saved ? toAvatarLook(saved) : null
 
   // 다시 받는 중에는 앞의 오류를 보이지 않는다.
@@ -48,6 +55,7 @@ export function useServerLook(enabled: boolean) {
     look,
     change,
     changeAndWait,
+    clearSaveError,
     saving: update.isPending,
     loading: enabled && me.isPending,
     /** 캐릭터·펫을 저장하지 못했다. 서버와 끊기면 loadError와 함께 생기므로 따로 준다 */

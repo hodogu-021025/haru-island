@@ -204,7 +204,11 @@ export function WorldPage() {
   // 캐릭터 창에서 상점으로 넘어갈 때는 초점을 돌려줄 버튼을 바꾸지 않는다 (AI 창에서 캘린더로 넘어갈 때와 같다).
   const openDraw = (tab: PickerTab) =>
     setOpenWindow({ kind: 'shop', draw: tab === 'pet' ? 'PET' : 'CHARACTER' })
-  const closeLook = useCallback(() => setOpenWindow((w) => (w?.kind === 'look' ? null : w)), [])
+  const clearSaveError = server.clearSaveError
+  const closeLook = useCallback(() => {
+    clearSaveError()
+    setOpenWindow((w) => (w?.kind === 'look' ? null : w))
+  }, [clearSaveError])
   const closeNotices = () => setOpenWindow((w) => (w?.kind === 'notices' ? null : w))
   const closeInquiries = () => setOpenWindow((w) => (w?.kind === 'inquiries' ? null : w))
   const closeShop = () => setOpenWindow((w) => (w?.kind === 'shop' ? null : w))
