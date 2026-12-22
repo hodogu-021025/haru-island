@@ -86,7 +86,7 @@ public class StompSessionRegistry {
             previous[0] = mapped;
             // 5초 안에 다시 붙었으면 퇴장시키지 않는다. 입장 알림은 섬 입장 메시지를 받을 때 정한다.
             presence.cancelLeaveTimer(userId);
-            return new CurrentSession(sessionId, principal.expiresAt());
+            return new CurrentSession(sessionId, principal.expiresAt(), appTime.now());
         });
         if (previous[0] != null && !previous[0].sessionId().equals(sessionId)) {
             sessions.close(previous[0].sessionId(), WsCloseReason.REPLACED);
@@ -257,8 +257,36 @@ public class StompSessionRegistry {
     }
 
     /**
+     * 지금 매핑된 연결 모두. 관리자 "현재 접속자"에 쓴다 (specs/admin.md).
+     *
+     * <p>사용자마다 매핑 잠금 없이 읽은 복사본이라, 읽는 사이에 붙고 끊긴 연결은 반영되지 않을 수 있다. 보기만 하는 목록이라 그걸로 충분하다.
+     */
+    public List<Connection> connections() {
+        return current.entrySet().stream()
+                .map(entry -> new Connection(
+                        entry.getKey(),
+                        entry.getValue().connectedAt(),
+                        sessions.isOpen(entry.getValue().sessionId())))
+                .toList();
+    }
+
+    /** 그 사용자의 연결이 매핑에 있는지 (닫혔지만 1분 만료 확인 전이라 남은 연결 포함). */
+    public boolean isMapped(Long userId) {
+        return current.containsKey(userId);
+    }
+
+    /**
+     * 매핑된 연결 하나.
+     *
+     * @param connectedAt 연결한 시각 (CONNECTED를 돌려줄 때)
+     * @param open 연결이 실제로 열려 있는지. 연결 직후 끊긴 연결은 1분 만료 확인이 지울 때까지 매핑에 남지만 false다
+     */
+    public record Connection(Long userId, Instant connectedAt, boolean open) {}
+
+    /**
      * @param sessionId 연결 id
      * @param expiresAt 이 연결을 연 Access Token의 만료 시각
+     * @param connectedAt 연결한 시각
      */
-    record CurrentSession(String sessionId, Instant expiresAt) {}
+    record CurrentSession(String sessionId, Instant expiresAt, Instant connectedAt) {}
 }

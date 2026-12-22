@@ -2,6 +2,8 @@ package com.haruisland.island;
 
 import com.haruisland.island.service.IslandService;
 import com.haruisland.island.service.IslandWithdrawalService;
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -88,6 +90,15 @@ public class IslandFacade {
     /** 전체 섬 수. 예: 관리자 대시보드 통계. */
     public long countIslands() {
         return islandService.countIslands();
+    }
+
+    /**
+     * 섬 번호 → 섬 이름. 없는(지워진) 섬은 결과에 없다. 여러 섬을 한 번에 읽는다. 멤버 확인은 하지 않는다.
+     *
+     * <p>예: 관리자 "현재 접속자"가 사람마다 들어가 있는 섬의 이름을 보여 줄 때 (specs/admin.md).
+     */
+    public Map<Long, String> islandNames(Collection<Long> islandIds) {
+        return islandService.islandNames(islandIds);
     }
 
     /**

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 
+import com.haruisland.auth.AvatarLook;
 import com.haruisland.common.security.AuthUser;
 import com.haruisland.common.security.Role;
 import com.haruisland.common.websocket.StompTokenVerifier;
@@ -11,6 +12,7 @@ import com.haruisland.common.websocket.StompTokenVerifier.VerifiedToken;
 import com.haruisland.common.websocket.WsCloseReason;
 import com.haruisland.support.IntegrationTest;
 import com.haruisland.support.MutableClock;
+import com.haruisland.world.OnlineUser;
 import com.haruisland.world.WorldFacade;
 import java.time.Duration;
 import java.time.Instant;
@@ -47,6 +49,9 @@ class StompSessionRulesTest {
 
     @Autowired
     MutableClock clock;
+
+    @Autowired
+    IslandPresence presence;
 
     private final List<RawStompClient> clients = new ArrayList<>();
 
@@ -156,6 +161,35 @@ class StompSessionRulesTest {
 
         // 매핑이 남아 있어야 위 끊기가 이 연결을 닫는다.
         assertThat(client.closeStatus()).isEqualTo(WsCloseReason.LOGGED_OUT.toCloseStatus());
+    }
+
+    @Test
+    @DisplayName("연결하면 연결한 시각과 함께 현재 접속자에 나온다")
+    void onlineUsersShowsConnectedAt() throws Exception {
+        Instant connectedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        clock.fixAt(connectedAt);
+        connect(111L, connectedAt.plus(Duration.ofMinutes(30)));
+
+        assertThat(worldFacade.onlineUsers()).contains(new OnlineUser(111L, null, true, connectedAt));
+        assertThat(worldFacade.isOnline(111L)).isTrue();
+    }
+
+    @Test
+    @DisplayName("연결이 끊겨도 섬에 남아 있는 동안은 연결 끊김으로 나오고, 끊으면 빠진다")
+    void onlineUsersKeepsLeavingUser() throws Exception {
+        RawStompClient client = connect(112L, inThirtyMinutes());
+        presence.enter(112L, 9_112L, new AvatarLook("character-robot", null));
+        client.closeQuietly();
+        // 서버가 끊김 처리(매핑 지우고 퇴장 대기 시작)를 마칠 시간을 준다.
+        Thread.sleep(300);
+
+        assertThat(worldFacade.onlineUsers()).contains(new OnlineUser(112L, 9_112L, false, null));
+        assertThat(worldFacade.isOnline(112L)).isTrue();
+
+        worldFacade.disconnect(112L, WsCloseReason.FORCE_DISCONNECTED);
+
+        assertThat(worldFacade.onlineUsers()).extracting(OnlineUser::userId).doesNotContain(112L);
+        assertThat(worldFacade.isOnline(112L)).isFalse();
     }
 
     /** JWT 만료 시각처럼 초 단위로 자른다. */
