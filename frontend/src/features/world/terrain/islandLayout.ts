@@ -103,8 +103,18 @@ export const NOTICE_BOARD_SENSOR = {
 } as const
 
 /**
+ * 섬 이름을 알려 주는 표지판 (specs/world.md "표지판"). 캘린더 게시판의 왼쪽 앞(화면 왼쪽, -x)에 서서 게시판 쪽으로 조금 돌아 있다.
+ * 섬지기 산책길(KEEPER_PATH)에서 1.6m 떨어뜨린다: 표지판 왼쪽에 선 아바타가 지나가는 섬지기를 비켜설 자리(표지판의 반 너비 0.5 +
+ * 아바타 지름 0.7 + 섬지기 반지름 0.4)가 있어야 한다. 더 가까우면 비켜설 곳이 없어 섬지기와 몸이 겹친다.
+ */
+export const SIGNPOST = { x: -2.3, z: -2, rotation: 0.3 } as const
+
+/** 표지판 말풍선: 표지판에서 enterRadius 안에 들어오면 띄우고 leaveRadius 밖으로 나가면 없앤다. 캘린더를 열려고 게시판 가운데 앞에 서면 뜨지 않는다. */
+export const SIGNPOST_SENSOR = { enterRadius: 1.8, leaveRadius: 2.2 } as const
+
+/**
  * AI 섬지기의 산책 경로 (specs/ai.md "섬지기 NPC"). 게시판 왼쪽(화면 왼쪽, -x)을 도는 고리이고, 마지막 점에서 첫 점으로 돌아온다.
- * 나무·꽃·풀과 처음 서는 자리(SPAWN_POINTS)에서 1m 넘게 떨어지게 찍었다. 섬지기는 아무것에도 막히지 않고, 아바타가 섬지기에게 막히거나
+ * 나무·꽃·풀·표지판과 처음 서는 자리(SPAWN_POINTS)에서 1m 넘게 떨어지게 찍었다. 섬지기는 아무것에도 막히지 않고, 아바타가 섬지기에게 막히거나
  * 비켜선다 (avatar/bodies.ts).
  */
 export const KEEPER_PATH: readonly { x: number; z: number }[] = [
@@ -287,8 +297,7 @@ export const PROPS: readonly PropPlacement[] = [
   // 연설 단상의 정남쪽(x 6)은 비워 둔다. 회의 구도의 카메라가 세로로 긴 화면에서 z 12쯤까지 물러나는데, 그 앞에 나무가 서면 화면을 가린다.
   { model: 'tree', x: 10.5, z: 9.5, rotation: 2.4 },
   { model: 'treePine', x: 11, z: 3 },
-  // 게시판 오른쪽 끝과 사이에 아바타가 곧장 지나갈 틈을 둔다. 더 붙이면 곧장은 막히고 비스듬히만 몸이 겹치며 빠져나간다.
-  { model: 'sign', x: 3, z: -3, rotation: -0.3 },
+  { model: 'sign', ...SIGNPOST },
   { model: 'flowers', x: -3, z: 4 },
   { model: 'flowers', x: 4, z: 5 },
   { model: 'flowersTall', x: -5, z: -3 },
