@@ -25,9 +25,10 @@ import org.springframework.messaging.simp.SimpMessageSendingOperations;
 
 /**
  * 섬 회의의 규칙 ({@link IslandMeetings}, specs/world.md "회의 알림과 참석"). 메모리의 상태만 보므로 서버를 띄우지 않고, 섬에 있는지와
- * 섬장인지, 호출 횟수가 남았는지는 정해 놓고 본다.
+ * 호출 횟수가 남았는지는 정해 놓고 본다.
  *
- * <p>섬 {@code HOME}: OWNER가 섬장, MEMBER·OTHER는 섬원. 셋 다 섬에 들어와 있다.
+ * <p>섬 {@code HOME}에 OWNER·MEMBER·OTHER 셋이 들어와 있다. 회의 규칙은 섬장인지를 보지 않아서(누구나 열고, 연 사람이 진행한다)
+ * 이름은 누가 열었는지 읽기 쉽게 붙인 것일 뿐이다.
  */
 class IslandMeetingsTest {
 
@@ -53,7 +54,7 @@ class IslandMeetingsTest {
 
     @Test
     @DisplayName("회의를 열면 연 사람만 참석한 모으는 중 상태를 그 섬에 알린다")
-    void ownerStarts() {
+    void startOpensGathering() {
         meetings.handle(OWNER, HOME, MeetingAction.START);
 
         assertThat(lastSent().meeting()).isEqualTo(new MeetingState(OWNER, MeetingPhase.GATHERING, List.of(OWNER)));
@@ -61,7 +62,7 @@ class IslandMeetingsTest {
     }
 
     @Test
-    @DisplayName("섬장이 아닌 섬원도 회의를 열고, 그 회의는 섬장이 아니라 연 사람이 진행하고 끝낸다")
+    @DisplayName("누가 열든 그 사람이 연 사람이 되고, 다른 사람은 진행하거나 끝내지 못한다")
     void memberStarts() {
         meetings.handle(MEMBER, HOME, MeetingAction.START);
 

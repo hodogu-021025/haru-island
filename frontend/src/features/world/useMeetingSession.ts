@@ -93,11 +93,9 @@ export function useMeetingSession(islandId: number | null, myUserId: number | nu
     inProgress: server?.phase === 'RUNNING',
     /** 내가 참석해 있는지 (대기 화면이나 회의 구도). 그동안 아바타는 자리에 서 있고 걷지 않는다 */
     attending,
-    /** 내가 회의 구역에 서 있는지 (회의가 없을 때의 안내에 쓴다) */
-    inZone,
     /** 내가 회의를 연 사람인지. 진행과 끝내기는 연 사람만 한다 */
     isHost: hostId !== null && hostId === myUserId,
-    /** `[F] 회의 시작`과 [회의 시작] 버튼을 띄울지: 내가 구역 안에 있고 열린 회의가 없을 때 */
+    /** `[F] 회의 시작`과 회의 안내의 [회의 시작]을 띄울지: 내가 구역 안에 있고 열린 회의가 없을 때 */
     canStart,
     hostId,
     /** 참석한 사람들 (연 사람 포함, 참석한 순서). 회의가 없으면 빈 목록 */

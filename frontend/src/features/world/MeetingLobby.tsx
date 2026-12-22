@@ -8,7 +8,7 @@ import styles from './WorldPage.module.css'
  * 회의 대기 화면 (specs/world.md "회의 알림과 참석"). 회의에 참석했고 연 사람이 아직 진행하지 않은 동안 화면 가운데에 뜬다.
  *
  * 섬 멤버를 한 줄로 보여 준다: 맨 왼쪽이 회의를 연 사람, 그 오른쪽이 나머지(섬 멤버 순서). 칸마다 위에 닉네임, 안에 캐릭터 얼굴이 있고,
- * 참석 전이면 회색, 참석하면 색이 들어온다. 얼굴은 지금 섬에 들어와 있는 사람만 안다 (캐릭터는 입장할 때 받는다): 섬에 없는 섬원은
+ * 참석 전이면 회색, 참석하면 색이 들어온다. 얼굴은 지금 섬에 들어와 있는 사람만 안다 (캐릭터는 입장할 때 받는다): 섬에 없는 멤버는
  * 얼굴 없이 빈 칸으로 둔다.
  *
  * 뒤의 섬 화면은 가려서 누를 수 없다. 닫기는 없다: 연 사람은 진행하거나 취소하고, 참석한 사람은 기다리거나 나간다.
@@ -16,9 +16,11 @@ import styles from './WorldPage.module.css'
  * 뒤의 것은 가려져 누를 수 없다. 다시 연결되면 서버의 상태를 새로 받아 화면이 맞춰진다.
  *
  * 멤버 목록을 아직 받지 못했거나 목록이 낡아 참석자가 목록에 없으면, 그 참석자는 이름 없이("섬 멤버") 줄 끝에 둔다.
+ * 연 사람은 목록에 없어도 맨 왼쪽이다.
  *
  * @param members 섬 멤버 (섬장이 먼저, 그다음 들어온 순서)
  * @param hostId 회의를 연 사람. 맨 왼쪽에 둔다
+ * @param hostName 연 사람의 닉네임 (참석한 사람에게 누가 진행하는지 알린다)
  * @param attendees 참석한 사람들
  * @param myUserId 내 회원 번호
  * @param myCharacter 내 캐릭터 (나는 remoteStore에 없다)
@@ -30,6 +32,7 @@ import styles from './WorldPage.module.css'
 export function MeetingLobby({
   members,
   hostId,
+  hostName,
   attendees,
   myUserId,
   myCharacter,
@@ -39,7 +42,8 @@ export function MeetingLobby({
   onLeave,
 }: {
   members: readonly { userId: number; nickname: string }[]
-  hostId: number | null
+  hostId: number
+  hostName: string
   attendees: readonly number[]
   myUserId: number | null
   myCharacter: CharacterName
@@ -62,7 +66,6 @@ export function MeetingLobby({
     ...everyone.filter((member) => member.userId === hostId),
     ...everyone.filter((member) => member.userId !== hostId),
   ]
-  const hostName = cards.find((member) => member.userId === hostId)?.nickname ?? UNKNOWN_MEMBER
 
   return (
     <div className={styles.lobbyBackdrop}>

@@ -164,6 +164,9 @@ export function WorldPage() {
   const meeting = useMeetingSession(island.islandId, me?.id ?? null)
   // 회의 대기 화면도 창처럼 뒤의 섬 화면을 가린다 (뒤의 버튼·단축키·걷기를 막는 기준이 창과 같다).
   const lobbyOpen = meeting.stage === 'gathering'
+  // 회의를 연 사람의 닉네임 (참석 알림과 대기 화면에 쓴다). 멤버 목록을 받기 전이면 "섬 멤버".
+  const meetingHostName =
+    meeting.hostId === null ? UNKNOWN_MEMBER : (memberNames[meeting.hostId] ?? UNKNOWN_MEMBER)
   const windowOpen = openWindow !== null || lobbyOpen
 
   // 창이 떠 있거나 회의에 참석해 있는 동안에는 아바타가 걷지 않는다. 회의에서는 자리에 선 채로 있어야 구도가 유지된다.
@@ -435,12 +438,8 @@ export function WorldPage() {
             stage={meeting.stage}
             running={meeting.inProgress}
             count={meeting.attendees.length}
-            hostName={
-              meeting.hostId === null
-                ? UNKNOWN_MEMBER
-                : (memberNames[meeting.hostId] ?? UNKNOWN_MEMBER)
-            }
-            inZone={meeting.inZone}
+            hostName={meetingHostName}
+            canStart={meeting.canStart}
             canAct={!windowOpen}
             onStart={meeting.start}
             onJoin={meeting.join}
@@ -488,10 +487,11 @@ export function WorldPage() {
           onEnd={meeting.isHost ? meeting.end : meeting.leave}
         />
       )}
-      {lobbyOpen && (
+      {lobbyOpen && meeting.hostId !== null && (
         <MeetingLobby
           members={meeting.members}
           hostId={meeting.hostId}
+          hostName={meetingHostName}
           attendees={meeting.attendees}
           myUserId={me?.id ?? null}
           myCharacter={look.character}

@@ -499,7 +499,7 @@ class IslandPresenceTest {
                 .extracting(Number::longValue)
                 .containsExactly(alice, bob);
 
-        // 진행은 연 사람만 한다: 섬원이 보낸 것은 버리고, 섬장이 보낸 것만 알린다.
+        // 진행은 연 사람만 한다: 참석한 사람이 보낸 것은 버리고, 연 사람이 보낸 것만 알린다.
         bobClient.sendJson(sendMeeting(home), "{\"action\": \"PROCEED\"}");
         aliceClient.sendJson(sendMeeting(home), "{\"action\": \"PROCEED\"}");
         String running = bobClient.nextMessage(meeting(home));
@@ -509,6 +509,37 @@ class IslandPresenceTest {
 
         aliceClient.sendJson("/app/island/leave", "{}");
         String ended = bobClient.nextMessage(meeting(home), Duration.ofSeconds(2));
+        assertThat(JsonPath.<Object>read(ended, "$.meeting")).isNull();
+    }
+
+    @Test
+    @DisplayName("섬장이 아닌 섬원이 연 회의도 그 섬에 알려지고, 진행은 섬장이 아니라 연 사람이 한다")
+    void memberOpensMeeting() throws Exception {
+        RawStompClient aliceClient = connect(alice);
+        enterAndWait(aliceClient, alice, home);
+        watch(aliceClient, meeting(home));
+        RawStompClient bobClient = connect(bob);
+        enterAndWait(bobClient, bob, home);
+
+        bobClient.sendJson(sendMeeting(home), "{\"action\": \"START\"}");
+
+        String started = aliceClient.nextMessage(meeting(home));
+        assertThat(JsonPath.<Number>read(started, "$.meeting.hostId").longValue())
+                .isEqualTo(bob);
+        assertThat(JsonPath.<List<Number>>read(started, "$.meeting.attendees"))
+                .extracting(Number::longValue)
+                .containsExactly(bob);
+
+        // 섬장이라도 연 사람이 아니면 진행하지 못한다: 섬장이 보낸 것은 버리고, 연 사람이 보낸 것만 알린다.
+        aliceClient.sendJson(sendMeeting(home), "{\"action\": \"PROCEED\"}");
+        bobClient.sendJson(sendMeeting(home), "{\"action\": \"PROCEED\"}");
+        String running = aliceClient.nextMessage(meeting(home));
+        assertThat(JsonPath.<String>read(running, "$.meeting.phase")).isEqualTo("RUNNING");
+        assertThat(JsonPath.<Number>read(running, "$.seq").longValue())
+                .isEqualTo(JsonPath.<Number>read(started, "$.seq").longValue() + 1);
+
+        bobClient.sendJson(sendMeeting(home), "{\"action\": \"END\"}");
+        String ended = aliceClient.nextMessage(meeting(home));
         assertThat(JsonPath.<Object>read(ended, "$.meeting")).isNull();
     }
 

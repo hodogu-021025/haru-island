@@ -14,7 +14,7 @@ import styles from './WorldPage.module.css'
  * @param running 열린 회의가 진행 중인지 (모으는 중이 아님). stage가 invited일 때만 쓴다
  * @param count 참석한 사람 수
  * @param hostName 회의를 연 사람의 닉네임
- * @param inZone 내가 회의 구역에 서 있는지
+ * @param canStart 회의를 열 수 있는지: 열린 회의가 없고 내가 회의 구역에 서 있다 (useMeetingSession)
  * @param canAct 버튼을 누를 수 있는지. 다른 창이 떠 있으면 잠근다
  */
 export function MeetingNotice({
@@ -22,7 +22,7 @@ export function MeetingNotice({
   running,
   count,
   hostName,
-  inZone,
+  canStart,
   canAct,
   onStart,
   onJoin,
@@ -31,7 +31,7 @@ export function MeetingNotice({
   running: boolean
   count: number
   hostName: string
-  inZone: boolean
+  canStart: boolean
   canAct: boolean
   onStart: () => void
   onJoin: () => void
@@ -52,7 +52,7 @@ export function MeetingNotice({
       </div>
     )
   }
-  if (stage !== 'none' || !inZone) return null
+  if (!canStart) return null
   return (
     <div className={styles.meeting} role="status">
       <p className={styles.meetingTitle}>
