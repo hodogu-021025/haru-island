@@ -34,6 +34,7 @@ import { IslandSwitchButton } from './IslandSwitchButton'
 import { MeetingHud } from './MeetingHud'
 import { MeetingLobby } from './MeetingLobby'
 import { MeetingNotice } from './MeetingNotice'
+import { MeetingTiles } from './MeetingTiles'
 import { useMeetingSession } from './useMeetingSession'
 import { UNKNOWN_MEMBER, useMemberNames } from './memberNames'
 import { useSpawnPoint } from './spawn'
@@ -455,7 +456,7 @@ export function WorldPage() {
             <MediaControls />
             <div className={styles.videos}>
               {/*
-                회의 구도에서는 참여자의 영상을 아바타에 띄우므로 여기에 한 번 더 그리지 않는다.
+                회의 구도에서는 참석자의 영상을 참석자 칸(MeetingTiles)에 띄우므로 여기에 한 번 더 그리지 않는다.
                 참석하지 않고 5m 안에 있어 영상을 받고 있는 사람은 그동안 보이지 않는다 (회의에는 참여자만 보임).
               */}
               {!meeting.on && (
@@ -474,6 +475,16 @@ export function WorldPage() {
               </button>
             )}
           </p>
+        )}
+        {/* 회의 구도의 참석자 칸. 이 줄에서 가장 커서, 위의 안내와 오류를 밀어내지 않게 맨 아래에 둔다. */}
+        {meeting.on && meeting.hostId !== null && (
+          <MeetingTiles
+            members={meeting.members}
+            attendees={meeting.attendees}
+            hostId={meeting.hostId}
+            myUserId={me?.id ?? null}
+            myCharacter={look.character}
+          />
         )}
       </div>
       {/* 회의 구도에서는 `[F]` 안내 자리에 회의 줄을 띄운다. */}

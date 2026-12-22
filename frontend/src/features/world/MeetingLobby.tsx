@@ -1,5 +1,5 @@
 import { characterFaceUrl, type CharacterName } from './assets'
-import { UNKNOWN_MEMBER } from './memberNames'
+import { rosterOf } from './meeting'
 import { RealtimeNotice } from './RealtimeNotice'
 import { useRemoteStore } from './sync/remoteStore'
 import styles from './WorldPage.module.css'
@@ -15,8 +15,7 @@ import styles from './WorldPage.module.css'
  * 실시간 연결이 끊기면 버튼이 듣지 않으므로(요청을 보내지 못함), 왼쪽 위의 연결 안내(다시 연결 버튼)를 이 안에도 띄운다:
  * 뒤의 것은 가려져 누를 수 없다. 다시 연결되면 서버의 상태를 새로 받아 화면이 맞춰진다.
  *
- * 멤버 목록을 아직 받지 못했거나 목록이 낡아 참석자가 목록에 없으면, 그 참석자는 이름 없이("섬 멤버") 줄 끝에 둔다.
- * 연 사람은 목록에 없어도 맨 왼쪽이다.
+ * 순서와, 멤버 목록에 없는 참석자를 어떻게 두는지는 meeting.ts의 rosterOf가 정한다.
  *
  * @param members 섬 멤버 (섬장이 먼저, 그다음 들어온 순서)
  * @param hostId 회의를 연 사람. 맨 왼쪽에 둔다
@@ -54,18 +53,7 @@ export function MeetingLobby({
 }) {
   const looks = useRemoteStore((state) => state.looks)
   const here = new Set(attendees)
-  const listed = new Set(members.map((member) => member.userId))
-  const everyone = [
-    ...members,
-    ...attendees
-      .filter((userId) => !listed.has(userId))
-      .map((userId) => ({ userId, nickname: UNKNOWN_MEMBER })),
-  ]
-  // 연 사람을 맨 앞으로 옮기고, 나머지는 순서를 그대로 둔다.
-  const cards = [
-    ...everyone.filter((member) => member.userId === hostId),
-    ...everyone.filter((member) => member.userId !== hostId),
-  ]
+  const cards = rosterOf(members, attendees, hostId)
 
   return (
     <div className={styles.lobbyBackdrop}>
