@@ -27,16 +27,27 @@ export function useServerLook(enabled: boolean) {
 
   const look: AvatarLook | null = saved ? toAvatarLook(saved) : null
 
+  // 다시 받는 중에는 앞의 오류를 보이지 않는다.
+  const meFailed = enabled && me.isError && !me.isFetching
   const error = !enabled
     ? null
-    : me.isError
+    : meFailed
       ? (getApiError(me.error)?.message ?? '내 정보를 불러오지 못했어요.')
       : update.isError
         ? (getApiError(update.error)?.message ?? '저장하지 못했어요.')
         : null
 
   // 내 정보를 받지 못했을 때만 준다. 받지 못하면 섬에 들어가지 않아(useIslandSync) 혼자 있는 섬이 보이는데, 새로고침 말고는 방법이 없었다.
-  const retry = enabled && me.isError && !me.isFetching ? () => void me.refetch() : null
+  const retry = meFailed ? () => void me.refetch() : null
 
-  return { look, change, saving: update.isPending, loading: enabled && me.isPending, error, retry }
+  return {
+    look,
+    change,
+    saving: update.isPending,
+    loading: enabled && me.isPending,
+    error,
+    /** error가 서버에 닿지 못해 내 정보를 받지 못한 것인지. 서버가 이유를 준 오류(정지 등)와 저장 실패는 false */
+    unreachable: meFailed && getApiError(me.error) === undefined,
+    retry,
+  }
 }

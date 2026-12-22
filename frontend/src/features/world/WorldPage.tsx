@@ -39,6 +39,7 @@ import { useMeetingSession } from './useMeetingSession'
 import { UNKNOWN_MEMBER, useMemberNames } from './memberNames'
 import { useSpawnPoint } from './spawn'
 import { RealtimeNotice } from './RealtimeNotice'
+import { useReconnecting, useRefetchFailedOnReconnect } from './reconnecting'
 import { useIslandSync } from './sync/useIslandSync'
 import { useIslandVoice } from './sync/useIslandVoice'
 import { useNotifications } from './sync/useNotifications'
@@ -97,6 +98,8 @@ export function WorldPage() {
   // 가까운 사람의 말풍선은 채팅창을 접어 두어도 받는다.
   useLocalChat(island.islandId)
   useNotifications()
+  useRefetchFailedOnReconnect()
+  const reconnecting = useReconnecting()
   const memberNames = useMemberNames(island.islandId)
   // 섬 테마: 입장 스냅샷을 받은 뒤에는 실시간 값(스냅샷·THEME), 그 전에는 섬 목록의 값. 섬 번호가 다르면 앞 섬의 값이라 쓰지 않는다.
   // 연결이 끊긴 동안에도 섬 목록의 값을 쓴다: 그동안은 THEME을 받지 못해, 내가 방금 적용한 테마가 화면에 반영되지 않는다.
@@ -277,12 +280,15 @@ export function WorldPage() {
       setLogoutError('로그아웃하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.')
     }
   }
-  const islandError = island.failed
-    ? '섬 정보를 불러오지 못해 캘린더, 섬 관리, AI 섬지기를 열 수 없어요.'
-    : null
-  const error = logoutError ?? server.error ?? islandError
+  // 서버와 끊겨 받지 못한 것은 연결 안내(RealtimeNotice) 하나로 알리고, 다시 붙으면 저절로 다시 받는다 (useRefetchFailedOnReconnect).
+  const serverError = reconnecting && server.unreachable ? null : server.error
+  const islandError =
+    island.failed && !(reconnecting && island.unreachable)
+      ? '섬 정보를 불러오지 못해 캘린더, 섬 관리, AI 섬지기를 열 수 없어요.'
+      : null
+  const error = logoutError ?? serverError ?? islandError
   // 보이는 오류와 같은 것을 다시 받는다. 둘 다 실패했으면 내 정보를 받은 뒤 섬 목록의 오류와 버튼이 이어서 보인다.
-  const retry = logoutError ? null : server.error ? server.retry : island.retry
+  const retry = logoutError ? null : serverError ? server.retry : island.retry
 
   return (
     <main className={styles.page} data-chat-open={chatOpen && island.islandId !== null}>
