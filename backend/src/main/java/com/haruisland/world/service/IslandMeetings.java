@@ -2,7 +2,6 @@ package com.haruisland.world.service;
 
 import com.haruisland.common.ratelimit.RateLimitProperties;
 import com.haruisland.common.ratelimit.RateLimiter;
-import com.haruisland.island.IslandFacade;
 import com.haruisland.world.IslandLeftEvent;
 import com.haruisland.world.domain.MeetingAction;
 import com.haruisland.world.domain.MeetingPhase;
@@ -18,11 +17,11 @@ import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.stereotype.Component;
 
 /**
- * 섬마다 열려 있는 회의 (specs/world.md "회의 알림과 참석"). 섬장이 열면 그 섬에 들어와 있는 사람들에게 알리고, 누가 참석했는지와
+ * 섬마다 열려 있는 회의 (specs/world.md "회의 알림과 참석"). 섬에 들어와 있는 누군가 열면 그 섬의 다른 사람들에게 알리고, 누가 참석했는지와
  * 모으는 중인지 진행 중인지를 들고 있는다.
  *
  * <ul>
- *   <li>섬에 들어와 있는 사람의 요청만 받는다 ({@link IslandPresence#isIn}). 여는 것은 섬장만, 진행·끝내기는 연 사람만 한다. 맞지 않는
+ *   <li>섬에 들어와 있는 사람의 요청만 받는다 ({@link IslandPresence#isIn}). 섬장이 아니어도 열 수 있고, 진행·끝내기는 연 사람만 한다. 맞지 않는
  *       요청은 에러 없이 버린다: 화면은 받은 상태대로만 버튼을 보여 주므로, 버려지는 것은 늦게 도착했거나 고친 클라이언트의 요청이다.
  *   <li>상태가 바뀔 때마다 그 섬에 상태 전체를 보낸다 ({@link MeetingEvent}). 바뀌지 않는 요청(이미 참석함 등)은 보내지 않는다.
  *   <li>연 사람이 섬에서 퇴장하면({@link IslandLeftEvent}: 5초 대기가 끝남, 섬 화면을 떠남, 섬을 옮김, 내보내짐) 회의를 끝낸다. 참석한
@@ -33,7 +32,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>상태 변경은 이 객체 하나로 잠그고, 알림도 그 안에서 보낸다 (보낸 순서가 바뀐 순서와 같게, {@link IslandPresence}와 같은 방식).
  * 잠금 안에서는 {@link IslandPresence}를 부르지 않는다: 퇴장 이벤트는 접속자 목록의 잠금 안에서 오므로, 반대 순서로 잠그면 서로
- * 기다리다 멈춘다. DB를 읽는 섬장 확인과 Redis로 세는 호출 횟수도 잠금 밖에서 한다.
+ * 기다리다 멈춘다. Redis로 세는 호출 횟수도 잠금 밖에서 한다.
  *
  * <p>서버 1대 기준이라 메모리에 둔다 ({@link IslandPresence}와 같음). 서버를 다시 켜면 회의는 사라진다.
  */
@@ -44,7 +43,6 @@ public class IslandMeetings {
 
     private final SimpMessageSendingOperations messaging;
     private final IslandPresence presence;
-    private final IslandFacade islandFacade;
     private final RateLimiter rateLimiter;
     private final RateLimitProperties rateLimits;
 
@@ -57,12 +55,10 @@ public class IslandMeetings {
     public IslandMeetings(
             SimpMessageSendingOperations messaging,
             IslandPresence presence,
-            IslandFacade islandFacade,
             RateLimiter rateLimiter,
             RateLimitProperties rateLimits) {
         this.messaging = messaging;
         this.presence = presence;
-        this.islandFacade = islandFacade;
         this.rateLimiter = rateLimiter;
         this.rateLimits = rateLimits;
     }
@@ -102,10 +98,8 @@ public class IslandMeetings {
         leave(event.userId(), event.islandId());
     }
 
+    /** 섬에 들어와 있는 사람이면 누구나 연다 (섬장이 아니어도). 연 사람이 그 회의의 발표자가 된다. */
     private void start(Long userId, Long islandId) {
-        if (!islandFacade.isOwner(islandId, userId)) {
-            return;
-        }
         synchronized (this) {
             if (meetings.containsKey(islandId)) {
                 return;

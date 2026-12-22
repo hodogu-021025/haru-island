@@ -41,7 +41,7 @@ export type SnapshotMessage = {
 
 /** 지금 열려 있는 섬 회의 (specs/world.md "회의 알림과 참석"). */
 export type ServerMeeting = {
-  /** 회의를 연 사람 (섬장). 발표자이기도 하다 */
+  /** 회의를 연 사람 (섬장이 아닐 수 있다). 발표자이기도 하다 */
   hostId: number
   /** GATHERING: 사람을 모으는 중(대기 화면), RUNNING: 진행 중(회의 구도) */
   phase: 'GATHERING' | 'RUNNING'

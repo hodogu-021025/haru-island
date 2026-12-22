@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react'
-import { useIsland, type IslandRole } from '@/features/island'
+import { useIsland } from '@/features/island'
 import { placeMyAvatar } from './avatar/placement'
 import { enterSensor, leaveSensor } from './interaction/interactionStore'
 import { seatFor, useInMeetingZone } from './meeting'
@@ -8,7 +8,7 @@ import { useRemoteStore } from './sync/remoteStore'
 import { sendMeeting, type MeetingAction } from './sync/sendMeeting'
 
 /** 섬 멤버 목록을 받기 전에 쓰는 빈 목록. 매 렌더 새 배열을 만들지 않게 하나를 둔다. */
-const NO_MEMBERS: readonly { userId: number; nickname: string; role: IslandRole }[] = []
+const NO_MEMBERS: readonly { userId: number; nickname: string }[] = []
 const NO_ATTENDEES: readonly number[] = []
 
 /**
@@ -27,7 +27,7 @@ export type MeetingStage = 'none' | 'invited' | 'gathering' | 'running'
  * 그린다. 버튼은 요청을 보내기만 하고, 화면은 서버가 돌려준 상태가 오면 바뀐다.
  *
  * 하는 일:
- * - 섬장이 회의 구역(연설 단상 앞)에 서 있고 열린 회의가 없으면 `[F] 회의 시작`을 띄운다.
+ * - 내가 회의 구역(연설 단상 앞)에 서 있고 열린 회의가 없으면 `[F] 회의 시작`을 띄운다. 섬장이 아니어도 연다.
  * - 내가 참석해 있는 동안 내 아바타를 내 자리에 세운다 (모으는 중에도 세워서, 진행되면 모두 자리에 있다).
  * - 진행 중이고 내가 참석했으면 3D 장면(카메라, 아바타의 영상)에 발표자와 참여자를 알려 회의 구도로 바꾼다.
  *
@@ -37,11 +37,9 @@ export type MeetingStage = 'none' | 'invited' | 'gathering' | 'running'
 export function useMeetingSession(islandId: number | null, myUserId: number | null) {
   const server = useRemoteStore((state) => state.meeting)
   const inZone = useInMeetingZone()
-  // 섬장인지와 자리는 섬 멤버 목록으로 정한다. 이름표(useMemberNames)·섬 관리 창과 같은 캐시라 요청이 늘지 않는다.
-  const members = useIsland(islandId).data?.members ?? NO_MEMBERS
-  const isOwner =
-    myUserId !== null &&
-    members.some((member) => member.userId === myUserId && member.role === 'OWNER')
+  // 자리는 섬 멤버 목록으로 정한다. 이름표(useMemberNames)·섬 관리 창과 같은 캐시라 요청이 늘지 않는다.
+  const members: readonly { userId: number; nickname: string }[] =
+    useIsland(islandId).data?.members ?? NO_MEMBERS
 
   const hostId = server?.hostId ?? null
   const attendees = server?.attendees ?? NO_ATTENDEES
@@ -57,8 +55,8 @@ export function useMeetingSession(islandId: number | null, myUserId: number | nu
   // 내 화면이 지금 회의 구도인지. 화면의 모든 곳이 이 값 하나를 본다.
   const on = stage === 'running'
 
-  // 여는 것은 서버도 섬장만 받는다. 구역 안에 서야 열 수 있게 한 것은 화면의 규칙이다 (연설대에 가서 연다).
-  const canStart = stage === 'none' && isOwner && inZone && islandId !== null
+  // 섬에 들어와 있으면 누구나 연다 (서버도 그렇게 받는다). 구역 안에 서야 열 수 있게 한 것은 화면의 규칙이다 (연설대에 가서 연다).
+  const canStart = stage === 'none' && inZone && islandId !== null && myUserId !== null
   useEffect(() => {
     if (!canStart) return
     enterSensor('meeting')
@@ -97,10 +95,9 @@ export function useMeetingSession(islandId: number | null, myUserId: number | nu
     attending,
     /** 내가 회의 구역에 서 있는지 (회의가 없을 때의 안내에 쓴다) */
     inZone,
-    isOwner,
     /** 내가 회의를 연 사람인지. 진행과 끝내기는 연 사람만 한다 */
     isHost: hostId !== null && hostId === myUserId,
-    /** `[F] 회의 시작`과 [회의 시작] 버튼을 띄울지: 섬장이 구역 안에 있고 열린 회의가 없을 때 */
+    /** `[F] 회의 시작`과 [회의 시작] 버튼을 띄울지: 내가 구역 안에 있고 열린 회의가 없을 때 */
     canStart,
     hostId,
     /** 참석한 사람들 (연 사람 포함, 참석한 순서). 회의가 없으면 빈 목록 */

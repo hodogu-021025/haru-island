@@ -401,8 +401,8 @@
   align-items: center;
   width: 96px;
 }
-/* 섬장은 맨 왼쪽에 두고 섬원들과 조금 띄운다. */
-.lobbyOwner {
+/* 회의를 연 사람은 맨 왼쪽에 두고 나머지와 조금 띄운다. */
+.lobbyHost {
   margin-right: 18px;
 }
 .lobbyName {

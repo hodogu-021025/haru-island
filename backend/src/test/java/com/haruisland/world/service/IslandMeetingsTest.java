@@ -11,7 +11,6 @@ import static org.mockito.Mockito.verify;
 
 import com.haruisland.common.ratelimit.RateLimitProperties;
 import com.haruisland.common.ratelimit.RateLimiter;
-import com.haruisland.island.IslandFacade;
 import com.haruisland.world.IslandLeftEvent;
 import com.haruisland.world.domain.MeetingAction;
 import com.haruisland.world.domain.MeetingPhase;
@@ -40,22 +39,20 @@ class IslandMeetingsTest {
 
     private final SimpMessageSendingOperations messaging = mock(SimpMessageSendingOperations.class);
     private final IslandPresence presence = mock(IslandPresence.class);
-    private final IslandFacade islandFacade = mock(IslandFacade.class);
     private final RateLimiter rateLimiter = mock(RateLimiter.class);
     private final IslandMeetings meetings =
-            new IslandMeetings(messaging, presence, islandFacade, rateLimiter, mock(RateLimitProperties.class));
+            new IslandMeetings(messaging, presence, rateLimiter, mock(RateLimitProperties.class));
 
     @BeforeEach
     void setUp() {
         for (Long userId : List.of(OWNER, MEMBER, OTHER)) {
             given(presence.isIn(userId, HOME)).willReturn(true);
         }
-        given(islandFacade.isOwner(HOME, OWNER)).willReturn(true);
         given(rateLimiter.tryAcquire(any(), any(), any())).willReturn(true);
     }
 
     @Test
-    @DisplayName("섬장이 회의를 열면 섬장만 참석한 모으는 중 상태를 그 섬에 알린다")
+    @DisplayName("회의를 열면 연 사람만 참석한 모으는 중 상태를 그 섬에 알린다")
     void ownerStarts() {
         meetings.handle(OWNER, HOME, MeetingAction.START);
 
@@ -64,9 +61,24 @@ class IslandMeetingsTest {
     }
 
     @Test
-    @DisplayName("섬장이 아니거나 그 섬에 들어와 있지 않으면 열지 못하고 아무것도 알리지 않는다")
-    void onlyPresentOwnerStarts() {
+    @DisplayName("섬장이 아닌 섬원도 회의를 열고, 그 회의는 섬장이 아니라 연 사람이 진행하고 끝낸다")
+    void memberStarts() {
         meetings.handle(MEMBER, HOME, MeetingAction.START);
+
+        assertThat(lastSent().meeting()).isEqualTo(new MeetingState(MEMBER, MeetingPhase.GATHERING, List.of(MEMBER)));
+
+        clearInvocations(messaging);
+        meetings.handle(OWNER, HOME, MeetingAction.PROCEED);
+        meetings.handle(OWNER, HOME, MeetingAction.END);
+
+        assertThat(meetings.current(HOME).meeting())
+                .isEqualTo(new MeetingState(MEMBER, MeetingPhase.GATHERING, List.of(MEMBER)));
+        verify(messaging, never()).convertAndSend(eq(TOPIC), any(Object.class));
+    }
+
+    @Test
+    @DisplayName("그 섬에 들어와 있지 않으면 열지 못하고 아무것도 알리지 않는다")
+    void onlyPresentStarts() {
         given(presence.isIn(OWNER, HOME)).willReturn(false);
         meetings.handle(OWNER, HOME, MeetingAction.START);
 
@@ -75,14 +87,16 @@ class IslandMeetingsTest {
     }
 
     @Test
-    @DisplayName("이미 열려 있으면 다시 열어도 바뀌지 않고 알리지 않는다")
+    @DisplayName("이미 열려 있으면 누가 다시 열어도 바뀌지 않고 알리지 않는다")
     void startIsIdempotent() {
         meetings.handle(OWNER, HOME, MeetingAction.START);
         meetings.handle(MEMBER, HOME, MeetingAction.JOIN);
         clearInvocations(messaging);
 
         meetings.handle(OWNER, HOME, MeetingAction.START);
+        meetings.handle(OTHER, HOME, MeetingAction.START);
 
+        assertThat(meetings.current(HOME).meeting().hostId()).isEqualTo(OWNER);
         assertThat(meetings.current(HOME).meeting().attendees()).containsExactly(OWNER, MEMBER);
         verify(messaging, never()).convertAndSend(eq(TOPIC), any(Object.class));
     }

@@ -468,7 +468,7 @@ class IslandPresenceTest {
     }
 
     @Test
-    @DisplayName("섬장이 회의를 열면 그 섬에 알림이 가고, 뒤에 들어온 사람은 스냅샷으로 받으며, 섬장이 섬 화면을 떠나면 끝난다")
+    @DisplayName("회의를 열면 그 섬에 알림이 가고, 뒤에 들어온 사람은 스냅샷으로 받으며, 연 사람이 섬 화면을 떠나면 끝난다")
     void meetingReachesIslandAndLateEntrants() throws Exception {
         RawStompClient aliceClient = connect(alice);
         String before = enterAndWait(aliceClient, alice, home);

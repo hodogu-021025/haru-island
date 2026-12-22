@@ -9,7 +9,7 @@ import { isAtMeeting, MEETING_AUDIENCE_SEATS, MEETING_PRESENTER_SEAT } from './t
 const ZONE_CHECK_MS = 300
 
 /**
- * 내가 지금 회의 구역(연설 단상 앞)에 서 있는지 (specs/world.md "회의 구역"). 섬장이 회의를 여는 자리다.
+ * 내가 지금 회의 구역(연설 단상 앞)에 서 있는지 (specs/world.md "회의 구역"). 회의를 여는 자리다.
  * 섬에 들어가 있지 않으면 false. 들어올 때와 나갈 때의 거리가 달라서(경계에서 깜빡이지 않게) 직전 값을 기억해 잰다.
  * 값이 바뀔 때만 다시 그린다.
  */

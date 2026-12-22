@@ -427,7 +427,7 @@ export function WorldPage() {
           </p>
         )}
         {/*
-          회의 안내: 열린 회의에 아직 참석하지 않았으면 [참석], 섬장이 연설 단상 앞에 서 있으면 [회의 시작]
+          회의 안내: 열린 회의에 아직 참석하지 않았으면 [참석], 열린 회의가 없고 연설 단상 앞에 서 있으면 [회의 시작]
           (specs/world.md "회의 알림과 참석"). 참석한 뒤에는 대기 화면(MeetingLobby)이나 회의 줄(MeetingHud)이 대신한다.
         */}
         {island.islandId !== null && (
@@ -441,7 +441,6 @@ export function WorldPage() {
                 : (memberNames[meeting.hostId] ?? UNKNOWN_MEMBER)
             }
             inZone={meeting.inZone}
-            isOwner={meeting.isOwner}
             canAct={!windowOpen}
             onStart={meeting.start}
             onJoin={meeting.join}
@@ -492,6 +491,7 @@ export function WorldPage() {
       {lobbyOpen && (
         <MeetingLobby
           members={meeting.members}
+          hostId={meeting.hostId}
           attendees={meeting.attendees}
           myUserId={me?.id ?? null}
           myCharacter={look.character}
