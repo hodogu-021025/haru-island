@@ -192,6 +192,7 @@
 - 정지·해제는 `suspend` / `unsuspend` 동사 대신 **정지라는 자원을 만들고 지우는** 형태로 둬서, 다른 관리자 API와 모양을 맞췄습니다.
 - **현재 접속자**: `{items: [{userId, nickname, islandId, islandName, connected, connectedAt}]}`. 서버 메모리에서 읽으므로 쪽을 나누지 않습니다 (서버 1대, 몇십 명 규모).
   - 대상은 **실시간 연결이 있는 사람**과 **연결은 끊겼지만 아직 섬에 남아 있는 사람**(5초 퇴장 대기)입니다. 뒤의 사람은 `connected: false`, `connectedAt: null`입니다. 멈춘 세션이나 유령 아바타를 찾는 화면이라 둘 다 보여 줍니다.
+  - `connected`는 연결이 실제로 열려 있는지로 봅니다. 연결 직후 끊긴 연결은 1분 만료 확인이 지울 때까지 세션 매핑에 남지만 `connected: false`(`connectedAt: null`)입니다.
   - `islandId`·`islandName`은 지금 들어가 있는 섬입니다. 연결만 있고 섬에 들어가기 전이면 둘 다 `null`, 섬이 지워졌으면 `islandName`만 `null`입니다.
   - 순서는 연결한 시각이 최근인 사람부터이고, `connected: false`인 사람은 맨 뒤입니다.
   - 좌표·캐릭터·접속 IP는 주지 않습니다. 닉네임은 회원 목록과 같게 탈퇴한 회원이면 "탈퇴한 사용자"입니다.
@@ -206,4 +207,3 @@
     ] }
     ```
 - **강제 접속 종료**: `WorldFacade.isOnline(userId)`로 연결이나 섬 접속이 있는지 먼저 보고, 없으면 404 `NOT_FOUND`입니다 (이력도 남기지 않음). 있으면 조치 이력(`FORCE_DISCONNECT`, 대상 `USER`, 사유 없음)을 남기고, **커밋된 뒤에** `WorldFacade.disconnect(userId, FORCE_DISCONNECTED)`로 끊습니다 ([커밋 뒤에 실행할 일](../CONVENTIONS.md#after-commit)). 확인과 끊기 사이에 스스로 나갔으면 끊을 것이 없어 아무 일도 없고, 이력은 남습니다. 관리자 자신이나 다른 관리자도 끊을 수 있습니다 (로그인은 그대로라 새로고침하면 다시 들어옴).
-  - `AdminActionType`에 `FORCE_DISCONNECT`가 아직 없어서 enum과 마이그레이션의 CHECK 제약을 함께 고칩니다 (위 "조치 이력 남기기").

@@ -343,7 +343,7 @@ DISCONNECT 발생 (프론트 종료, 네트워크 끊김, 서버가 닫음)
   - 같은 채널로 초대 알림(`ISLAND_INVITE`, [섬과 멤버](island.md))도 오므로 `type`으로 나눕니다. 프론트는 모르는 `type`을 에러 없이 무시합니다 (알림 종류가 늘어도 화면이 깨지지 않게).
 - 채팅·말풍선처럼 `/app/island/{islandId}/...`로 온 메시지가 **보낸 사람이 지금 들어가 있는 섬**으로 온 것인지는 `WorldFacade.isIn(userId, islandId)`로 확인합니다. 아닐 때 버릴지 에러로 알릴지는 부르는 쪽 명세를 따릅니다 (이동은 버림, 채팅은 [chat.md 공통 규칙](chat.md)). 메모리만 보므로 메시지마다 불러도 됩니다. 연결이 끊겨 퇴장 대기 중(5초 안)이어도 `true`입니다 (이동 중계와 같은 기준).
 - 근접 말풍선을 받을 사람은 `WorldFacade.nearbyUsers(userId, islandId)`로 고릅니다 ([근접 대상](#근접-대상)).
-- 관리자 "현재 접속자"([admin.md](admin.md))는 **`WorldFacade.onlineUsers()`**로 읽습니다. 연결 매핑에 있는 사람과 섬 접속자 목록에 있는 사람(5초 퇴장 대기 포함)을 합쳐 `OnlineUser(userId, islandId, connected, connectedAt)` 목록으로 돌려줍니다. `islandId`는 섬에 들어가 있지 않으면 `null`, `connectedAt`은 연결이 없으면 `null`입니다. 연결한 시각을 세션 매핑에 함께 기록합니다. 메모리만 읽습니다.
+- 관리자 "현재 접속자"([admin.md](admin.md))는 **`WorldFacade.onlineUsers()`**로 읽습니다. 연결 매핑에 있는 사람과 섬 접속자 목록에 있는 사람(5초 퇴장 대기 포함)을 합쳐 `OnlineUser(userId, islandId, connected, connectedAt)` 목록으로 돌려줍니다. `islandId`는 섬에 들어가 있지 않으면 `null`, `connectedAt`은 연결이 없으면 `null`입니다. `connected`는 매핑의 연결이 실제로 열려 있는지(`WebSocketSessions.isOpen`)로 봅니다: 연결 직후 끊긴 연결은 1분 만료 확인이 지울 때까지 매핑에 남기 때문입니다. 연결한 시각을 세션 매핑에 함께 기록합니다. 메모리만 읽습니다.
 - 강제 접속 종료 전의 확인은 **`WorldFacade.isOnline(userId)`**입니다. 연결이 있거나 섬에 들어가 있으면(퇴장 대기 포함) `true`입니다.
 - DB를 바꾸는 일과 함께라면 [커밋 뒤에](../CONVENTIONS.md#after-commit) `@TransactionalEventListener(phase = AFTER_COMMIT)`에서 부릅니다.
 - 서버가 일부러 끊을 때(`disconnect`)는 매핑을 먼저 지우고 닫으므로, 뒤따르는 끊김은 "이미 정리된 연결"로 보고 퇴장 대기 없이 처리합니다. 토큰 만료(4001)는 매핑을 남긴 채 닫아서 일반 끊김처럼 5초 퇴장 대기를 거칩니다 (재발급 뒤 곧 다시 붙으므로).
