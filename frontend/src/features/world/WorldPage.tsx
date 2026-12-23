@@ -37,7 +37,7 @@ import {
 import { useServerLook } from './avatar/useServerLook'
 import { lookChangeFor, modelImageUrl, useLookStore, type LookChange } from './avatar/lookStore'
 import { useCurrentIsland } from './currentIsland'
-import { markChatted, resetGuides, useChatGuide, useMoveGuide } from './guideStore'
+import { markChatted, useChatGuide, useMoveGuide } from './guideStore'
 import { setMovementBlocked } from './input/inputStore'
 import { TouchJoystick } from './input/TouchJoystick'
 import { useInteractionStore, type InteractionId } from './interaction/interactionStore'
@@ -332,7 +332,6 @@ export function WorldPage() {
     try {
       // 끝나면 로그인 상태가 풀려 RequireAuth가 /login으로 보낸다.
       await signOutNow()
-      resetGuides()
     } catch {
       // 서버가 쿠키를 지우지 못했을 수 있어 로그인 상태를 그대로 둔다 (signOutNow). 다시 누르게 한다.
       setLeaving(false)
