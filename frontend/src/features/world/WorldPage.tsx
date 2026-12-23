@@ -97,7 +97,7 @@ type OpenWindow =
  * 공지사항, 내 문의(관리자 기능의 MemberNoticeModal·MemberInquiryModal), 받은 경고(채팅 기능의 MyWarningsDialog), 상점도 [메뉴]에서 연다. 로그아웃과 회원 탈퇴는 [메뉴]의 [내 정보] 창(로그인 기능의 MyInfoDialog)에 있다.
  * 섬이 둘(내 섬, 초대받은 섬)이면 [메뉴]의 [섬 이동]으로 오가고, 화면 위 가운데에 지금 섬 이름을 적은 명패를 띄운다 (sign/IslandSign). 보던 섬에서 빠지면(내보내짐, 섬장
  * 탈퇴) 내 섬으로 옮기고 까닭을 알린다(LostIslandNotice).
- * 접속하면 첫 걸음을 뗄 때까지 아바타 둘레에 이동 안내를, 첫 채팅을 보낼 때까지 [섬 채팅] 버튼 왼쪽에 채팅 안내를 띄운다 (guideStore).
+ * 접속하면 첫 걸음을 뗄 때까지 아바타 둘레에 이동 안내를, Enter로 채팅창을 열거나 채팅을 보낼 때까지 [섬 채팅] 버튼 왼쪽에 채팅 안내를 띄운다 (guideStore).
  * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
  * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(오른쪽 세로 줄 등)은 inert로 막아
  * Tab이 창 안으로 가게 한다. 닫으면 열 때 누른 버튼으로 초점을 돌려준다.
@@ -302,13 +302,18 @@ export function WorldPage() {
     [island.islandId, showCalendar, talkToKeeper, meeting.canStart, meeting.start],
   )
   const nearSensor = useInteractionStore((state) => state.nearby !== null)
-  const moveGuide = useMoveGuide(me?.id ?? null)
-  const chatGuide = useChatGuide(me?.id ?? null)
+  const myId = me?.id ?? null
+  const moveGuide = useMoveGuide(myId)
+  const chatGuide = useChatGuide(myId)
   const [joystickUsed, setJoystickUsed] = useState(readJoystickUsed)
   // 채팅창: 섬을 가리지 않게 접은 채로 시작한다 (마우스가 있는 넓은 화면도 같다). [섬 채팅] 버튼이나 Enter로 펼친다.
   const [chatOpen, setChatOpen] = useState(false)
   const unreadWhisper = useUnreadWhisper(island.islandId)
-  const closeChat = useCallback(() => setChatOpen(false), [])
+  // 빈 입력칸의 Enter로 접는다. Enter를 써 본 것이므로 채팅 안내도 끝낸다 (버튼으로 펼쳤으면 아직 떠 있다).
+  const closeChat = useCallback(() => {
+    markChatted(myId)
+    setChatOpen(false)
+  }, [myId])
   // Enter로 펼칠 때마다 1씩 늘린다. 채팅창은 이 값이 바뀔 때 입력칸에 초점을 준다 (버튼으로 펼칠 때는 주지 않음).
   const [chatFocusRequest, setChatFocusRequest] = useState(0)
   const hasIsland = island.islandId !== null
@@ -326,12 +331,13 @@ export function WorldPage() {
       if (event.ctrlKey || event.metaKey || event.altKey) return
       if (event.target instanceof Element && event.target.closest(ENTER_USED_HERE) !== null) return
       event.preventDefault()
+      markChatted(myId)
       setChatOpen(true)
       setChatFocusRequest((request) => request + 1)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [windowOpen, hasIsland])
+  }, [windowOpen, hasIsland, myId])
   const markJoystickUsed = useCallback(() => {
     setJoystickUsed(true)
     rememberJoystickUsed()
@@ -475,7 +481,7 @@ export function WorldPage() {
             visible={chatOpen}
             focusRequest={chatFocusRequest}
             onClose={closeChat}
-            onSend={() => markChatted(me?.id ?? null)}
+            onSend={() => markChatted(myId)}
           />
         </div>
       )}
@@ -642,7 +648,7 @@ export function WorldPage() {
   )
 }
 
-/** 첫 채팅을 보낼 때까지 [섬 채팅] 버튼 왼쪽에 띄우는 안내 */
+/** Enter로 채팅창을 열거나 채팅을 보낼 때까지 [섬 채팅] 버튼 왼쪽에 띄우는 안내 */
 const CHAT_GUIDE = 'Enter로 채팅할 수 있어요!'
 
 /** Enter를 이미 쓰는 곳. 여기서 누른 Enter는 채팅창을 여는 데 쓰지 않는다 (글쓰기, 버튼·링크 누르기, 떠 있는 창). */
