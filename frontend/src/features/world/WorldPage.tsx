@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { MemberInquiryModal, MemberNoticeModal } from '@/features/admin'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
-import { ChatPanel, useLocalChat, WarningBanner } from '@/features/chat'
+import { ChatPanel, MyWarningsDialog, useLocalChat, WarningBanner } from '@/features/chat'
 import {
   InviteCountBadge,
   IslandModal,
@@ -32,6 +32,7 @@ import {
   LogoutIcon,
   NoticeIcon,
   ShopIcon,
+  WarningIcon,
 } from './railIcons'
 import { useServerLook } from './avatar/useServerLook'
 import { lookChangeFor, modelImageUrl, useLookStore, type LookChange } from './avatar/lookStore'
@@ -68,6 +69,7 @@ type OpenWindow =
   | { kind: 'island' }
   | { kind: 'notices'; userId: number }
   | { kind: 'inquiries' }
+  | { kind: 'warnings' }
   | { kind: 'shop'; draw?: DrawType }
   | { kind: 'look' }
 
@@ -81,7 +83,7 @@ type OpenWindow =
  * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 왼쪽 위에 안내한다 (RealtimeNotice).
  * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]로 열고(IslandCalendar),
  * AI 섬지기는 세로 줄 맨 아래 토끼 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 [메뉴]의 [섬 관리]로 연다(섬 기능의 IslandModal). 받은 초대가 있으면 그 버튼과 [메뉴]에 개수를 띄운다(InviteCountBadge).
- * 공지사항, 내 문의(관리자 기능의 MemberNoticeModal·MemberInquiryModal), 상점도 [메뉴]에서 연다.
+ * 공지사항, 내 문의(관리자 기능의 MemberNoticeModal·MemberInquiryModal), 받은 경고(채팅 기능의 MyWarningsDialog), 상점도 [메뉴]에서 연다.
  * 섬이 둘(내 섬, 초대받은 섬)이면 [메뉴]의 [섬 이동]으로 오가고, 왼쪽 위에 지금 섬 이름을 띄운다.
  * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
  * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(오른쪽 세로 줄 등)은 inert로 막아
@@ -193,6 +195,10 @@ export function WorldPage() {
     rememberOpener()
     setOpenWindow({ kind: 'inquiries' })
   }
+  const openWarnings = () => {
+    rememberOpener()
+    setOpenWindow({ kind: 'warnings' })
+  }
   const openShop = () => {
     rememberOpener()
     setOpenWindow({ kind: 'shop' })
@@ -211,6 +217,7 @@ export function WorldPage() {
   }, [clearSaveError])
   const closeNotices = () => setOpenWindow((w) => (w?.kind === 'notices' ? null : w))
   const closeInquiries = () => setOpenWindow((w) => (w?.kind === 'inquiries' ? null : w))
+  const closeWarnings = () => setOpenWindow((w) => (w?.kind === 'warnings' ? null : w))
   const closeShop = () => setOpenWindow((w) => (w?.kind === 'shop' ? null : w))
   // 섬 회의: 참석 알림, 대기 화면, 회의 구도 (specs/world.md "회의 알림과 참석", "회의 구도").
   const meeting = useMeetingSession(island.islandId, me?.id ?? null)
@@ -392,6 +399,7 @@ export function WorldPage() {
             disabled={!me}
           />
           <IslandMenuItem label="내 문의" icon={<InquiryIcon />} onClick={openInquiries} />
+          <IslandMenuItem label="받은 경고" icon={<WarningIcon />} onClick={openWarnings} />
           <IslandMenuItem
             label="로그아웃"
             icon={<LogoutIcon />}
@@ -599,6 +607,7 @@ export function WorldPage() {
         userId={me?.id}
         onClose={closeInquiries}
       />
+      <MyWarningsDialog open={openWindow?.kind === 'warnings'} onClose={closeWarnings} />
       {openWindow?.kind === 'shop' && me && (
         <ShopDialog onClose={closeShop}>
           <MemberShop

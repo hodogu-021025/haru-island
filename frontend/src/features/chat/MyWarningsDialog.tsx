@@ -8,7 +8,7 @@ const DATE = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium' })
 
 /**
  * 받은 경고 창 (specs/admin.md "경고"). 지금까지 받은 경고를 받은 날·사유와 함께 최근 것부터 보여 준다.
- * 섬 화면에는 아직 여는 버튼이 없다. 붙이는 법: <MyWarningsDialog open={열었는지} onClose={닫기} />
+ * 섬 화면 [메뉴]의 [받은 경고]로 연다. 붙이는 법: <MyWarningsDialog open={열었는지} onClose={닫기} />
  *
  * - 배너(WarningBanner)는 [확인]을 누르면 사라져 다시 볼 수 없다. 경고가 쌓이면 정지되므로, 몇 번 받았고 왜 받았는지를
  *   여기서 다시 볼 수 있게 한다.

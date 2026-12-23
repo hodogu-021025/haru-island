@@ -110,7 +110,7 @@ function SignedInChat() {
         <button type="button" onClick={() => setWarningsOpen(true)}>
           받은 경고 보기
         </button>{' '}
-        배너에서 [확인]을 누른 경고도 여기서 다시 볼 수 있다 (섬 화면에는 아직 여는 버튼이 없다).
+        배너에서 [확인]을 누른 경고도 여기서 다시 볼 수 있다 (섬 화면에서는 [메뉴]의 [받은 경고]).
       </p>
       <p>
         섬 번호: {islandId ?? '받는 중'} · 연결: {status}

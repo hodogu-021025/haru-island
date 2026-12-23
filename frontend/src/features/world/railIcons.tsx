@@ -107,6 +107,17 @@ export function InquiryIcon() {
   )
 }
 
+/** 받은 경고: 세모 안의 느낌표 */
+export function WarningIcon() {
+  return (
+    <Icon>
+      <path d="M12 4.5 3.5 19.5h17L12 4.5Z" {...stroke} />
+      <path d="M12 10v4.2" {...stroke} />
+      <circle cx="12" cy="16.9" r="1" fill="currentColor" />
+    </Icon>
+  )
+}
+
 /** 관리자 화면: 방패 */
 export function AdminIcon() {
   return (
