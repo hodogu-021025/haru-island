@@ -15,12 +15,17 @@ import com.haruisland.auth.service.MeService;
 import com.haruisland.auth.service.TokenIssuer;
 import com.haruisland.common.security.Role;
 import com.haruisland.support.IntegrationTest;
+import com.haruisland.support.TestUsers;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.hamcrest.Matchers;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -33,6 +38,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 class AvatarApiTest {
 
     private static final AtomicInteger SEQ = new AtomicInteger();
+
+    private final List<Long> userIds = new ArrayList<>();
 
     @Autowired
     MockMvc mockMvc;
@@ -55,6 +62,14 @@ class AvatarApiTest {
     @Autowired
     TransactionTemplate transactionTemplate;
 
+    @Autowired
+    StringRedisTemplate redisTemplate;
+
+    @AfterEach
+    void deleteUsers() {
+        TestUsers.delete(jdbcTemplate, redisTemplate, userIds);
+    }
+
     @Test
     @DisplayName("고른 적이 없으면 내 정보에 기본 캐릭터와 펫 없음이 나온다")
     void defaultAvatarInMe() throws Exception {
@@ -70,6 +85,7 @@ class AvatarApiTest {
     @DisplayName("캐릭터와 펫을 바꾸면 200으로 돌려주고, 내 정보와 AuthFacade에도 바뀐 값이 나온다")
     void changesAvatar() throws Exception {
         long userId = newUser();
+        own(userId, "character-robot", "animal-dog");
 
         change(userId, "{\"character\":\"character-robot\",\"pet\":\"animal-dog\"}")
                 .andExpect(status().isOk())
@@ -87,6 +103,7 @@ class AvatarApiTest {
     @DisplayName("펫을 null로 보내면 펫을 없앤다")
     void removesPet() throws Exception {
         long userId = newUser();
+        own(userId, "character-female-b", "animal-cat");
         change(userId, "{\"character\":\"character-female-b\",\"pet\":\"animal-cat\"}")
                 .andExpect(status().isOk());
 
@@ -116,6 +133,43 @@ class AvatarApiTest {
                 .andExpect(jsonPath("$.fieldErrors[0].message").value("캐릭터를 골라 주세요"));
 
         assertThat(authFacade.findAvatar(userId)).isEqualTo(new AvatarLook("character-male-a", null));
+    }
+
+    @Test
+    @DisplayName("기본 캐릭터 두 개(남자 A, 여자 A)와 펫 없음은 뽑지 않아도 쓴다")
+    void freeCharactersNeedNoDraw() throws Exception {
+        long userId = newUser();
+
+        change(userId, "{\"character\":\"character-female-a\",\"pet\":null}").andExpect(status().isOk());
+        change(userId, "{\"character\":\"character-male-a\",\"pet\":null}").andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("뽑지 않은 캐릭터나 펫이 하나라도 있으면 403이고 아무것도 바뀌지 않는다. 남이 가진 것도 마찬가지다")
+    void rejectsNotOwned() throws Exception {
+        long userId = newUser();
+        own(userId, "character-robot");
+        own(newUser(), "animal-dog");
+
+        change(userId, "{\"character\":\"character-knight\",\"pet\":null}")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AVATAR_NOT_OWNED"));
+        change(userId, "{\"character\":\"character-robot\",\"pet\":\"animal-dog\"}")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AVATAR_NOT_OWNED"));
+
+        assertThat(authFacade.findAvatar(userId)).isEqualTo(new AvatarLook("character-male-a", null));
+    }
+
+    @Test
+    @DisplayName("지금 쓰는 캐릭터는 보유 기록이 없어도 그대로 두고 펫만 바꿀 수 있다")
+    void keepsCurrentLookWithoutOwning() throws Exception {
+        long userId = newUser();
+        own(userId, "animal-dog");
+        jdbcTemplate.update("UPDATE users SET avatar_character = 'character-robot' WHERE id = ?", userId);
+
+        change(userId, "{\"character\":\"character-robot\",\"pet\":\"animal-dog\"}")
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -168,6 +222,7 @@ class AvatarApiTest {
     @DisplayName("아바타를 바꿔도 회원 행의 다른 컬럼은 쓰지 않는다: 읽어 둔 뒤 다른 곳에서 바뀐 값을 되돌리지 않는다")
     void changingAvatarKeepsOtherColumns() {
         long userId = newUser();
+        own(userId, "character-robot");
         String renamed = "닉바뀜" + SEQ.incrementAndGet();
 
         transactionTemplate.executeWithoutResult(status -> {
@@ -181,10 +236,16 @@ class AvatarApiTest {
         assertThat(authFacade.findAvatar(userId)).isEqualTo(new AvatarLook("character-robot", null));
     }
 
+    private void own(long userId, String... modelNames) {
+        TestUsers.ownAvatarItems(jdbcTemplate, userId, modelNames);
+    }
+
     private long newUser() {
-        return userRepository
+        long userId = userRepository
                 .saveAndFlush(User.signUpWithGoogle("아바타" + SEQ.incrementAndGet()))
                 .getId();
+        userIds.add(userId);
+        return userId;
     }
 
     private ResultActions change(long userId, String body) throws Exception {

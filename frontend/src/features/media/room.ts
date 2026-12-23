@@ -43,6 +43,10 @@ type MediaState = {
   notice: string | null
   micOn: boolean
   cameraOn: boolean
+  /** 켜려다 권한이 없어 막혔는지. 켜는 데 성공하거나 권한이 바뀌면 푼다 */
+  blocked: { microphone: boolean; camera: boolean }
+  /** 이 화면에서 한 번이라도 켰는지. 허용한 뒤에도 권한을 "아직 묻지 않음"으로 알려 주는 브라우저에서 권한 안내를 다시 띄우지 않는 데 쓴다 */
+  allowed: { microphone: boolean; camera: boolean }
   /** 브라우저가 자동 재생을 막아 소리가 나지 않는다. 사용자가 한 번 눌러야 풀린다 (startAudio) */
   audioBlocked: boolean
   /** 받는 영상. 가까운 순서. 화면은 이 순서로 그린다 */
@@ -55,11 +59,13 @@ type MediaState = {
 
 const NOBODY: ReadonlySet<number | 'me'> = new Set()
 
-const INITIAL: MediaState = {
+/** 방에 들어가고 나올 때 되돌리는 값. allowed는 방과 상관없어서 넣지 않는다 (그대로 남는다). */
+const INITIAL: Omit<MediaState, 'allowed'> = {
   status: 'idle',
   notice: null,
   micOn: false,
   cameraOn: false,
+  blocked: { microphone: false, camera: false },
   audioBlocked: false,
   videos: [],
   myVideo: null,
@@ -67,7 +73,10 @@ const INITIAL: MediaState = {
 }
 
 /** 음성·화상 상태. 화면은 읽기만 하고, 바꾸는 것은 이 파일의 함수다. */
-export const useMediaStore = create<MediaState>(() => INITIAL)
+export const useMediaStore = create<MediaState>(() => ({
+  ...INITIAL,
+  allowed: { microphone: false, camera: false },
+}))
 
 /**
  * 그 사람의 영상을 지금 받고 있는지 ('me'면 내 카메라가 켜져 있는지). MemberVideo가 영상을 그릴지와 같은 기준이다.
@@ -87,7 +96,7 @@ export function useIsSpeaking(userId: number | 'me'): boolean {
   return useMediaStore((s) => s.speaking.has(userId))
 }
 
-export const UNAVAILABLE_NOTICE = '지금은 음성·화상을 쓸 수 없어요'
+export const UNAVAILABLE_NOTICE = '음성·화상을 쓸 수 없어요'
 export const CONNECTION_LOST_NOTICE = '섬 연결이 끊겨 음성·화상을 껐어요'
 
 let room: Room | null = null
@@ -100,6 +109,10 @@ let hearing: ReadonlySet<number> = new Set()
 /** 마지막으로 정한 영상 순서와 볼륨. 새 사람이 트랙을 올리면 이 결정대로 바로 맞춘다 */
 let videoOrder: number[] = []
 let volumes: ReadonlyMap<number, number> = new Map()
+/** 카메라가 켜져 있기를 바라는지. 권한 창을 기다리는 사이 releaseCamera가 불렸으면, 늦게 켜진 카메라를 바로 끄는 데 쓴다 */
+let cameraWanted = false
+/** 카메라 때문에 띄운 안내. 카메라 버튼이 사라질 때 이 안내만 지운다 */
+let cameraNotice: string | null = null
 /** 받는 소리를 재생하는 <audio>를 넣어 두는 곳. 화면에는 보이지 않는다 */
 let audioHolder: HTMLElement | null = null
 /** 소리 트랙마다 붙인 <audio>. 구독을 끊을 때 이것을 지운다 */
@@ -207,13 +220,24 @@ export async function setMicrophone(on: boolean): Promise<void> {
   if (!current || useMediaStore.getState().status !== 'connected') return
   void unblockAudio()
   try {
-    await current.localParticipant.setMicrophoneEnabled(on)
-    if (current !== room) return
-    useMediaStore.setState({ micOn: on, notice: null })
+    const publication = await current.localParticipant.setMicrophoneEnabled(on)
+    // 켜기를 기다리는 중에 또 누르면 LiveKit이 앞의 것을 10초 기다리다 빈 값으로 끝낸다. 켜진 것이 아니므로 앞의 것에 맡긴다.
+    if (current !== room || (on && !publication)) return
+    useMediaStore.setState((s) => ({
+      micOn: on,
+      blocked: { ...s.blocked, microphone: false },
+      allowed: { ...s.allowed, microphone: s.allowed.microphone || on },
+      notice: null,
+    }))
     if (!on) stopSpeaking('me')
   } catch (error) {
-    if (current === room)
-      useMediaStore.setState({ micOn: false, notice: deviceNotice(error, '마이크') })
+    if (current === room) {
+      useMediaStore.setState((s) => ({
+        micOn: false,
+        blocked: { ...s.blocked, microphone: isPermissionError(error) },
+        notice: deviceNotice(error, '마이크'),
+      }))
+    }
   }
 }
 
@@ -221,21 +245,48 @@ export async function setMicrophone(on: boolean): Promise<void> {
 export async function setCamera(on: boolean): Promise<void> {
   const current = room
   if (!current || useMediaStore.getState().status !== 'connected') return
+  cameraWanted = on
   void unblockAudio()
   try {
     const publication = await current.localParticipant.setCameraEnabled(on)
-    if (current !== room) return
+    // 빈 값은 켜진 것이 아니다 (setMicrophone과 같음).
+    if (current !== room || (on && !publication)) return
+    if (on && !cameraWanted) {
+      await current.localParticipant.setCameraEnabled(false)
+      return
+    }
     const track = on ? ((publication?.videoTrack as LocalVideoTrack | undefined) ?? null) : null
-    useMediaStore.setState({ cameraOn: on, myVideo: track, notice: null })
+    useMediaStore.setState((s) => ({
+      cameraOn: on,
+      myVideo: track,
+      blocked: { ...s.blocked, camera: false },
+      allowed: { ...s.allowed, camera: s.allowed.camera || on },
+      // 회의가 끝나 저절로 꺼질 때(releaseCamera) 마이크 안내까지 지우지 않게, 끌 때는 카메라 안내만 지운다.
+      notice: on || s.notice === cameraNotice ? null : s.notice,
+    }))
   } catch (error) {
     if (current === room) {
-      useMediaStore.setState({
+      // 버튼이 이미 사라졌으면(releaseCamera) 안내할 것이 없다.
+      cameraNotice = on && !cameraWanted ? null : deviceNotice(error, '카메라')
+      useMediaStore.setState((s) => ({
         cameraOn: false,
         myVideo: null,
-        notice: deviceNotice(error, '카메라'),
-      })
+        blocked: { ...s.blocked, camera: isPermissionError(error) },
+        notice: cameraNotice ?? s.notice,
+      }))
     }
   }
+}
+
+/**
+ * 카메라 버튼이 화면에서 사라질 때 카메라를 끈다 (CameraButton이 부름). 끌 버튼이 없는데 켜져 있는 일이 없게 한다.
+ * 권한 창을 기다리는 중이었으면, 나중에 허용해도 켜진 채로 두지 않는다 (setCamera).
+ */
+export async function releaseCamera(): Promise<void> {
+  cameraWanted = false
+  const { cameraOn, notice } = useMediaStore.getState()
+  if (notice !== null && notice === cameraNotice) useMediaStore.setState({ notice: null })
+  if (cameraOn) await setCamera(false)
 }
 
 /** 브라우저가 막은 소리 재생을 푼다. 사용자가 무언가를 누른 순간에만 성공한다. */
@@ -256,6 +307,16 @@ function createRoom(): Room {
   next
     .on(RoomEvent.TrackPublished, (_publication, participant) => {
       if (next === room) applyTo(participant)
+    })
+    .on(RoomEvent.TrackMuted, (publication, participant) => {
+      // 켜 둔 채 브라우저에서 권한을 막거나 장치를 빼면 LiveKit이 스스로 끈다. 버튼이 켜진 색으로 남지 않게 맞춘다.
+      if (next !== room || !participant.isLocal) return
+      if (publication.source === Track.Source.Microphone) {
+        useMediaStore.setState({ micOn: false })
+        stopSpeaking('me')
+      } else if (publication.source === Track.Source.Camera) {
+        useMediaStore.setState({ cameraOn: false, myVideo: null })
+      }
     })
     .on(RoomEvent.TrackSubscribed, (track, _publication, participant) => {
       if (next === room) onSubscribed(track, participant)
@@ -398,9 +459,15 @@ function disconnectedNotice(reason: DisconnectReason | undefined): string {
   return '음성·화상 연결이 끊겼어요'
 }
 
+function isPermissionError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'NotAllowedError'
+}
+
 function deviceNotice(error: unknown, device: '마이크' | '카메라'): string {
   const name = error instanceof Error ? error.name : ''
-  if (name === 'NotAllowedError') return `${device} 권한을 허용해 주세요`
+  // 권한 창을 닫기만 했으면 다시 누를 때 또 묻지만, 막았으면 묻지 않는다. 둘을 구분할 수 없는 브라우저가 있어 두 방법을 함께 알려 준다.
+  if (isPermissionError(error))
+    return `${device} 권한이 없어요. 다시 눌러도 묻지 않으면 주소창 옆 아이콘에서 허용해 주세요`
   if (name === 'NotFoundError') return `${device}를 찾지 못했어요`
   if (name === 'NotReadableError') return `${device}를 다른 프로그램이 쓰고 있어요`
   return `${device}를 켜지 못했어요`

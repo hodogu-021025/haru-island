@@ -1,0 +1,98 @@
+import { useEffect, type ReactNode } from 'react'
+import { releaseCamera, setCamera, setMicrophone, useMediaStore } from './room'
+import { useDevicePermission } from './useDevicePermission'
+import styles from './Media.module.css'
+
+const ASK_TEXT = '권한 허용을 해주세요!'
+
+/** 마이크를 켜고 끄는 아이콘 버튼. */
+export function MicButton() {
+  const on = useMediaStore((s) => s.micOn)
+  return (
+    <DeviceButton device="microphone" name="마이크" on={on} onToggle={setMicrophone}>
+      <rect x="9" y="3.5" width="6" height="11" rx="3" />
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6" />
+    </DeviceButton>
+  )
+}
+
+/** 카메라를 켜고 끄는 아이콘 버튼. 섬 화면은 회의 중에만 띄운다. 버튼이 사라지면 카메라도 끈다 (끌 버튼 없이 켜져 있지 않게). */
+export function CameraButton() {
+  const on = useMediaStore((s) => s.cameraOn)
+  useEffect(() => () => void releaseCamera(), [])
+  return (
+    <DeviceButton device="camera" name="카메라" on={on} onToggle={setCamera}>
+      <rect x="3" y="6.5" width="12.5" height="11" rx="2.5" />
+      <path d="m15.5 11 5.5-3v8l-5.5-3" />
+    </DeviceButton>
+  )
+}
+
+/**
+ * 마이크·카메라 버튼: 동그라미 아이콘 하나. 섬 화면이 원하는 자리에 둔다 (배치는 3D 쪽).
+ *
+ * - 켜져 있으면 초록색, 꺼져 있으면 빨간색에 빗금이 그어진 아이콘이다. 색만으로 구분하지 않게 모양도 바꾼다.
+ * - 브라우저가 허용하지 않았으면(아직 묻지 않았거나 막음) 버튼이 왼쪽으로 늘어나 "권한 허용을 해주세요!"를 보여 준다. 늘어난
+ *   곳을 눌러도 켠다: 아직 묻지 않았으면 이때 브라우저가 권한을 묻는다.
+ * - 음성·화상에 연결되지 않았으면 끄고, 권한 안내도 하지 않는다 (허용해도 켤 수 없다). 그 안내는 MediaControls가 한다.
+ *
+ * @param children 아이콘의 선 (24 × 24)
+ */
+function DeviceButton({
+  device,
+  name,
+  on,
+  onToggle,
+  children,
+}: {
+  device: 'microphone' | 'camera'
+  name: string
+  on: boolean
+  onToggle: (on: boolean) => Promise<void>
+  children: ReactNode
+}) {
+  const ready = useMediaStore((s) => s.status === 'connected')
+  const blocked = useMediaStore((s) => s.blocked[device])
+  const allowed = useMediaStore((s) => s.allowed[device])
+  const permission = useDevicePermission(device)
+  const asking =
+    ready && !on && (blocked || permission === 'denied' || (permission === 'prompt' && !allowed))
+  const label = `${name} ${on ? '끄기' : '켜기'}`
+
+  return (
+    <button
+      type="button"
+      className={asking ? `${styles.device} ${styles.deviceAsking}` : styles.device}
+      // 섬 화면이 늘어난 버튼과 겹치는 것을 아래로 내리는 데 쓴다 (WorldPage.module.css).
+      data-asking={asking ? device : undefined}
+      aria-label={asking ? `${label}. ${ASK_TEXT}` : label}
+      disabled={!ready}
+      onClick={() => void onToggle(!on)}
+    >
+      {asking && <span className={styles.deviceAsk}>{ASK_TEXT}</span>}
+      <span className={on ? `${styles.deviceCircle} ${styles.deviceOn}` : styles.deviceCircle}>
+        <svg
+          viewBox="0 0 24 24"
+          width={24}
+          height={24}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.8}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          {children}
+          {!on && (
+            <>
+              {/* 빗금 둘레를 바탕색으로 지워, 겹친 아이콘 선과 빗금이 붙어 보이지 않게 한다. */}
+              <path d="M19 3.5 5 20.5" className={styles.deviceSlashGap} />
+              <path d="M19 3.5 5 20.5" strokeWidth={2} />
+            </>
+          )}
+        </svg>
+      </span>
+    </button>
+  )
+}

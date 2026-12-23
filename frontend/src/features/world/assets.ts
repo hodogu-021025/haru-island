@@ -93,13 +93,17 @@ export type CharacterName = (typeof CHARACTERS)[number]
 /** 고른 캐릭터가 없을 때 쓰는 기본 캐릭터. */
 export const DEFAULT_CHARACTER: CharacterName = 'character-male-a'
 
+/** 뽑지 않아도 누구나 쓰는 캐릭터. 나머지와 모든 펫은 상점에서 뽑아야 쓴다. 서버의 AvatarCatalog.FREE_CHARACTERS와 같아야 한다. */
+export const FREE_CHARACTERS: readonly CharacterName[] = [DEFAULT_CHARACTER, 'character-female-a']
+
 function characterUrl(name: CharacterName): string {
   return `${CHARACTER_BASE}/${name}.glb`
 }
 
 /**
  * 캐릭터를 따라다니는 펫. 모두 같은 이름의 애니메이션(idle, walk, run 등)을 가져서 어느 것이든 같은 코드로 움직인다.
- * 서버가 받는 이름 목록(auth의 AvatarCatalog)과 같아야 한다. 펫을 늘리면 둘을 함께 고친다.
+ * 서버가 받는 이름 목록(auth의 AvatarCatalog)과 같아야 한다. 펫을 늘리면 둘을 함께 고치고, 뽑기에서
+ * 나올 아이템도 마이그레이션으로 넣는다 (specs/shop.md "캐릭터·펫 뽑기").
  */
 export const PETS = [
   'animal-dog',
@@ -130,9 +134,6 @@ export const PETS = [
 
 export type PetName = (typeof PETS)[number]
 
-/** 고른 펫이 없을 때 시안 화면에서 데려오는 펫. 펫은 없어도 되므로 회원의 기본값은 "없음"이다. */
-export const DEFAULT_PET: PetName = 'animal-dog'
-
 function petUrl(name: PetName): string {
   return `${PET_BASE}/${name}.glb`
 }
@@ -141,6 +142,12 @@ function petUrl(name: PetName): string {
 export function petPreviewUrl(name: PetName): string {
   return `${PET_PREVIEW_BASE}/${name}.png`
 }
+
+/**
+ * AI 섬지기의 얼굴 그림 주소 (세로 줄의 AI 버튼). 섬지기 모델(keeper/IslandKeeper의 KEEPER_MODEL)을 정면에서 찍어 만들었다
+ * (192px, 배경 투명). 섬지기 모델을 바꾸면 이 그림도 바꾼다.
+ */
+export const KEEPER_FACE_URL = `${PET_PREVIEW_BASE}/animal-bunny-face.png`
 
 /** 캐릭터의 얼굴 그림 주소 (회의 대기 화면의 얼굴 칸). */
 export function characterFaceUrl(name: CharacterName): string {

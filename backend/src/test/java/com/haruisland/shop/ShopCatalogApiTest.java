@@ -95,9 +95,9 @@ class ShopCatalogApiTest {
     }
 
     @Test
-    @DisplayName("DB가 정해진 종류(THEME, AVATAR, ISLAND)가 아닌 아이템을 막는다")
+    @DisplayName("DB가 정해진 종류(ItemType)가 아닌 아이템을 막는다")
     void itemTypeCheck() {
-        assertThatThrownBy(() -> insertItem("PET", 50))
+        assertThatThrownBy(() -> insertItem("FURNITURE", 50))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_items_type");
     }

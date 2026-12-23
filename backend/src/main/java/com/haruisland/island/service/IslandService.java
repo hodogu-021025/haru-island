@@ -13,10 +13,13 @@ import com.haruisland.island.dto.MyIslandResponse;
 import com.haruisland.island.repository.IslandMemberRepository;
 import com.haruisland.island.repository.IslandRepository;
 import com.haruisland.shop.ShopFacade;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -126,5 +129,15 @@ public class IslandService {
     @Transactional(readOnly = true)
     public long countIslands() {
         return islandRepository.count();
+    }
+
+    /** 섬 번호 → 섬 이름. 없는(지워진) 섬은 빠진다. 한 번에 읽는다. */
+    @Transactional(readOnly = true)
+    public Map<Long, String> islandNames(Collection<Long> islandIds) {
+        if (islandIds.isEmpty()) {
+            return Map.of();
+        }
+        return islandRepository.findAllById(islandIds).stream()
+                .collect(Collectors.toMap(Island::getId, Island::getName));
     }
 }

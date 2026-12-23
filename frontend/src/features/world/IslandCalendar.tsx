@@ -4,8 +4,7 @@ import { WindowLoading } from './WindowLoading'
 /*
  * 3D 화면 위의 캘린더 창 (specs/calendar.md, CONVENTIONS "3D 연동 지점").
  *
- * - 여는 곳은 셋이고 모두 WorldPage가 같은 상태로 연다: 게시판 앞 `[F] 캘린더 열기`(InteractionPrompt), 오른쪽 세로 줄의 [캘린더] 바로가기,
- *   AI 창의 "캘린더로 넘기기".
+ * - 여는 곳은 둘이고 모두 WorldPage가 같은 상태로 연다: 게시판 앞 `[F] 캘린더 열기`(InteractionPrompt), AI 창의 "캘린더로 넘기기".
  * - 창이 열려 있는 동안 아바타를 멈추는 것도 WorldPage가 한다 (창이 여럿이라 한곳에서).
  */
 

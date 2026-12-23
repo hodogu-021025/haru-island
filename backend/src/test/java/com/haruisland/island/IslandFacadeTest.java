@@ -3,12 +3,14 @@ package com.haruisland.island;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 
 import com.haruisland.auth.UserSignedUpEvent;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.island.domain.IslandErrorCode;
 import com.haruisland.island.service.IslandService;
 import com.haruisland.support.IntegrationTest;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
@@ -254,6 +256,17 @@ class IslandFacadeTest {
         // 섬원으로 들어가 있는 섬은 내 섬이 아니다.
         assertThat(islandFacade.findOwnedIsland(member)).isEmpty();
         assertThat(islandFacade.findOwnedIsland(noIsland)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("섬 이름을 여러 개 한 번에 읽고, 없는 섬은 빠진다")
+    void islandNames() {
+        Long first = islandService.createMyIsland(insertUser(), "노을");
+        Long second = islandService.createMyIsland(insertUser(), "바다");
+
+        assertThat(islandFacade.islandNames(List.of(first, second, Long.MAX_VALUE)))
+                .containsOnly(entry(first, "노을의 섬"), entry(second, "바다의 섬"));
+        assertThat(islandFacade.islandNames(List.of())).isEmpty();
     }
 
     private Long createIsland(long userId) {

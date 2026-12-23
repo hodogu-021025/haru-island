@@ -5,7 +5,10 @@ import com.haruisland.world.service.DailyVisitors;
 import com.haruisland.world.service.IslandPresence;
 import com.haruisland.world.service.StompSessionRegistry;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -113,6 +116,48 @@ public class WorldFacade {
      */
     public boolean revokeIslandAccess(Long userId, Long islandId) {
         return sessionRegistry.revokeIslandAccess(userId, islandId);
+    }
+
+    /**
+     * 지금 접속해 있는 사람 모두. 관리자 "현재 접속자"에 쓴다 (specs/admin.md, specs/world.md "구현 위치와 다른 기능이 연결을 끊는 방법").
+     *
+     * <ul>
+     *   <li>연결 매핑에 있는 사람과 섬에 들어가 있는 사람(5초 퇴장 대기 포함)을 합친다. 둘 다에 있으면 한 줄이다.
+     *   <li>{@code connected}는 연결이 실제로 열려 있는지다. 연결 직후 끊겨 1분 만료 확인 전까지 매핑에 남은 연결은 false로 나온다.
+     *   <li>순서는 정해져 있지 않다. 부르는 쪽이 정렬한다.
+     * </ul>
+     *
+     * <p>메모리만 읽는다. 연결 매핑과 섬 접속자를 따로 읽으므로, 그 사이에 붙거나 나간 사람은 한쪽만 반영될 수 있다 (보기만 하는 목록).
+     *
+     * <p>예: {@code List<OnlineUser> users = worldFacade.onlineUsers();}
+     */
+    public List<OnlineUser> onlineUsers() {
+        Map<Long, StompSessionRegistry.Connection> connections = new HashMap<>();
+        for (StompSessionRegistry.Connection connection : sessionRegistry.connections()) {
+            connections.put(connection.userId(), connection);
+        }
+        Map<Long, Long> islands = presence.islandsByUser();
+        Set<Long> userIds = new HashSet<>(connections.keySet());
+        userIds.addAll(islands.keySet());
+        return userIds.stream()
+                .map(userId -> {
+                    StompSessionRegistry.Connection connection = connections.get(userId);
+                    boolean connected = connection != null && connection.open();
+                    return new OnlineUser(
+                            userId, islands.get(userId), connected, connected ? connection.connectedAt() : null);
+                })
+                .toList();
+    }
+
+    /**
+     * 그 사람이 {@link #onlineUsers}에 나오는지: 연결 매핑에 있거나(닫혔지만 남은 연결 포함) 섬에 들어가 있으면(퇴장 대기 포함) true.
+     * 관리자 강제 접속 종료 전에 끊을 사람이 있는지 확인할 때 쓴다. 목록과 대상을 맞춰서, 목록에 보이는 사람을 끊으려다 "없음"이 나지 않게
+     * 한다.
+     *
+     * <p>예: {@code if (!worldFacade.isOnline(userId)) throw new BusinessException(CommonErrorCode.NOT_FOUND, ...);}
+     */
+    public boolean isOnline(Long userId) {
+        return sessionRegistry.isMapped(userId) || presence.isPresent(userId);
     }
 
     /**

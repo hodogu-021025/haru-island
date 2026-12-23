@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 /**
- * 섬 화면 오른쪽 세로 줄(RailItem)의 동그라미 버튼 안 아이콘. 아이콘 라이브러리가 없어 선 아이콘을 직접 그린다 (auth/icons.tsx와 같은 방식).
+ * 섬 화면 오른쪽 세로 줄(RailItem)과 [메뉴](IslandMenu)의 동그라미 버튼 안 아이콘. 아이콘 라이브러리가 없어 선 아이콘을 직접 그린다 (auth/icons.tsx와 같은 방식).
  * 모두 꾸밈용이라 화면 낭독기는 읽지 않는다. 이름은 버튼의 aria-label이 알린다.
  */
 
@@ -13,21 +13,29 @@ const stroke = {
   strokeLinejoin: 'round',
 } as const
 
-function Icon({ children, size = 22 }: { children: ReactNode; size?: number }) {
+function Icon({ children }: { children: ReactNode }) {
   return (
-    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" focusable="false">
+    <svg viewBox="0 0 24 24" width={22} height={22} aria-hidden="true" focusable="false">
       {children}
     </svg>
   )
 }
 
-export function CalendarIcon() {
+/** 메뉴: 가로줄 셋 */
+export function MenuIcon() {
   return (
     <Icon>
-      <rect x="3.5" y="5" width="17" height="15" rx="2.5" {...stroke} />
-      <path d="M3.5 10h17M8 3v4M16 3v4" {...stroke} />
-      <circle cx="8.5" cy="14.5" r="1" fill="currentColor" />
-      <circle cx="12" cy="14.5" r="1" fill="currentColor" />
+      <path d="M4.5 7h15M4.5 12h15M4.5 17h15" {...stroke} />
+    </Icon>
+  )
+}
+
+/** 캐릭터: 사람 */
+export function CharacterIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="8" r="4" {...stroke} />
+      <path d="M4.5 20c.6-3.9 3.6-6 7.5-6s6.9 2.1 7.5 6" {...stroke} />
     </Icon>
   )
 }
@@ -78,6 +86,38 @@ export function ChatIcon() {
   )
 }
 
+/** 공지사항: 확성기 */
+export function NoticeIcon() {
+  return (
+    <Icon>
+      <path d="M4 10v4h3.5L17 18.5v-13L7.5 10H4Z" {...stroke} />
+      <path d="M8 14.2 9.5 20h2.2l-1.2-4.6M20 10.2c.7 1.1.7 2.5 0 3.6" {...stroke} />
+    </Icon>
+  )
+}
+
+/** 내 문의: 동그라미 안의 물음표 */
+export function InquiryIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="8.5" {...stroke} />
+      <path d="M9.6 9.7a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.3 1-1.3 1.9" {...stroke} />
+      <circle cx="12" cy="16.6" r="1" fill="currentColor" />
+    </Icon>
+  )
+}
+
+/** 받은 경고: 세모 안의 느낌표 */
+export function WarningIcon() {
+  return (
+    <Icon>
+      <path d="M12 4.5 3.5 19.5h17L12 4.5Z" {...stroke} />
+      <path d="M12 10v4.2" {...stroke} />
+      <circle cx="12" cy="16.9" r="1" fill="currentColor" />
+    </Icon>
+  )
+}
+
 /** 관리자 화면: 방패 */
 export function AdminIcon() {
   return (
@@ -94,22 +134,6 @@ export function LogoutIcon() {
     <Icon>
       <path d="M10 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20H10" {...stroke} />
       <path d="M11 12h9m-3.5-3.5L20 12l-3.5 3.5" {...stroke} />
-    </Icon>
-  )
-}
-
-/** AI 섬지기: 반짝임 */
-export function SparkleIcon() {
-  return (
-    <Icon size={26}>
-      <path
-        d="M11 3.5c.6 3.9 2.6 5.9 6.5 6.5-3.9.6-5.9 2.6-6.5 6.5-.6-3.9-2.6-5.9-6.5-6.5 3.9-.6 5.9-2.6 6.5-6.5Z"
-        {...stroke}
-      />
-      <path
-        d="M18 15.5c.3 1.6 1 2.3 2.5 2.5-1.5.2-2.2.9-2.5 2.5-.3-1.6-1-2.3-2.5-2.5 1.5-.2 2.2-.9 2.5-2.5Z"
-        {...stroke}
-      />
     </Icon>
   )
 }

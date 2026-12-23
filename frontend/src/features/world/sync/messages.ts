@@ -41,12 +41,16 @@ export type SnapshotMessage = {
 
 /** 지금 열려 있는 섬 회의 (specs/world.md "회의 알림과 참석"). */
 export type ServerMeeting = {
-  /** 회의를 연 사람 (섬장이 아닐 수 있다). 발표자이기도 하다 */
+  /** 회의를 연 사람 (섬장이 아닐 수 있다) */
   hostId: number
+  /** 지금 연설하는 사람(발표자). 처음에는 연 사람이고, 발언권을 넘기면 바뀐다 */
+  presenterId: number
   /** GATHERING: 사람을 모으는 중(대기 화면), RUNNING: 진행 중(회의 구도) */
   phase: 'GATHERING' | 'RUNNING'
   /** 참석한 사람들 (연 사람 포함, 참석한 순서) */
   attendees: number[]
+  /** 발언권을 요청하고 기다리는 사람들 (요청한 순서) */
+  floorRequests: number[]
 }
 
 /**
@@ -141,8 +145,13 @@ export function parseMeeting(body: unknown): MeetingMessage | null {
     seq: body.seq,
     meeting: {
       hostId: meeting.hostId,
+      // 발언권이 생기기 전의 서버는 이 둘을 보내지 않는다 (배포 중 잠깐). 그때는 연 사람이 연설한다.
+      presenterId: isNumber(meeting.presenterId) ? meeting.presenterId : meeting.hostId,
       phase: meeting.phase,
       attendees: meeting.attendees.filter(isNumber),
+      floorRequests: Array.isArray(meeting.floorRequests)
+        ? meeting.floorRequests.filter(isNumber)
+        : [],
     },
   }
 }

@@ -7,7 +7,7 @@ import type { StompNotice, StopReason } from './closeReason'
  * - idle: 시작 전이거나 stopStomp()로 끔
  * - connecting: 처음 연결 중
  * - connected: 연결됨
- * - reconnecting: 끊겨서 다시 연결하는 중 (재발급 포함)
+ * - reconnecting: 끊겨서 다시 연결하는 중 (재발급, 멈춘 뒤 사용자가 다시 잇는 것 포함)
  * - stopped: 다시 연결하지 않음. 이유는 stopReason
  */
 export type StompStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'stopped'

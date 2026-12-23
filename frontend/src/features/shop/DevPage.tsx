@@ -5,7 +5,8 @@ import { ShopPanel } from './MemberShop'
 import { ChargeWidgetPage } from './ChargeWidgetPage'
 import { ShopDialog } from './ShopDialog'
 import type { IslandThemeControl } from './OwnedItems'
-import type { OwnedItem, ShopApi, ShopItem, Wallet } from './shopApi'
+import type { AvatarControl } from './DrawPanel'
+import type { DrawItem, OwnedItem, ShopApi, ShopItem, Wallet } from './shopApi'
 
 const modes = ['sample', 'load-error', 'reject', 'lost-response', 'slow-response', 'empty'] as const
 type Mode = (typeof modes)[number]
@@ -20,6 +21,13 @@ function createPreview(mode: Mode): ShopApi {
           { id: 2, name: '밤바다', type: 'THEME', price: 50, assetKey: 'night', owned: false },
         ]
   const owned: OwnedItem[] = []
+  // 둘만 남기면 모두 모은 화면까지 바로 가 볼 수 있다.
+  const drawItems: DrawItem[] = [
+    { itemId: 101, type: 'CHARACTER', name: '기사', assetKey: 'character-knight', owned: false },
+    { itemId: 102, type: 'CHARACTER', name: '로봇', assetKey: 'character-robot', owned: false },
+    { itemId: 103, type: 'PET', name: '강아지', assetKey: 'animal-dog', owned: false },
+    { itemId: 104, type: 'PET', name: '고양이', assetKey: 'animal-cat', owned: false },
+  ]
   const wallet: Wallet = {
     balance: mode === 'empty' ? 0 : 70,
     recentEntries:
@@ -28,7 +36,7 @@ function createPreview(mode: Mode): ShopApi {
         : [{ id: 1, amount: 70, reason: 'ADMIN_GRANT', itemId: null, createdAt }],
   }
   const pendingFailures = new Set(
-    mode === 'load-error' ? ['wallet', 'items', 'owned', 'packages', 'payments'] : [],
+    mode === 'load-error' ? ['wallet', 'items', 'owned', 'packages', 'payments', 'draws'] : [],
   )
   let rejectOnce = mode === 'reject'
   return {
@@ -131,6 +139,29 @@ function createPreview(mode: Mode): ShopApi {
       if (mode === 'lost-response') throw new Error('구매 응답 끊김')
       return { itemId: id, balance: wallet.balance }
     },
+    async draws() {
+      if (pendingFailures.delete('draws')) throw new Error('뽑기 목록 조회 실패')
+      return { price: 30, items: drawItems.map((item) => ({ ...item })) }
+    },
+    async draw(type, price) {
+      if (mode === 'slow-response') await new Promise((resolve) => setTimeout(resolve, 3000))
+      const remaining = drawItems.filter((item) => item.type === type && !item.owned)
+      const item = remaining[Math.floor(Math.random() * remaining.length)]
+      if (!item || wallet.balance < price) throw new Error('뽑을 수 없음')
+      const createdAt = new Date().toISOString()
+      item.owned = true
+      wallet.balance -= price
+      owned.unshift({ ...item, purchasedAt: createdAt })
+      wallet.recentEntries.unshift({
+        id: (wallet.recentEntries[0]?.id ?? 0) + 1,
+        amount: -price,
+        reason: 'DRAW',
+        itemId: item.itemId,
+        createdAt,
+      })
+      if (mode === 'lost-response') throw new Error('뽑기 응답 끊김')
+      return { ...item, balance: wallet.balance }
+    },
   }
 }
 
@@ -143,20 +174,24 @@ export function DevPage() {
 export function ShopPreview({
   scenario,
   dialog,
+  avatar,
 }: {
   scenario: string | null
   dialog?: { open: boolean; onClose: () => void }
+  avatar?: AvatarControl
 }) {
   const mode = modes.find((value) => value === scenario) ?? 'sample'
-  return <ShopPreviewSession key={mode} mode={mode} dialog={dialog} />
+  return <ShopPreviewSession key={mode} mode={mode} dialog={dialog} avatar={avatar} />
 }
 
 function ShopPreviewSession({
   mode,
   dialog,
+  avatar,
 }: {
   mode: Mode
   dialog?: { open: boolean; onClose: () => void }
+  avatar?: AvatarControl
 }) {
   const [client] = useState(
     () =>
@@ -188,12 +223,13 @@ function ShopPreviewSession({
               api={api}
               onClose={dialog.onClose}
               islandTheme={islandTheme}
+              avatar={avatar}
             />
           </ShopDialog>
         )
       ) : (
         <main>
-          <p>상점 미리보기 · 샘플 조개로 구매와 테마 적용을 체험할 수 있어요.</p>
+          <p>상점 미리보기 · 샘플 조개로 구매와 뽑기, 테마 적용을 체험할 수 있어요.</p>
           <ShopPanel userId="preview" api={api} islandTheme={islandTheme} />
         </main>
       )}

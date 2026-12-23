@@ -10,7 +10,7 @@ import { getMyPosition } from './reportMyPose'
 
 /**
  * 섬의 근접 음성·화상을 켠다 (specs/media.md "열린 공간: 거리 기반 연결"). 섬 화면이 한 번 부른다: useIslandVoice()
- * 버튼과 영상은 features/media의 MediaControls·VideoGrid를 섬 화면이 원하는 자리에 둔다.
+ * 버튼·안내·영상은 features/media의 MicButton·CameraButton·MediaControls·VideoGrid를 섬 화면이 원하는 자리에 둔다.
  *
  * - 스냅샷을 받아 섬에 들어간 뒤에만 그 섬의 음성 방에 들어간다. 서버는 지금 들어가 있는 섬의 토큰만 준다 (아니면 403).
  *   섬을 옮기면 앞 방에서 나온 뒤 새 섬의 스냅샷을 받고 들어간다. 다시 연결하는 동안에는 방에 그대로 있는다.

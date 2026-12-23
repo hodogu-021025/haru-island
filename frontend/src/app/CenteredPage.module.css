@@ -21,19 +21,49 @@
   color: #52606d;
 }
 
-.button {
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* 링크(a)에도 같은 모양을 쓴다. */
+.button,
+.subButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 112px;
   min-height: 44px;
   padding: 0 20px;
-  border: 0;
+  border: 1px solid #1f7a5a;
   border-radius: 12px;
   background: #1f7a5a;
   color: #fff;
   font: inherit;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
 }
 
-.button:focus-visible {
+.subButton {
+  background: #fff;
+  color: #1f7a5a;
+}
+
+.button:hover {
+  background: #196349;
+}
+
+.subButton:hover {
+  background: #e9f5f0;
+}
+
+.button:focus-visible,
+.subButton:focus-visible {
   outline: 3px solid #1f7a5a;
   outline-offset: 2px;
 }

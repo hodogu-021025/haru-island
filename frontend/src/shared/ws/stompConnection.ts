@@ -7,7 +7,13 @@ import {
   type StopReason,
   type WsReason,
 } from './closeReason'
-import { setStompConnected, setStompNotice, setStompStatus, setStompStopped } from './stompStatus'
+import {
+  setStompConnected,
+  setStompNotice,
+  setStompStatus,
+  setStompStopped,
+  useStompStatus,
+} from './stompStatus'
 
 /**
  * 로그인 기능이 주는 Access Token. expiresAt은 로그인 응답의 accessTokenExpiresAt (UTC ISO-8601, 서버 시계).
@@ -133,7 +139,8 @@ export class StompConnectionManager {
     this.serverRejectCount = 0
     this.silentRejectRetried = false
     this.afterRefresh = false
-    setStompStatus('connecting')
+    // 멈췄다가 사용자가 다시 잇는 것도 다시 연결이다. 화면이 연결 안내를 이어서 보여 준다.
+    setStompStatus(useStompStatus.getState().status === 'stopped' ? 'reconnecting' : 'connecting')
     this.open(auth.getToken())
   }
 

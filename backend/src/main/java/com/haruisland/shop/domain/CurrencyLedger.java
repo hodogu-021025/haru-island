@@ -95,4 +95,11 @@ public class CurrencyLedger extends BaseTimeEntity {
         ledger.itemId = item.getId();
         return ledger;
     }
+
+    /** 캐릭터·펫을 뽑아서 재화가 빠져나간 기록. */
+    public static CurrencyLedger draw(Long userId, Item item, long price) {
+        CurrencyLedger ledger = new CurrencyLedger(userId, -price, LedgerReason.DRAW);
+        ledger.itemId = item.getId();
+        return ledger;
+    }
 }

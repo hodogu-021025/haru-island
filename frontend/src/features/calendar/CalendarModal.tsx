@@ -45,7 +45,7 @@ export type CalendarModalProps = {
 }
 
 /**
- * 공유 캘린더 모달 (specs/calendar.md). 게시판 오브젝트와 화면 구석의 바로가기 버튼이 같은 모달을 연다.
+ * 공유 캘린더 모달 (specs/calendar.md). 게시판 오브젝트와 AI 섬지기의 [캘린더에서 보기]가 같은 모달을 연다.
  * 3D 화면 위에 띄우는 2D UI이고, 열 때마다 처음 상태로 시작하도록 닫혀 있으면 안쪽을 그리지 않는다.
  */
 export function CalendarModal({ open, ...props }: CalendarModalProps) {

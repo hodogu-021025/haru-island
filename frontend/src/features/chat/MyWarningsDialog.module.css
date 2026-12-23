@@ -1,5 +1,5 @@
 /*
- * 받은 경고 창. 같은 [더보기]에서 여는 공지·문의 창(features/admin의 MemberInquiryModal.module.css)과 같은 톤:
+ * 받은 경고 창. 공지·문의 창(features/admin의 MemberInquiryModal.module.css)과 같은 톤:
  * 흰 바탕, 푸른 회색 글자, 가는 선. 다른 기능의 CSS는 가져올 수 없어 색과 치수를 같은 값으로 적는다.
  * 목록 하나뿐이라 폭은 그 창(840px)보다 좁게 둔다.
  */

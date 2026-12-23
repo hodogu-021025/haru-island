@@ -175,6 +175,25 @@ public class IslandPresence {
     }
 
     /**
+     * 지금 섬에 들어가 있는 사람 모두와 그 섬 (userId → islandId). 관리자 "현재 접속자"에 쓴다. 연결이 끊겨 퇴장 대기 중(5초 안)인 사람도
+     * 넣는다 ({@link #isIn}과 같은 기준).
+     */
+    public Map<Long, Long> islandsByUser() {
+        synchronized (this) {
+            Map<Long, Long> islands = new HashMap<>();
+            present.forEach((userId, now) -> islands.put(userId, now.islandId()));
+            return islands;
+        }
+    }
+
+    /** 그 사람이 어느 섬에든 들어가 있는지 (퇴장 대기 중 포함). */
+    public boolean isPresent(Long userId) {
+        synchronized (this) {
+            return present.containsKey(userId);
+        }
+    }
+
+    /**
      * 그 섬에서 그 사람으로부터 땅 위 거리(x·z)가 반경 이하인 사람들. 근접 말풍선을 받을 사람을 고를 때 쓴다.
      *
      * <ul>

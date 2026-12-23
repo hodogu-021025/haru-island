@@ -1,9 +1,11 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  disconnectAdminSession,
   fetchAdminActions,
   fetchAdminMe,
   fetchAdminMember,
   fetchAdminMembers,
+  fetchAdminSessions,
   fetchAdminStats,
   suspendAdminMember,
   unsuspendAdminMember,
@@ -18,6 +20,7 @@ export const adminKeys = {
   stats: ['admin', 'stats'] as const,
   members: (filter: AdminMemberFilter) => ['admin', 'members', filter] as const,
   member: (id: number) => ['admin', 'member', id] as const,
+  sessions: ['admin', 'sessions'] as const,
 }
 
 /** 관리자 화면 입장 확인. 401·403은 다시 시도해도 같으므로 재시도하지 않는다. */
@@ -99,5 +102,29 @@ export function useUnsuspendMember(id: number) {
   return useMutation({
     mutationFn: () => unsuspendAdminMember(id),
     onSuccess: onChanged,
+  })
+}
+
+/** 현재 접속자 목록. 화면을 켜 둔 동안 30초마다 새로 읽는다. */
+export function useAdminSessions() {
+  return useQuery({
+    queryKey: adminKeys.sessions,
+    queryFn: fetchAdminSessions,
+    refetchInterval: 30_000,
+  })
+}
+
+/**
+ * 강제 접속 종료. 끝나면(실패해도) 목록과 조치 이력을 다시 받는다.
+ * 그사이 스스로 나가 404가 나도 목록이 바뀌었으니 다시 받아야 한다.
+ */
+export function useDisconnectSession() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (userId: number) => disconnectAdminSession(userId),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: adminKeys.sessions })
+      void client.invalidateQueries({ queryKey: ['admin', 'actions'] })
+    },
   })
 }
