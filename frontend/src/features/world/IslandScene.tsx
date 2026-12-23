@@ -52,6 +52,7 @@ function SceneReady({ onReady }: { onReady: () => void }) {
  * @param memberNames 다른 사람 아바타의 이름표에 쓸 userId → 닉네임. 다른 사람은 world/sync의 접속자 목록대로 그리고, 목록이
  *   비어 있으면(동기화를 붙이지 않은 개발 화면) 아무도 그리지 않는다
  * @param islandName 지금 섬의 이름. 표지판에 다가가면 말풍선으로 띄운다. 없으면 띄우지 않는다
+ * @param moveGuide 내 아바타 둘레에 이동 안내를 띄울지 (guideStore의 useMoveGuide). 기본은 띄우지 않음
  * @param spawn 이 섬에서 내 아바타가 처음 설 자리 (spawn.ts). 없으면 서 있던 자리 그대로
  */
 export function IslandScene({
@@ -62,6 +63,7 @@ export function IslandScene({
   memberNames = NO_NAMES,
   islandName = null,
   spawn = null,
+  moveGuide = false,
 }: {
   look: AvatarLook
   nickname?: string | null
@@ -71,6 +73,7 @@ export function IslandScene({
   memberNames?: Record<number, string>
   islandName?: string | null
   spawn?: SpawnPlan | null
+  moveGuide?: boolean
 }) {
   preloadModels(look)
   const avatarRef = useRef<Group>(null)
@@ -125,6 +128,7 @@ export function IslandScene({
             nickname={nickname}
             myUserId={myUserId}
             spawn={spawn}
+            moveGuide={moveGuide}
           />
           <SceneReady onReady={markReady} />
         </Suspense>

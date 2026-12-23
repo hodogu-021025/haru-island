@@ -1,0 +1,111 @@
+/*
+ * 내 아바타 둘레의 이동 안내. drei Html이 이 요소의 왼쪽 위를 아바타의 발에 둔다. 자리는 모두 발에서 잰 거리다.
+ * --meter: 아바타 자리의 1m가 화면에서 몇 px인지 (MoveGuide.tsx). 카메라가 45°로 내려다봐서 몸은 발 위로 약 1.3m, 이름표는 1.8m까지 보인다.
+ */
+.guide {
+  position: relative;
+  width: 0;
+  height: 0;
+  animation: appear 300ms ease-out;
+  user-select: none;
+}
+
+/* 화살표 하나: 위를 보는 세모를 --turn만큼 돌려 놓는다. 가운데가 (--x, --y)에 온다. */
+.arrow {
+  --size: max(calc(var(--meter) * 0.85), 24px);
+
+  position: absolute;
+  top: calc(var(--y) * var(--meter) - var(--size) / 2);
+  left: calc(var(--x) * var(--meter) - var(--size) / 2);
+  width: var(--size);
+  height: var(--size);
+  transform: rotate(var(--turn));
+}
+
+/* 이름표 위 */
+.up {
+  --x: 0;
+  --y: -2.35;
+  --turn: 0deg;
+}
+
+.right {
+  --x: 1.5;
+  --y: -0.65;
+  --turn: 90deg;
+}
+
+.down {
+  --x: 0;
+  --y: 0.7;
+  --turn: 180deg;
+}
+
+.left {
+  --x: -1.5;
+  --y: -0.65;
+  --turn: -90deg;
+}
+
+/* 돌려 놓은 칸 안에서 위로 움직이므로 네 화살표 모두 바깥쪽으로 오간다. 반투명은 칸 전체에 걸어, 겹친 테두리가 더 진해 보이지 않게 한다. */
+.arrow svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: #fff;
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  opacity: 0.75;
+  filter: drop-shadow(0 1px 3px rgb(15 23 42 / 22%));
+  animation: nudge 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes nudge {
+  to {
+    transform: translateY(-22%);
+  }
+}
+
+/* 아래 화살표가 가장 멀리 나갔을 때도 닿지 않는 자리 */
+.text {
+  position: absolute;
+  top: calc(var(--meter) * 0.7 + max(var(--meter) * 0.85, 24px));
+  left: 0;
+  width: max-content;
+  margin: 0;
+  padding: 9px 20px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 70%);
+  box-shadow: 0 2px 6px rgb(15 23 42 / 14%);
+  color: #1f2933;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* 길이는 MoveGuide.tsx의 FADE_OUT_MS와 같다. */
+.leaving {
+  animation: disappear 300ms ease-in forwards;
+}
+
+@keyframes disappear {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrow svg {
+    animation: none;
+  }
+}
