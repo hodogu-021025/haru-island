@@ -75,6 +75,8 @@
 /*
  * 화면이 넓지 않으면 가운데 위의 섬 이름 명패(너비 440px까지, 판의 아래 끝 약 88px. 840px 미만에서는 약 61px)와 닿으므로 그 아래에서
  * 시작한다. 받은 경고는 다른 안내(320px 안팎)보다 넓어서(480px까지) 떠 있으면 더 넓은 화면에서도 내린다.
+ * 받은 경고 조건은 :where로 감싸 우선순위를 올리지 않는다. 올리면 아래의 "늘어난 버튼을 피해 더 내리기"를 이겨, 휴대폰에서 경고가 마이크의
+ * 권한 안내를 가린다.
  */
 @media (width < 1200px) {
   .page:has([data-island-sign]) .status {
@@ -83,14 +85,13 @@
 }
 
 @media (width < 1480px) {
-  .page:has([data-island-sign]):has(.warning:not(:empty)) .status {
+  .page:has([data-island-sign]):where(:has(.warning:not(:empty))) .status {
     top: 100px;
   }
 }
 
 @media (width < 840px) {
-  .page:has([data-island-sign]) .status,
-  .page:has([data-island-sign]):has(.warning:not(:empty)) .status {
+  .page:has([data-island-sign]) .status {
     top: 72px;
   }
 }
