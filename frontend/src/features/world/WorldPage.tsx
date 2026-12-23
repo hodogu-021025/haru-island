@@ -48,6 +48,7 @@ import { IslandCalendar, type CalendarRequest } from './IslandCalendar'
 import { IslandScene } from './IslandScene'
 import { IslandMenu, IslandMenuItem, IslandMenuItemFace } from './IslandMenu'
 import { IslandSwitchButton } from './IslandSwitchButton'
+import { LostIslandNotice } from './LostIslandNotice'
 import { MeetingHud } from './MeetingHud'
 import { MeetingLobby } from './MeetingLobby'
 import { MeetingNotice } from './MeetingNotice'
@@ -86,7 +87,8 @@ type OpenWindow =
  * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]로 열고(IslandCalendar),
  * AI 섬지기는 세로 줄 맨 아래 토끼 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 [메뉴]의 [섬 관리]로 연다(섬 기능의 IslandModal). 받은 초대가 있으면 그 버튼과 [메뉴]에 개수를 띄운다(InviteCountBadge).
  * 공지사항, 내 문의(관리자 기능의 MemberNoticeModal·MemberInquiryModal), 받은 경고(채팅 기능의 MyWarningsDialog), 상점도 [메뉴]에서 연다. 로그아웃과 회원 탈퇴는 [메뉴]의 [내 정보] 창(로그인 기능의 MyInfoDialog)에 있다.
- * 섬이 둘(내 섬, 초대받은 섬)이면 [메뉴]의 [섬 이동]으로 오가고, 왼쪽 위에 지금 섬 이름을 띄운다.
+ * 섬이 둘(내 섬, 초대받은 섬)이면 [메뉴]의 [섬 이동]으로 오가고, 왼쪽 위에 지금 섬 이름을 띄운다. 보던 섬에서 빠지면(내보내짐, 섬장
+ * 탈퇴) 내 섬으로 옮기고 까닭을 알린다(LostIslandNotice).
  * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
  * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(오른쪽 세로 줄 등)은 inert로 막아
  * Tab이 창 안으로 가게 한다. 닫으면 열 때 누른 버튼으로 초점을 돌려준다.
@@ -448,6 +450,7 @@ export function WorldPage() {
             {island.current.name}에 있어요
           </p>
         )}
+        <LostIslandNotice current={island.current} canAct={!windowOpen} />
         {/*
           회의 안내: 열린 회의에 아직 참석하지 않았으면 [참석] (specs/world.md "회의 알림과 참석"). 참석한 뒤에는 대기 화면(MeetingLobby)이나 회의 줄(MeetingHud)이 대신한다.
         */}
