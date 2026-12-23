@@ -1,6 +1,7 @@
 import {
   DisconnectReason,
   type LocalVideoTrack,
+  type Participant,
   type RemoteParticipant,
   type RemoteTrack,
   type RemoteVideoTrack,
@@ -18,6 +19,7 @@ import {
   type GroundPoint,
   type ProximityDecision,
 } from './proximity'
+import { createSpeakingMeter } from './speaking'
 
 /**
  * 섬 열린 공간의 LiveKit 방 (specs/media.md "열린 공간: 거리 기반 연결").
@@ -65,7 +67,7 @@ type MediaState = {
   videos: { userId: number; track: RemoteVideoTrack }[]
   /** 내 카메라 미리 보기 */
   myVideo: LocalVideoTrack | null
-  /** 지금 말하는 사람들. 나는 'me'. LiveKit은 소리를 받고 있는 사람과 나에 대해서만 알려 준다 */
+  /** 지금 말하는 사람들. 나는 'me'. 소리를 받고 있는 사람과 나만 들어간다 */
   speaking: ReadonlySet<number | 'me'>
 }
 
@@ -102,7 +104,7 @@ export function useHasVideo(userId: number | 'me'): boolean {
 }
 
 /**
- * 그 사람이 지금 말하고 있는지 ('me'면 나). LiveKit이 소리의 크기로 정해 알려 주므로 말을 시작하고 조금 뒤에 켜지고 멈추면 꺼진다.
+ * 그 사람이 지금 말하고 있는지 ('me'면 나). 소리의 크기로 정하므로(speaking.ts) 말을 시작하고 조금 뒤에 켜지고 멈추면 꺼진다.
  * 마이크를 껐거나, 멀어서 소리를 받지 않거나, 음성·화상에 연결되지 않았으면 false.
  */
 export function useIsSpeaking(userId: number | 'me'): boolean {
@@ -127,6 +129,12 @@ let cameraNotice: string | null = null
 let audioHolder: HTMLElement | null = null
 /** 소리 트랙마다 붙인 <audio>. 구독을 끊을 때 이것을 지운다 */
 const audioElements = new Map<RemoteTrack, HTMLMediaElement>()
+/** 방에 있는 동안 소리의 크기를 재는 것 */
+let speakingMeter: ReturnType<typeof createSpeakingMeter<number | 'me'>> | null = null
+/** 브라우저가 재서 정한 말하는 사람들 */
+let measuredSpeakers: ReadonlySet<number | 'me'> = NOBODY
+/** LiveKit이 알려 준 말하는 사람들. 브라우저가 소리를 재지 못하는 동안(페이지를 아직 누르지 않음)에도 큰 목소리는 보이게 함께 쓴다 */
+let reportedSpeakers: ReadonlySet<number | 'me'> = NOBODY
 
 /** 이 섬의 방에 들어간다. 들어가 있던 방이 있으면 나온 뒤 들어간다. */
 export async function joinIslandMedia(islandId: number): Promise<void> {
@@ -159,6 +167,10 @@ export async function joinIslandMedia(islandId: number): Promise<void> {
     return
   }
   useMediaStore.setState({ status: 'connected', audioBlocked: !next.canPlaybackAudio })
+  speakingMeter = createSpeakingMeter(audibleTracks, (speakers) => {
+    measuredSpeakers = speakers
+    syncSpeaking()
+  })
 }
 
 /** 방에서 나온다 (섬에서 나갈 때, 화면이 사라질 때). 마이크·카메라도 끈다. */
@@ -307,6 +319,7 @@ export async function releaseCamera(): Promise<void> {
 export async function unblockAudio(): Promise<void> {
   const current = room
   if (!current) return
+  speakingMeter?.resume()
   try {
     await current.startAudio()
   } catch {
@@ -345,9 +358,8 @@ function createRoom(): Room {
     .on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
       // 지금 말하는 사람 전체가 온다 (바뀐 사람만이 아님).
       if (next !== room) return
-      useMediaStore.setState({
-        speaking: new Set(speakers.map((p) => (p.isLocal ? 'me' : Number(p.identity)))),
-      })
+      reportedSpeakers = new Set(speakers.map((p) => (p.isLocal ? 'me' : Number(p.identity))))
+      syncSpeaking()
     })
     .on(RoomEvent.ParticipantDisconnected, () => {
       if (next === room) syncVideos()
@@ -359,6 +371,7 @@ function createRoom(): Room {
       if (next !== room) return
       room = null
       clearAudio()
+      stopMeasuring()
       // 내가 나간 것(CLIENT_INITIATED)은 leaveIslandMedia가 상태를 정리한다.
       if (reason === DisconnectReason.CLIENT_INITIATED) return
       useMediaStore.setState({
@@ -370,11 +383,45 @@ function createRoom(): Room {
   return next
 }
 
-/** 말하는 사람들에서 뺀다. 알림을 기다리지 않고 바로 꺼야 할 때 쓴다 (마이크를 끔, 소리를 받지 않게 됨). */
+/** 지금 소리를 잴 사람들: 마이크를 켠 나와, 내가 소리를 받고 있고 마이크를 켠 사람들. */
+function audibleTracks(): ReadonlyMap<number | 'me', MediaStreamTrack> {
+  const tracks = new Map<number | 'me', MediaStreamTrack>()
+  if (!room) return tracks
+  const add = (id: number | 'me', participant: Participant) => {
+    const publication = participant.getTrackPublication(Track.Source.Microphone)
+    const track = publication?.audioTrack?.mediaStreamTrack
+    if (track && !publication.isMuted) tracks.set(id, track)
+  }
+  if (useMediaStore.getState().micOn) add('me', room.localParticipant)
+  for (const participant of room.remoteParticipants.values()) {
+    add(Number(participant.identity), participant)
+  }
+  return tracks
+}
+
+/** 잰 것과 LiveKit이 알려 준 것을 합쳐 화면 상태에 옮긴다. 0.1초마다 불리므로 바뀔 때만 옮긴다. */
+function syncSpeaking(): void {
+  const speaking = new Set([...measuredSpeakers, ...reportedSpeakers])
+  const before = useMediaStore.getState().speaking
+  if (before.size === speaking.size && [...speaking].every((id) => before.has(id))) return
+  useMediaStore.setState({ speaking })
+}
+
+/** 말하는 사람들에서 뺀다. 다음에 재거나 알림이 오기를 기다리지 않고 바로 꺼야 할 때 쓴다 (마이크를 끔, 소리를 받지 않게 됨). */
 function stopSpeaking(userId: number | 'me'): void {
-  const { speaking } = useMediaStore.getState()
-  if (!speaking.has(userId)) return
-  useMediaStore.setState({ speaking: new Set([...speaking].filter((id) => id !== userId)) })
+  const without = (ids: ReadonlySet<number | 'me'>) =>
+    new Set([...ids].filter((id) => id !== userId))
+  measuredSpeakers = without(measuredSpeakers)
+  reportedSpeakers = without(reportedSpeakers)
+  syncSpeaking()
+}
+
+/** 방에서 나올 때 소리 재기를 멈춘다. 화면 상태는 부르는 쪽이 INITIAL로 비운다. */
+function stopMeasuring(): void {
+  speakingMeter?.stop()
+  speakingMeter = null
+  measuredSpeakers = NOBODY
+  reportedSpeakers = NOBODY
 }
 
 /** 한 사람의 트랙을 지금 결정대로 받거나 끊고, 볼륨을 맞춘다. */
@@ -428,6 +475,7 @@ async function leaveRoom(): Promise<void> {
   videoOrder = []
   volumes = new Map()
   clearAudio()
+  stopMeasuring()
   if (current) await current.disconnect()
 }
 
