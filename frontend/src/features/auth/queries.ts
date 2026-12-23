@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { fetchMe, updateMyAvatar, type Me, type MyAvatar } from './api'
+import { fetchMe, fetchWithdrawalPreview, updateMyAvatar, type Me, type MyAvatar } from './api'
 
 export const meKeys = {
   me: ['me'] as const,
+  withdrawalPreview: ['me', 'withdrawal-preview'] as const,
 }
 
 const updateAvatarKey = ['me', 'avatar', 'update'] as const
@@ -10,6 +11,19 @@ const updateAvatarKey = ['me', 'avatar', 'update'] as const
 /** 내 정보. enabled가 false면 불러오지 않는다 (로그인 전). */
 export function useMe(enabled = true) {
   return useQuery({ queryKey: meKeys.me, queryFn: fetchMe, enabled })
+}
+
+/** 탈퇴하면 사라지는 것. 지금 값을 보여 줘야 해서 탈퇴 화면을 열 때마다 새로 받는다. */
+export function useWithdrawalPreview() {
+  return useQuery({
+    queryKey: meKeys.withdrawalPreview,
+    queryFn: fetchWithdrawalPreview,
+    staleTime: 0,
+    gcTime: 0,
+    // 비밀번호를 쓰는 중에 창을 오갔다고 다시 받아 입력칸이 사라지지 않게 한다.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  })
 }
 
 /**

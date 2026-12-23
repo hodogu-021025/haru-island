@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { MemberInquiryModal, MemberNoticeModal } from '@/features/admin'
-import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
+import { MyInfoDialog, useMe, useRealtimeConnection } from '@/features/auth'
 import { ChatPanel, MyWarningsDialog, useLocalChat, WarningBanner } from '@/features/chat'
 import {
   InviteCountBadge,
@@ -20,6 +20,7 @@ import {
   type IslandThemeControl,
 } from '@/features/shop'
 import { useStompStatus } from '@/shared/ws'
+import { characterFaceUrl } from './assets'
 import type { PickerTab } from './AvatarPicker'
 import { MemberAvatarPicker } from './MemberAvatarPicker'
 import { RailItem } from './RailItem'
@@ -29,7 +30,7 @@ import {
   ChatIcon,
   InquiryIcon,
   IslandIcon,
-  LogoutIcon,
+  MyInfoIcon,
   NoticeIcon,
   ShopIcon,
   WarningIcon,
@@ -70,6 +71,7 @@ type OpenWindow =
   | { kind: 'notices'; userId: number }
   | { kind: 'inquiries' }
   | { kind: 'warnings' }
+  | { kind: 'my-info' }
   | { kind: 'shop'; draw?: DrawType }
   | { kind: 'look' }
 
@@ -83,7 +85,7 @@ type OpenWindow =
  * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 왼쪽 위에 안내한다 (RealtimeNotice).
  * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]로 열고(IslandCalendar),
  * AI 섬지기는 세로 줄 맨 아래 토끼 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 [메뉴]의 [섬 관리]로 연다(섬 기능의 IslandModal). 받은 초대가 있으면 그 버튼과 [메뉴]에 개수를 띄운다(InviteCountBadge).
- * 공지사항, 내 문의(관리자 기능의 MemberNoticeModal·MemberInquiryModal), 받은 경고(채팅 기능의 MyWarningsDialog), 상점도 [메뉴]에서 연다.
+ * 공지사항, 내 문의(관리자 기능의 MemberNoticeModal·MemberInquiryModal), 받은 경고(채팅 기능의 MyWarningsDialog), 상점도 [메뉴]에서 연다. 로그아웃과 회원 탈퇴는 [메뉴]의 [내 정보] 창(로그인 기능의 MyInfoDialog)에 있다.
  * 섬이 둘(내 섬, 초대받은 섬)이면 [메뉴]의 [섬 이동]으로 오가고, 왼쪽 위에 지금 섬 이름을 띄운다.
  * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
  * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(오른쪽 세로 줄 등)은 inert로 막아
@@ -103,8 +105,6 @@ export function WorldPage() {
   const character = useLookStore((state) => state.character)
   const pet = useLookStore((state) => state.pet)
   const changeLocal = useLookStore((state) => state.change)
-  const [leaving, setLeaving] = useState(false)
-  const [logoutError, setLogoutError] = useState<string | null>(null)
   const island = useCurrentIsland()
   const queryClient = useQueryClient()
   const loseIsland = useCallback(
@@ -199,6 +199,10 @@ export function WorldPage() {
     rememberOpener()
     setOpenWindow({ kind: 'warnings' })
   }
+  const openMyInfo = () => {
+    rememberOpener()
+    setOpenWindow({ kind: 'my-info' })
+  }
   const openShop = () => {
     rememberOpener()
     setOpenWindow({ kind: 'shop' })
@@ -218,6 +222,7 @@ export function WorldPage() {
   const closeNotices = () => setOpenWindow((w) => (w?.kind === 'notices' ? null : w))
   const closeInquiries = () => setOpenWindow((w) => (w?.kind === 'inquiries' ? null : w))
   const closeWarnings = () => setOpenWindow((w) => (w?.kind === 'warnings' ? null : w))
+  const closeMyInfo = () => setOpenWindow((w) => (w?.kind === 'my-info' ? null : w))
   const closeShop = () => setOpenWindow((w) => (w?.kind === 'shop' ? null : w))
   // 섬 회의: 참석 알림, 대기 화면, 회의 구도 (specs/world.md "회의 알림과 참석", "회의 구도").
   const meeting = useMeetingSession(island.islandId, me?.id ?? null)
@@ -319,34 +324,15 @@ export function WorldPage() {
       changeLocal(await server.changeAndWait(next))
     },
   }
-  const logout = async () => {
-    if (leaving) return
-    setLeaving(true)
-    setLogoutError(null)
-    try {
-      // 끝나면 로그인 상태가 풀려 RequireAuth가 /login으로 보낸다.
-      await signOutNow()
-    } catch {
-      // 서버가 쿠키를 지우지 못했을 수 있어 로그인 상태를 그대로 둔다 (signOutNow). 다시 누르게 한다.
-      setLeaving(false)
-      setLogoutError('로그아웃하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.')
-    }
-  }
   // 서버와 끊겨 받지 못한 것은 연결 안내(RealtimeNotice) 하나로 알리고, 다시 붙으면 저절로 다시 받는다 (useRefetchFailed).
   const loadError = reconnecting && server.unreachable ? null : server.loadError
   const islandError =
     island.failed && !(reconnecting && island.unreachable)
       ? '섬 정보를 불러오지 못해 캘린더, 섬 관리, AI 섬지기를 열 수 없어요.'
       : null
-  const error = logoutError ?? loadError ?? server.saveError ?? islandError
+  const error = loadError ?? server.saveError ?? islandError
   // 보이는 오류와 같은 것을 다시 받는다. 둘 다 실패했으면 내 정보를 받은 뒤 섬 목록의 오류와 버튼이 이어서 보인다.
-  const retry = logoutError
-    ? null
-    : loadError
-      ? server.retry
-      : server.saveError
-        ? null
-        : island.retry
+  const retry = loadError ? server.retry : server.saveError ? null : island.retry
 
   return (
     <main className={styles.page} data-chat-open={chatOpen && island.islandId !== null}>
@@ -400,13 +386,7 @@ export function WorldPage() {
           />
           <IslandMenuItem label="내 문의" icon={<InquiryIcon />} onClick={openInquiries} />
           <IslandMenuItem label="받은 경고" icon={<WarningIcon />} onClick={openWarnings} />
-          <IslandMenuItem
-            label="로그아웃"
-            icon={<LogoutIcon />}
-            danger
-            onClick={() => void logout()}
-            aria-disabled={leaving || undefined}
-          />
+          <IslandMenuItem label="내 정보" icon={<MyInfoIcon />} onClick={openMyInfo} />
           {me?.role === 'ADMIN' && (
             <Link to="/admin" className={styles.menuItem}>
               <IslandMenuItemFace label="관리자 메뉴" icon={<AdminIcon />} />
@@ -466,11 +446,6 @@ export function WorldPage() {
         {island.other && island.current && (
           <p className={styles.islandName} aria-live="polite">
             {island.current.name}에 있어요
-          </p>
-        )}
-        {leaving && (
-          <p className={styles.islandName} role="status">
-            로그아웃하는 중…
           </p>
         )}
         {/*
@@ -608,6 +583,9 @@ export function WorldPage() {
         onClose={closeInquiries}
       />
       <MyWarningsDialog open={openWindow?.kind === 'warnings'} onClose={closeWarnings} />
+      {openWindow?.kind === 'my-info' && (
+        <MyInfoDialog faceUrl={characterFaceUrl(look.character)} onClose={closeMyInfo} />
+      )}
       {openWindow?.kind === 'shop' && me && (
         <ShopDialog onClose={closeShop}>
           <MemberShop

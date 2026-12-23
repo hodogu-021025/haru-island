@@ -6,6 +6,7 @@
  */
 export { DevPage } from './DevPage'
 export { LoginPage } from './LoginPage'
+export { MyInfoDialog } from './MyInfoDialog'
 export { OAuthCallbackPage } from './OAuthCallbackPage'
 export { OAuthNicknamePage } from './OAuthNicknamePage'
 export { RequireAuth } from './RequireAuth'
@@ -18,4 +19,4 @@ export {
   useRealtimeConnection,
   watchRealtimeSession,
 } from './realtime'
-export { signOutNow, startAuth, useSession } from './session'
+export { startAuth, useSession } from './session'
