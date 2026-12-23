@@ -74,7 +74,8 @@ export function CalendarEmbed(props: CalendarEmbedProps) {
 }
 
 type Editor =
-  | { mode: 'create'; form: ScheduleForm }
+  /** unsaved: 미리 채운 제목이 다른 곳에 남아 있지 않다 (AI 섬지기에게 말한 글자). 손대지 않아도 쓰던 내용으로 본다 */
+  | { mode: 'create'; form: ScheduleForm; unsaved?: boolean }
   | { mode: 'view'; scheduleId: number }
   | { mode: 'edit'; schedule: Schedule }
   /** 오늘·지난 날짜를 눌렀을 때: 그 날의 하루 기록과 [이 날 일정 추가] */
@@ -178,10 +179,16 @@ function CalendarPanel({
   const [editorState, setEditorState] = useState<Editor | null>(() => {
     if (newScheduleTitle === undefined) return null
     const today = toDateString(new Date())
-    return { mode: 'create', form: newScheduleForm(today, addDays(today, 1), newScheduleTitle) }
+    return {
+      mode: 'create',
+      form: newScheduleForm(today, addDays(today, 1), newScheduleTitle),
+      unsaved: newScheduleTitle.trim() !== '',
+    }
   })
-  // 입력 화면에 쓰던 내용이 있으면 닫거나 다른 화면으로 바꾸기 전에 한 번 묻는다.
-  const [dirty, setDirty] = useState(false)
+  // 화면을 연 횟수. 같은 날짜의 새 일정을 다시 열어도 입력값을 새로 시작하는 데 쓴다.
+  const [openCount, setOpenCount] = useState(0)
+  // 입력 화면에서 처음 값과 다르게 고친 것이 있는지.
+  const [edited, setEdited] = useState(false)
   const [showRecords, setShowRecords] = useState(loadShowRecords)
   const [tab, setTab] = useState<'calendar' | 'trip'>('calendar')
   const [tripView, setTripViewState] = useState<TripView>({ mode: 'list' })
@@ -218,15 +225,18 @@ function CalendarPanel({
   // 다가오는 일정에서 연 일정은 보고 있는 달 밖에 있을 수 있어 그 목록에서도 찾는다.
   const editor = editorState?.mode === 'view' && !viewing ? null : editorState
   const openedKey = editorKey(editor)
+  // 쓰던 내용이 있으면 닫거나 다른 화면으로 바꾸기 전에 한 번 묻는다.
+  const dirty = edited || (editor?.mode === 'create' && editor.unsaved === true)
 
   const setEditor = (next: Editor | null) => {
     setEditorState(next)
-    setDirty(false)
+    setOpenCount((count) => count + 1)
+    setEdited(false)
   }
 
   const setTripView = (next: TripView) => {
     setTripViewState(next)
-    setDirty(false)
+    setEdited(false)
   }
 
   // 끼워 넣은 바깥 창에 쓰던 내용이 있는지 알린다. 캘린더가 사라질 때는 없는 것으로 돌려놓는다.
@@ -257,10 +267,10 @@ function CalendarPanel({
       if (!canDiscard()) return
       if (tab === 'trip' && tripView.mode !== 'list') {
         setTripViewState({ mode: 'list' })
-        setDirty(false)
+        setEdited(false)
       } else if (tab === 'calendar' && editor) {
         setEditorState(null)
-        setDirty(false)
+        setEdited(false)
       } else {
         onClose()
       }
@@ -276,7 +286,7 @@ function CalendarPanel({
       setTripViewState({ mode: 'list' })
     }
     if (tab === 'calendar' && editor && editor.mode !== 'view') setEditorState(null)
-    setDirty(false)
+    setEdited(false)
     setTab(next)
   }
 
@@ -474,7 +484,7 @@ function CalendarPanel({
               view={tripView}
               onViewChange={setTripView}
               canDiscard={canDiscard}
-              onDirtyChange={setDirty}
+              onDirtyChange={setEdited}
               onMakeSchedule={(title, date) => {
                 // 메모를 쓰던 중이면 묻는다. 여행 탭을 떠나면 그 화면이 닫히기 때문이다.
                 if (!canDiscard()) return
@@ -551,7 +561,7 @@ function CalendarPanel({
                     // 달을 넘긴 직후에는 이전 달 기록을 임시로 들고 있다. 이때 쓰기 화면을 열면 있던 기록을 모르고 덮어쓴다.
                     loading={records.isPending || records.isPlaceholderData}
                     loadFailed={records.isError}
-                    onDirtyChange={setDirty}
+                    onDirtyChange={setEdited}
                   />
                   <div className={styles.actions}>
                     <button
@@ -581,13 +591,13 @@ function CalendarPanel({
               )}
               {editor.mode === 'create' && (
                 <ScheduleFormPanel
-                  // 다른 날짜를 누르면 입력값을 새로 시작한다.
-                  key={openedKey}
+                  // 새 일정을 다시 열면 입력값을 새로 시작한다.
+                  key={`${openedKey}-${openCount}`}
                   islandId={islandId}
                   initialForm={editor.form}
                   onSaved={() => setEditor(null)}
                   onCancel={() => setEditor(null)}
-                  onDirtyChange={setDirty}
+                  onDirtyChange={setEdited}
                 />
               )}
               {editor.mode === 'edit' && (
@@ -598,7 +608,7 @@ function CalendarPanel({
                   scheduleId={editor.schedule.id}
                   onSaved={(saved) => setEditor({ mode: 'view', scheduleId: saved.id })}
                   onCancel={() => setEditor({ mode: 'view', scheduleId: editor.schedule.id })}
-                  onDirtyChange={setDirty}
+                  onDirtyChange={setEdited}
                 />
               )}
               {viewing && (
