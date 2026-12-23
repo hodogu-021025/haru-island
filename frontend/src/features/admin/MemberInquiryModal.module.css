@@ -1,19 +1,4 @@
-.dialog {
-  width: min(840px, calc(100% - 24px));
-  max-height: calc(100dvh - 24px);
-  box-sizing: border-box;
-  padding: 0;
-  border: 1px solid #d9e2ec;
-  border-radius: 16px;
-  color: #243b53;
-  background: #fff;
-}
-
-.dialog::backdrop {
-  background: rgb(15 23 42 / 55%);
-}
-
-.header,
+/* 공지사항·내 문의 창의 안쪽. 틀과 머리는 @/shared/ui의 windowStyles·WindowHeader가 그린다. */
 .actions,
 .confirm {
   display: flex;
@@ -23,16 +8,9 @@
   gap: 8px;
 }
 
-.header {
-  padding: 14px 18px;
-  border-bottom: 1px solid #e4e7eb;
-}
 .dialog :is(h2, h3, h4, p) {
   margin: 0;
   overflow-wrap: anywhere;
-}
-.dialog h2 {
-  font-size: 1.2rem;
 }
 .dialog h3 {
   font-size: 1rem;
@@ -41,8 +19,8 @@
 .dialog input,
 .dialog select,
 .dialog textarea {
-  border: 1px solid #cbd2d9;
-  border-radius: 8px;
+  border: 1px solid var(--isle-line-strong);
+  border-radius: var(--isle-radius-small);
   padding: 8px 12px;
   color: inherit;
   background: #fff;
@@ -51,6 +29,18 @@
 .dialog button {
   cursor: pointer;
 }
+.dialog button:hover:not(:disabled, .primary) {
+  background: var(--isle-surface-2);
+}
+.dialog .primary {
+  border-color: var(--isle-accent);
+  background: var(--isle-accent);
+  color: #fff;
+  font-weight: 600;
+}
+.dialog .primary:hover:not(:disabled) {
+  background: var(--isle-accent-hover);
+}
 .dialog button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
@@ -58,15 +48,6 @@
 .dialog button[aria-busy='true'] {
   opacity: 1;
   cursor: progress;
-}
-.dialog :focus-visible {
-  outline: 2px solid #2f5d9e;
-  outline-offset: 2px;
-}
-.dialog .primary {
-  background: #2f5d9e;
-  color: #fff;
-  border-color: #2f5d9e;
 }
 .layout {
   display: grid;
@@ -78,11 +59,11 @@
   display: grid;
   align-content: start;
   gap: 12px;
-  padding: 16px 18px;
+  padding: 8px var(--window-pad) 24px;
   min-width: 0;
 }
 .detail {
-  border-left: 1px solid #e4e7eb;
+  border-left: 1px solid var(--isle-line);
 }
 .detail > button,
 .form > button {
@@ -94,7 +75,7 @@
   padding: 0;
 }
 .list li + li {
-  border-top: 1px solid #eef0f2;
+  border-top: 1px solid var(--isle-line-soft);
 }
 .list li button {
   display: grid;
@@ -102,21 +83,23 @@
   gap: 4px;
   text-align: left;
   border: 0;
+  background: none;
   overflow-wrap: anywhere;
 }
-.list li button[aria-pressed='true'] {
-  background: #eef3fa;
-  box-shadow: inset 3px 0 #2f5d9e;
+.list li button[aria-pressed='true'],
+.list li button[aria-pressed='true']:hover {
+  background: var(--isle-accent-soft);
+  box-shadow: inset 3px 0 var(--isle-accent);
 }
 .list span {
-  color: #52606d;
+  color: var(--isle-ink-2);
   font-size: 0.85rem;
 }
 .text {
   white-space: pre-wrap;
   padding: 12px;
   border-radius: 8px;
-  background: #f5f7fa;
+  background: var(--isle-surface-2);
 }
 .form fieldset {
   display: grid;
@@ -135,8 +118,7 @@
   width: 100%;
   max-width: 15rem;
   min-height: 38px;
-  border-color: #d9e2ec;
-  background: #f8fafc;
+  background: #fff;
 }
 
 @supports (appearance: base-select) {
@@ -148,10 +130,10 @@
   .categorySelect::picker(select) {
     margin-block-start: 4px;
     padding: 4px;
-    border: 1px solid #d9e2ec;
+    border: 1px solid var(--isle-line);
     border-radius: 10px;
     background: #fff;
-    color: #243b53;
+    color: var(--isle-ink);
     box-shadow: 0 4px 12px rgb(15 23 42 / 12%);
   }
 
@@ -162,12 +144,12 @@
   }
 
   .categorySelect option:is(:hover, :focus, :checked) {
-    background: #edf3fb;
-    color: #243b53;
+    background: var(--isle-accent-soft);
+    color: var(--isle-ink);
   }
 
   .categorySelect::picker-icon {
-    color: #52606d;
+    color: var(--isle-ink-2);
   }
 }
 
@@ -175,14 +157,19 @@
   resize: vertical;
 }
 .confirm {
-  margin: 12px 18px 0;
+  /* 위 4px은 초점 테두리가 머리에 가리지 않을 자리 */
+  margin: 4px var(--window-pad) 12px;
   padding: 10px;
-  background: #f5f7fa;
-  border: 1px solid #e4e7eb;
+  background: var(--isle-surface-2);
+  border: 1px solid var(--isle-line);
   border-radius: 8px;
 }
+/* 항목을 고르면 초점이 상세 칸으로 옮겨 간다. 칸 전체라 테두리는 그리지 않는다. */
+.detail.detail:focus {
+  outline: none;
+}
 .error {
-  color: #b42318;
+  color: var(--isle-danger);
 }
 
 @media (max-width: 640px) {

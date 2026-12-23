@@ -17,7 +17,7 @@ export const LOST_CONNECTION_LEAVE_MS = 15_000
  * 섬 연결이 멈추면(stopped) 바로, 다시 연결 중(reconnecting)인 채로 LOST_CONNECTION_LEAVE_MS가 지나면 방에서 나온다.
  * 연결이 돌아와도 자동으로 다시 들어가지 않고, 사용자가 [다시 연결]을 누른다 (specs/media.md "끊겼을 때").
  *
- * 예: useIslandMedia(enteredIslandId)
+ * 예: useIslandMedia(voiceIslandId)
  */
 export function useIslandMedia(islandId: number | null): void {
   useEffect(() => {

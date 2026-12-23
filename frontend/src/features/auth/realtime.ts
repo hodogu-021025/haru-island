@@ -8,7 +8,7 @@ import { refresh, signOutByOtherDevice, stompAuth, useSession } from './session'
  *
  * - 섬 화면에 들어올 때 시작한다 (useRealtimeConnection). 사용자당 연결이 하나라서, 관리자 화면만 연 탭이 연결하면 섬을 연 다른 탭이
  *   "다른 탭에서 접속 중"으로 밀려나기 때문이다. 섬 화면을 떠나도 끊지 않는다. 끊는 곳은 로그아웃(session.ts signOut) 한 곳이다.
- * - 스스로 멈춘 연결(다른 탭, 관리자 강제 종료 등)은 섬 화면에 다시 들어와도 저절로 잇지 않는다. 사용자가 [이 탭에서 계속하기]·[다시 연결]을
+ * - 스스로 멈춘 연결(다른 탭, 관리자 강제 종료 등)은 섬 화면에 다시 들어와도 저절로 잇지 않는다. 사용자가 [여기로 할게요]·[다시 연결]을
  *   눌러야 잇는다 (reconnectRealtime).
  * - 로그인이 끝나서 끊기면(4002·4005, 정지 4007) 재발급을 한 번 불러 서버의 이유대로 로그아웃시킨다. 끊김 신호에는 정지 기한이 없지만
  *   재발급의 403은 기한이 든 문구를 준다. 다른 기기 로그인(4004)은 재발급에 맡기면 "로그인이 끝났어요"로만 나와 따로 안내한다.
@@ -43,7 +43,7 @@ export function useRealtimeConnection(): void {
   }, [signedIn])
 }
 
-/** 멈춘 연결을 사용자가 다시 잇는다 ([이 탭에서 계속하기], [다시 연결]). 다른 탭이 쓰던 연결은 그 탭 쪽이 밀려난다. */
+/** 멈춘 연결을 사용자가 다시 잇는다 ([여기로 할게요], [다시 연결]). 다른 탭이 쓰던 연결은 그 탭 쪽이 밀려난다. */
 export function reconnectRealtime(): void {
   if (useSession.getState().status !== 'authenticated') return
   if (useStompStatus.getState().status !== 'stopped') return

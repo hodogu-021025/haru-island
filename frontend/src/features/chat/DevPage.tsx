@@ -43,7 +43,7 @@ export function DevPage() {
   const signedIn = useSession((state) => state.status === 'authenticated')
   return (
     <main style={{ padding: 24 }}>
-      <h1>채팅 개발 화면 (전체 채팅·근접 말풍선·신고·경고)</h1>
+      <h1>채팅 개발 화면 (전체 채팅·근접 말풍선·귓속말·신고·경고)</h1>
       {signedIn ? (
         <SignedInChat />
       ) : (
@@ -58,7 +58,7 @@ export function DevPage() {
  * 여기서 대신 보낸다. 다시 연결되면 서버가 입장을 잊으므로 connectionId가 바뀔 때마다 다시 보낸다.
  * 입장 뒤에는 자리도 한 번 보낸다 (standAtCenter).
  *
- * 메시지 신고는 채팅창 안에 있다. 사용자 신고는 3D에 붙일 곳이 정해지기 전이라 섬 멤버 줄의 버튼으로 열어 본다.
+ * 메시지 신고는 채팅창 안에 있다. 사용자 신고(섬 화면에서는 섬 관리 창에 있다)는 섬 멤버 줄의 버튼으로 열어 본다.
  *
  * 채팅창을 Enter로 여닫는 것도 섬 화면 대신 여기서 해 본다 (ChatPanel의 focusRequest · onClose).
  */
@@ -105,12 +105,12 @@ function SignedInChat() {
 
   return (
     <>
-      <WarningBanner />
+      <WarningBanner onOpen={() => setWarningsOpen(true)} />
       <p>
         <button type="button" onClick={() => setWarningsOpen(true)}>
           받은 경고 보기
         </button>{' '}
-        배너에서 [확인]을 누른 경고도 여기서 다시 볼 수 있다 (섬 화면에서는 [메뉴]의 [받은 경고]).
+        확인한 경고도 여기서 다시 볼 수 있다 (섬 화면에서는 [메뉴]의 [받은 경고]).
       </p>
       <p>
         섬 번호: {islandId ?? '받는 중'} · 연결: {status}
@@ -135,7 +135,9 @@ function SignedInChat() {
           자리 다시 보내기 (0, 0)
         </button>{' '}
         채팅창에서 [전체]를 눌러 [근처]로 바꾸고 보내면 위에 4초 동안 뜬다. 입력칸에 글을 쓰는
-        동안에는 "• • •"가 뜬다 (나와, 같은 화면을 연 가까운 사람에게).
+        동안에는 "• • •"가 뜬다 (나와, 같은 화면을 연 가까운 사람에게). 한 번 더 눌러 [귓속말]로
+        바꾸면 섬 멤버 한 명에게만 보낸다. 접속하지 않은 멤버에게 보내면 "전달되지 않았어요"가
+        붙는다.
       </p>
       <p>
         <button
@@ -153,6 +155,8 @@ function SignedInChat() {
       <div id="dev-chat" hidden={!chatOpen}>
         <ChatPanel
           islandId={islandId}
+          // 개발 화면은 누가 접속했는지 모르므로 섬 멤버 모두를 넘긴다. 없는 사람에게 보내면 서버가 거부하는 것도 볼 수 있다.
+          people={members.filter((member) => member.userId !== myUserId)}
           visible={chatOpen}
           focusRequest={focusRequest}
           onClose={() => setChatOpen(false)}

@@ -39,6 +39,11 @@ type RemoteState = {
    */
   enteredIslandId: number | null
   /**
+   * 음성·화상 방에 들어가 있을 섬. enteredIslandId와 같지만, 다른 탭에 밀려나면(releaseVoice) 새 스냅샷을 받을 때까지 null이다:
+   * 사용자가 [여기로 할게요]로 이 탭을 고르면 음성·화상에도 다시 들어간다.
+   */
+  voiceIslandId: number | null
+  /**
    * 그 섬에 열려 있는 회의 (specs/world.md "회의 알림과 참석"). 없으면 null. 스냅샷과 회의 알림 때 바뀐다.
    * 다시 연결하는 동안에는 새 스냅샷이 올 때까지 그대로 둔다 (화면의 사람들과 같음).
    */
@@ -51,6 +56,7 @@ const EMPTY: RemoteState = {
   looks: {},
   theme: null,
   enteredIslandId: null,
+  voiceIslandId: null,
   meeting: null,
 }
 
@@ -113,6 +119,11 @@ export function awaitSnapshot(): void {
   meetingSeq = -1
 }
 
+/** 다른 탭에 밀려났다. 음성·화상 방에서 나오고, 새 스냅샷을 받으면 다시 들어간다. 화면의 사람들과 회의는 그대로 둔다. */
+export function releaseVoice(): void {
+  useRemoteStore.setState({ voiceIslandId: null })
+}
+
 /** 이번 입장의 스냅샷을 받았는지. 받지 못했으면 입장을 한 번 더 보낸다. */
 export function hasSnapshot(): boolean {
   return ready
@@ -131,6 +142,7 @@ export function applySnapshot(snapshot: SnapshotMessage): void {
     looks: {},
     theme: { islandId: current.islandId, name: snapshot.theme },
     enteredIslandId: current.islandId,
+    voiceIslandId: current.islandId,
     // 회의는 번호로 거르므로 여기서 덮지 않고 아래에서 적용한다 (스냅샷보다 먼저 온 새 알림을 옛 스냅샷이 되돌리지 않게).
     meeting: useRemoteStore.getState().meeting,
   }

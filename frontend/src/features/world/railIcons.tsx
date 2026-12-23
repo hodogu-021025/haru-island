@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 /**
- * 섬 화면 오른쪽 세로 줄(RailItem)과 [메뉴](IslandMenu)의 동그라미 버튼 안 아이콘. 아이콘 라이브러리가 없어 선 아이콘을 직접 그린다 (auth/icons.tsx와 같은 방식).
+ * 섬 화면 오른쪽 위 버튼 줄(RailItem)과 [메뉴](IslandMenu)의 동그라미 버튼 안 아이콘. 아이콘 라이브러리가 없어 선 아이콘을 직접 그린다 (auth/icons.tsx와 같은 방식).
  * 모두 꾸밈용이라 화면 낭독기는 읽지 않는다. 이름은 버튼의 aria-label이 알린다.
  */
 
@@ -128,12 +128,13 @@ export function AdminIcon() {
   )
 }
 
-/** 로그아웃: 문에서 나가는 화살표 */
-export function LogoutIcon() {
+/** 내 정보: 사진이 붙은 이름표 */
+export function MyInfoIcon() {
   return (
     <Icon>
-      <path d="M10 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20H10" {...stroke} />
-      <path d="M11 12h9m-3.5-3.5L20 12l-3.5 3.5" {...stroke} />
+      <rect x="3.5" y="5.5" width="17" height="13" rx="2.5" {...stroke} />
+      <circle cx="8.8" cy="10.6" r="1.9" {...stroke} />
+      <path d="M5.9 15.6c.4-1.5 1.5-2.2 2.9-2.2s2.5.7 2.9 2.2M14.5 10h3M14.5 13.5h3" {...stroke} />
     </Icon>
   )
 }

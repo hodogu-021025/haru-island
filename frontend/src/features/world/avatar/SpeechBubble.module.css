@@ -1,6 +1,6 @@
 /*
  * 근접 말풍선. drei Html은 이 요소의 왼쪽 위를 머리 위 점에 둔다. 가운데 아래 꼭지가 그 점에 오도록 왼쪽으로 반, 위로 전부 옮긴다.
- * 이름표(흰색 92% 알약, 진한 글자)와 같은 색으로 맞춘다.
+ * 이름표(흰색 70% 알약, 진한 글자)와 같은 색으로 맞춘다.
  */
 .bubble {
   position: relative;
@@ -9,7 +9,7 @@
   margin: 0;
   padding: 8px 12px;
   border-radius: 14px;
-  background: rgb(255 255 255 / 96%);
+  background: rgb(255 255 255 / 70%);
   box-shadow: 0 2px 8px rgb(15 23 42 / 18%);
   color: #1f2933;
   font-size: 14px;
@@ -23,7 +23,7 @@
   user-select: none;
 }
 
-/* 아래 꼭지 */
+/* 아래 꼭지. 배경이 비쳐서 말풍선과 겹친 위쪽 반은 더 하얗게 보이므로 아래쪽 반만 그린다. */
 .bubble::after {
   position: absolute;
   bottom: -6px;
@@ -31,6 +31,7 @@
   width: 12px;
   height: 12px;
   background: inherit;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
   content: '';
   transform: translateX(-50%) rotate(45deg);
 }

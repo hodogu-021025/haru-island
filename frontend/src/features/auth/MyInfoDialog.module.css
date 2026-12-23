@@ -1,0 +1,154 @@
+/* 내 정보 창의 안쪽. 틀과 머리는 @/shared/ui의 windowStyles·WindowHeader가 그린다. */
+.dialog {
+  --window-width: 480px;
+}
+
+.dialog :is(p, ul, dl, dd) {
+  margin: 0;
+}
+
+.body {
+  display: grid;
+  gap: 16px;
+  padding: 8px var(--window-pad) 24px;
+}
+
+.profile {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.face {
+  flex: none;
+  box-sizing: border-box;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  border: 3px solid var(--isle-accent);
+  border-radius: 14px;
+  background: var(--isle-accent-soft);
+}
+
+.face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.nickname {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--isle-line);
+  border-radius: var(--isle-radius-small);
+  background: #fff;
+  font-size: 0.9375rem;
+}
+
+.details dt {
+  color: var(--isle-ink-2);
+}
+
+.button {
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid var(--isle-line-strong);
+  border-radius: var(--isle-radius-small);
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled, [aria-disabled='true']) {
+  background: var(--isle-surface-2);
+}
+
+.danger {
+  border-color: var(--isle-danger);
+  background: var(--isle-danger);
+  color: #fff;
+}
+
+.danger:hover:not(:disabled, [aria-disabled='true']) {
+  background: var(--isle-danger-hover);
+}
+
+.button:disabled,
+.button[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* 글자 버튼 (다시 시도, 회원 탈퇴). */
+.textButton {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  color: var(--isle-ink-2);
+  font: inherit;
+  font-size: 0.875rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.textButton:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* 회원 탈퇴: 잘못 누르지 않게 로그아웃보다 눈에 덜 띄는 글자 버튼으로 가운데에 둔다. */
+.withdrawLink {
+  justify-self: center;
+}
+
+.muted {
+  color: var(--isle-ink-2);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.losses {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px 12px 32px;
+  border: 1px solid var(--isle-line);
+  border-radius: var(--isle-radius-small);
+  background: #fff;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.form {
+  display: grid;
+  gap: 12px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  font-size: 0.9375rem;
+}
+
+.error {
+  padding: 10px 12px;
+  border-radius: var(--isle-radius-small);
+  background: var(--isle-danger-soft);
+  color: var(--isle-danger);
+  font-size: 0.875rem;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}

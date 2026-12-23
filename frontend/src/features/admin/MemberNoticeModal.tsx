@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { skipToken, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getHttpStatus } from '@/shared/api'
-import { HaruLoader } from '@/shared/ui'
+import { HaruLoader, WindowHeader, windowStyles } from '@/shared/ui'
 import { fetchNotice, fetchNotices, type NoticeSummary } from './noticeApi'
 import styles from './MemberInquiryModal.module.css'
 
@@ -126,17 +126,12 @@ export function MemberNoticePanel({
       ref={dialog}
       aria-labelledby={headingId}
       aria-modal="true"
-      className={styles.dialog}
+      className={`${windowStyles.window} ${styles.dialog}`}
       onClose={(event) => {
         if (!event.currentTarget.open) onClose()
       }}
     >
-      <header className={styles.header}>
-        <h2 id={headingId}>공지사항</h2>
-        <button type="button" onClick={onClose}>
-          닫기
-        </button>
-      </header>
+      <WindowHeader title="공지사항" titleId={headingId} onClose={onClose} />
       <div className={styles.layout} data-selected={selected !== undefined}>
         <section className={styles.list} aria-label="공지 목록">
           <h3 ref={listHeading} tabIndex={-1}>

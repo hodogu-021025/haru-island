@@ -2,48 +2,18 @@ import { useEffect } from 'react'
 import { publish, subscribe, useStompStatus } from '@/shared/ws'
 import { clearBubbles, showBubble } from './bubbleStore'
 import { clearTyping, hideTyping, showTyping } from './typingStore'
+import { parseUnsavedChat } from './unsavedChat'
 
 /** 가까이 있는 사람이 보낸 근접 말풍선이 오는 내 개인 큐 (specs/chat.md). */
 const LOCAL_CHAT_QUEUE = '/user/queue/chat/local'
 /** 가까이 있는 사람이 채팅을 쓰는 중인지 알리는 내 개인 큐 (specs/chat.md "쓰는 중 표시"). */
 const TYPING_QUEUE = '/user/queue/chat/typing'
 
-/** 받은 근접 말풍선 (서버의 LocalChatEvent). 이 주소로는 근접 말풍선만 와서 type이 없고, 저장하지 않아 id도 없다. */
-type LocalChat = {
-  fromUserId: number
-  /** 탈퇴했으면 "탈퇴한 사용자" */
-  fromNickname: string
-  /** 금칙어만 ***로 바꾼 내용 */
-  content: string
-  /** ISO 시각 */
-  sentAt: string
-}
-
 /** 받은 쓰는 중 알림 (서버의 TypingEvent). 무엇을 쓰는지는 오지 않는다. */
 type Typing = {
   userId: number
   /** 쓰고 있으면 true, 그만 썼으면 false */
   typing: boolean
-}
-
-/** 서버가 보낸 JSON에서 근접 말풍선을 꺼낸다. 모양이 틀리면 null (버린다). */
-function parseLocalChat(body: unknown): LocalChat | null {
-  if (typeof body !== 'object' || body === null) return null
-  const fields = body as Record<string, unknown>
-  if (
-    typeof fields.fromUserId !== 'number' ||
-    typeof fields.fromNickname !== 'string' ||
-    typeof fields.content !== 'string' ||
-    typeof fields.sentAt !== 'string'
-  ) {
-    return null
-  }
-  return {
-    fromUserId: fields.fromUserId,
-    fromNickname: fields.fromNickname,
-    content: fields.content,
-    sentAt: fields.sentAt,
-  }
 }
 
 /** 서버가 보낸 JSON에서 쓰는 중 알림을 꺼낸다. 모양이 틀리면 null (버린다). */
@@ -72,7 +42,7 @@ export function useLocalChat(islandId: number | null): void {
   useEffect(() => {
     if (!started) return
     return subscribe(LOCAL_CHAT_QUEUE, (body) => {
-      const message = parseLocalChat(body)
+      const message = parseUnsavedChat(body)
       if (message !== null) showBubble(message.fromUserId, message.content)
     })
   }, [started])

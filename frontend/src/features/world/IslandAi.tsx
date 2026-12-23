@@ -8,7 +8,7 @@ import styles from './WorldPage.module.css'
 /*
  * 3D 화면의 AI 섬지기 입구 (specs/ai.md, CONVENTIONS "3D 연동 지점").
  *
- * - 세로 줄 맨 아래의 [AI 섬지기] 버튼(섬지기의 토끼 얼굴, IslandAiButton)으로 AI 창(IslandAi)을 연다. 섬지기 NPC에게 [F]로 말을 걸어도(keeper/IslandKeeper) 같은 창이 열린다.
+ * - 오른쪽 아래의 [AI 섬지기] 버튼(섬지기의 토끼 얼굴, IslandAiButton)으로 AI 창(IslandAi)을 연다. 섬지기 NPC에게 [F]로 말을 걸어도(keeper/IslandKeeper) 같은 창이 열린다.
  * - AI 창은 캘린더로 넘길 때 스스로 닫히므로, 여기서는 캘린더를 열라고 알리기만 한다:
  *   [일정 만들기]가 422·429·503으로 실패하면 인식한 글자를 제목으로 새 일정 입력 화면을, 조회 답의 [캘린더에서 보기]는 조회한
  *   기간이 든 달을, 조회 실패는 캘린더 처음 화면을 연다.
@@ -19,7 +19,7 @@ const AiWindow = lazyWindow(
   'AI 섬지기를 열지 못했어요. 새로고침한 뒤 다시 열어 주세요.',
 )
 
-/** 세로 줄의 [AI 섬지기] 버튼. 창은 줄 밖(IslandAi)에 둔다: 창이 떠 있는 동안 줄이 inert라서 안에 두면 창도 막힌다. */
+/** 오른쪽 아래의 [AI 섬지기] 버튼. 창은 이 칸 밖(IslandAi)에 둔다: 창이 떠 있는 동안 칸이 inert라서 안에 두면 창도 막힌다. */
 export function IslandAiButton({ disabled, onOpen }: { disabled: boolean; onOpen: () => void }) {
   return (
     <RailItem label="AI 섬지기" className={styles.aiItem}>

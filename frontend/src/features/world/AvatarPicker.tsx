@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { HaruLoader } from '@/shared/ui'
+import { HaruLoader, windowStyles } from '@/shared/ui'
 import { characterFaceUrl, CHARACTERS, FREE_CHARACTERS, PETS, petPreviewUrl } from './assets'
 import { CHARACTER_LABELS, PET_LABELS } from './avatar/lookLabels'
 import type { AvatarLook, LookChange } from './avatar/lookStore'
@@ -85,13 +85,13 @@ export function AvatarPicker({
   return (
     <div
       ref={panelRef}
-      className={styles.panel}
+      className={`${windowStyles.window} ${styles.panel}`}
       role="dialog"
       aria-label="캐릭터와 펫 고르기"
       onKeyDown={keepArrowKeys}
     >
       <div className={styles.header}>
-        <div className={styles.tabs} role="group" aria-label="고를 것">
+        <div className={windowStyles.tabs} role="group" aria-label="고를 것">
           <button
             type="button"
             aria-pressed={tab === 'character'}
@@ -103,8 +103,8 @@ export function AvatarPicker({
             펫
           </button>
         </div>
-        <button type="button" className={styles.close} aria-label="닫기" onClick={onClose}>
-          ✕
+        <button type="button" className={windowStyles.close} onClick={onClose}>
+          닫기
         </button>
       </div>
 

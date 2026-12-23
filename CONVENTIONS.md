@@ -809,6 +809,7 @@ export function MemoList({ islandId }: { islandId: number }) {
 - **3D 화면에서 매 프레임 바뀌는 값은 React 상태로 다루지 않습니다.** `useFrame` 안에서 `setState`나 Zustand `set`을 부르면 초당 60번 다시 그립니다. 좌표는 ref에 두고, 스토어 값은 구독하지 않고 `useStore.getState()`로 읽습니다.
 - 컴포넌트 파일은 PascalCase(`CalendarModal.tsx`), 훅은 `use`로 시작합니다.
 - 받는 중·처리 중 표시는 `@/shared/ui`의 `HaruLoader` 하나로 합니다 ("불러오는 중…"·"저장하는 중…" 같은 문구를 따로 쓰지 않음). 무엇을 기다리는지는 `label`로 화면 낭독기에 알리고, 버튼 안에서는 `size="inline"`, 색이 칠해진 버튼이면 `tone="onColor"`를 씁니다.
+- 섬 위에 뜨는 창은 `@/shared/ui`의 `windowStyles`(틀·탭)와 `WindowHeader`(제목·[닫기])로 만듭니다. 창 안의 색은 `src/index.css`의 `--isle-*`를 쓰고 새 색을 적지 않습니다.
 
 ---
 
