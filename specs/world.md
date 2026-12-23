@@ -376,7 +376,7 @@
 | 4003 | `REPLACED` | 같은 사용자의 새 연결이 들어옴 | 직접 교체 중인 연결이면 무시, 아니면 "다른 탭에서 접속 중입니다" 표시 (재연결 안 함) |
 | 4004 | `OTHER_DEVICE_LOGIN` | 다른 기기에서 로그인함 | "다른 기기에서 로그인되었습니다" + 로그인 화면 |
 | 4005 | `LOGGED_OUT` | 로그아웃, 재사용 감지, 강제 로그아웃(권한 회수·탈퇴) | 로그인 화면 |
-| 4006 | `ISLAND_ACCESS_REVOKED` | 섬에서 나감, 섬장이 내보냄, 또는 섬장 탈퇴로 섬이 지워짐 ([섬과 멤버](island.md#island)). reason은 `ISLAND_ACCESS_REVOKED:{islandId}`로 어느 섬인지 담음 | 다시 연결. 그 섬 채널(`/topic/island/{islandId}/...`) 구독만 다시 걸지 않음 (다시 보내면 `NOT_ISLAND_MEMBER`로 멈춤). 그 섬을 보고 있었으면 내 섬으로 이동하고, 다른 섬을 보고 있었으면(옮기는 중 남은 구독) 그 섬에 그대로 있으면서 내 섬 목록만 다시 받음. reason에 섬 번호가 없으면 섬 채널 구독을 모두 지우고 지금 섬을 잃은 것으로 봄 |
+| 4006 | `ISLAND_ACCESS_REVOKED` | 섬에서 나감, 섬장이 내보냄, 또는 섬장 탈퇴로 섬이 지워짐 ([섬과 멤버](island.md#island)). reason은 `ISLAND_ACCESS_REVOKED:{islandId}`로 어느 섬인지 담음 | 다시 연결. 그 섬 채널(`/topic/island/{islandId}/...`) 구독만 다시 걸지 않음 (다시 보내면 `NOT_ISLAND_MEMBER`로 멈춤). 그 섬을 보고 있었으면 내 섬으로 이동하면서 까닭을 알리고([섬 입장](island.md#island-enter)), 다른 섬을 보고 있었으면(옮기는 중 남은 구독) 그 섬에 그대로 있으면서 내 섬 목록만 다시 받음. reason에 섬 번호가 없으면 섬 채널 구독을 모두 지우고 지금 섬을 잃은 것으로 봄 |
 | 4007 | `ACCOUNT_SUSPENDED` | 관리자가 계정을 정지함 ([관리자](admin.md#admin)) | 정지 안내 + 로그인 화면 (재연결 안 함) |
 | 4008 | `FORCE_DISCONNECTED` | 관리자가 접속을 강제로 종료함 ([강제 접속 종료](admin.md#force-logout)). 로그인은 유지 | "관리자에 의해 접속이 종료되었습니다" 표시 (재연결 안 함, 새로고침하면 다시 접속) |
 
