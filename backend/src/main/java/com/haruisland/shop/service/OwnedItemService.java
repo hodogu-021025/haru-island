@@ -26,7 +26,7 @@ public class OwnedItemService {
     /**
      * 내가 가진 아이템 전부, 최근에 산 것부터. 한 번 산 아이템은 계속 가지므로 판매를 끝낸 아이템도 보여 준다.
      *
-     * <p>단건 아이템이라 판매 아이템 수보다 많아질 수 없어서 쪽을 나누지 않는다. 보유 기록과 아이템을 한 번씩만 읽는다.
+     * <p>단건 아이템이라 전체 아이템 수보다 많아질 수 없어서 쪽을 나누지 않는다. 보유 기록과 아이템을 한 번씩만 읽는다.
      */
     @Transactional(readOnly = true)
     public OwnedItemListResponse listMine(Long userId) {
@@ -54,5 +54,11 @@ public class OwnedItemService {
     @Transactional(readOnly = true)
     public boolean ownsTheme(Long userId, Long themeItemId) {
         return userItemRepository.ownsTheme(userId, themeItemId);
+    }
+
+    /** 그 회원이 그 이름의 캐릭터나 펫을 뽑아 가졌는지. */
+    @Transactional(readOnly = true)
+    public boolean ownsAvatarItem(Long userId, String assetKey) {
+        return userItemRepository.ownsAvatarItem(userId, assetKey);
     }
 }

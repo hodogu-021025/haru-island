@@ -1,9 +1,10 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import {
+  characterFaceUrl,
   CHARACTERS,
   DEFAULT_CHARACTER,
-  DEFAULT_PET,
+  petPreviewUrl,
   PETS,
   type CharacterName,
   type PetName,
@@ -43,6 +44,18 @@ export function toAvatarLook(saved: { character: string; pet: string | null }): 
   }
 }
 
+/** 캐릭터나 펫의 모델 이름으로 그림 주소를 찾는다. 이 화면에 아직 없는 모델이면 null. */
+export function modelImageUrl(modelName: string): string | null {
+  if (isCharacter(modelName)) return characterFaceUrl(modelName)
+  return isPet(modelName) ? petPreviewUrl(modelName) : null
+}
+
+/** 모델 이름 하나를 바꿀 값으로 만든다. 이 화면에 아직 없는 모델이면 null. */
+export function lookChangeFor(modelName: string): LookChange | null {
+  if (isCharacter(modelName)) return { character: modelName }
+  return isPet(modelName) ? { pet: modelName } : null
+}
+
 /**
  * 로그인하지 않았을 때의 캐릭터와 펫. 이 브라우저(localStorage)에 기억해서 새로고침해도 남는다. 저장된 값이 지금 목록에 없으면
  * (모델을 지웠거나 손으로 고친 값) 기본값으로 되돌린다.
@@ -55,7 +68,7 @@ export const useLookStore = /* @__PURE__ */ create<LookState>()(
   persist(
     (set) => ({
       character: DEFAULT_CHARACTER,
-      pet: DEFAULT_PET,
+      pet: null,
       change: (next) => set(next),
     }),
     {

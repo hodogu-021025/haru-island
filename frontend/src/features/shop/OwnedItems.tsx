@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { getApiError } from '@/shared/api'
 import { HaruLoader } from '@/shared/ui'
-import type { OwnedItem } from './shopApi'
+import { isDrawType, type OwnedItem } from './shopApi'
 import { dateFormat, focusOnMount } from './shared'
 import styles from './MemberShop.module.css'
 
@@ -85,7 +85,10 @@ export function OwnedItems({
             <li key={item.itemId}>
               <div>
                 <strong>{item.name}</strong>
-                <span>{dateFormat.format(new Date(item.purchasedAt))} 구매</span>
+                <span>
+                  {dateFormat.format(new Date(item.purchasedAt))}{' '}
+                  {isDrawType(item.type) ? '획득' : '구매'}
+                </span>
               </div>
               {islandTheme && item.type === 'THEME' && (
                 <div className={styles.actions}>

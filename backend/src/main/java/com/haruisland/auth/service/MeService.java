@@ -2,6 +2,7 @@ package com.haruisland.auth.service;
 
 import com.haruisland.auth.AvatarChangedEvent;
 import com.haruisland.auth.AvatarLook;
+import com.haruisland.auth.domain.AuthErrorCode;
 import com.haruisland.auth.domain.AvatarCatalog;
 import com.haruisland.auth.domain.SocialProvider;
 import com.haruisland.auth.domain.User;
@@ -12,6 +13,7 @@ import com.haruisland.auth.repository.SocialAccountRepository;
 import com.haruisland.auth.repository.UserRepository;
 import com.haruisland.common.error.BusinessException;
 import com.haruisland.common.security.SecurityErrorCode;
+import com.haruisland.shop.ShopFacade;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -25,6 +27,7 @@ public class MeService {
     private final UserRepository userRepository;
     private final SocialAccountRepository socialAccountRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final ShopFacade shopFacade;
 
     /**
      * 토큰에는 회원 번호와 권한만 있어서 나머지는 DB에서 읽는다.
@@ -38,7 +41,9 @@ public class MeService {
     }
 
     /**
-     * 아바타 캐릭터와 펫을 바꾼다. 실제로 바뀌었을 때만 {@link AvatarChangedEvent}를 발행한다 (받는 쪽은 커밋 뒤에 처리).
+     * 아바타 캐릭터와 펫을 바꾼다. 기본 캐릭터가 아니면 상점에서 뽑아 가진 것만 쓸 수 있다 ({@code 403 AVATAR_NOT_OWNED}).
+     *
+     * <p>실제로 바뀌었을 때만 {@link AvatarChangedEvent}를 발행한다 (받는 쪽은 커밋 뒤에 처리).
      *
      * <p>정지된 회원은 JWT 필터가 먼저 막는다 ({@code 403 ACCOUNT_SUSPENDED}). 필터의 차단 표시는 Redis에 있어서 Redis 장애 때는 통과할 수
      * 있지만, 바뀌는 것이 아바타뿐이라 여기서 다시 막지 않는다.
@@ -46,6 +51,7 @@ public class MeService {
     @Transactional
     public AvatarResponse changeAvatar(Long userId, AvatarRequest request) {
         User user = activeUser(userId);
+        requireUsable(user, request);
         if (user.changeAvatar(request.character(), request.pet())) {
             eventPublisher.publishEvent(
                     new AvatarChangedEvent(user.getId(), user.getAvatarCharacter(), user.getAvatarPet()));
@@ -60,6 +66,20 @@ public class MeService {
                 .findById(userId)
                 .map(user -> new AvatarLook(user.getAvatarCharacter(), user.getAvatarPet()))
                 .orElseGet(() -> new AvatarLook(AvatarCatalog.DEFAULT_CHARACTER, null));
+    }
+
+    /** 바꾸려는 캐릭터·펫을 쓸 수 있는지. 바꾸지 않는 쪽은 확인하지 않아, 지금 모습 때문에 다른 쪽을 못 바꾸는 일이 없게 한다. */
+    private void requireUsable(User user, AvatarRequest request) {
+        String character = request.character();
+        String pet = request.pet();
+        boolean characterUsable = character.equals(user.getAvatarCharacter())
+                || AvatarCatalog.FREE_CHARACTERS.contains(character)
+                || shopFacade.ownsAvatarItem(user.getId(), character);
+        boolean petUsable =
+                pet == null || pet.equals(user.getAvatarPet()) || shopFacade.ownsAvatarItem(user.getId(), pet);
+        if (!characterUsable || !petUsable) {
+            throw new BusinessException(AuthErrorCode.AVATAR_NOT_OWNED);
+        }
     }
 
     private User activeUser(Long userId) {

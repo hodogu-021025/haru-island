@@ -9,5 +9,10 @@ export { ShopDialog } from './ShopDialog'
 export { MemberShop } from './MemberShop'
 /** 섬 화면이 내 섬 테마 적용을 상점에 넘길 때의 모양. */
 export type { IslandThemeControl } from './OwnedItems'
+/** 섬 화면이 캐릭터·펫 그림과 바꾸기를 상점에 넘길 때의 모양. */
+export type { AvatarControl } from './DrawPanel'
+/** 뽑아 가진 캐릭터·펫의 모델 이름. */
+export { useDrawnModels } from './queries'
+export type { DrawType } from './shopApi'
 export { ChargeWidgetPage } from './ChargeWidgetPage'
 export { ChargeSuccessPage, ChargeFailPage } from './ChargeResultPage'

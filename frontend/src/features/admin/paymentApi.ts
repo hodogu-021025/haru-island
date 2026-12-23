@@ -33,6 +33,7 @@ type PaymentPage = { items: AdminPayment[]; hasMore: boolean }
 export const LEDGER_LABELS = {
   CHARGE: '충전',
   PURCHASE: '구매',
+  DRAW: '캐릭터·펫 뽑기',
   REFUND: '환불 회수',
   REFUND_ROLLBACK: '환불 회수 되돌림',
   ADMIN_GRANT: '관리자 지급',

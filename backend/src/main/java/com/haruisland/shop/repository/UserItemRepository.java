@@ -34,4 +34,10 @@ public interface UserItemRepository extends JpaRepository<UserItem, Long> {
             + " WHERE ui.userId = :userId AND ui.itemId = :itemId"
             + " AND i.type = com.haruisland.shop.domain.ItemType.THEME")
     boolean ownsTheme(@Param("userId") Long userId, @Param("itemId") Long itemId);
+
+    /** 그 회원이 그 이름의 캐릭터나 펫을 가졌는지. 이름은 캐릭터({@code character-})와 펫({@code animal-})끼리 겹치지 않는다. */
+    @Query("SELECT COUNT(ui) > 0 FROM UserItem ui JOIN Item i ON i.id = ui.itemId"
+            + " WHERE ui.userId = :userId AND i.assetKey = :assetKey"
+            + " AND i.type IN (com.haruisland.shop.domain.ItemType.CHARACTER, com.haruisland.shop.domain.ItemType.PET)")
+    boolean ownsAvatarItem(@Param("userId") Long userId, @Param("assetKey") String assetKey);
 }
