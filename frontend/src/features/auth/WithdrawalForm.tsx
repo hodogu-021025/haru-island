@@ -16,12 +16,6 @@ const EMPTY_PASSWORD: Failure = { message: '비밀번호를 입력해 주세요.
 
 /** 탈퇴 실패 안내 (specs/auth.md "에러와 프론트 동작"). */
 function withdrawalFailure(error: unknown): Failure {
-  if (error instanceof AccountChangedError) {
-    return {
-      message: '다른 탭에서 다른 계정으로 로그인했어요. 위의 내용을 다시 확인해 주세요.',
-      invalid: false,
-    }
-  }
   const apiError = getApiError(error)
   switch (apiError?.code) {
     case 'REAUTH_FAILED':
@@ -49,6 +43,7 @@ export function WithdrawalForm({
   busy,
   onBusyChange,
   onCancel,
+  onAccountChanged,
 }: {
   /** 탈퇴할 계정. 다른 탭에서 계정이 바뀌었을 때 엉뚱한 계정을 탈퇴시키지 않게 화면에 적는다 */
   nickname: string
@@ -56,6 +51,8 @@ export function WithdrawalForm({
   busy: boolean
   onBusyChange: (busy: boolean) => void
   onCancel: () => void
+  /** 보내기 직전에 다른 계정으로 바뀐 것을 알아 탈퇴를 보내지 않았다. 내 정보를 새로 받느라 이 화면이 사라지므로 안내는 부르는 쪽이 한다 */
+  onAccountChanged: () => void
 }) {
   const passwordId = useId()
   const errorId = useId()
@@ -75,9 +72,9 @@ export function WithdrawalForm({
     try {
       await withdrawNow(password)
     } catch (e) {
-      setFailure(withdrawalFailure(e))
-      if (e instanceof AccountChangedError) setPassword('')
       onBusyChange(false)
+      if (e instanceof AccountChangedError) onAccountChanged()
+      else setFailure(withdrawalFailure(e))
     }
   }
 

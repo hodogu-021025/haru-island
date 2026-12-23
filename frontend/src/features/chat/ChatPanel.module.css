@@ -127,7 +127,16 @@
   overflow-y: auto;
 }
 
+/* 눕힌 휴대폰처럼 키가 작아 채팅창이 가장 낮아지면(200px) 한 줄로 두고 옆으로 넘긴다. 두 줄이면 안내가 함께 뜰 때 입력칸이 잘린다. */
+@media (height < 520px) {
+  .candidates {
+    flex-wrap: nowrap;
+    overflow: auto hidden;
+  }
+}
+
 .candidate {
+  flex: none;
   padding: 5px 10px;
   border: 1px solid #ddd6fe;
   border-radius: 999px;

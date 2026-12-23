@@ -37,12 +37,18 @@ type AuthNotice = {
 type SessionState = {
   status: AuthStatus
   token: AccessToken | null
+  /**
+   * 로그인한 회원의 번호. 로그인하지 않았으면 null. 다른 탭에서 다른 계정으로 로그인하면 로그아웃을 거치지 않고 바뀐다.
+   * 회원마다 따로여야 하는 것을 탭에 들고 있으면 status가 아니라 이 값이 바뀔 때 비운다.
+   */
+  account: string | null
   notice: AuthNotice | null
 }
 
 export const useSession = /* @__PURE__ */ create<SessionState>()(() => ({
   status: 'unknown',
   token: null,
+  account: null,
   notice: null,
 }))
 
@@ -100,7 +106,8 @@ function tokenSubject(token: string): string | null {
 }
 
 function signIn(grant: TokenGrant): void {
-  const previous = useSession.getState().token
+  const previous = useSession.getState().account
+  const account = tokenSubject(grant.accessToken)
   const token = {
     token: grant.accessToken,
     expiresAt: grant.accessTokenExpiresAt,
@@ -109,10 +116,10 @@ function signIn(grant: TokenGrant): void {
   if (withdrawalLostAt !== null && Date.now() - withdrawalLostAt > WITHDRAWAL_SETTLE_MS) {
     withdrawalLostAt = null
   }
-  useSession.setState({ status: 'authenticated', token, notice: null })
+  useSession.setState({ status: 'authenticated', token, account, notice: null })
   scheduleRefresh(grant.localExpiresAt)
   // 다른 탭에서 다른 계정으로 로그인하면 쿠키가 바뀌어, 이 탭의 재발급이 그 계정의 토큰을 받는다. 앞 계정의 데이터를 버리고 새로 받는다.
-  if (previous && tokenSubject(previous.token) !== tokenSubject(token.token)) {
+  if (previous !== null && previous !== account) {
     void queryClient.resetQueries()
   }
 }
@@ -141,6 +148,7 @@ function signOut(notice: AuthNotice | null): void {
   useSession.setState({
     status: 'anonymous',
     token: null,
+    account: null,
     notice:
       mayBeWithdrawn && notice?.kind === 'expired'
         ? {
@@ -295,13 +303,12 @@ export class AccountChangedError extends Error {}
  */
 export async function withdrawNow(password: string): Promise<void> {
   if (withdrawing) return
-  const subject = () => tokenSubject(useSession.getState().token?.token ?? '')
-  const asked = subject()
+  const asked = useSession.getState().account
   await refreshing?.catch(() => undefined)
   if (localExpiresAt - Date.now() < WITHDRAW_MIN_TOKEN_LIFE_MS) await refresh()
   // 그 재발급이 401이었으면 이미 로그아웃됐고, 로그인 화면이 까닭을 안내한다.
   if (useSession.getState().status !== 'authenticated') return
-  if (subject() !== asked) throw new AccountChangedError()
+  if (useSession.getState().account !== asked) throw new AccountChangedError()
   withdrawing = true
   try {
     await withdrawApi(password)

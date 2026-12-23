@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { useStompStatus } from '@/shared/ws'
+import { useSession } from '@/features/auth'
 
 /** 주고받은 귓속말 한 줄. 저장하지 않아 서버의 id가 없다. */
 export type Whisper = {
@@ -38,9 +38,10 @@ const useWhisperStore = create<WhisperState>(() => EMPTY)
 
 let lastKey = 0
 
-// 로그아웃하면(연결을 끔) 모두 지운다. 같은 탭에서 다른 사람이 로그인해도 앞사람의 귓속말이 보이지 않게 한다.
-useStompStatus.subscribe((state) => {
-  if (state.status === 'idle') useWhisperStore.setState(EMPTY)
+// 로그아웃하거나 계정이 바뀌면 모두 지운다. 앞사람의 귓속말이 보이지 않게 한다. 다른 탭에서 다른 계정으로 로그인하면 이 탭은 로그아웃을
+// 거치지 않고 계정만 바뀌므로, 로그인 상태가 아니라 회원 번호를 본다.
+useSession.subscribe((state, previous) => {
+  if (state.account !== previous.account) useWhisperStore.setState(EMPTY)
 })
 
 /** 귓속말을 넣고 그 번호(key)를 돌려준다. */

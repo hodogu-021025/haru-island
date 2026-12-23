@@ -487,7 +487,8 @@ export function WorldPage() {
         <div className={styles.warning} inert={windowOpen}>
           <WarningBanner />
         </div>
-        <LostIslandNotice current={island.current} canAct={!windowOpen} />
+        {/* 계정이 바뀌면 앞사람에게 띄운 안내를 버린다. */}
+        <LostIslandNotice key={me?.id} current={island.current} canAct={!windowOpen} />
         {/*
           회의 안내: 열린 회의에 아직 참석하지 않았으면 [참석] (specs/world.md "회의 알림과 참석"). 참석한 뒤에는 대기 화면(MeetingLobby)이나 회의 줄(MeetingHud)이 대신한다.
         */}
