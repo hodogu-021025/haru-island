@@ -352,3 +352,100 @@
 .paymentAmount {
   text-align: end;
 }
+
+/* 결제 화면 (ChargeWidgetPage). 창이 아니라 따로 여는 화면이라 바탕까지 칠한다. 결제가 끝나면 이어지는 충전 결과 화면(ChargeResultPage)과 바탕색이 같다. */
+:root:has(.checkoutPage) {
+  background: var(--isle-surface-2);
+}
+
+.checkoutPage {
+  --checkout-pad: 24px;
+
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(calc(100% - 32px), 560px);
+  padding: var(--checkout-pad);
+  /* 토스 결제칸의 바탕이 흰색으로 정해져 있어 카드도 흰색으로 맞춘다. */
+  background: #fff;
+  box-shadow: 0 16px 48px rgb(24 32 28 / 8%);
+  word-break: keep-all;
+}
+
+.checkoutPage h1 {
+  font-size: 1.125rem;
+  line-height: 1.4;
+}
+
+.checkoutBack {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  /* 화살표 그림의 왼쪽 끝을 아래 내용과 맞춘다. */
+  margin-left: -10px;
+  border-radius: var(--isle-radius-small);
+  color: inherit;
+}
+
+.checkoutBack:hover {
+  background: var(--isle-surface-2);
+}
+
+.checkoutSummary {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--isle-surface-2);
+}
+
+.checkoutSummary div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.checkoutSummary dt {
+  color: var(--isle-ink-2);
+}
+
+.checkoutSummary dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.shop .checkoutPay {
+  width: 100%;
+  min-height: 46px;
+  font-weight: 700;
+}
+
+.shop .checkoutPay:hover:not(:disabled) {
+  background: var(--isle-accent-hover);
+}
+
+.checkoutNote {
+  color: var(--isle-ink-2);
+  font-size: 0.875rem;
+}
+
+/* 토스 결제수단과 약관 칸 (id는 토스에 넘기는 이름). 그리기 전에는 숨기지 않고 간격만 없애 빈자리가 남지 않게 한다. */
+.checkoutPage > [id^='toss-']:empty {
+  margin-top: -16px;
+}
+
+@media (width < 480px) {
+  .checkoutPage {
+    --checkout-pad: 16px;
+
+    margin-block: 16px;
+  }
+
+  .checkoutPage > [id^='toss-'] {
+    margin-inline: calc(-1 * var(--checkout-pad));
+  }
+}
