@@ -137,9 +137,8 @@
   cursor: default;
 }
 
-/* 회원 탈퇴: 잘못 누르지 않게 로그아웃보다 눈에 덜 띄는 글자 버튼으로 둔다. */
-.withdrawLink {
-  justify-self: center;
+/* 글자 버튼 (다시 시도, 회원 탈퇴). */
+.textButton {
   min-height: 36px;
   padding: 6px 10px;
   border: 0;
@@ -151,9 +150,14 @@
   cursor: pointer;
 }
 
-.withdrawLink:disabled {
+.textButton:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+/* 회원 탈퇴: 잘못 누르지 않게 로그아웃보다 눈에 덜 띄는 글자 버튼으로 가운데에 둔다. */
+.withdrawLink {
+  justify-self: center;
 }
 
 .muted {

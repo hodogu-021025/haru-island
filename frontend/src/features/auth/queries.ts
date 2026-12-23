@@ -3,7 +3,8 @@ import { fetchMe, fetchWithdrawalPreview, updateMyAvatar, type Me, type MyAvatar
 
 export const meKeys = {
   me: ['me'] as const,
-  withdrawalPreview: ['me', 'withdrawal-preview'] as const,
+  // ['me']로 시작하지 않게 둔다. 내 정보를 다시 받게 할 때(invalidate) 함께 걸리지 않는다.
+  withdrawalPreview: ['withdrawal-preview'] as const,
 }
 
 const updateAvatarKey = ['me', 'avatar', 'update'] as const

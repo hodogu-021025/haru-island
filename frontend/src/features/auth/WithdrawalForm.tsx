@@ -12,8 +12,9 @@ const COUNT = new Intl.NumberFormat('ko-KR')
 /** 탈퇴 실패 안내 (specs/auth.md "에러와 프론트 동작"). */
 function withdrawalErrorMessage(error: unknown): string {
   const status = getHttpStatus(error)
+  // 답을 받지 못했다. 이미 탈퇴됐으면 withdrawNow가 확인해 로그인 화면으로 보내므로, 여기 남아 있으면 다시 누르면 된다.
   if (status === undefined) {
-    return '서버의 답을 받지 못해 탈퇴됐는지 알 수 없어요. 인터넷 연결을 확인하고 다시 눌러 주세요.'
+    return '서버의 답을 받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.'
   }
   // 비밀번호 틀림과 호출 한도를 함께 세므로(로그인 실패와 합쳐 5번) 429는 까닭을 적어 준다.
   if (status === 429) return '너무 여러 번 시도했어요. 15분 뒤에 다시 해 주세요.'
@@ -142,16 +143,16 @@ function Losses({ preview }: { preview: WithdrawalPreview }) {
     <ul className={styles.losses}>
       {preview.islandName !== null && (
         <li>
-          내 섬 <strong>{preview.islandName}</strong>과 그 섬의 일정, 여행, 채팅
-          {preview.islandMemberCount > 0 && (
-            <> (섬원 {preview.islandMemberCount}명은 섬에서 나가게 돼요)</>
-          )}
+          내 섬 <strong>{preview.islandName}</strong>: 섬의 일정, 여행, 채팅이 함께 지워져요.
+          {preview.islandMemberCount > 0 &&
+            ` 섬원 ${COUNT.format(preview.islandMemberCount)}명은 섬에서 나가게 돼요.`}
         </li>
       )}
-      <li>
-        조개 <strong>{COUNT.format(preview.balance)}개</strong>
-        {preview.balance > 0 && ' (탈퇴한 뒤에는 환불받을 수 없어요)'}
-      </li>
+      {preview.balance > 0 && (
+        <li>
+          조개 <strong>{COUNT.format(preview.balance)}개</strong> (탈퇴한 뒤에는 환불받을 수 없어요)
+        </li>
+      )}
       <li>뽑거나 산 캐릭터, 펫, 테마</li>
       <li>하루 기록</li>
     </ul>

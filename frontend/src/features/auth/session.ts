@@ -62,6 +62,13 @@ let refreshing: Promise<string | null> | null = null
 let loggingOut: Promise<void> | null = null
 /** 탈퇴 요청을 보내는 중인지 (withdrawNow). */
 let withdrawing = false
+/** 탈퇴 요청의 답을 받지 못해 탈퇴됐는지 아직 모르는지. 이 뒤에 로그인이 끝난 것으로 드러나면 탈퇴된 것으로 안내한다. */
+let withdrawalUnconfirmed = false
+
+const WITHDRAWN_NOTICE: AuthNotice = {
+  kind: 'withdrawn',
+  message: '탈퇴했어요. 그동안 하루섬을 찾아 주셔서 고마워요.',
+}
 /** 지금 토큰의 만료를 이 브라우저 시계로 옮긴 시각. 로그아웃이 실패하면 미리 재발급을 다시 걸 때 쓴다. */
 let localExpiresAt = 0
 /**
@@ -99,6 +106,8 @@ function signIn(grant: TokenGrant): void {
     expiresAt: grant.accessTokenExpiresAt,
     localExpiresAt: grant.localExpiresAt,
   }
+  // 토큰을 받았으면 탈퇴되지 않은 것이다.
+  withdrawalUnconfirmed = false
   useSession.setState({ status: 'authenticated', token, notice: null })
   scheduleRefresh(grant.localExpiresAt)
   // 다른 탭에서 다른 계정으로 로그인하면 쿠키가 바뀌어, 이 탭의 재발급이 그 계정의 토큰을 받는다. 앞 계정의 데이터를 버리고 새로 받는다.
@@ -125,7 +134,10 @@ function signOut(notice: AuthNotice | null): void {
   generation++
   clearTimeout(refreshTimer)
   stopStomp()
-  useSession.setState({ status: 'anonymous', token: null, notice })
+  // 탈퇴의 답을 받지 못한 뒤에 로그인이 끝난 것으로 드러났다: 탈퇴가 된 것이다. "로그인이 끝났어요"로 안내하면 다시 로그인하려다 막힌다.
+  const shown = withdrawalUnconfirmed && notice?.kind === 'expired' ? WITHDRAWN_NOTICE : notice
+  withdrawalUnconfirmed = false
+  useSession.setState({ status: 'anonymous', token: null, notice: shown })
   queryClient.clear()
 }
 
@@ -274,11 +286,15 @@ export async function withdrawNow(password: string): Promise<void> {
   withdrawing = true
   try {
     await withdrawApi(password)
-    signOut({ kind: 'withdrawn', message: '탈퇴했어요. 그동안 하루섬을 찾아 주셔서 고마워요.' })
+    signOut(WITHDRAWN_NOTICE)
   } catch (error) {
     withdrawing = false
-    // 응답만 잃었으면 이미 탈퇴됐을 수 있다. 재발급으로 확인한다: 탈퇴됐으면 401이라 로그인 화면으로 가고, 아니면 그대로 다시 누를 수 있다.
-    if (isLostResponse(error)) await refresh().catch(() => undefined)
+    // 답만 잃었으면 이미 탈퇴됐을 수 있다. 재발급으로 확인한다: 탈퇴됐으면 401이라 "탈퇴했어요"와 함께 로그인 화면으로 가고(signOut),
+    // 아니면 그대로 다시 누를 수 있다. 재발급의 답도 받지 못하면 모르는 채로 두고, 나중에 로그인이 끝난 것으로 드러날 때 안내한다.
+    if (isLostResponse(error)) {
+      withdrawalUnconfirmed = true
+      await refresh().catch(() => undefined)
+    }
     throw error
   } finally {
     withdrawing = false

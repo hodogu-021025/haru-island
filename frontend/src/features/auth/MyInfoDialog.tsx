@@ -26,7 +26,7 @@ function withdrawalBlocked(me: Me): string | null {
  *
  * - 내 정보를 받지 못했어도 로그아웃은 할 수 있다.
  * - 로그아웃이나 탈퇴가 끝나면 로그인 상태가 풀려 RequireAuth가 로그인 화면으로 보낸다. 여기서 화면을 옮기지 않는다.
- * - 요청을 보내는 동안에는 닫지 않는다 (탈퇴가 되는 중인데 취소된 것처럼 보이지 않게).
+ * - 요청을 보내는 동안에는 닫지 않는다 (탈퇴가 되는 중인데 취소된 것처럼 보이지 않고, 실패 안내가 창과 함께 사라지지 않게).
  *
  * @param faceUrl 내 캐릭터의 얼굴 그림. 3D 모델 목록은 섬 화면(features/world)이 알아서 넘겨받는다
  * @param onClose 닫기. [닫기]를 누르거나 Esc를 눌러도 부른다
@@ -78,7 +78,11 @@ export function MyInfoDialog({ faceUrl, onClose }: { faceUrl: string; onClose: (
       }}
       // Esc로 닫혔을 때도 부르는 쪽에 알린다. 다시 띄워져 있으면(개발 모드에서 Effect가 두 번 돌 때) 알리지 않는다.
       onClose={(event) => {
-        if (!event.currentTarget.open) onClose()
+        const dialog = event.currentTarget
+        if (dialog.open) return
+        // 브라우저는 Esc를 한 번만 막게 해 준다 (이어서 또 누르면 onCancel을 거치지 않고 닫는다). 요청 중에 닫혔으면 다시 띄운다.
+        if (busy) dialog.showModal()
+        else onClose()
       }}
     >
       <header className={styles.header}>
@@ -120,7 +124,7 @@ export function MyInfoDialog({ faceUrl, onClose }: { faceUrl: string; onClose: (
           ) : isError ? (
             <p className={styles.error} role="alert">
               내 정보를 불러오지 못했어요.{' '}
-              <button type="button" className={styles.withdrawLink} onClick={() => void refetch()}>
+              <button type="button" className={styles.textButton} onClick={() => void refetch()}>
                 다시 시도
               </button>
             </p>
@@ -146,7 +150,7 @@ export function MyInfoDialog({ faceUrl, onClose }: { faceUrl: string; onClose: (
             ) : (
               <button
                 type="button"
-                className={styles.withdrawLink}
+                className={`${styles.textButton} ${styles.withdrawLink}`}
                 onClick={() => show('withdrawal')}
                 disabled={busy}
               >
