@@ -147,8 +147,8 @@ function ReportPanel({ target, onClose }: ReportDialogProps) {
             </label>
             {target.type === 'USER' && (
               <p id={hintId} className={styles.hint}>
-                [근처] 채팅은 저장되지 않아요. 그 일로 신고한다면 언제 어떤 말을 들었는지 적어
-                주세요.
+                [근처] 채팅과 귓속말은 저장되지 않아요. 그 일로 신고한다면 언제 어떤 말을 들었는지
+                적어 주세요.
               </p>
             )}
             {report.isError && (
