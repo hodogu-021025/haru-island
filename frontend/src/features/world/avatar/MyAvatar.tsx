@@ -19,6 +19,7 @@ import { type Body, clearOfBodies, pushOutOf } from './bodies'
 import { headTopOf } from './headTop'
 import { AvatarVideo } from './AvatarVideo'
 import { presenterVideoHeight, useShowsPresenterVideo } from './presenterVideo'
+import { MoveGuide } from './MoveGuide'
 import { Nameplate } from './Nameplate'
 import { useMeetingRole } from '../meetingStore'
 import { takePlacement } from './placement'
@@ -80,6 +81,7 @@ export function MyAvatar({
   nickname,
   myUserId = null,
   spawn = null,
+  moveGuide = false,
 }: {
   avatarRef: RefObject<Group | null>
   /** 섬지기의 group. 섬지기에게 막히고, 걸어오는 섬지기에게 밀려 비켜선다. null이면 섬지기가 없다 */
@@ -91,6 +93,8 @@ export function MyAvatar({
   myUserId?: number | null
   /** 이 섬에서 처음 설 자리 (spawn.ts). null이면(섬 없음) 옮기지도 기다리지도 않는다 */
   spawn?: SpawnPlan | null
+  /** 둘레에 이동 안내(화살표와 "WASD 또는 방향키로 이동")를 띄울지 */
+  moveGuide?: boolean
 }) {
   const character = useDeferredValue(chosen)
   // 마지막으로 처음 자리를 정한 섬. 같은 섬이면 다시 옮기지 않는다.
@@ -199,6 +203,8 @@ export function MyAvatar({
         headTop={headTop}
         lift={showsVideo ? presenterVideoHeight() : 0}
       />
+      {/* 위쪽 화살표가 말풍선과 같은 자리라 말풍선이나 "• • •"가 떠 있는 동안에는 비켜 준다. */}
+      <MoveGuide show={moveGuide && bubble === null && !typing} />
     </group>
   )
 }
