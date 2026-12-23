@@ -96,7 +96,8 @@ export function SignArt({ width }: { width: number }) {
       {/* 오른쪽 덩굴은 왼쪽 것을 거울처럼 뒤집는다. */}
       {[`translate(${sx(66)} 0)`, `translate(${sx(214)} 0) scale(-1 1)`].map((place) => (
         <g key={place} transform={place}>
-          <Vine d="M-3 -6C5 8 -6 20 0 33" />
+          {/* 명패가 살짝 더 내려왔다 올라갈 때 끝이 보이지 않게 화면 위쪽으로 길게 뺀다. */}
+          <Vine d="M-4 -40C-8 -28 -9 -16 -3 -6C5 8 -6 20 0 33" />
           <Vine d="M-9 33C-6 38 -1 41 0 47" thickness={4.4} />
           <Vine d="M-1 32.5C2 38 7 41 8 47" thickness={4.4} />
           <Leaf x={0} y={14} turn={-28} />
