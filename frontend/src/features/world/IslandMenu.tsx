@@ -97,18 +97,15 @@ export function IslandMenuItem({
   label,
   icon,
   badge,
-  danger = false,
   ...button
 }: {
   label: string
   icon: ReactNode
   badge?: ReactNode
-  /** 동그라미에 빨간 테두리를 두른다 (로그아웃) */
-  danger?: boolean
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'className' | 'children'>) {
   return (
     <button type="button" className={styles.menuItem} {...button}>
-      <IslandMenuItemFace label={label} icon={icon} badge={badge} danger={danger} />
+      <IslandMenuItemFace label={label} icon={icon} badge={badge} />
     </button>
   )
 }
@@ -117,18 +114,14 @@ export function IslandMenuItemFace({
   label,
   icon,
   badge,
-  danger = false,
 }: {
   label: string
   icon: ReactNode
   badge?: ReactNode
-  danger?: boolean
 }) {
   return (
     <>
-      <span className={danger ? `${styles.menuCircle} ${styles.menuDanger}` : styles.menuCircle}>
-        {icon}
-      </span>
+      <span className={styles.menuCircle}>{icon}</span>
       <span>{label}</span>
       {badge && <span className={styles.railBadge}>{badge}</span>}
     </>

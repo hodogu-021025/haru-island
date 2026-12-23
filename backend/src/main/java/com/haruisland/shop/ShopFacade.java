@@ -84,4 +84,15 @@ public class ShopFacade {
         }
         return shopCatalogService.themeName(themeItemId);
     }
+
+    /**
+     * 그 회원이 그 캐릭터나 펫을 뽑아 가졌는지. 아바타를 바꿀 때({@code PUT /api/me/avatar}) 확인한다.
+     *
+     * <p>누구나 쓰는 기본 캐릭터는 아이템이 아니라서 false다. 부르는 쪽이 먼저 걸러야 한다. 없는 이름도 예외 없이 false다.
+     *
+     * @param modelName 3D 모델 이름 (예: {@code character-robot}, {@code animal-dog})
+     */
+    public boolean ownsAvatarItem(Long userId, String modelName) {
+        return ownedItemService.ownsAvatarItem(userId, modelName);
+    }
 }

@@ -2,17 +2,19 @@
  * 섬 화면 위의 자리표. 무엇을 새로 띄우면 여기서 자리를 정하고 이 표도 고친다.
  *
  *   오른쪽 세로 줄  위에서 아래로 동그라미 아이콘 버튼 (RailItem, 44px): [메뉴](IslandMenu, 누르면 왼쪽으로 펼쳐짐), 마이크, 카메라(회의
- *                  중에만. 둘 다 features/media의 DeviceButtons, 권한이 없으면 왼쪽으로 늘어나 안내), [섬 채팅](채팅창 펼치기·접기),
+ *                  중에만. 둘 다 features/media의 DeviceButtons, 권한이 없으면 왼쪽으로 늘어나 안내), [섬 채팅](채팅창 펼치기·접기,
+ *                  첫 채팅을 보낼 때까지 왼쪽으로 늘어나 "Enter로 채팅할 수 있어요!"),
  *                  AI 섬지기(바탕 없이 토끼 얼굴만, 52px). 이름은 마우스를 올리거나 키보드 초점이 가면 버튼 왼쪽에 뜬다.
- *                  [메뉴] 안: 캐릭터(캐릭터·펫 고르기), 섬 관리(받은 초대 개수), 섬 이동(섬이 둘일 때), 상점, 공지사항, 내 문의, 로그아웃, 관리자 메뉴(관리자만).
+ *                  [메뉴] 안: 캐릭터(캐릭터·펫 고르기), 섬 관리(받은 초대 개수), 섬 이동(섬이 둘일 때), 상점, 공지사항, 내 문의, 받은 경고, 내 정보(로그아웃, 회원 탈퇴), 관리자 메뉴(관리자만).
  *                  설정·알림도 [메뉴] 안에 더한다
- *   왼쪽 위        받은 경고(features/chat의 WarningBanner, 확인할 때까지), 이동 안내(키보드가 있는 넓은 화면만), 지금 섬 이름(섬이
- *                  둘일 때), 음성·화상(features/media의 안내와 가까운 사람 영상), 실시간 연결 안내, 오류
+ *   왼쪽 위        받은 경고(features/chat의 WarningBanner, 확인할 때까지), 지금 섬 이름(섬이 둘일 때), 섬에서 빠져 내 섬으로 돌아왔다는
+ *                  안내(LostIslandNotice, 확인할 때까지), 음성·화상(features/media의 안내와 가까운 사람 영상), 실시간 연결 안내, 오류
  *   가운데 아래    센서 안내 `[F] …`, 처음 한 번 "화면을 끌어서 움직여요" (bottom 96px). 좁은 화면에서 채팅창이 펼쳐져 있으면
  *                  채팅창 위로 올라간다. 회의 구도에서는 이 자리에 회의 줄(회의 중 · N명, [캘린더], [회의 끝내기])이 뜬다
  *   오른쪽 위      회의 구도일 때 세로 줄 왼쪽에 캘린더 (features/calendar의 CalendarEmbed, 접을 수 있음)
  *   오른쪽 아래    섬 채팅창 (features/chat의 ChatPanel, bottom 16px).
  *                  접은 채로 시작하고, [섬 채팅] 버튼이나 걷는 중의 Enter로 펼친다 (빈 입력칸의 Enter로 접음)
+ *   내 아바타 둘레  접속해서 첫 걸음을 뗄 때까지 이동 안내 (avatar/MoveGuide, drei Html. 키보드가 있는 기기만)
  *   아바타 머리 위  이름표(WebGL 글자), 그 위에 근접 말풍선 (drei Html, 말이 있을 때 4초만. 말이 없고 채팅을 쓰는 중이면 "• • •").
  *                  회의 구도에서는 이름표 위에 그 사람의 카메라 영상이 뜨고(drei Html), 말풍선은 영상 위로 올라간다
  *   가운데        창(캘린더, 섬 관리, AI 섬지기, 받는 중 안내). 캐릭터·펫 고르기 창(AvatarPicker)만 내 아바타가 보이게 세로 줄 왼쪽 위
@@ -54,7 +56,7 @@
 }
 
 /*
- * 왼쪽 위: 받은 경고, 이동 안내, 지금 섬 이름, 회의 안내(회의 구도가 아닐 때), 음성·화상, 실시간 연결 안내, 오류를 차례로 쌓는다 (둘이 함께 떠도 겹치지 않게).
+ * 왼쪽 위: 받은 경고, 지금 섬 이름, 회의 안내(회의 구도가 아닐 때), 음성·화상, 실시간 연결 안내, 오류를 차례로 쌓는다 (둘이 함께 떠도 겹치지 않게).
  * 오른쪽은 세로 줄 자리라서 그 폭(16 + 44 + 20px)보다 조금 넉넉히 비워 둔다.
  */
 .status {
@@ -69,13 +71,14 @@
   pointer-events: none;
 }
 
-/* 좁은 화면에서 마이크·카메라 버튼이 권한 안내로 늘어나면 왼쪽 위까지 닿는다. 그동안 안내들을 늘어난 버튼 아래로 내린다. */
+/* 좁은 화면에서 마이크·카메라 버튼(권한 안내)이나 [섬 채팅] 버튼(채팅 안내)이 늘어나면 왼쪽 위까지 닿는다. 그동안 안내들을 늘어난 버튼 아래로 내린다. */
 @media (width < 840px) {
   .page:has([data-asking='microphone']) .status {
     top: 120px;
   }
 
-  .page:has([data-asking='camera']) .status {
+  .page:has([data-asking='camera']) .status,
+  .page:has([data-chat-guide]) .status {
     top: 172px;
   }
 }
@@ -87,15 +90,6 @@
 /* 확인하지 않은 경고가 없으면 배너가 아무것도 그리지 않는다. 빈 칸이 아래 안내와의 간격을 한 번 더 벌리지 않게 숨긴다. */
 .warning:empty {
   display: none;
-}
-
-.hint {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: rgb(255 255 255 / 80%);
-  font-size: 14px;
-  pointer-events: none;
 }
 
 /* 오른쪽 세로 줄. 버튼만 누를 수 있고 사이 틈은 장면(터치 조이스틱)으로 지나간다. */
@@ -151,6 +145,42 @@
 .railButton:focus-visible {
   outline: 2px solid #2f5d9e;
   outline-offset: 2px;
+}
+
+/* 버튼 안의 아이콘. 평소에는 버튼의 바탕을 그대로 쓴다. */
+.railGuideIcon {
+  display: grid;
+  place-items: center;
+}
+
+/* [섬 채팅] 버튼이 채팅 안내로 늘어난 모양: 마이크 버튼의 권한 안내(features/media의 .deviceAsking)와 같다. 오른쪽 끝 동그라미의 자리는 그대로다. */
+.railGuide {
+  display: flex;
+  width: auto;
+  border: none;
+  border-radius: 22px;
+  background: rgb(255 255 255 / 70%);
+  font: inherit;
+}
+
+.railGuide:hover:not(:disabled) {
+  background: rgb(255 255 255 / 82%);
+}
+
+.railGuideText {
+  padding: 0 12px 0 18px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.railGuide .railGuideIcon {
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgb(0 0 0 / 10%);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 88%);
 }
 
 /* 받은 초대 개수: 동그라미 오른쪽 위에 겹친다. 섬 기능의 InviteCountBadge가 글자 옆에 둘 때 쓰는 왼쪽 여백은 지운다. */
@@ -306,15 +336,6 @@
   background: #e7f0e9;
 }
 
-/* 로그아웃: 다른 항목과 헷갈려 누르지 않게 빨간 테두리를 두른다. */
-.menuDanger {
-  border: 2px solid #c93f3f;
-}
-
-.menuItem:hover:not(:disabled, [aria-disabled='true']) .menuDanger {
-  background: #fbeaea;
-}
-
 .menuItem .railBadge {
   right: 4px;
 }
@@ -391,7 +412,7 @@
   display: none;
 }
 
-/* 지금 섬 이름 (섬이 둘일 때)과 로그아웃하는 중 안내. 길면 줄임표로 줄인다. */
+/* 지금 섬 이름 (섬이 둘일 때). 길면 줄임표로 줄인다. */
 .islandName {
   max-width: 240px;
   margin: 0;
@@ -706,6 +727,8 @@
   font-size: 14px;
   color: #1f2933;
   word-break: keep-all;
+  /* 띄어쓰기 없는 긴 섬 이름 (LostIslandNotice) */
+  overflow-wrap: anywhere;
 }
 
 .realtimeButton {
@@ -1207,7 +1230,7 @@
 
 /*
  * 처음 들어온 터치 기기에서 한 번 띄우는 이동 안내. 센서 안내와 같은 자리라 센서 안내가 뜨면 숨긴다 (WorldPage).
- * 키보드가 있는 화면에서는 왼쪽 위 "WASD 또는 방향키로 이동"이 그 역할을 하므로 숨긴다 (아래 터치 기기 규칙에서만 보임).
+ * 키보드가 있는 화면에서는 아바타 둘레의 이동 안내(avatar/MoveGuide)가 그 역할을 하므로 숨긴다 (아래 터치 기기 규칙에서만 보임).
  */
 .touchHint {
   position: absolute;
@@ -1225,13 +1248,6 @@
   transform: translateX(-50%);
 }
 
-/* 좁은 창에서는 키 안내를 숨겨 왼쪽 위를 실시간 연결 안내·오류에 비워 둔다. */
-@media (width < 480px) {
-  .hint {
-    display: none;
-  }
-}
-
 /* 낮은 화면(눕힌 휴대폰)에서는 채팅창이 세로 줄 버튼을 덮으므로, 세로 줄 왼쪽에 놓는다. */
 @media (width >= 460px) and (height < 500px) {
   .chat {
@@ -1241,7 +1257,6 @@
 
 /* 키보드가 없는 터치 기기(휴대폰·태블릿)에서는 키 안내를 숨기고, 손가락으로 누르기 쉽게 안내 버튼을 48px 이상으로 키운다. */
 @media (hover: none) and (pointer: coarse) {
-  .hint,
   .promptKey {
     display: none;
   }

@@ -143,6 +143,7 @@ function parseErrorCode(body: unknown): string | null {
  *   쓰는 중이다. 쓰기 시작할 때 한 번, 쓰는 동안 3초마다 다시 알리고, 보내거나 다 지우거나 초점이 빠지거나(Esc 포함) 채팅창을
  *   접거나 섬을 옮기면 바로 "그만 씀"을 알린다. 내 표시는 서버가 돌려주지 않으므로 여기서 바로 켜고 끈다. 귓속말을 쓰는 동안에는
  *   알리지 않는다.
+ * - 보낼 때마다 onSend를 부른다 (섬 화면이 채팅 안내를 거두는 데 쓴다). 보내지 못했으면 부르지 않는다.
  *
  * @param islandId 지금 들어가 있는 섬. null이면 섬 번호를 받는 중이라 아무것도 부르지 않는다
  */
@@ -153,6 +154,7 @@ export function ChatPanel({
   visible = true,
   focusRequest,
   onClose,
+  onSend,
 }: {
   islandId: number | null
   /** 지금 이 섬에 접속해 있는 다른 사람들 (나는 뺀다). 귓속말 받을 사람을 고르는 데 쓴다 */
@@ -168,6 +170,8 @@ export function ChatPanel({
   focusRequest?: number
   /** 빈 입력칸에서 Enter를 누르면 부른다 (채팅창을 접어 달라는 뜻). 안 주면 빈 칸의 Enter는 아무 일도 하지 않는다 */
   onClose?: () => void
+  /** 채팅을 보낼 때마다 부른다 ([전체]·[근처]·[귓속말] 모두) */
+  onSend?: () => void
 }) {
   const myUserId = useMe().data?.id ?? null
   const messages = useChatMessages(islandId)
@@ -475,6 +479,7 @@ export function ChatPanel({
     stickRef.current = true
     setNotice(null)
     setDraft('')
+    onSend?.()
   }
 
   // 입력칸에서 나가는 두 가지 키. 초점이 입력칸에 남으면 섬 화면이 방향키를 글쓰기로 보고 걷지 않는다 (world의 isTyping).

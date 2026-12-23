@@ -47,6 +47,6 @@
 - GLB 형식만 넣습니다. 모든 GLB가 `Textures/colormap.png` 한 장을 바깥 파일로 참조합니다. 키트의 `Models/Textures/animal-*.png`(동물마다 따로 있는 그림)는 GLB가 쓰지 않아서 넣지 않았습니다.
 - 뼈대 없이 부위(몸통, 다리)를 움직이는 애니메이션이고, 24종 모두 같은 이름(`idle`, `walk`, `run`, `eat`, `dance` 등)을 가져서 같은 코드로 움직입니다.
 - 원래 키가 1.4~2.0(가운데 약 1.6)이라서 0.4배(`PET_SCALE`)로 줄여 약 0.65m로 씁니다.
-- 장면을 열 때는 기본 펫만 미리 받고, 다른 펫은 고를 때 받습니다 (24종 합계 약 3.3MB).
+- 장면을 열 때는 지금 고른 펫만 미리 받고, 다른 펫은 고를 때 받습니다 (24종 합계 약 3.3MB).
 - 미리보기 그림(`public/images/kenney-cube-pets/`, 장당 약 2KB)은 키트의 `Previews` 폴더를 그대로 복사했습니다. `animal-bunny-face.png`(192px, AI 섬지기 버튼의 토끼 얼굴)만 키트에 없어서 `animal-bunny.glb`를 정면으로 그려 만들었습니다.
 - 캐릭터 얼굴 그림(`public/images/kenney-mini-characters/`, 192px, 장당 약 20KB, 20종)은 키트에 없어서 `public/models/kenney-mini-characters/`의 모델을 브라우저에서 정면으로 그려(three.js, 배경 투명) 만들었습니다. 캐릭터를 더하면 같은 방법으로 그림도 더합니다.

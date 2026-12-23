@@ -7,15 +7,20 @@ import com.haruisland.auth.dto.AvatarRequest;
 import com.haruisland.auth.repository.UserRepository;
 import com.haruisland.auth.service.MeService;
 import com.haruisland.support.IntegrationTest;
+import com.haruisland.support.TestUsers;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -30,6 +35,8 @@ class AvatarChangedEventTest {
 
     private static final AtomicInteger SEQ = new AtomicInteger();
 
+    private final List<Long> userIds = new ArrayList<>();
+
     @Autowired
     MeService meService;
 
@@ -40,7 +47,18 @@ class AvatarChangedEventTest {
     TransactionTemplate transactionTemplate;
 
     @Autowired
+    JdbcTemplate jdbcTemplate;
+
+    @Autowired
     Recorder recorder;
+
+    @Autowired
+    StringRedisTemplate redisTemplate;
+
+    @AfterEach
+    void deleteUsers() {
+        TestUsers.delete(jdbcTemplate, redisTemplate, userIds);
+    }
 
     @BeforeEach
     void clear() {
@@ -51,6 +69,7 @@ class AvatarChangedEventTest {
     @DisplayName("바꾸면 커밋된 뒤 바뀐 값으로 이벤트가 한 번 나간다")
     void publishesAfterCommit() {
         long userId = newUser();
+        own(userId, "character-knight", "animal-fox");
 
         meService.changeAvatar(userId, new AvatarRequest("character-knight", "animal-fox"));
 
@@ -61,6 +80,7 @@ class AvatarChangedEventTest {
     @DisplayName("같은 값으로 바꾸면 이벤트를 내지 않는다")
     void noEventWhenUnchanged() {
         long userId = newUser();
+        own(userId, "character-knight");
         meService.changeAvatar(userId, new AvatarRequest("character-knight", null));
         recorder.events.clear();
 
@@ -73,6 +93,7 @@ class AvatarChangedEventTest {
     @DisplayName("바꾸는 트랜잭션이 롤백되면 이벤트도 나가지 않고 값도 그대로다")
     void noEventWhenRolledBack() {
         long userId = newUser();
+        own(userId, "character-zombie", "animal-crab");
 
         transactionTemplate.executeWithoutResult(status -> {
             meService.changeAvatar(userId, new AvatarRequest("character-zombie", "animal-crab"));
@@ -83,10 +104,16 @@ class AvatarChangedEventTest {
         assertThat(meService.findAvatar(userId)).isEqualTo(new AvatarLook("character-male-a", null));
     }
 
+    private void own(long userId, String... modelNames) {
+        TestUsers.ownAvatarItems(jdbcTemplate, userId, modelNames);
+    }
+
     private long newUser() {
-        return userRepository
+        long userId = userRepository
                 .saveAndFlush(User.signUpWithGoogle("바뀜" + SEQ.incrementAndGet()))
                 .getId();
+        userIds.add(userId);
+        return userId;
     }
 
     @TestConfiguration

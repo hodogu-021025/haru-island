@@ -29,6 +29,8 @@ public enum AuthErrorCode implements ErrorCode {
     OAUTH_SIGNUP_EXPIRED(HttpStatus.UNAUTHORIZED, "다시 구글로 로그인해 주세요"),
     /** 쿠키로 인증하는 API를 허용되지 않은 Origin에서 부름 (CSRF 막기). 정상 프론트에서는 생기지 않는다. */
     INVALID_ORIGIN(HttpStatus.FORBIDDEN, "허용되지 않은 요청입니다"),
+    /** 뽑지 않은 캐릭터·펫으로 바꾸려 함. 화면은 잠가 두므로 다른 탭에서 바뀌었거나 직접 부른 경우다. */
+    AVATAR_NOT_OWNED(HttpStatus.FORBIDDEN, "아직 갖지 않은 캐릭터나 펫이에요. 상점에서 뽑을 수 있어요"),
     /** 탈퇴한 회원을 정지·정지 해제하려 함 ({@code AuthFacade.suspend}·{@code unsuspend}). 관리자 화면이 사유를 보여 준다. */
     MEMBER_WITHDRAWN(HttpStatus.CONFLICT, "탈퇴한 회원입니다"),
     /** 탈퇴 본인 확인 실패: 비밀번호가 틀렸거나, 구글로만 가입한 회원의 구글 확인이 없다 (specs/auth.md "회원 탈퇴"). */

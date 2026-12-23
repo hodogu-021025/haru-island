@@ -62,7 +62,7 @@ export function DevPage() {
   // 로그인했으면 서버 값(받기 전에는 이 브라우저의 값), 아니면 이 브라우저의 값으로 그린다.
   const look = (loggedIn && serverLook.look) || { character: localCharacter, pet: localPet }
   const changeLook = (change: LookChange) =>
-    loggedIn ? serverLook.change(change) : changeLocal(change)
+    loggedIn ? serverLook.change(change, changeLocal) : changeLocal(change)
 
   const lookError = serverLook.loadError ?? serverLook.saveError
   const status = lookError
