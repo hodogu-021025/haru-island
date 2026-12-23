@@ -59,9 +59,12 @@
 ## 동시 처리
 "섬원이 있으면 다른 섬 불가"와 "6명 상한"은 DB unique 제약으로 표현할 수 없습니다. 그래서 수락·초대·나가기·내보내기를 처리할 때 **그 섬의 `islands` 행을 먼저, 이어서 관련된 두 사람의 `users` 행을 id 순서대로 `SELECT ... FOR UPDATE`로 잠근 뒤** 검사하고 저장합니다. 5명인 섬에 두 사람이 동시에 수락해도 섬 행 잠금 때문에 한 명만 들어갑니다. 잠그는 순서를 고정하는 이유는 두 요청이 서로 반대 순서로 잠가서 멈추는 것(데드락)을 막기 위해서입니다.
 
+<a id="island-members"></a>
+
 ## 나가기 · 내보내기
 - 섬원은 언제든 나갈 수 있고, 섬장은 섬원을 내보낼 수 있습니다. 내 섬의 마지막 섬원이 나가면 다시 "혼자" 상태가 됩니다.
 - 나가거나 내보내진 사람이 **그 섬에 들어가 있으면** 서버가 WebSocket을 **close 4006 `ISLAND_ACCESS_REVOKED`**로 닫습니다 (다른 섬에 있으면 닫지 않고 알림만 보냄). Spring 기본 브로커는 서버가 남의 구독을 취소할 수 없어서, 닫지 않으면 그 섬의 채팅을 계속 받게 됩니다. 프론트는 내 섬으로 이동해 다시 연결합니다. 그 섬 채널을 구독 중이면 다른 섬에 들어가 있어도 닫습니다. 서버는 `WorldFacade.revokeIslandAccess(userId, islandId)`를 부르고, `false`(닫지 않음)면 알림을 보냅니다 ([구현 위치](world.md)). (4단계에서는 LiveKit 방에서도 `removeParticipant`로 내보냄) 연결 종료와 알림은 소속 변경이 **커밋된 뒤** 실행합니다 ([커밋 후 실행 규칙](../CONVENTIONS.md#after-commit)).
+- [섬 관리]의 "섬 사람들"에는 나를 뺀 모두에게 [신고]가 붙습니다 (섬장에게는 [내보내기] 옆). 누르면 사용자 신고 창이 섬 관리 창 위에 뜨고, 닫으면 섬 관리로 돌아옵니다 ([신고](admin.md#admin)).
 - 섬장이 정지([⑧ 관리자](admin.md#admin))돼도 섬은 그대로 두고 섬원은 계속 씁니다.
 - API: `DELETE /api/islands/{islandId}/members/me`(나가기, 섬원만) → `204`. 멤버가 아니거나 없는 섬이면 `403 NOT_ISLAND_MEMBER`, 섬장이면 `409 OWNER_CANNOT_LEAVE`. `DELETE /api/islands/{islandId}/members/{userId}`(내보내기) → `204`. 섬장이 아니면 `403 NOT_ISLAND_OWNER`, 그 섬의 섬원이 아니면(섬장 자신 포함) `404 NOT_FOUND`.
 - 소속을 지운 트랜잭션에서 `IslandMemberRemovedEvent(islandId, userId, reason: LEFT | KICKED | ISLAND_DELETED)`(`com.haruisland.island`)를 발행합니다. 실시간 기능이 커밋 뒤에 받아 close 4006 또는 알림을 처리합니다. 나간 사람이 그 섬에 남긴 일정·채팅은 그대로 남습니다.

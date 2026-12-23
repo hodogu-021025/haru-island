@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
+import { meKeys, type Me } from '@/features/auth'
 import type { InviteLinkInfo, IslandDetail, MyIsland, ReceivedInvite, SentInvites } from './api'
 import { islandKeys } from './queries'
 
@@ -10,6 +11,16 @@ export const PREVIEW_LINK_TOKEN = 'preview'
 
 const DAY = 24 * 60 * 60 * 1000
 const inDays = (days: number) => new Date(Date.now() + days * DAY).toISOString()
+
+const ME: Me = {
+  id: 1,
+  email: null,
+  nickname: '하루',
+  role: 'USER',
+  hasPassword: true,
+  googleConnected: false,
+  avatar: { character: 'character-female-a', pet: null },
+}
 
 const MY_ISLANDS: MyIsland[] = [{ islandId: 1, name: '하루의 섬', role: 'OWNER', theme: null }]
 
@@ -51,6 +62,8 @@ const LINK: InviteLinkInfo = {
 /** 예시 데이터를 넣고, 다시 불러오지 않게 막는다. 돌려준 함수를 부르면 원래대로 돌린다. */
 export function startPreview(queryClient: QueryClient): () => void {
   queryClient.setQueryDefaults(islandKeys.all, { staleTime: Infinity, retry: false })
+  queryClient.setQueryDefaults(meKeys.me, { staleTime: Infinity, retry: false })
+  queryClient.setQueryData(meKeys.me, ME)
   queryClient.setQueryData(islandKeys.mine(), MY_ISLANDS)
   queryClient.setQueryData(islandKeys.detail(1), DETAIL)
   queryClient.setQueryData(islandKeys.sent(1), SENT)
@@ -59,5 +72,7 @@ export function startPreview(queryClient: QueryClient): () => void {
   return () => {
     queryClient.setQueryDefaults(islandKeys.all, {})
     queryClient.removeQueries({ queryKey: islandKeys.all })
+    queryClient.setQueryDefaults(meKeys.me, {})
+    queryClient.removeQueries({ queryKey: meKeys.me })
   }
 }

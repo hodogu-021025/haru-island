@@ -95,6 +95,13 @@
   gap: 6px;
 }
 
+.hint {
+  margin: 0;
+  color: var(--isle-ink-2);
+  font-size: 0.8125rem;
+  word-break: keep-all;
+}
+
 .textarea {
   padding: 8px 10px;
   border: 1px solid var(--isle-line);
