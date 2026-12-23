@@ -76,7 +76,8 @@ function IslandPanel({ islandId, onClose }: Omit<IslandModalProps, 'open'>) {
 
   return (
     <>
-      <div className={styles.backdrop} onClick={onClose}>
+      {/* 신고 창이 떠 있는 동안 막는다. 막지 않으면 Tab으로 뒤의 버튼(내보내기 등)에 닿는다. */}
+      <div className={styles.backdrop} onClick={onClose} inert={isReporting}>
         <div
           ref={panelRef}
           className={styles.panel}
@@ -223,20 +224,20 @@ function MembersSection({
               ) : (
                 !isOwner && <span className={styles.seatRole}>섬원</span>
               )}
-              {/* 내 정보를 받기 전에는 누가 나인지 몰라 [신고]를 그리지 않는다. */}
-              {myUserId !== undefined && member.userId !== myUserId && (
-                <div className={styles.seatActions}>
-                  {isOwner && (
-                    <button
-                      type="button"
-                      className={styles.seatAction}
-                      disabled={kick.isPending}
-                      onClick={() => setConfirming({ kind: 'kick', member })}
-                      aria-label={`${member.nickname}님 내보내기`}
-                    >
-                      내보내기
-                    </button>
-                  )}
+              <div className={styles.seatActions}>
+                {isOwner && member.role !== 'OWNER' && (
+                  <button
+                    type="button"
+                    className={styles.seatAction}
+                    disabled={kick.isPending}
+                    onClick={() => setConfirming({ kind: 'kick', member })}
+                    aria-label={`${member.nickname}님 내보내기`}
+                  >
+                    내보내기
+                  </button>
+                )}
+                {/* 내 정보를 받기 전에는 누가 나인지 몰라 그리지 않는다. */}
+                {myUserId !== undefined && member.userId !== myUserId && (
                   <button
                     type="button"
                     className={styles.seatAction}
@@ -245,8 +246,8 @@ function MembersSection({
                   >
                     신고
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </li>
           ))}
           {Array.from({ length: emptySeats }, (_, index) => (

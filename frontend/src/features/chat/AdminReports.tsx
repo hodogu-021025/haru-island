@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { getApiError } from '@/shared/api'
 import type {
   AdminReport,
@@ -194,7 +195,12 @@ function ReportSummary({ report }: { report: AdminReport }) {
         {report.targetType === 'USER' ? (
           <div>
             <dt>대상</dt>
-            <dd>회원 번호 {report.targetId}</dd>
+            <dd>
+              {/* 관리자 화면 [회원] 메뉴의 그 회원 상세 (조치 이력·접속 세션의 링크와 같은 주소) */}
+              <Link className={styles.memberLink} to={`?menu=members&member=${report.targetId}`}>
+                회원 번호 {report.targetId}
+              </Link>
+            </dd>
           </div>
         ) : (
           <div>

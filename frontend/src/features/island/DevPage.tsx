@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
+import { meKeys } from '@/features/auth'
 import { apiClient } from '@/shared/api'
 import { InviteLinkView } from './InviteLinkPage'
 import { IslandModal } from './IslandModal'
@@ -36,7 +37,8 @@ export function DevPage() {
     if (preview) return
     const value = token.trim()
     if (value) apiClient.defaults.headers.common.Authorization = `Bearer ${value}`
-    // 다른 사람으로 바꿔 넣었을 때 이전 사람의 섬·초대가 남지 않게 한다.
+    // 다른 사람으로 바꿔 넣었을 때 이전 사람의 내 정보·섬·초대가 남지 않게 한다.
+    queryClient.removeQueries({ queryKey: meKeys.me })
     queryClient.removeQueries({ queryKey: islandKeys.all })
     return () => {
       delete apiClient.defaults.headers.common.Authorization

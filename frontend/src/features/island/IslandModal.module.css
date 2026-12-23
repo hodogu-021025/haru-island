@@ -320,6 +320,10 @@
   margin-top: 2px;
 }
 
+.seatActions:empty {
+  display: none;
+}
+
 .seatAction {
   padding: 2px 8px;
   border: none;
