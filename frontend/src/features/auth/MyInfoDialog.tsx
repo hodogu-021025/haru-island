@@ -38,7 +38,8 @@ export function MyInfoDialog({ faceUrl, onClose }: { faceUrl: string; onClose: (
   const { data: me, isError, refetch } = useMe()
   const [view, setView] = useState<'info' | 'withdrawal'>('info')
   const [busy, setBusy] = useState(false)
-  const [logoutError, setLogoutError] = useState<string | null>(null)
+  /** 내 정보 화면의 안내: 로그아웃하지 못했거나, 탈퇴하려는데 계정이 바뀌어 돌아왔다 */
+  const [notice, setNotice] = useState<string | null>(null)
   const blocked = me ? withdrawalBlocked(me) : null
   // 탈퇴 화면을 보는 중에 다른 탭에서 계정이 바뀌면 me도 바뀐다. 탈퇴할 수 없는 계정이면 내 정보로 돌아가 까닭을 보여 준다.
   const withdrawing = view === 'withdrawal' && me !== undefined && blocked === null
@@ -54,18 +55,18 @@ export function MyInfoDialog({ faceUrl, onClose }: { faceUrl: string; onClose: (
 
   const show = (next: typeof view) => {
     setView(next)
-    setLogoutError(null)
+    setNotice(null)
   }
 
   const logout = async () => {
     if (busy) return
     setBusy(true)
-    setLogoutError(null)
+    setNotice(null)
     try {
       await signOutNow()
     } catch {
       // 서버가 쿠키를 지우지 못했을 수 있어 로그인 상태를 그대로 둔다 (signOutNow). 다시 누르게 한다.
-      setLogoutError('로그아웃하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.')
+      setNotice('로그아웃하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.')
       setBusy(false)
     }
   }
@@ -115,6 +116,12 @@ export function MyInfoDialog({ faceUrl, onClose }: { faceUrl: string; onClose: (
           busy={busy}
           onBusyChange={setBusy}
           onCancel={() => show('info')}
+          onAccountChanged={() => {
+            setView('info')
+            setNotice(
+              '다른 탭에서 다른 계정으로 로그인해 탈퇴하지 않았어요. 위의 계정이 맞는지 확인해 주세요.',
+            )
+          }}
         />
       ) : (
         <div className={styles.body}>
@@ -147,9 +154,9 @@ export function MyInfoDialog({ faceUrl, onClose }: { faceUrl: string; onClose: (
           ) : (
             <HaruLoader label="내 정보를 불러오는 중" />
           )}
-          {logoutError && (
+          {notice && (
             <p className={styles.error} role="alert">
-              {logoutError}
+              {notice}
             </p>
           )}
           <button
