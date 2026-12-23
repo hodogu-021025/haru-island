@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { create } from 'zustand'
 import { useMyIslands, type MyIsland } from '@/features/island'
+import { getApiError } from '@/shared/api'
 
 /*
  * 3D 화면이 보여 주는 섬이자 실시간으로 들어가는 섬(world/sync). 캘린더 같은 섬 기능을 열 때도 이 섬 번호를 넘긴다.
@@ -32,8 +33,10 @@ type CurrentIsland = {
   other: MyIsland | null
   /** 다른 섬으로 옮긴다. 다른 섬이 없으면 아무것도 하지 않는다 */
   moveToOther: () => void
-  /** 섬 목록을 받지 못했으면 true */
+  /** 섬 목록을 받지 못했으면 true. 다시 받는 중에는 false */
   failed: boolean
+  /** 서버에 닿지 못해 받지 못했으면 true. 서버가 이유를 준 오류는 false */
+  unreachable: boolean
   /** 받지 못한 섬 목록을 다시 받는다. 받았거나 받는 중이면 null */
   retry: (() => void) | null
 }
@@ -42,7 +45,7 @@ type CurrentIsland = {
  * 3D 화면의 섬. 가입하면 내 섬이 생기므로(specs/island.md) 로그인한 회원에게는 늘 하나 이상 있다.
  */
 export function useCurrentIsland(): CurrentIsland {
-  const { data, isError, isFetching, refetch } = useMyIslands()
+  const { data, error, isError, isFetching, refetch } = useMyIslands()
   const choice = useChoiceStore((state) => state.choice)
   const current = pickIsland(data ?? [], choice)
   const other = data?.find((island) => island.islandId !== current?.islandId) ?? null
@@ -51,14 +54,15 @@ export function useCurrentIsland(): CurrentIsland {
   const moveToOther = useCallback(() => {
     if (otherId !== null) useChoiceStore.setState({ choice: { islandId: otherId, memberIslandId } })
   }, [otherId, memberIslandId])
-  const retry = isError && !isFetching ? () => void refetch() : null
+  const failed = isError && !isFetching
   return {
     islandId: current?.islandId ?? null,
     current,
     other,
     moveToOther,
-    failed: isError,
-    retry,
+    failed,
+    unreachable: failed && getApiError(error) === undefined,
+    retry: failed ? () => void refetch() : null,
   }
 }
 

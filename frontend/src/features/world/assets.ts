@@ -142,6 +142,12 @@ export function petPreviewUrl(name: PetName): string {
   return `${PET_PREVIEW_BASE}/${name}.png`
 }
 
+/**
+ * AI 섬지기의 얼굴 그림 주소 (세로 줄의 AI 버튼). 섬지기 모델(keeper/IslandKeeper의 KEEPER_MODEL)을 정면에서 찍어 만들었다
+ * (192px, 배경 투명). 섬지기 모델을 바꾸면 이 그림도 바꾼다.
+ */
+export const KEEPER_FACE_URL = `${PET_PREVIEW_BASE}/animal-bunny-face.png`
+
 /** 캐릭터의 얼굴 그림 주소 (회의 대기 화면의 얼굴 칸). */
 export function characterFaceUrl(name: CharacterName): string {
   return `${CHARACTER_FACE_BASE}/${name}.png`

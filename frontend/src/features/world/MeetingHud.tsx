@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState, type MouseEvent } from 'react'
+import { Suspense, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { HaruLoader } from '@/shared/ui'
 import { lazyWindow } from './lazyWindow'
 import { MeetingFloor } from './MeetingFloor'
@@ -20,6 +20,17 @@ const MeetingCalendar = lazyWindow(
 
 /** 이 너비부터 캘린더를 편 채로 시작한다. 그보다 좁으면 캘린더가 장면을 다 가려서 접은 채로 시작한다. */
 const WIDE_QUERY = '(width >= 840px)'
+/** 이보다 좁으면 채팅창과 캘린더를 함께 펴 둘 자리가 없다 (회의 줄이 채팅창 위로 올라가 캘린더를 덮는다). */
+const NARROW_QUERY = '(width < 900px)'
+
+function subscribeNarrow(onChange: () => void) {
+  const query = window.matchMedia(NARROW_QUERY)
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
+
+const isNarrow = () => window.matchMedia(NARROW_QUERY).matches
+
 /** 캘린더와 사람들 사이에 두는 틈 (px). */
 const CALENDAR_GAP = 12
 
@@ -28,6 +39,8 @@ const CALENDAR_GAP = 12
  * @param count 회의 참여자 수 (나 포함)
  * @param presenterName 발표자의 닉네임. 내가 발표자면 "나"
  * @param blocked 다른 창이 떠 있어 누를 수 없게 막을지 (뒤의 다른 버튼들과 같이 inert)
+ * @param chatOpen 채팅창이 펼쳐져 있는지. 좁은 화면에서는 그동안 캘린더를 숨긴다 (접으면 보던 그대로 다시 보임)
+ * @param onCloseChat 채팅창을 접는다 (좁은 화면에서 캘린더를 펼 때)
  * @param isHost 내가 회의를 연 사람인지. 연 사람은 [회의 끝내기](모두의 회의가 끝남), 참석한 사람은 [회의 나가기](나만 나감)
  * @param onEnd 회의를 끝내거나(연 사람) 나간다(참석한 사람)
  * @param floor 발언권 (specs/world.md "발언권"): 내 상태와, 내가 답할 요청, 누를 때 할 일
@@ -37,6 +50,8 @@ export function MeetingHud({
   count,
   presenterName,
   blocked,
+  chatOpen,
+  onCloseChat,
   isHost,
   onEnd,
   floor,
@@ -45,6 +60,8 @@ export function MeetingHud({
   count: number
   presenterName: string
   blocked: boolean
+  chatOpen: boolean
+  onCloseChat: () => void
   isHost: boolean
   onEnd: () => void
   floor: {
@@ -65,6 +82,9 @@ export function MeetingHud({
 }) {
   const { declined, markCancelled } = useFloorDeclined(floor.requested, floor.presenting)
   const [calendarOpen, setCalendarOpen] = useState(() => window.matchMedia(WIDE_QUERY).matches)
+  const narrow = useSyncExternalStore(subscribeNarrow, isNarrow)
+  const behindChat = narrow && chatOpen
+  const calendarShown = calendarOpen && !behindChat
   // 한 번 편 뒤에는 접어도 붙여 둔다(hidden): 보던 달과 쓰던 내용이 남고, 다시 펼 때 새로 받지 않는다.
   const [calendarMounted, setCalendarMounted] = useState(calendarOpen)
   // 캘린더에 쓰던 내용이 있는지. 회의를 끝내면 캘린더가 사라지므로 먼저 묻는다.
@@ -75,7 +95,7 @@ export function MeetingHud({
   const calendarRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const measure = () => {
-      const panel = calendarOpen ? calendarRef.current : null
+      const panel = calendarShown ? calendarRef.current : null
       setMeetingCalendarEdge(
         panel ? (panel.getBoundingClientRect().left - CALENDAR_GAP) / window.innerWidth : 1,
       )
@@ -86,7 +106,7 @@ export function MeetingHud({
       window.removeEventListener('resize', measure)
       setMeetingCalendarEdge(1)
     }
-  }, [calendarOpen, calendarMounted])
+  }, [calendarShown, calendarMounted])
 
   // 회의 줄이 뜨기 직전에 누른 버튼(대기 화면의 [회의 진행], 알림의 [참석])은 사라져서 초점이 갈 곳을 잃는다.
   // 그때만 회의 줄의 첫 버튼으로 옮긴다 (다른 곳에 초점이 있으면 뺏지 않는다).
@@ -114,7 +134,8 @@ export function MeetingHud({
   }
 
   const toggleCalendar = () => {
-    setCalendarOpen((open) => !open)
+    setCalendarOpen(!calendarShown)
+    if (behindChat) onCloseChat()
     setCalendarMounted(true)
   }
   const end = () => {
@@ -131,7 +152,7 @@ export function MeetingHud({
         <div
           ref={calendarRef}
           className={styles.meetingCalendar}
-          hidden={!calendarOpen}
+          hidden={!calendarShown}
           inert={blocked}
         >
           <Suspense
@@ -166,7 +187,7 @@ export function MeetingHud({
             ref={firstButtonRef}
             type="button"
             className={styles.meetingBarButton}
-            aria-pressed={calendarOpen}
+            aria-pressed={calendarShown}
             onClick={toggleCalendar}
           >
             캘린더

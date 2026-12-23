@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { MemberSupportPreview } from '@/features/admin'
 import { meKeys, useMe } from '@/features/auth'
@@ -34,6 +34,8 @@ export function DevPage() {
   // 로그인 기능이 apiClient에 토큰을 붙이기 전까지 쓰는 임시 칸. 저장하지 않는다.
   const [token, setToken] = useState('')
   const [theme, setTheme] = useState<IslandThemeName | null>(null)
+  const [picking, setPicking] = useState(false)
+  const closePicker = useCallback(() => setPicking(false), [])
   const trimmed = token.trim()
   // 한 글자씩 치는 동안 덜 친 토큰으로 내 정보를 부르지 않게, JWT 모양(점 두 개)이 됐을 때만 서버를 쓴다.
   const loggedIn = trimmed.split('.').length === 3
@@ -62,8 +64,9 @@ export function DevPage() {
   const changeLook = (change: LookChange) =>
     loggedIn ? serverLook.change(change) : changeLocal(change)
 
-  const status = serverLook.error
-    ? { text: serverLook.error, error: true }
+  const lookError = serverLook.loadError ?? serverLook.saveError
+  const status = lookError
+    ? { text: lookError, error: true }
     : serverLook.loading
       ? { text: '서버에서 불러오는 중', error: false }
       : serverLook.saving
@@ -89,7 +92,6 @@ export function DevPage() {
           key={supportPreview}
           cornerClassName={worldStyles.rail}
           toolbarClassName={worldStyles.railItem}
-          buttonClassName={worldStyles.railButton}
           simulateDeletedNotice={supportPreview === 'member-support-errors'}
         />
       </main>
@@ -109,7 +111,12 @@ export function DevPage() {
           spellCheck={false}
         />
       </label>
-      <AvatarPicker look={look} onChange={changeLook} status={status} />
+      <button type="button" className={styles.look} onClick={() => setPicking(true)}>
+        캐릭터·펫 고르기
+      </button>
+      {picking && (
+        <AvatarPicker look={look} onChange={changeLook} onClose={closePicker} status={status} />
+      )}
       <p className={styles.hint}>WASD 또는 방향키로 이동</p>
       <div className={styles.themes} role="group" aria-label="섬 테마 미리 보기">
         {THEME_CHOICES.map((choice) => (

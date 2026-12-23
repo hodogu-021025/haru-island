@@ -185,7 +185,12 @@ export function MyAvatar({
     <group ref={avatarRef}>
       <primitive object={model} scale={CHARACTER_SCALE} />
       {nickname && (
-        <Nameplate nickname={nickname} headTop={headTop} audience={meetingRole === 'audience'} />
+        <Nameplate
+          nickname={nickname}
+          headTop={headTop}
+          speaker="me"
+          audience={meetingRole === 'audience'}
+        />
       )}
       <AvatarVideo show={showsVideo} userId={myUserId} mine headTop={headTop} />
       <SpeechBubble

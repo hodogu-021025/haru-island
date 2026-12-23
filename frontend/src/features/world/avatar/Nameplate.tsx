@@ -1,6 +1,8 @@
 import { Billboard, Text } from '@react-three/drei'
-import { Suspense, useMemo, useState } from 'react'
-import { Shape } from 'three'
+import { useFrame } from '@react-three/fiber'
+import { Suspense, useMemo, useRef, useState } from 'react'
+import { MathUtils, Shape, type Mesh, type MeshBasicMaterial } from 'three'
+import { useIsSpeaking } from '@/features/media'
 import { FONT_URL } from '../assets'
 
 /** 글자 크기 (m). 평소에는 카메라가 늘 같은 거리(약 18m)에 있어서 화면에서도 늘 같은 크기로 보인다. */
@@ -20,6 +22,13 @@ const GAP_ABOVE_HEAD = 0.15
 const TEXT_COLOR = '#1f2933'
 const PILL_COLOR = '#ffffff'
 const PILL_OPACITY = 0.92
+/** 말하는 동안 알약을 두르는 테두리. 회의의 참석자 칸(WorldPage.module.css의 .tileSpeaking)과 같은 초록색이다. */
+const SPEAKING_COLOR = '#22c55e'
+/** 테두리 두께 (m) */
+const SPEAKING_BORDER = 0.06
+/** 테두리가 켜지고 꺼지는 빠르기 (클수록 빠름). 켜질 때는 바로, 꺼질 때는 천천히: 말 사이의 짧은 틈에 깜빡여 보이지 않게 한다. */
+const SPEAKING_FADE_IN = 30
+const SPEAKING_FADE_OUT = 6
 
 /**
  * 장면의 다른 물체보다 나중에 그린다. 깊이 검사를 끈 것과 함께, 나무·울타리 뒤에 서도 이름표가 가리지 않는다.
@@ -47,15 +56,18 @@ type Bounds = { centerX: number; centerY: number; width: number; height: number 
  *
  * @param nickname 보여 줄 닉네임 (2~12자라 줄을 바꾸지 않는다)
  * @param headTop 아바타 기준점(발)에서 머리 꼭대기까지 (m). headTop.ts의 headTopOf로 구한다
+ * @param speaker 이 사람이 말하는 동안 초록 테두리를 두른다 (나는 'me'). 말하지 않는 것(AI 섬지기)은 넣지 않는다
  * @param audience 내 화면이 회의 구도이고 이 사람이 참여자인지. 그러면 작게 그린다 (AUDIENCE_SCALE)
  */
 export function Nameplate({
   nickname,
   headTop,
+  speaker,
   audience = false,
 }: {
   nickname: string
   headTop: number
+  speaker?: number | 'me'
   audience?: boolean
 }) {
   const [bounds, setBounds] = useState<Bounds | null>(null)
@@ -89,6 +101,15 @@ export function Nameplate({
             height={pillHeight}
           />
         )}
+        {bounds && speaker !== undefined && (
+          <SpeakingBorder
+            speaker={speaker}
+            x={bounds.centerX}
+            y={bounds.centerY}
+            width={bounds.width + PADDING_X * 2}
+            height={pillHeight}
+          />
+        )}
         <Text
           font={FONT_URL}
           fontSize={FONT_SIZE}
@@ -114,6 +135,61 @@ function Pill({ x, y, width, height }: { x: number; y: number; width: number; he
         color={PILL_COLOR}
         transparent
         opacity={PILL_OPACITY}
+        depthTest={false}
+        depthWrite={false}
+        toneMapped={false}
+      />
+    </mesh>
+  )
+}
+
+/**
+ * 말하는 동안 알약 바깥을 두르는 초록 테두리 (specs/world.md "받는 쪽"의 이름표). 알약이 조금 비쳐서, 뒤에 큰 알약을 깔지 않고 가운데를 뚫는다.
+ * 말하지 않는 동안에는 그리지 않는다.
+ */
+function SpeakingBorder({
+  speaker,
+  x,
+  y,
+  width,
+  height,
+}: {
+  speaker: number | 'me'
+  x: number
+  y: number
+  width: number
+  height: number
+}) {
+  const speaking = useIsSpeaking(speaker)
+  const meshRef = useRef<Mesh>(null)
+  const materialRef = useRef<MeshBasicMaterial>(null)
+  const shape = useMemo(() => {
+    const border = pillShape(width + SPEAKING_BORDER * 2, height + SPEAKING_BORDER * 2)
+    border.holes.push(pillShape(width, height))
+    return border
+  }, [width, height])
+
+  useFrame((_, delta) => {
+    const mesh = meshRef.current
+    const material = materialRef.current
+    if (!mesh || !material || (!speaking && !mesh.visible)) return
+    material.opacity = MathUtils.damp(
+      material.opacity,
+      speaking ? 1 : 0,
+      speaking ? SPEAKING_FADE_IN : SPEAKING_FADE_OUT,
+      delta,
+    )
+    mesh.visible = speaking || material.opacity > 0.01
+  })
+
+  return (
+    <mesh ref={meshRef} position={[x, y, 0]} renderOrder={PILL_RENDER_ORDER} visible={false}>
+      <shapeGeometry args={[shape, 12]} />
+      <meshBasicMaterial
+        ref={materialRef}
+        color={SPEAKING_COLOR}
+        transparent
+        opacity={0}
         depthTest={false}
         depthWrite={false}
         toneMapped={false}

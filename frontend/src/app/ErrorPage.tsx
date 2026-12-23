@@ -17,13 +17,15 @@ export function ErrorPage() {
       <p className={styles.text}>
         잠시 후 새로고침해 주세요. 계속되면 다른 브라우저로 열어 보세요.
       </p>
-      <p>
+      <div className={styles.actions}>
         <button type="button" className={styles.button} onClick={() => window.location.reload()}>
           새로고침
         </button>
-      </p>
-      {/* 라우터가 멈춘 상태일 수 있어 Link가 아니라 주소 이동으로 처음 화면을 다시 받는다. */}
-      <a href="/">처음으로</a>
+        {/* 라우터가 멈춘 상태일 수 있어 Link가 아니라 주소 이동으로 처음 화면을 다시 받는다. */}
+        <a href="/" className={styles.subButton}>
+          처음으로
+        </a>
+      </div>
     </main>
   )
 }

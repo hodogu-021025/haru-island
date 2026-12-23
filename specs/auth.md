@@ -239,6 +239,7 @@ Authorization: Bearer <Access Token>
 - 고를 수 있는 이름은 프론트의 3D 모델 목록과 같습니다: 캐릭터 20종(`character-male-a` ~ `character-zombie`, Kenney Mini Characters), 펫 24종(`animal-beaver` ~ `animal-tiger`, Kenney Cube Pets). 서버의 목록은 `auth.domain.AvatarCatalog`, 프론트는 `features/world/assets.ts`이고 모델을 늘리면 둘을 함께 고칩니다.
 - 목록에 없는 이름이나 빠진 캐릭터는 `400 INVALID_INPUT`이고 `fieldErrors[].field`가 `character` 또는 `pet`입니다.
 - 고른 적이 없는 회원은 `character-male-a`, 펫 없음입니다.
+- 화면: 섬 화면 오른쪽 위 [메뉴]의 **[캐릭터]**를 누르면 [캐릭터]·[펫] 탭이 있는 창이 뜹니다. 고르면 바로 바뀌고, 바뀐 모습을 보며 더 고를 수 있게 창은 닫히지 않습니다 (`world/AvatarPicker`).
 - 실제로 바뀌면 `AvatarChangedEvent(userId, character, pet)`를 발행합니다 (같은 값이면 발행하지 않음). 받는 기능은 [커밋 뒤에](../CONVENTIONS.md#after-commit) 처리합니다. 다른 기능이 섬 입장 때 읽을 때는 `AuthFacade.findAvatar(userId)`를 씁니다.
 - 상점의 "아바타 꾸미기" 아이템(산 것을 착용)은 이것과 따로, 상점 설계 때 정합니다.
 
@@ -412,6 +413,7 @@ authFacade.unsuspend(memberId);
 | 연결 실패(재발급 뒤에도 거부, 반복해서 닫힘), 정상 화면에서는 생기지 않는 거부 | "실시간 연결이 끊겼어요." + [다시 연결] |
 | 다시 연결하는 중 (네트워크 끊김, 재발급 포함) | "다시 연결하는 중…"을 작게 보여 줍니다 |
 
+- **서버와 끊긴 동안(위 표의 마지막 두 줄)에는 이 안내 하나만 띄웁니다.** 같은 이유로 함께 실패한 "내 정보를 불러오지 못했어요", 섬 정보 오류, [음성·화상](media.md)이 꺼졌다는 안내는 감춥니다. 받지 못한 정보는 끊긴 동안에도 10초마다, 다시 붙으면 바로 저절로 다시 받고, 음성·화상만 [다시 연결]을 누르게 안내합니다. 서버가 이유를 준 오류(정지 등)와 저장·로그아웃 실패는 끊긴 동안에도 보여 줍니다.
 - 4006 `ISLAND_ACCESS_REVOKED`(섬에서 나감·내보내짐)의 화면 이동은 섬 입장과 함께 붙입니다.
 - 개발용 화면(`/dev/...`)은 넣은 토큰으로 따로 연결하므로, 그 연결이 끊겨도 앱의 로그인은 건드리지 않습니다.
 
