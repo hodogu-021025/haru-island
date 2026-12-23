@@ -1,18 +1,19 @@
 /*
  * 섬 이름 명패. 크기는 모두 글자 크기(em)를 따른다: 그림 좌표 20이 1em이다 (IslandSign.tsx의 EM_UNITS).
- * 화면 맨 위(top 0)에서 덩굴이 내려오고 판의 아래 끝은 5.4em이다. WorldPage.module.css의 안내 자리가 이 높이를 쓴다.
+ * 화면 맨 위(top 0)에서 덩굴이 내려오고 판의 아래 끝은 5.4em이다. 왼쪽 위에 안내가 떠 있으면
+ * WorldPage.module.css가 --sign-left, --sign-max-width, --sign-lift로 비켜 세운다.
  */
 .sign {
   position: absolute;
   top: 0;
-  left: 50%;
+  left: var(--sign-left, 50%);
   display: flex;
   box-sizing: border-box;
   justify-content: center;
   width: max-content;
   min-width: 9em;
-  /* 양옆: 세로 줄에서 마이크·채팅 버튼이 안내로 늘어난 자리(약 240px)까지 비켜 선다. */
-  max-width: min(440px, calc(100% - 500px));
+  /* 양옆: 세로 줄에서 마이크·채팅 버튼이 안내로 늘어난 자리(약 270px)까지 비켜 선다. */
+  max-width: min(440px, var(--sign-max-width, calc(100% - 568px)));
   height: 5.5em;
   margin: 0;
   /* 위: 글자의 가운데가 판의 가운데(3.6em)에 오게 한다. 동글 글꼴에서 눈에 보이는 글자의 가운데는 줄 위에서 1.2em이다. */
@@ -22,16 +23,20 @@
   white-space: nowrap;
   pointer-events: none;
   user-select: none;
-  transform: translate(-50%, 0);
+  transform: translate(-50%, var(--sign-lift, 0));
   /* 내려올 때: 잠깐 멈췄다 다시 걷거나 방향을 바꿀 때마다 오르내리지 않게 조금 기다렸다가, 살짝 더 내려왔다 제자리에 걸린다. */
-  transition: transform 0.6s cubic-bezier(0.34, 1.3, 0.64, 1) 0.25s;
+  transition:
+    transform 0.6s cubic-bezier(0.34, 1.3, 0.64, 1) 0.25s,
+    left 0.3s;
 }
 
 /* 걷는 동안과 [메뉴](IslandMenu)가 펼쳐져 같은 자리까지 온 동안: 덩굴째 화면 위로 올라간다. 그림자까지 가려지게 제 높이보다 조금 더 올린다. */
 .raised,
 :has([data-island-menu] [aria-expanded='true']) > .sign {
   transform: translate(-50%, -115%);
-  transition: transform 0.35s ease-in;
+  transition:
+    transform 0.35s ease-in,
+    left 0.3s;
 }
 
 /* 처음 나타날 때도 위에서 내려온다. */
@@ -76,8 +81,8 @@
 @media (width < 840px) {
   .sign {
     top: -10px;
-    left: calc((100% - 76px) / 2);
-    max-width: calc(100% - 92px);
+    left: var(--sign-left, calc((100% - 76px) / 2));
+    max-width: var(--sign-max-width, calc(100% - 92px));
     font-size: 13px;
   }
 }
@@ -85,7 +90,7 @@
 /* 움직임을 줄인 기기: 오르내리지 않고 흐려졌다 나타난다. */
 @media (prefers-reduced-motion: reduce) {
   .sign {
-    transform: translate(-50%, 0);
+    transform: translate(-50%, var(--sign-lift, 0));
     transition: opacity 0.2s 0.25s;
   }
 

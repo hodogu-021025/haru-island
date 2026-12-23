@@ -391,7 +391,7 @@ export function WorldPage() {
       */}
       {/*
         자주 쓰는 것만 세로 줄에 두고 나머지는 [메뉴] 안에 넣는다. 카메라는 회의에서만 쓰므로 회의 구도일 때만 마이크 아래에 띄우고, 회의가
-        끝나면 꺼진다. 마이크와 카메라는 권한이 없으면 왼쪽으로 늘어나 안내한다. 섬이 없으면 음성·화상도 없다.
+        끝나면 꺼진다. 마이크와 카메라는 권한이 없으면 왼쪽으로 늘어나 안내하고, 음성·화상을 못 쓰는 까닭도 마이크 옆에 뜬다. 섬이 없으면 음성·화상도 없다.
       */}
       <div className={styles.rail} inert={windowOpen}>
         <IslandMenu blocked={windowOpen}>
@@ -448,8 +448,6 @@ export function WorldPage() {
             className={
               chatGuideShown ? `${styles.railButton} ${styles.railGuide}` : styles.railButton
             }
-            // 늘어난 버튼과 겹치는 왼쪽 위 안내를 아래로 내리는 데 쓴다 (WorldPage.module.css).
-            data-chat-guide={chatGuideShown || undefined}
             onClick={() => setChatOpen((open) => !open)}
             disabled={island.islandId === null}
             aria-label={
@@ -509,7 +507,7 @@ export function WorldPage() {
           />
         )}
         {/*
-          근접 음성·화상 (features/media): 안내와 [다시 연결]·[소리 켜기], 그 아래 가까운 사람 영상(최대 5명, 받는 영상이 없으면 그리지 않음).
+          근접 음성·화상 (features/media): 권한·장치 안내와 [소리 켜기], 그 아래 가까운 사람 영상(최대 5명, 받는 영상이 없으면 그리지 않음).
           가운데나 아래에 두면 좁은 화면에서 캐릭터 고르기·AI 섬지기·채팅창과 겹쳐서 이 줄에 쌓는다. 창이 떠 있는 동안에는 inert로 막는다.
         */}
         {island.islandId !== null && (

@@ -2,13 +2,13 @@
  * 섬 화면 위의 자리표. 무엇을 새로 띄우면 여기서 자리를 정하고 이 표도 고친다.
  *
  *   오른쪽 세로 줄  위에서 아래로 동그라미 아이콘 버튼 (RailItem, 44px): [메뉴](IslandMenu, 누르면 왼쪽으로 펼쳐짐), 마이크, 카메라(회의
- *                  중에만. 둘 다 features/media의 DeviceButtons, 권한이 없으면 왼쪽으로 늘어나 안내), [섬 채팅](채팅창 펼치기·접기,
+ *                  중에만. 둘 다 features/media의 DeviceButtons, 권한이 없으면 왼쪽으로 늘어나 안내. 음성·화상을 못 쓰면 마이크가 노랗게 늘어나 까닭과 [다시 연결]), [섬 채팅](채팅창 펼치기·접기,
  *                  첫 채팅을 보낼 때까지 왼쪽으로 늘어나 "Enter로 채팅할 수 있어요!"),
  *                  AI 섬지기(바탕 없이 토끼 얼굴만, 52px). 이름은 마우스를 올리거나 키보드 초점이 가면 버튼 왼쪽에 뜬다.
  *                  [메뉴] 안: 캐릭터(캐릭터·펫 고르기), 섬 관리(받은 초대 개수), 섬 이동(섬이 둘일 때), 상점, 공지사항, 내 문의, 받은 경고, 내 정보(로그아웃, 회원 탈퇴), 관리자 메뉴(관리자만).
  *                  설정·알림도 [메뉴] 안에 더한다
- *   왼쪽 위        받은 경고(features/chat의 WarningBanner, 확인할 때까지), 섬에서 빠져 내 섬으로 돌아왔다는
- *                  안내(LostIslandNotice, 확인할 때까지), 음성·화상(features/media의 안내와 가까운 사람 영상), 실시간 연결 안내, 오류
+ *   왼쪽 위        끝(16px)에서 시작해 아래로 쌓는다: 받은 경고(features/chat의 WarningBanner, 확인할 때까지), 섬에서 빠져 내 섬으로 돌아왔다는
+ *                  안내(LostIslandNotice, 확인할 때까지), 음성·화상(features/media의 권한·장치 안내와 가까운 사람 영상), 실시간 연결 안내, 오류
  *   가운데 아래    센서 안내 `[F] …`, 처음 한 번 "화면을 끌어서 움직여요" (bottom 96px). 좁은 화면에서 채팅창이 펼쳐져 있으면
  *                  채팅창 위로 올라간다. 회의 구도에서는 이 자리에 회의 줄(회의 중 · N명, [캘린더], [회의 끝내기])이 뜬다
  *   오른쪽 위      회의 구도일 때 세로 줄 왼쪽에 캘린더 (features/calendar의 CalendarEmbed, 접을 수 있음)
@@ -48,7 +48,7 @@
   }
 }
 
-.page:has([data-asking='microphone']) {
+.page:has([data-asking='microphone'], [data-media-panel]) {
   --calendar-top: 124px;
 }
 
@@ -73,38 +73,59 @@
 }
 
 /*
- * 화면이 넓지 않으면 가운데 위의 섬 이름 명패(너비 440px까지, 판의 아래 끝 약 88px. 840px 미만에서는 약 61px)와 닿으므로 그 아래에서
- * 시작한다. 받은 경고(480px까지)와 가까운 사람 영상(520px까지)은 다른 안내(320px 안팎)보다 넓어서 떠 있으면 더 넓은 화면에서도 내린다.
- * 이 조건은 :where로 감싸 우선순위를 올리지 않는다. 올리면 아래의 "늘어난 버튼을 피해 더 내리기"를 이겨, 휴대폰에서 경고가 마이크의
- * 권한 안내를 가린다.
+ * 안내는 늘 왼쪽 위 끝에서 시작한다. 안내가 떠 있는 동안(회의 참석자 칸은 빼고) 닿는 쪽이 비켜선다:
+ * - 섬 이름 명패는 안내의 오른쪽 끝과 세로 줄 사이로 옮기고, 자리가 모자라면 덩굴째 올린다 (sign/IslandSign.module.css의 --sign-*).
+ * - 좁은 화면에서는 왼쪽으로 늘어난 버튼(마이크·카메라의 안내, 채팅 안내)을 아이콘으로 접는다 (--rail-guide-display).
+ * 안내의 오른쪽 끝은 보통 352px(여백 16 + 너비 320 + 간격 16)이고, 받은 경고(480px까지)와 가까운 사람 영상(520px까지)이 있으면 552px이다.
+ * 명패의 오른쪽은 840px부터 늘어난 버튼의 자리 284px, 그보다 좁으면(명패가 작아져 [메뉴] 버튼 높이 안에 든다) 세로 줄 92px을 비운다.
+ * 넓은 안내의 규칙은 .page를 겹쳐 적어 보통 안내의 규칙을 이긴다.
  */
-@media (width < 1200px) {
-  .page:has([data-island-sign]) .status {
-    top: 100px;
+@media (840px <= width < 1200px) {
+  .page:has(.status > [role], .status > :not(.tiles) :is(button, li, [role]:not(:empty))) {
+    --sign-left: calc(50% + 34px);
+    --sign-max-width: calc(100% - 636px);
   }
 }
 
-@media (width < 1480px) {
-  .page:has([data-island-sign]):where(:has(.warning:not(:empty), .videos:not(:empty))) .status {
-    top: 100px;
+@media (640px <= width < 840px) {
+  .page:has(.status > [role], .status > :not(.tiles) :is(button, li, [role]:not(:empty))) {
+    --sign-left: calc(50% + 130px);
+    --sign-max-width: calc(100% - 444px);
+  }
+}
+
+@media (width < 640px) {
+  .page:has(.status > [role], .status > :not(.tiles) :is(button, li, [role]:not(:empty))) {
+    --sign-lift: -115%;
+    --rail-guide-display: none;
+    --rail-retry-gap: 8px;
+  }
+}
+
+@media (1100px <= width < 1480px) {
+  .page.page.page:has(.warning:not(:empty), .videos:not(:empty)) {
+    --sign-left: calc(50% + 134px);
+    --sign-max-width: calc(100% - 836px);
+  }
+}
+
+@media (width < 1100px) {
+  .page.page.page:has(.warning:not(:empty), .videos:not(:empty)) {
+    --sign-lift: -115%;
   }
 }
 
 @media (width < 840px) {
-  .page:has([data-island-sign]) .status {
-    top: 72px;
+  .page.page.page:has(.warning:not(:empty), .videos:not(:empty)) {
+    --rail-guide-display: none;
+    --rail-retry-gap: 8px;
   }
 }
 
-/* 좁은 화면에서 마이크·카메라 버튼(권한 안내)이나 [섬 채팅] 버튼(채팅 안내)이 늘어나면 왼쪽 위까지 닿는다. 그동안 안내들을 늘어난 버튼 아래로 내린다. */
+/* 접힌 패널에도 [다시 연결]은 남으므로 그 폭만큼 안내를 좁힌다. */
 @media (width < 840px) {
-  .page:has([data-asking='microphone']) .status {
-    top: 120px;
-  }
-
-  .page:has([data-asking='camera']) .status,
-  .page:has([data-chat-guide]) .status {
-    top: 172px;
+  .page:has([data-media-panel]) .status {
+    max-width: calc(100% - 140px);
   }
 }
 
@@ -193,6 +214,7 @@
 }
 
 .railGuideText {
+  display: var(--rail-guide-display, inline);
   padding: 0 12px 0 18px;
   font-size: 14px;
   font-weight: 600;
@@ -399,7 +421,7 @@
 }
 
 /*
- * 음성·화상: 안내([다시 연결]·[소리 켜기] 포함)를 섬 위에서도 읽히게 흰 바탕에 올린다. 안내·영상의 모양은 features/media가 정한다.
+ * 음성·화상: 안내([소리 켜기] 포함)를 섬 위에서도 읽히게 흰 바탕에 올린다. 안내·영상의 모양은 features/media가 정한다.
  * 영상이 여러 개면 옆으로 넘쳐 줄을 바꾸고, 너무 길어지면(좁은 화면에서 4명 이상 등) 이 칸 안에서 스크롤한다.
  */
 .media {
@@ -936,6 +958,29 @@
     width: calc(100vw - 96px);
     max-width: 434px;
   }
+
+  /* 마이크·카메라 버튼이 안내로 늘어나면(위에서 68px부터) 칸을 줄여 그 위에서 끝낸다. 아래로 내리면 펼친 캘린더에 가린다. */
+  .page:has([data-asking], [data-media-panel]) .tiles {
+    --tile-size: 52px;
+  }
+
+  .page:has([data-asking], [data-media-panel]) :is(.tileBadge, .tileName) {
+    padding: 0 4px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .page:has([data-asking], [data-media-panel]) .tileBadge {
+    top: 0;
+    right: 0;
+  }
+
+  .page:has([data-asking], [data-media-panel]) .tileName {
+    right: 0;
+    bottom: 0;
+    left: 0;
+    max-width: 100%;
+  }
 }
 
 /*
@@ -1162,6 +1207,10 @@
 
   .page:has([data-asking]) .meetingCalendar {
     --calendar-right: 242px;
+  }
+
+  .page:has([data-media-panel]) .meetingCalendar {
+    --calendar-right: 284px;
   }
 }
 

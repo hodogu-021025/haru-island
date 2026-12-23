@@ -15,8 +15,8 @@ const EM_UNITS = 20
  * 다시 읽지 않는다. [메뉴]가 펼쳐진 동안에도 겹치지 않게 올라가 있다 (IslandSign.module.css).
  * 누를 것이 없어 누르기를 막지 않는다. 섬을 옮기면 화면 낭독기가 "ㅇㅇㅇ의 섬에 있어요"라고 읽는다.
  *
- * 화면 위 가운데에 놓는 것과 좁은 화면에서 작아지는 것은 IslandSign.module.css가, 왼쪽 위 안내들이 비켜 주는 것은
- * WorldPage.module.css의 `[data-island-sign]` 규칙이 한다.
+ * 화면 위 가운데에 놓는 것과 좁은 화면에서 작아지는 것은 IslandSign.module.css가 한다. 왼쪽 위에 안내가 뜨면 비켜서는데, 그 자리는
+ * WorldPage.module.css가 --sign-* 변수로 정한다.
  */
 export function IslandSign({ name }: { name: string }) {
   const ref = useRef<HTMLParagraphElement>(null)
