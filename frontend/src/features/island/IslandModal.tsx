@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useMe } from '@/features/auth'
 import { ReportDialog } from '@/features/chat'
 import { useDialogFocus } from '@/shared/lib'
-import { HaruLoader } from '@/shared/ui'
+import { HaruLoader, WindowHeader, windowStyles } from '@/shared/ui'
 import {
   MAX_MEMBERS,
   inviteLinkUrl,
@@ -77,55 +77,44 @@ function IslandPanel({ islandId, onClose }: Omit<IslandModalProps, 'open'>) {
   return (
     <>
       {/* 신고 창이 떠 있는 동안 막는다. 막지 않으면 Tab으로 뒤의 버튼(내보내기 등)에 닿는다. */}
-      <div className={styles.backdrop} onClick={onClose} inert={isReporting}>
+      <div className={windowStyles.backdrop} onClick={onClose} inert={isReporting}>
         <div
           ref={panelRef}
-          className={styles.panel}
+          className={`${windowStyles.window} ${styles.panel}`}
           role="dialog"
           aria-modal="true"
           aria-labelledby={headingId}
           tabIndex={-1}
           onClick={(event) => event.stopPropagation()}
         >
-          <header className={styles.header}>
-            <div className={styles.titleGroup}>
-              <h2 id={headingId} className={styles.title}>
-                섬 관리
-              </h2>
-              {selected && (
-                <p className={styles.subtitle}>
-                  {selected.name} · {selected.role === 'OWNER' ? '내가 섬장' : '초대받아 들어온 섬'}
-                </p>
-              )}
-            </div>
-            {islands.length > 1 && (
-              <div className={styles.tabs} role="tablist" aria-label="내가 속한 섬">
-                {islands.map((island) => (
-                  <button
-                    key={island.islandId}
-                    type="button"
-                    role="tab"
-                    aria-selected={island.islandId === selected?.islandId}
-                    className={
-                      island.islandId === selected?.islandId ? styles.tabActive : styles.tab
-                    }
-                    onClick={() => setSelectedId(island.islandId)}
-                  >
-                    {island.role === 'OWNER' ? '내 섬' : island.name}
-                  </button>
-                ))}
-              </div>
-            )}
-            <button
-              type="button"
-              className={styles.closeButton}
-              onClick={onClose}
-              aria-label="닫기"
+          <WindowHeader
+            title="섬 관리"
+            titleId={headingId}
+            subtitle={
+              selected &&
+              `${selected.name} · ${selected.role === 'OWNER' ? '내가 섬장' : '초대받아 들어온 섬'}`
+            }
+            onClose={onClose}
+          />
+          {islands.length > 1 && (
+            <div
+              className={`${windowStyles.tabs} ${styles.tabs}`}
+              role="tablist"
+              aria-label="내가 속한 섬"
             >
-              ×
-            </button>
-          </header>
-
+              {islands.map((island) => (
+                <button
+                  key={island.islandId}
+                  type="button"
+                  role="tab"
+                  aria-selected={island.islandId === selected?.islandId}
+                  onClick={() => setSelectedId(island.islandId)}
+                >
+                  {island.role === 'OWNER' ? '내 섬' : island.name}
+                </button>
+              ))}
+            </div>
+          )}
           <div className={styles.body}>
             <ReceivedInvites />
             {myIslands.isPending && (

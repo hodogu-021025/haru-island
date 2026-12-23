@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
-import { HaruLoader } from '@/shared/ui'
+import { HaruLoader, WindowHeader, windowStyles } from '@/shared/ui'
 import { useMyWarnings } from './queries'
 import styles from './MyWarningsDialog.module.css'
 
@@ -43,7 +43,7 @@ function MyWarningsPanel({ onClose }: { onClose: () => void }) {
   return (
     <dialog
       ref={dialogRef}
-      className={styles.dialog}
+      className={`${windowStyles.window} ${styles.dialog}`}
       aria-labelledby={headingId}
       aria-modal="true"
       // Esc로 닫혔을 때도 부르는 쪽에 알린다. 다시 띄워져 있으면(개발 모드에서 Effect가 두 번 돌 때) 알리지 않는다.
@@ -51,12 +51,7 @@ function MyWarningsPanel({ onClose }: { onClose: () => void }) {
         if (!event.currentTarget.open) onClose()
       }}
     >
-      <header className={styles.header}>
-        <h2 id={headingId}>받은 경고</h2>
-        <button type="button" onClick={onClose}>
-          닫기
-        </button>
-      </header>
+      <WindowHeader title="받은 경고" titleId={headingId} onClose={onClose} />
       <div className={styles.body}>
         {warnings.isPending && <HaruLoader label="받은 경고를 불러오는 중" />}
         {warnings.isError && (

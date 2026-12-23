@@ -1,4 +1,30 @@
 :root {
+  /*
+   * 섬 위에 뜨는 창의 색과 치수: 섬 위에 펼친 종이처럼 따뜻한 흰 바탕, 가는 선, 강조색은 잔디 초록 하나.
+   * 창의 틀은 shared/ui의 windowStyles가 이 값으로 그린다. 창 안을 꾸밀 때도 색을 따로 적지 않고 이 이름을 쓴다.
+   */
+  --isle-ink: #2b2925;
+  --isle-ink-2: #6b665c;
+  --isle-ink-3: #9c968a;
+  --isle-line: #ebe5d9;
+  --isle-line-soft: #f3eee5;
+  /* 흰 버튼과 입력칸의 테두리 */
+  --isle-line-strong: #cbd2d9;
+  --isle-surface: #fffdf9;
+  --isle-surface-2: #f8f4ec;
+  --isle-accent: #3d7a52;
+  --isle-accent-hover: #336947;
+  --isle-accent-soft: #e7f0e9;
+  --isle-amber: #c47a26;
+  --isle-amber-text: #8a5414;
+  --isle-amber-soft: #fbf0e0;
+  --isle-danger: #b4463c;
+  --isle-danger-hover: #983a31;
+  --isle-danger-soft: #fbecea;
+  --isle-radius: 14px;
+  --isle-radius-small: 10px;
+  --isle-focus: 0 0 0 3px rgb(61 122 82 / 28%);
+
   font-family:
     system-ui,
     -apple-system,

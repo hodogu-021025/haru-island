@@ -3,14 +3,17 @@
   width: min(calc(100% - 24px), 760px);
   margin: 24px auto;
   padding: clamp(16px, 4vw, 28px);
-  color: #243b53;
-  background: white;
-  border: 1px solid #d9e2ec;
+  color: var(--isle-ink);
+  background: var(--isle-surface);
+  border: 1px solid var(--isle-line);
   border-radius: 16px;
 }
 
-.header,
-.tabs,
+/* 상점 창. 틀·머리·탭은 @/shared/ui의 windowStyles·WindowHeader가 그린다. */
+.content {
+  padding: 0 var(--window-pad) 24px;
+}
+
 .actions,
 .rows li {
   display: flex;
@@ -19,7 +22,6 @@
   flex-wrap: wrap;
 }
 
-.header,
 .rows li {
   justify-content: space-between;
 }
@@ -44,45 +46,44 @@
   max-width: 100%;
   min-height: 44px;
   padding: 8px 12px;
-  border-color: #c9dbef;
-  background: #edf3fb;
   text-align: start;
 }
 
 .shop .balanceCard:hover:not(:disabled) {
-  background: #e0ecfa;
+  background: var(--isle-surface-2);
 }
 
 .chargeAction {
-  color: #264e86;
+  color: var(--isle-accent);
   font-weight: 700;
   white-space: nowrap;
 }
 
+/* 좁은 화면에서는 제목과 [닫기] 아랫줄에 둔다. */
 @media (width < 480px) {
-  .shop .balanceCard {
+  .shop .balanceCard,
+  .shop p.balanceAmount {
+    order: 1;
     width: 100%;
   }
 }
 
 .tabs {
-  gap: 12px;
-  margin-block: 16px;
-  border-bottom: 1px solid #e4e7eb;
+  margin-block: 4px 16px;
 }
 
 .shop button {
   cursor: pointer;
   padding: 8px 12px;
-  border: 1px solid #cbd2d9;
-  border-radius: 8px;
+  border: 1px solid var(--isle-line-strong);
+  border-radius: var(--isle-radius-small);
   font: inherit;
   color: inherit;
   background: white;
 }
 
 .shop :focus-visible {
-  outline: 2px solid #2f5d9e;
+  outline: 2px solid var(--isle-accent);
   outline-offset: 2px;
 }
 
@@ -91,28 +92,15 @@
   cursor: not-allowed;
 }
 
-.tabs button {
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  padding-inline: 6px;
-}
-
-.tabs button[aria-pressed='true'] {
-  border-bottom-color: #2f5d9e;
-  color: #264e86;
-  font-weight: 700;
-}
-
 @media (width < 480px) {
-  .tabs {
+  .tabs.tabs {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: stretch;
     gap: 4px;
   }
 
-  .tabs button {
+  .tabs.tabs.tabs button {
     min-height: 44px;
     padding-inline: 2px;
     font-size: 0.875rem;
@@ -120,9 +108,9 @@
 }
 
 .shop .primary {
-  border-color: #2f5d9e;
+  border-color: var(--isle-accent);
   color: white;
-  background: #2f5d9e;
+  background: var(--isle-accent);
 }
 
 .cards,
@@ -140,8 +128,9 @@
 
 .card {
   min-width: 0;
-  border: 1px solid #d9e2ec;
+  border: 1px solid var(--isle-line);
   border-radius: 12px;
+  background: #fff;
 }
 
 .themeImage {
@@ -161,7 +150,7 @@
 
 .card .notice {
   margin: 0;
-  border-top: 1px solid #d9e2ec;
+  border-top: 1px solid var(--isle-line);
   border-radius: 0 0 11px 11px;
 }
 
@@ -172,17 +161,17 @@
 .notice {
   margin-block: 12px;
   border-radius: 8px;
-  background: #edf3fb;
+  background: var(--isle-surface-2);
 }
 
 .rows li {
   padding: 12px 0;
-  border-bottom: 1px solid #e4e7eb;
+  border-bottom: 1px solid var(--isle-line-soft);
 }
 
 .rows span {
   display: block;
-  color: #52606d;
+  color: var(--isle-ink-2);
   font-size: 0.875rem;
 }
 
@@ -193,24 +182,24 @@
 
 .ownedHint {
   margin-top: 12px;
-  color: #52606d;
+  color: var(--isle-ink-2);
   font-size: 0.875rem;
 }
 
 .appliedBadge {
   padding: 4px 10px;
   border-radius: 999px;
-  background: #e3f4ec;
-  color: #17654d;
+  background: var(--isle-accent-soft);
+  color: var(--isle-accent-hover);
   font-size: 0.875rem;
 }
 
 .rows [data-credit='true'] {
-  color: #17654d;
+  color: var(--isle-accent-hover);
 }
 
 .shop [role='alert'] {
-  color: #a32921;
+  color: var(--isle-danger);
 }
 
 .purchaseButton {
@@ -228,9 +217,9 @@
 
 @media (hover: hover) and (pointer: fine) {
   .shop .purchaseButton:not(:disabled):hover {
-    border-color: #2f5d9e;
+    border-color: var(--isle-accent);
     color: white;
-    background: #2f5d9e;
+    background: var(--isle-accent);
   }
 
   .purchaseButton:not(:disabled):hover .purchasePrice {
@@ -243,9 +232,9 @@
 }
 
 .shop .purchaseButton:focus-visible {
-  border-color: #2f5d9e;
+  border-color: var(--isle-accent);
   color: white;
-  background: #2f5d9e;
+  background: var(--isle-accent);
 }
 
 .purchaseButton:focus-visible .purchasePrice {
@@ -254,24 +243,6 @@
 
 .purchaseButton:focus-visible .purchaseAction {
   visibility: visible;
-}
-
-.dialog {
-  box-sizing: border-box;
-  width: min(calc(100% - 24px), 760px);
-  max-width: none;
-  max-height: calc(100dvh - 24px);
-  padding: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  border: 1px solid #d9e2ec;
-  border-radius: 16px;
-  background: white;
-  color: #243b53;
-}
-
-.dialog::backdrop {
-  background: rgb(15 23 42 / 46%);
 }
 
 .shopTitle {
@@ -293,30 +264,19 @@
 }
 
 .shop .backButton:hover {
-  background: #edf3fb;
-}
-
-.dialog .header {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding-block: 8px;
-  background: white;
-}
-
-.dialog {
-  scroll-padding-block-start: 72px;
+  background: var(--isle-surface-2);
 }
 
 @media (width < 480px) {
   .dialog {
-    scroll-padding-block-start: 120px;
+    --window-header-height: 124px;
   }
 }
 
 .dialog .shop {
   width: 100%;
   margin: 0;
+  padding: 0;
   border: 0;
 }
 
@@ -339,7 +299,7 @@
   gap: 4px;
   min-height: 76px;
   padding: 12px 30px 12px 14px;
-  border: 1px solid #d9e2ec;
+  border: 1px solid var(--isle-line);
   border-radius: 12px;
   background: #fff;
   overflow-wrap: anywhere;
@@ -347,16 +307,16 @@
 }
 
 .packageOption:hover {
-  background: #f6faff;
+  background: var(--isle-surface-2);
 }
 
 .packageOption:has(input:checked) {
-  border-color: #2f5d9e;
-  background: #edf3fb;
+  border-color: var(--isle-accent);
+  background: var(--isle-accent-soft);
 }
 
 .packageOption:has(input:focus-visible) {
-  outline: 2px solid #2f5d9e;
+  outline: 2px solid var(--isle-accent);
   outline-offset: 2px;
 }
 
@@ -373,7 +333,7 @@
   top: 12px;
   right: 12px;
   display: none;
-  color: #264e86;
+  color: var(--isle-accent);
 }
 
 .packageOption:has(input:checked) .packageCheck {
@@ -385,7 +345,7 @@
 }
 
 .packagePrice {
-  color: #41566c;
+  color: var(--isle-ink-2);
   font-size: 14px;
 }
 

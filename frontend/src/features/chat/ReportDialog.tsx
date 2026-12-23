@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { getApiError } from '@/shared/api'
 import { useDialogFocus } from '@/shared/lib'
-import { HaruLoader } from '@/shared/ui'
+import { HaruLoader, WindowHeader, windowStyles } from '@/shared/ui'
 import { REPORT_DESCRIPTION_MAX_LENGTH, type ReportReason, type ReportTargetType } from './api'
 import { useCreateReport } from './queries'
 import styles from './ReportDialog.module.css'
@@ -84,96 +84,101 @@ function ReportPanel({ target, onClose }: ReportDialogProps) {
   }
 
   return createPortal(
-    <div className={styles.backdrop} onClick={onClose}>
+    <div className={windowStyles.backdrop} onClick={onClose}>
       <div
         ref={panelRef}
-        className={styles.panel}
+        className={`${windowStyles.window} ${styles.panel}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={headingId}
         tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
       >
-        <h2 id={headingId} className={styles.title}>
-          {target.type === 'USER' ? '사용자 신고' : '메시지 신고'}
-        </h2>
-        <p className={styles.target}>{target.label}</p>
-        {report.isSuccess ? (
-          <>
-            <p id={doneId} className={styles.done}>
-              신고했습니다. 관리자가 확인합니다.
-            </p>
-            <div className={styles.actions}>
-              {/* 누른 [신고하기]가 사라지므로 초점을 받는다. 화면 낭독기는 결과도 함께 읽는다. */}
-              <button
-                type="button"
-                className={styles.primaryButton}
-                onClick={onClose}
-                autoFocus
-                aria-describedby={doneId}
-              >
-                닫기
-              </button>
-            </div>
-          </>
-        ) : (
-          <form className={styles.form} onSubmit={submit}>
-            <fieldset className={styles.reasons}>
-              <legend className={styles.legend}>사유</legend>
-              {REASONS.map((item) => (
-                <label key={item.value} className={styles.reason}>
-                  <input
-                    type="radio"
-                    name="reason"
-                    value={item.value}
-                    checked={reason === item.value}
-                    onChange={() => setReason(item.value)}
-                  />
-                  {item.label}
-                </label>
-              ))}
-            </fieldset>
-            <label className={styles.field}>
-              <span className={styles.legend}>설명 (선택)</span>
-              <textarea
-                className={styles.textarea}
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                maxLength={REPORT_DESCRIPTION_MAX_LENGTH}
-                rows={3}
-                placeholder="무슨 일이 있었는지 적어 주세요"
-                aria-describedby={target.type === 'USER' ? hintId : undefined}
-              />
-            </label>
-            {target.type === 'USER' && (
-              <p id={hintId} className={styles.hint}>
-                [근처] 채팅과 귓속말은 저장되지 않아요. 그 일로 신고한다면 언제 어떤 말을 들었는지
-                적어 주세요.
+        <WindowHeader
+          title={target.type === 'USER' ? '사용자 신고' : '메시지 신고'}
+          titleId={headingId}
+          // 신고를 마치면 아래에 [닫기]가 따로 나온다.
+          onClose={report.isSuccess ? undefined : onClose}
+        />
+        <div className={styles.body}>
+          <p className={styles.target}>{target.label}</p>
+          {report.isSuccess ? (
+            <>
+              <p id={doneId} className={styles.done}>
+                신고했습니다. 관리자가 확인합니다.
               </p>
-            )}
-            {report.isError && (
-              <p className={styles.error} role="alert">
-                {failMessage(report.error)}
-              </p>
-            )}
-            <div className={styles.actions}>
-              <button type="button" className={styles.secondaryButton} onClick={onClose}>
-                취소
-              </button>
-              <button
-                type="submit"
-                className={styles.dangerButton}
-                disabled={reason === null || report.isPending}
-              >
-                {report.isPending ? (
-                  <HaruLoader size="inline" tone="onColor" label="보내는 중" />
-                ) : (
-                  '신고하기'
-                )}
-              </button>
-            </div>
-          </form>
-        )}
+              <div className={styles.actions}>
+                {/* 누른 [신고하기]가 사라지므로 초점을 받는다. 화면 낭독기는 결과도 함께 읽는다. */}
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  onClick={onClose}
+                  autoFocus
+                  aria-describedby={doneId}
+                >
+                  닫기
+                </button>
+              </div>
+            </>
+          ) : (
+            <form className={styles.form} onSubmit={submit}>
+              <fieldset className={styles.reasons}>
+                <legend className={styles.legend}>사유</legend>
+                {REASONS.map((item) => (
+                  <label key={item.value} className={styles.reason}>
+                    <input
+                      type="radio"
+                      name="reason"
+                      value={item.value}
+                      checked={reason === item.value}
+                      onChange={() => setReason(item.value)}
+                    />
+                    {item.label}
+                  </label>
+                ))}
+              </fieldset>
+              <label className={styles.field}>
+                <span className={styles.legend}>설명 (선택)</span>
+                <textarea
+                  className={styles.textarea}
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                  maxLength={REPORT_DESCRIPTION_MAX_LENGTH}
+                  rows={3}
+                  placeholder="무슨 일이 있었는지 적어 주세요"
+                  aria-describedby={target.type === 'USER' ? hintId : undefined}
+                />
+              </label>
+              {target.type === 'USER' && (
+                <p id={hintId} className={styles.hint}>
+                  [근처] 채팅과 귓속말은 저장되지 않아요. 그 일로 신고한다면 언제 어떤 말을 들었는지
+                  적어 주세요.
+                </p>
+              )}
+              {report.isError && (
+                <p className={styles.error} role="alert">
+                  {failMessage(report.error)}
+                </p>
+              )}
+              <div className={styles.actions}>
+                <button type="button" className={styles.secondaryButton} onClick={onClose}>
+                  취소
+                </button>
+                <button
+                  type="submit"
+                  className={styles.dangerButton}
+                  disabled={reason === null || report.isPending}
+                >
+                  {report.isPending ? (
+                    <HaruLoader size="inline" tone="onColor" label="보내는 중" />
+                  ) : (
+                    '신고하기'
+                  )}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
       </div>
     </div>,
     document.body,

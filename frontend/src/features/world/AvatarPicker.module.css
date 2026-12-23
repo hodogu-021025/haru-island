@@ -1,5 +1,8 @@
-/* 캐릭터·펫 고르기 창. 고르는 동안 가운데의 내 아바타가 보이게 세로 줄(16 + 44 + 16px) 왼쪽 위에 둔다. */
-.panel {
+/* 캐릭터·펫 고르기 창. 모양은 다른 창과 같게 @/shared/ui의 windowStyles를 쓰고, 뒤를 가리지 않는다. 고르는 동안 가운데의 내 아바타가 보이게 세로 줄(16 + 44 + 16px) 왼쪽 위에 둔다. */
+.panel.panel {
+  /* 화면 가운데에 선 내 아바타(이름표 포함 약 68px)를 덮지 않게, 좁아지면 창도 줄인다. */
+  --window-width: min(360px, calc(50vw - 110px));
+
   position: absolute;
   top: 16px;
   right: 76px;
@@ -7,25 +10,20 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  box-sizing: border-box;
-  /* 화면 가운데에 선 내 아바타(이름표 포함 약 68px)를 덮지 않게, 좁아지면 창도 줄인다. */
-  width: min(360px, calc(50vw - 110px));
   max-height: min(480px, calc(100dvh - 32px));
-  padding: 12px;
-  border-radius: 16px;
-  background: rgb(255 255 255 / 96%);
-  box-shadow: 0 6px 24px rgb(15 23 42 / 22%);
-  color: #1f2933;
+  padding: 14px;
+  overflow: hidden;
 }
 
 /* 좁은 화면(세운 휴대폰)에서는 옆자리가 없으므로 아바타 아래에 깐다. */
 @media (width < 660px) {
-  .panel {
+  .panel.panel {
+    --window-width: 100%;
+
     top: auto;
     right: 16px;
     bottom: 16px;
     left: 16px;
-    width: auto;
     max-height: 42dvh;
   }
 }
@@ -36,54 +34,9 @@
   justify-content: space-between;
 }
 
-.tabs {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 12px;
-  background: #eef1f4;
-}
-
-.tabs button {
-  min-width: 72px;
-  min-height: 36px;
-  border: none;
-  border-radius: 9px;
-  background: none;
-  color: #52606d;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.tabs button[aria-pressed='true'] {
-  background: #fff;
-  box-shadow: 0 1px 3px rgb(15 23 42 / 16%);
-  color: #1f2933;
-}
-
-.close {
-  width: 44px;
-  height: 44px;
-  border: none;
-  border-radius: 50%;
-  background: none;
-  color: #52606d;
-  font: inherit;
-  font-size: 16px;
-  cursor: pointer;
-}
-
-.close:hover {
-  background: #eef1f4;
-}
-
-.tabs button:focus-visible,
-.close:focus-visible,
 .option:focus-visible,
 .optionSelected:focus-visible {
-  outline: 2px solid #2f855a;
+  outline: 2px solid var(--isle-accent);
   outline-offset: 2px;
 }
 
@@ -112,8 +65,8 @@
   padding: 6px 4px;
   border: 2px solid transparent;
   border-radius: 8px;
-  background: #f5f7fa;
-  color: #1f2933;
+  background: var(--isle-surface-2);
+  color: inherit;
   font: inherit;
   font-size: 13px;
   cursor: pointer;
@@ -121,12 +74,12 @@
 }
 
 .option:hover {
-  background: #e4e7eb;
+  background: var(--isle-line);
 }
 
 .optionSelected {
-  border-color: #2f855a;
-  background: #e3f5ea;
+  border-color: var(--isle-accent);
+  background: var(--isle-accent-soft);
   font-weight: 600;
 }
 
@@ -138,7 +91,7 @@
 
 /* 아직 뽑지 않은 것: 그림만 흐리게 하고 이름은 읽히게 둔다. */
 .option[data-locked='true'] {
-  color: #52606d;
+  color: var(--isle-ink-2);
 }
 
 .option[data-locked='true'] .preview {
@@ -152,7 +105,7 @@
   right: 4px;
   width: 16px;
   height: 16px;
-  color: #52606d;
+  color: var(--isle-ink-2);
 }
 
 .none {
@@ -160,7 +113,7 @@
   place-items: center;
   width: 48px;
   height: 48px;
-  color: #7b8794;
+  color: var(--isle-ink-2);
   font-size: 20px;
 }
 
@@ -168,9 +121,9 @@
 .statusError {
   margin: 0;
   font-size: 13px;
-  color: #52606d;
+  color: var(--isle-ink-2);
 }
 
 .statusError {
-  color: #c62828;
+  color: var(--isle-danger);
 }
