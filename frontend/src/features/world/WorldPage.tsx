@@ -268,7 +268,7 @@ export function WorldPage() {
   const [joystickUsed, setJoystickUsed] = useState(readJoystickUsed)
   // 채팅창: 섬을 가리지 않게 접은 채로 시작한다 (마우스가 있는 넓은 화면도 같다). [섬 채팅] 버튼이나 Enter로 펼친다.
   const [chatOpen, setChatOpen] = useState(false)
-  const unreadWhisper = useUnreadWhisper()
+  const unreadWhisper = useUnreadWhisper(island.islandId)
   const closeChat = useCallback(() => setChatOpen(false), [])
   // Enter로 펼칠 때마다 1씩 늘린다. 채팅창은 이 값이 바뀔 때 입력칸에 초점을 준다 (버튼으로 펼칠 때는 주지 않음).
   const [chatFocusRequest, setChatFocusRequest] = useState(0)

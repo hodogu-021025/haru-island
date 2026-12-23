@@ -1,5 +1,5 @@
 import type { KeyboardEvent, Ref } from 'react'
-import { findRecipient, type PresentPerson } from './whisper'
+import { findCandidates, findRecipient, type PresentPerson } from './whisper'
 import styles from './ChatPanel.module.css'
 
 /**
@@ -26,11 +26,13 @@ export function WhisperRecipient({
   onDone: () => void
 }) {
   const recipient = findRecipient(people, name)
-  const wanted = name.trim().normalize('NFC').toLowerCase()
-  const candidates =
-    recipient === null
-      ? people.filter((person) => person.nickname.toLowerCase().includes(wanted))
-      : []
+  const candidates = recipient === null ? findCandidates(people, name) : []
+  const nobody =
+    recipient !== null || candidates.length > 0
+      ? ''
+      : people.length === 0
+        ? '지금 이 섬에 혼자 있어요'
+        : '지금 이 섬에 없어요'
 
   const pick = (person: PresentPerson) => {
     onChange(person.nickname)
@@ -62,7 +64,7 @@ export function WhisperRecipient({
         aria-label="귓속말 받는 사람 닉네임"
         autoComplete="off"
       />
-      {recipient === null && (
+      {candidates.length > 0 && (
         <div className={styles.candidates}>
           {candidates.map((person) => (
             <button
@@ -75,13 +77,12 @@ export function WhisperRecipient({
               {person.nickname}
             </button>
           ))}
-          {candidates.length === 0 && (
-            <span className={styles.candidateNone} role="status">
-              {people.length === 0 ? '지금 이 섬에 혼자 있어요' : '지금 이 섬에 없어요'}
-            </span>
-          )}
         </div>
       )}
+      {/* 글이 바뀔 때 화면 낭독기가 읽도록 비어 있어도 그려 둔다. */}
+      <span className={styles.nobody} role="status">
+        {nobody}
+      </span>
     </div>
   )
 }

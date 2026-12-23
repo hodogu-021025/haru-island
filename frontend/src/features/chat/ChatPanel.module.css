@@ -142,9 +142,14 @@
   background: #ede9fe;
 }
 
-.candidateNone {
+.nobody {
   color: #52606d;
   font-size: 0.8125rem;
+}
+
+/* 비어 있을 때 위 칸과의 간격만 남지 않게 자리에서 뺀다. */
+.nobody:empty {
+  position: absolute;
 }
 
 /* 닉네임: 글자처럼 보이되 눌러서 [귓속말] 메뉴를 연다. */

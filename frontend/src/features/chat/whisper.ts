@@ -9,43 +9,24 @@ export function whisperDestination(islandId: number): string {
   return `/app/island/${islandId}/whisper`
 }
 
-/** 받은 귓속말 (서버의 WhisperEvent). 이 주소로는 귓속말만 와서 type이 없고, 저장하지 않아 id도 없다. */
-export type WhisperMessage = {
-  fromUserId: number
-  fromNickname: string
-  /** 금칙어만 ***로 바꾼 내용 */
-  content: string
-  /** ISO 시각 */
-  sentAt: string
-}
-
-/** 서버가 보낸 JSON에서 귓속말을 꺼낸다. 모양이 틀리면 null (버린다). */
-export function parseWhisper(body: unknown): WhisperMessage | null {
-  if (typeof body !== 'object' || body === null) return null
-  const fields = body as Record<string, unknown>
-  if (
-    typeof fields.fromUserId !== 'number' ||
-    typeof fields.fromNickname !== 'string' ||
-    typeof fields.content !== 'string' ||
-    typeof fields.sentAt !== 'string'
-  ) {
-    return null
-  }
-  return {
-    fromUserId: fields.fromUserId,
-    fromNickname: fields.fromNickname,
-    content: fields.content,
-    sentAt: fields.sentAt,
-  }
-}
-
 /** 지금 이 섬에 접속해 있는 다른 사람. */
 export type PresentPerson = { userId: number; nickname: string }
 
-/** 적은 닉네임과 똑같은 사람. 서버의 닉네임처럼 앞뒤 빈칸을 빼고 NFC로 맞춰 견준다. */
+/** 닉네임을 견줄 때의 모양. 서버가 앞뒤 빈칸을 빼고 NFC로 저장하고, 대소문자만 다른 닉네임은 둘 수 없으므로 대소문자도 가리지 않는다. */
+function nicknameKey(name: string): string {
+  return name.trim().normalize('NFC').toLowerCase()
+}
+
+/** 적은 닉네임의 사람. */
 export function findRecipient(people: PresentPerson[], name: string): PresentPerson | null {
-  const wanted = name.trim().normalize('NFC')
-  return people.find((person) => person.nickname === wanted) ?? null
+  const wanted = nicknameKey(name)
+  return people.find((person) => nicknameKey(person.nickname) === wanted) ?? null
+}
+
+/** 적은 글자가 닉네임에 든 사람들. 아무것도 적지 않았으면 모두. */
+export function findCandidates(people: PresentPerson[], name: string): PresentPerson[] {
+  const wanted = nicknameKey(name)
+  return people.filter((person) => nicknameKey(person.nickname).includes(wanted))
 }
 
 export type TimelineEntry =

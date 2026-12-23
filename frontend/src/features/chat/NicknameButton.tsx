@@ -7,10 +7,27 @@ const MENU_WIDTH = 170
 const MENU_HEIGHT = 44
 const GAP = 4
 
+function menuPlace(button: HTMLElement): { left: number; top: number } {
+  const rect = button.getBoundingClientRect()
+  const below = rect.bottom + GAP
+  return {
+    left: Math.max(GAP, Math.min(rect.left, window.innerWidth - MENU_WIDTH - GAP)),
+    top: below + MENU_HEIGHT > window.innerHeight ? rect.top - GAP - MENU_HEIGHT : below,
+  }
+}
+
+/** 닉네임이 채팅 목록에서 보이는 자리에 있는지 (스크롤로 밀려나지 않았는지). */
+function isInList(button: HTMLElement): boolean {
+  const list = button.closest('ol')?.getBoundingClientRect()
+  const rect = button.getBoundingClientRect()
+  return list !== undefined && rect.bottom > list.top && rect.top < list.bottom
+}
+
 /**
  * 채팅 목록의 다른 사람 닉네임. 오른쪽 버튼으로 누르면 [귓속말] 메뉴가 뜬다. 휴대폰과 키보드에서도 쓸 수 있게 그냥 눌러도 뜬다.
  *
- * 메뉴는 채팅 목록의 스크롤에 잘리지 않게 body에 그린다 (createPortal). 바깥을 누르거나 Esc를 누르거나 목록이 움직이면 닫힌다.
+ * 메뉴는 채팅 목록의 스크롤에 잘리지 않게 body에 그린다 (createPortal). 새 메시지가 와서 목록이 움직이면 닉네임을 따라가고,
+ * 닉네임이 목록 밖으로 나가거나 바깥을 누르거나 Esc를 누르면 닫힌다.
  *
  * @param present 그 사람이 지금 이 섬에 있는지. 없으면 귓속말을 보낼 수 없어 [귓속말] 대신 까닭을 보여 준다
  * @param onWhisper [귓속말]을 골랐다
@@ -30,13 +47,7 @@ export function NicknameButton({
   const open = place !== null
 
   const openMenu = () => {
-    const rect = buttonRef.current?.getBoundingClientRect()
-    if (!rect) return
-    const below = rect.bottom + GAP
-    setPlace({
-      left: Math.max(GAP, Math.min(rect.left, window.innerWidth - MENU_WIDTH - GAP)),
-      top: below + MENU_HEIGHT > window.innerHeight ? rect.top - GAP - MENU_HEIGHT : below,
-    })
+    if (buttonRef.current) setPlace(menuPlace(buttonRef.current))
   }
 
   useEffect(() => {
@@ -57,15 +68,26 @@ export function NicknameButton({
       close()
       buttonRef.current?.focus()
     }
+    const follow = () => {
+      const button = buttonRef.current
+      if (!button) return
+      if (isInList(button)) {
+        setPlace(menuPlace(button))
+        return
+      }
+      // 초점이 메뉴와 함께 사라지지 않게 닉네임으로 돌린다. 읽던 자리가 되돌아가지 않게 스크롤은 하지 않는다.
+      if (menuRef.current?.contains(document.activeElement)) button.focus({ preventScroll: true })
+      close()
+    }
     window.addEventListener('pointerdown', onPointerDown, { capture: true })
     window.addEventListener('keydown', onKeyDown, { capture: true })
-    window.addEventListener('scroll', close, { capture: true })
-    window.addEventListener('resize', close)
+    window.addEventListener('scroll', follow, { capture: true })
+    window.addEventListener('resize', follow)
     return () => {
       window.removeEventListener('pointerdown', onPointerDown, { capture: true })
       window.removeEventListener('keydown', onKeyDown, { capture: true })
-      window.removeEventListener('scroll', close, { capture: true })
-      window.removeEventListener('resize', close)
+      window.removeEventListener('scroll', follow, { capture: true })
+      window.removeEventListener('resize', follow)
     }
   }, [open])
 

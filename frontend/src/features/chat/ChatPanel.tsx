@@ -19,16 +19,17 @@ import { hideTyping, showTyping } from './typingStore'
 import { sendLocalChat } from './useLocalChat'
 import {
   chatTimeline,
+  findCandidates,
   findRecipient,
-  parseWhisper,
   whisperDestination,
   WHISPER_QUEUE,
   type PresentPerson,
 } from './whisper'
+import { parseUnsavedChat } from './unsavedChat'
 import { WhisperRecipient } from './WhisperRecipient'
 import {
   addWhisper,
-  failLastWhisper,
+  failWhisper,
   markWhispersRead,
   useWhispers,
   type Whisper,
@@ -63,28 +64,41 @@ const TIME = new Intl.DateTimeFormat('ko-KR', { timeStyle: 'short' })
 /** 누구에게 보낼지. all은 섬 전체(저장됨), local은 가까이 있는 사람에게만 말풍선으로, whisper는 한 사람에게만 (둘 다 저장 안 됨). */
 type SendMode = 'all' | 'local' | 'whisper'
 
-/** 보낼 곳 버튼의 글자와 읽어 줄 말, 누르면 바뀔 곳. */
-const MODES: Record<SendMode, { label: string; hint: string; inputLabel: string; next: SendMode }> =
-  {
-    all: {
-      label: '전체',
-      hint: '지금 전체에게 보냄. 누르면 가까이 있는 사람에게만',
-      inputLabel: '채팅 메시지',
-      next: 'local',
-    },
-    local: {
-      label: '근처',
-      hint: '지금 가까이 있는 사람에게만 보냄. 누르면 한 사람에게 귓속말',
-      inputLabel: '근접 말풍선',
-      next: 'whisper',
-    },
-    whisper: {
-      label: '귓속말',
-      hint: '지금 한 사람에게 귓속말. 누르면 전체에게',
-      inputLabel: '귓속말',
-      next: 'all',
-    },
-  }
+/** 보낼 곳 버튼의 글자와 읽어 줄 말, 입력칸의 이름과 안내, 누르면 바뀔 곳. */
+const MODES: Record<
+  SendMode,
+  { label: string; hint: string; inputLabel: string; placeholder: string; next: SendMode }
+> = {
+  all: {
+    label: '전체',
+    hint: '지금 전체에게 보냄. 누르면 가까이 있는 사람에게만',
+    inputLabel: '채팅 메시지',
+    placeholder: '메시지 입력',
+    next: 'local',
+  },
+  local: {
+    label: '근처',
+    hint: '지금 가까이 있는 사람에게만 보냄. 누르면 한 사람에게 귓속말',
+    inputLabel: '근접 말풍선',
+    placeholder: '가까이 있는 사람에게',
+    next: 'whisper',
+  },
+  whisper: {
+    label: '귓속말',
+    hint: '지금 한 사람에게 귓속말. 누르면 전체에게',
+    inputLabel: '귓속말',
+    placeholder: '내용 입력',
+    next: 'all',
+  },
+}
+
+/** 보낸 채팅 하나. 거부에는 무엇을 거부했는지가 없어서, 어느 것이 거부됐는지 짚는 데 쓴다. */
+type Sent = {
+  /** 보낸 시각 (Date.now()) */
+  at: number
+  /** 귓속말이면 목록의 번호 (Whisper.key), 아니면 null */
+  whisperKey: number | null
+}
 
 /** 받지 않았을 때. 매 렌더 새 배열을 만들지 않게 하나를 둔다. */
 const NOBODY: PresentPerson[] = []
@@ -175,8 +189,9 @@ export function ChatPanel({
   // 마지막으로 [근처]로 보낸 시각. 그 뒤 REJECT_WINDOW_MS 안에 거부가 오면 이미 띄운 내 말풍선도 지운다.
   // 마지막으로 보낸 곳만 보면 [근처] 다음 바로 [전체]를 보냈을 때 [근처]의 늦은 거부를 놓친다.
   const lastLocalSentAtRef = useRef(0)
-  // 마지막으로 보낸 것이 귓속말인지. 거부가 오면 그 귓속말을 "전달되지 않았어요"로 바꾼다.
-  const lastWasWhisperRef = useRef(false)
+  // REJECT_WINDOW_MS 안에 보냈고 아직 거부되지 않은 것들 (오래된 것부터). 거부가 오면 뒤에서부터 하나씩 짚는다: 한도에 걸리면 그 뒤로 보낸 것이
+  // 모두 거부되므로 거부 수만큼 뒤에서 세면 맞는다. 짚은 것이 귓속말이면 "전달되지 않았어요"로 바꾼다.
+  const sentRef = useRef<Sent[]>([])
   // 잠기기 직전에 입력칸에 초점이 있었는지. 있었을 때만 풀릴 때 돌려준다.
   const refocusOnUnlockRef = useRef(false)
   const listRef = useRef<HTMLOListElement>(null)
@@ -232,8 +247,8 @@ export function ChatPanel({
   const items = messages.data
   const lastId = items?.[items.length - 1]?.id
   const lastWhisperKey = whispers.at(-1)?.key
-  // 지금 넣는 귓속말의 자리 (Whisper.afterMessageId). 기록을 받는 중이면 모른다.
-  const afterMessageId = items === undefined ? null : (lastId ?? 0)
+  // 지금 넣는 귓속말의 자리 (Whisper.afterMessageId). 기록을 받는 중이면(다시 연결해 끊긴 사이의 것을 받을 때도) 모른다.
+  const afterMessageId = items === undefined || messages.isFetching ? null : (lastId ?? 0)
 
   // 새 섬의 목록은 맨 아래부터 따라간다. 앞 섬에서 위로 올려 읽던 상태가 남으면 새 섬 목록이 내려가지 않는다.
   useEffect(() => {
@@ -260,24 +275,25 @@ export function ChatPanel({
   useEffect(() => {
     const list = listRef.current
     if (visible && list && stickRef.current) list.scrollTop = list.scrollHeight
-    if (visible) markWhispersRead()
   }, [visible])
 
+  useEffect(() => {
+    if (visible && islandId !== null) markWhispersRead(islandId)
+  }, [visible, islandId])
+
   const onWhisper = useEffectEvent((body: unknown) => {
-    const message = parseWhisper(body)
+    const message = parseUnsavedChat(body)
     if (message === null || islandId === null) return
-    addWhisper(
-      {
-        islandId,
-        direction: 'received',
-        userId: message.fromUserId,
-        nickname: message.fromNickname,
-        content: message.content,
-        sentAt: message.sentAt,
-        afterMessageId,
-      },
-      !visible,
-    )
+    addWhisper({
+      islandId,
+      direction: 'received',
+      userId: message.fromUserId,
+      nickname: message.fromNickname,
+      content: message.content,
+      sentAt: message.sentAt,
+      afterMessageId,
+      unread: !visible,
+    })
   })
   useEffect(() => {
     if (!started) return
@@ -313,18 +329,19 @@ export function ChatPanel({
 
   // 부르는 쪽이 키보드로 채팅창을 열면 focusRequest가 바뀐다. 그때 입력칸에 초점을 준다.
   // 잠겨 있으면 입력칸이 꺼져 있어 초점을 줄 수 없다. 쓰려던 것이므로 풀릴 때 돌려주게 표시해 둔다 (그사이 걸으면 위에서 지운다).
-  const focusInput = useEffectEvent(() => {
+  const focusInput = () => {
     if (locked) {
       refocusOnUnlockRef.current = true
       return
     }
     inputRef.current?.focus()
-  })
+  }
+  const onFocusRequest = useEffectEvent(focusInput)
   const lastFocusRequestRef = useRef(focusRequest)
   useEffect(() => {
     if (focusRequest === lastFocusRequestRef.current) return
     lastFocusRequestRef.current = focusRequest
-    focusInput()
+    onFocusRequest()
   }, [focusRequest])
 
   // 화면이 사라지면 잠금 풀기 예약도 지운다.
@@ -340,13 +357,19 @@ export function ChatPanel({
   const onError = useEffectEvent((body: unknown) => {
     const code = parseErrorCode(body)
     if (code === null || Date.now() - lastSentAtRef.current > REJECT_WINDOW_MS) return
-    // 채팅 가운데 귓속말만 이 코드로 거부된다: 받는 사람이 이 섬에 없다.
-    if (code === 'NOT_FOUND') {
-      const failed = failLastWhisper(REJECT_WINDOW_MS)
-      setNotice(failed === null ? SEND_FAILED : notHere(failed.nickname))
+    const recent = sentRef.current.filter((sent) => Date.now() - sent.at <= REJECT_WINDOW_MS)
+    // 받는 사람이 이 섬에 없으면 NOT_FOUND다. 전체 채팅과 근접 말풍선은 받는 사람이 없어, 그사이 보냈어도 귓속말을 짚는다.
+    const rejected =
+      code === 'NOT_FOUND'
+        ? recent.findLast((sent) => sent.whisperKey !== null)
+        : recent[recent.length - 1]
+    sentRef.current = recent.filter((sent) => sent !== rejected)
+    const whisperKey = rejected?.whisperKey ?? null
+    const whisper = whisperKey === null ? null : failWhisper(whisperKey)
+    if (code === 'NOT_FOUND' && whisper !== null) {
+      setNotice(notHere(whisper.nickname))
       return
     }
-    if (lastWasWhisperRef.current) failLastWhisper(REJECT_WINDOW_MS)
     if (myUserId !== null && Date.now() - lastLocalSentAtRef.current <= REJECT_WINDOW_MS) {
       hideBubble(myUserId)
     }
@@ -382,44 +405,56 @@ export function ChatPanel({
     setNotice(null)
   }
 
+  // 잠긴 동안에도 받는 사람과 보낼 곳은 바꿀 수 있다. 그때 "너무 빨리…" 안내까지 지우면 입력칸이 왜 꺼져 있는지 알 수 없다.
   const changeRecipient = (name: string) => {
     setRecipientName(name)
-    setNotice(null)
+    if (!locked) setNotice(null)
+  }
+
+  const changeMode = (next: SendMode) => {
+    setMode(next)
+    if (!locked) setNotice(null)
   }
 
   /** 목록에서 닉네임의 [귓속말]을 골랐다. 받는 사람을 채우고 바로 쓸 수 있게 한다. */
   const startWhisper = (nickname: string) => {
     setMode('whisper')
     changeRecipient(nickname)
-    inputRef.current?.focus()
+    focusInput()
   }
 
   /** 지금 고른 곳으로 보낸다. 연결이 없으면 false. */
   const sendTo = (island: number, me: number, content: string): boolean => {
     if (mode === 'local') return sendLocalChat(island, me, content)
     if (mode === 'all') return publish(`/app/island/${island}/chat`, { content })
-    if (recipient === null) return false
-    if (!publish(whisperDestination(island), { toUserId: recipient.userId, content })) return false
-    // 서버가 돌려주지 않으므로 친 글을 그대로 목록에 넣는다.
+    return (
+      recipient !== null &&
+      publish(whisperDestination(island), { toUserId: recipient.userId, content })
+    )
+  }
+
+  /** 보낸 귓속말을 목록에 넣고 번호를 돌려준다. 서버가 돌려주지 않으므로 친 글을 그대로 넣는다. */
+  const showSentWhisper = (island: number, to: PresentPerson, content: string): number =>
     addWhisper({
       islandId: island,
       direction: 'sent',
-      userId: recipient.userId,
-      nickname: recipient.nickname,
+      userId: to.userId,
+      nickname: to.nickname,
       content,
       sentAt: new Date().toISOString(),
       afterMessageId,
+      unread: false,
     })
-    return true
-  }
 
   const send = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
     const content = draft.trim()
     if (content === '' || islandId === null || myUserId === null || locked) return
     if (mode === 'whisper' && recipient === null) {
+      // 닉네임을 일부만 적었으면 없는 것이 아니라 아직 고르지 않은 것이다.
       const name = recipientName.trim()
-      setNotice(name === '' ? '귓속말을 받을 사람을 골라 주세요' : notHere(name))
+      const chosen = name !== '' && findCandidates(people, name).length === 0
+      setNotice(chosen ? notHere(name) : '귓속말을 받을 사람을 골라 주세요')
       recipientRef.current?.focus()
       return
     }
@@ -428,7 +463,14 @@ export function ChatPanel({
       return
     }
     lastSentAtRef.current = Date.now()
-    lastWasWhisperRef.current = mode === 'whisper'
+    const whisperKey =
+      mode === 'whisper' && recipient !== null
+        ? showSentWhisper(islandId, recipient, content)
+        : null
+    sentRef.current = [
+      ...sentRef.current.filter((sent) => Date.now() - sent.at <= REJECT_WINDOW_MS),
+      { at: lastSentAtRef.current, whisperKey },
+    ]
     if (mode === 'local') lastLocalSentAtRef.current = lastSentAtRef.current
     stickRef.current = true
     setNotice(null)
@@ -461,11 +503,7 @@ export function ChatPanel({
     ? '잠시 뒤에 쓸 수 있습니다'
     : !connected
       ? '연결 중…'
-      : mode === 'local'
-        ? '가까이 있는 사람에게'
-        : mode === 'whisper'
-          ? '귓속말 입력'
-          : '메시지 입력'
+      : MODES[mode].placeholder
 
   return (
     <section className={`${styles.panel} ${className ?? styles.defaultSize}`} aria-label="섬 채팅">
@@ -522,14 +560,14 @@ export function ChatPanel({
             name={recipientName}
             inputRef={recipientRef}
             onChange={changeRecipient}
-            onDone={() => inputRef.current?.focus()}
+            onDone={focusInput}
           />
         )}
         <div className={styles.formRow}>
           <button
             type="button"
             className={styles.modeButton}
-            onClick={() => setMode(MODES[mode].next)}
+            onClick={() => changeMode(MODES[mode].next)}
             aria-label={MODES[mode].hint}
           >
             {MODES[mode].label}

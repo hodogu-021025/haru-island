@@ -18,17 +18,15 @@ export type Whisper = {
    * 기록을 받는 중이라 모르면 null이고, 그때는 시각으로 정한다
    */
   afterMessageId: number | null
+  /** 채팅창을 접어 둔 동안 받아 아직 보지 못했으면 true */
+  unread: boolean
   /** 서버가 거부해 상대에게 가지 않았으면 true */
   failed: boolean
 }
 
-type WhisperState = {
-  whispers: Whisper[]
-  /** 채팅창을 접어 둔 동안 받은 귓속말이 있는지 */
-  unread: boolean
-}
+type WhisperState = { whispers: Whisper[] }
 
-const EMPTY: WhisperState = { whispers: [], unread: false }
+const EMPTY: WhisperState = { whispers: [] }
 
 /**
  * 이 탭에서 주고받은 귓속말 (specs/chat.md "귓속말"). 서버가 저장하지 않아 다시 물을 수 없으므로 Query 캐시가 아니라 여기에 둔다
@@ -45,35 +43,40 @@ useStompStatus.subscribe((state) => {
   if (state.status === 'idle') useWhisperStore.setState(EMPTY)
 })
 
-/** 귓속말을 넣는다. 채팅창을 접어 둔 동안 받은 것이면 unread로 알린다. */
-export function addWhisper(whisper: Omit<Whisper, 'key' | 'failed'>, unread = false): void {
+/** 귓속말을 넣고 그 번호(key)를 돌려준다. */
+export function addWhisper(whisper: Omit<Whisper, 'key' | 'failed'>): number {
   lastKey += 1
   const added: Whisper = { ...whisper, key: lastKey, failed: false }
-  useWhisperStore.setState((state) => ({
-    whispers: [...state.whispers, added],
-    unread: state.unread || unread,
-  }))
+  useWhisperStore.setState((state) => ({ whispers: [...state.whispers, added] }))
+  return added.key
 }
 
-/**
- * 방금(withinMs 안에) 보낸 귓속말을 "가지 않음"으로 바꾸고 돌려준다. 없으면 null.
- * 거부에는 무엇을 거부했는지가 없어서, 아직 거부되지 않은 것 중 가장 나중에 보낸 것으로 본다.
- */
-export function failLastWhisper(withinMs: number): Whisper | null {
+/** 보낸 귓속말을 "가지 않음"으로 바꾸고 돌려준다. 그새 로그아웃해 지워졌으면 null. */
+export function failWhisper(key: number): Whisper | null {
   const { whispers } = useWhisperStore.getState()
-  const last = whispers.findLast((whisper) => whisper.direction === 'sent' && !whisper.failed)
-  if (last === undefined || Date.now() - Date.parse(last.sentAt) > withinMs) return null
+  const failed = whispers.find((whisper) => whisper.key === key)
+  if (failed === undefined) return null
   useWhisperStore.setState({
     whispers: whispers.map((whisper) =>
-      whisper === last ? { ...whisper, failed: true } : whisper,
+      whisper === failed ? { ...whisper, failed: true } : whisper,
     ),
   })
-  return last
+  return failed
 }
 
-/** 채팅창을 펼쳐 받은 귓속말을 보았다. */
-export function markWhispersRead(): void {
-  if (useWhisperStore.getState().unread) useWhisperStore.setState({ unread: false })
+/** 채팅창을 펼쳐 이 섬에서 받은 귓속말을 보았다. */
+export function markWhispersRead(islandId: number): void {
+  const { whispers } = useWhisperStore.getState()
+  if (!hasUnread(whispers, islandId)) return
+  useWhisperStore.setState({
+    whispers: whispers.map((whisper) =>
+      whisper.islandId === islandId && whisper.unread ? { ...whisper, unread: false } : whisper,
+    ),
+  })
+}
+
+function hasUnread(whispers: Whisper[], islandId: number): boolean {
+  return whispers.some((whisper) => whisper.islandId === islandId && whisper.unread)
 }
 
 /** 이 탭에서 주고받은 귓속말 전부 (오래된 것부터). 다른 섬의 것도 들어 있다. */
@@ -81,7 +84,10 @@ export function useWhispers(): Whisper[] {
   return useWhisperStore((state) => state.whispers)
 }
 
-/** 채팅창을 접어 둔 동안 귓속말을 받았는지. [섬 채팅] 버튼에 점을 띄우는 데 쓴다. 채팅창을 펼치면 false가 된다. */
-export function useUnreadWhisper(): boolean {
-  return useWhisperStore((state) => state.unread)
+/**
+ * 채팅창을 접어 둔 동안 이 섬에서 귓속말을 받았는지. [섬 채팅] 버튼에 점을 띄우는 데 쓴다. 채팅창을 펼치면 false가 된다.
+ * 섬마다 따로 센다: 옮긴 섬의 채팅창에는 앞 섬의 귓속말이 없어서, 점을 보고 펼쳐도 볼 것이 없다.
+ */
+export function useUnreadWhisper(islandId: number | null): boolean {
+  return useWhisperStore((state) => islandId !== null && hasUnread(state.whispers, islandId))
 }

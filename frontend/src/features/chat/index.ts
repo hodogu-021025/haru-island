@@ -10,7 +10,7 @@
  *   focusRequest가 바뀌면 입력칸에 초점을 주고, 빈 입력칸에서 Enter를 누르면 onClose를 부른다. 닫는 Enter는 window까지 올라가므로
  *   여는 쪽은 event.target으로 걸러야 한다 (입력칸에서 난 Enter면 열지 않기)
  * - 귓속말: ChatPanel에 people={지금 섬에 접속한 다른 사람들 [{ userId, nickname }]}을 주면 [귓속말]로 보낼 수 있다. 받는 것은 채팅창이
- *   한다. 접어 둔 동안 받으면 useUnreadWhisper()가 true가 된다 (채팅창 여는 버튼에 점을 띄우는 데 쓴다)
+ *   한다. 접어 둔 동안 받으면 useUnreadWhisper(섬 번호)가 true가 된다 (채팅창 여는 버튼에 점을 띄우는 데 쓴다)
  * - 말풍선·쓰는 중 알림 받기: 섬 화면에서 useLocalChat(지금 섬) 을 한 번 부른다
  * - 말풍선 그리기: 아바타마다 const text = useBubble(userId) → null이 아닐 때만 <Html>{text}</Html>
  * - 쓰는 중 표시 그리기: 아바타마다 const typing = useTyping(userId) → true일 때 "• • •". 받는 것은 위의 useLocalChat이 같이 한다
