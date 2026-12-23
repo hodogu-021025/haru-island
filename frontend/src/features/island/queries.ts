@@ -31,6 +31,8 @@ export const islandKeys = {
   link: (token: string) => ['islands', 'link', token] as const,
   /** 나가기 요청의 키. 섬 화면이 스스로 나간 것과 내보내진 것을 구별한다. */
   leave: ['islands', 'leave'] as const,
+  /** 테마 적용 요청의 키. 내가 바꾼 테마의 알림(THEME)을 받았을 때 섬 목록을 또 불러오지 않는 데 쓴다. */
+  applyTheme: ['islands', 'applyTheme'] as const,
 }
 
 export function useMyIslands() {
@@ -101,6 +103,8 @@ export const useRevokeInviteLink = () => useIslandMutation(revokeInviteLink)
 export const useAcceptInviteLink = () => useIslandMutation(acceptInviteLink)
 /** 섬 테마 적용. 끝나면 섬 목록(theme)과 섬 정보(themeItemId)를 다시 불러온다. */
 export const useApplyIslandTheme = () =>
-  useIslandMutation(({ islandId, itemId }: { islandId: number; itemId: number | null }) =>
-    applyIslandTheme(islandId, itemId),
+  useIslandMutation(
+    ({ islandId, itemId }: { islandId: number; itemId: number | null }) =>
+      applyIslandTheme(islandId, itemId),
+    islandKeys.applyTheme,
   )

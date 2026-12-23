@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { useMe } from '@/features/auth'
 import { islandKeys } from '@/features/island'
-import { apiClient } from '@/shared/api'
+import { apiClient, createLiveRefetch } from '@/shared/api'
 import { clearStompNotice, publish, subscribe, useStompStatus } from '@/shared/ws'
 import { parseErrorCode, parseMeeting, parseMove, parsePresence, parseSnapshot } from './messages'
 import {
@@ -138,7 +138,12 @@ export function useIslandSync(islandId: number | null, onAccessLost: () => void)
     if (lostIslandRef.current === islandId) return
     let active = true
     let checking = false
+    const myIslands = createLiveRefetch(queryClient, {
+      queryKey: islandKeys.mine(),
+      mutationKey: islandKeys.applyTheme,
+    })
     const offs = [
+      myIslands.dispose,
       subscribe(SNAPSHOT_QUEUE, (body) => {
         const snapshot = parseSnapshot(body)
         if (!snapshot || snapshot.islandId !== islandId) return
@@ -165,8 +170,7 @@ export function useIslandSync(islandId: number | null, onAccessLost: () => void)
         if (!message) return
         applyPresence(message)
         // 섬 목록의 theme도 새로 받는다. 섬을 옮기거나 다시 연결할 때 스냅샷 전까지 그 값으로 그리므로, 옛 테마가 잠깐 보이지 않게 한다.
-        if (message.type === 'THEME')
-          void queryClient.invalidateQueries({ queryKey: islandKeys.mine() })
+        if (message.type === 'THEME') myIslands.request()
       }),
       subscribe(`/topic/island/${islandId}/move`, (body) => {
         const message = parseMove(body)
