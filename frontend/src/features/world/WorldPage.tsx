@@ -65,6 +65,7 @@ import { UNKNOWN_MEMBER, useMemberNames } from './memberNames'
 import { useSpawnPoint } from './spawn'
 import { RealtimeNotice } from './RealtimeNotice'
 import { useReconnecting, useRefetchFailed } from './reconnecting'
+import { IslandSign } from './sign/IslandSign'
 import { useIslandSync } from './sync/useIslandSync'
 import { useIslandVoice } from './sync/useIslandVoice'
 import { useNotifications } from './sync/useNotifications'
@@ -94,7 +95,7 @@ type OpenWindow =
  * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]로 열고(IslandCalendar),
  * AI 섬지기는 세로 줄 맨 아래 토끼 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 [메뉴]의 [섬 관리]로 연다(섬 기능의 IslandModal). 받은 초대가 있으면 그 버튼과 [메뉴]에 개수를 띄운다(InviteCountBadge).
  * 공지사항, 내 문의(관리자 기능의 MemberNoticeModal·MemberInquiryModal), 받은 경고(채팅 기능의 MyWarningsDialog), 상점도 [메뉴]에서 연다. 로그아웃과 회원 탈퇴는 [메뉴]의 [내 정보] 창(로그인 기능의 MyInfoDialog)에 있다.
- * 섬이 둘(내 섬, 초대받은 섬)이면 [메뉴]의 [섬 이동]으로 오가고, 왼쪽 위에 지금 섬 이름을 띄운다. 보던 섬에서 빠지면(내보내짐, 섬장
+ * 섬이 둘(내 섬, 초대받은 섬)이면 [메뉴]의 [섬 이동]으로 오가고, 화면 위 가운데에 지금 섬 이름을 적은 명패를 띄운다 (sign/IslandSign). 보던 섬에서 빠지면(내보내짐, 섬장
  * 탈퇴) 내 섬으로 옮기고 까닭을 알린다(LostIslandNotice).
  * 접속하면 첫 걸음을 뗄 때까지 아바타 둘레에 이동 안내를, 첫 채팅을 보낼 때까지 [섬 채팅] 버튼 왼쪽에 채팅 안내를 띄운다 (guideStore).
  * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
@@ -374,6 +375,11 @@ export function WorldPage() {
       />
       <TouchJoystick onStart={joystickUsed ? undefined : markJoystickUsed} />
       {/*
+        섬이 둘일 때만 지금 섬을 알려 준다. [섬 이동]을 누르면 초점은 [메뉴]로 가므로, 바뀐 섬을 화면 낭독기가 읽게 한다.
+        회의 구도에서는 그 자리에 캘린더가 뜨므로 띄우지 않는다.
+      */}
+      {island.other && island.current && !meeting.on && <IslandSign name={island.current.name} />}
+      {/*
         창이 떠 있는 동안 뒤에서 아직 누를 수 있는 것(오른쪽 세로 줄, 채팅창 등)은 inert로 막는다. 창들은 초점을 창 안으로
         옮기지 않아서, 막지 않으면 Tab이 여기로 간다. 실시간 연결 안내와 오류는 막지 않는다: 창이 떠 있어도 읽어 줘야 한다.
       */}
@@ -481,12 +487,6 @@ export function WorldPage() {
         <div className={styles.warning} inert={windowOpen}>
           <WarningBanner />
         </div>
-        {/* 섬이 둘일 때만 지금 섬을 알려 준다. [섬 이동]을 누르면 초점은 [메뉴]로 가므로, 바뀐 섬을 화면 낭독기가 읽게 한다. */}
-        {island.other && island.current && (
-          <p className={styles.islandName} aria-live="polite">
-            {island.current.name}에 있어요
-          </p>
-        )}
         <LostIslandNotice current={island.current} canAct={!windowOpen} />
         {/*
           회의 안내: 열린 회의에 아직 참석하지 않았으면 [참석] (specs/world.md "회의 알림과 참석"). 참석한 뒤에는 대기 화면(MeetingLobby)이나 회의 줄(MeetingHud)이 대신한다.
