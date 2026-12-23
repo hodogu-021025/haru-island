@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useMe } from '@/features/auth'
+import { ReportDialog } from '@/features/chat'
 import { useDialogFocus } from '@/shared/lib'
 import { HaruLoader } from '@/shared/ui'
 import {
@@ -36,7 +38,7 @@ export type IslandModalProps = {
 }
 
 /**
- * 섬 관리 모달 (specs/island.md): 내 섬 목록, 멤버와 나가기·내보내기, 닉네임 초대, 초대 링크, 받은 초대.
+ * 섬 관리 모달 (specs/island.md): 내 섬 목록, 멤버와 나가기·내보내기·신고, 닉네임 초대, 초대 링크, 받은 초대.
  * 3D 화면 위에 띄우는 2D UI이고, 열 때마다 처음 상태로 시작하도록 닫혀 있으면 안쪽을 그리지 않는다.
  */
 export function IslandModal({ open, ...props }: IslandModalProps) {
@@ -58,92 +60,120 @@ function IslandPanel({ islandId, onClose }: Omit<IslandModalProps, 'open'>) {
   const inOtherIsland = islands.some((island) => island.role === 'MEMBER')
   const panelRef = useRef<HTMLDivElement>(null)
   useDialogFocus(panelRef)
+  // 신고할 사람. 신고 창은 이 창 위에 겹쳐 뜬다.
+  const [reporting, setReporting] = useState<IslandMember | null>(null)
+  const isReporting = reporting !== null
 
   useEffect(() => {
+    // 신고 창이 떠 있으면 Esc는 신고 창만 닫는다.
+    if (isReporting) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  }, [onClose, isReporting])
 
   return (
-    <div className={styles.backdrop} onClick={onClose}>
-      <div
-        ref={panelRef}
-        className={styles.panel}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={headingId}
-        tabIndex={-1}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <header className={styles.header}>
-          <div className={styles.titleGroup}>
-            <h2 id={headingId} className={styles.title}>
-              섬 관리
-            </h2>
-            {selected && (
-              <p className={styles.subtitle}>
-                {selected.name} · {selected.role === 'OWNER' ? '내가 섬장' : '초대받아 들어온 섬'}
-              </p>
-            )}
-          </div>
-          {islands.length > 1 && (
-            <div className={styles.tabs} role="tablist" aria-label="내가 속한 섬">
-              {islands.map((island) => (
-                <button
-                  key={island.islandId}
-                  type="button"
-                  role="tab"
-                  aria-selected={island.islandId === selected?.islandId}
-                  className={island.islandId === selected?.islandId ? styles.tabActive : styles.tab}
-                  onClick={() => setSelectedId(island.islandId)}
-                >
-                  {island.role === 'OWNER' ? '내 섬' : island.name}
-                </button>
-              ))}
-            </div>
-          )}
-          <button type="button" className={styles.closeButton} onClick={onClose} aria-label="닫기">
-            ×
-          </button>
-        </header>
-
-        <div className={styles.body}>
-          <ReceivedInvites />
-          {myIslands.isPending && (
-            <p className={styles.muted}>
-              <HaruLoader label="불러오는 중" />
-            </p>
-          )}
-          {myIslands.isError && <p className={styles.error}>{errorMessage(myIslands.error)}</p>}
-          {selected && (
-            <div className={styles.columns}>
-              <MembersSection key={selected.islandId} island={selected} />
-              {selected.role === 'OWNER' && (
-                <div className={styles.side}>
-                  {inOtherIsland ? (
-                    <p className={styles.note}>
-                      다른 섬에 들어가 있는 동안에는 내 섬으로 초대할 수 없어요.
-                    </p>
-                  ) : (
-                    <InviteSection islandId={selected.islandId} />
-                  )}
-                </div>
+    <>
+      <div className={styles.backdrop} onClick={onClose}>
+        <div
+          ref={panelRef}
+          className={styles.panel}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={headingId}
+          tabIndex={-1}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <header className={styles.header}>
+            <div className={styles.titleGroup}>
+              <h2 id={headingId} className={styles.title}>
+                섬 관리
+              </h2>
+              {selected && (
+                <p className={styles.subtitle}>
+                  {selected.name} · {selected.role === 'OWNER' ? '내가 섬장' : '초대받아 들어온 섬'}
+                </p>
               )}
             </div>
-          )}
+            {islands.length > 1 && (
+              <div className={styles.tabs} role="tablist" aria-label="내가 속한 섬">
+                {islands.map((island) => (
+                  <button
+                    key={island.islandId}
+                    type="button"
+                    role="tab"
+                    aria-selected={island.islandId === selected?.islandId}
+                    className={
+                      island.islandId === selected?.islandId ? styles.tabActive : styles.tab
+                    }
+                    onClick={() => setSelectedId(island.islandId)}
+                  >
+                    {island.role === 'OWNER' ? '내 섬' : island.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              className={styles.closeButton}
+              onClick={onClose}
+              aria-label="닫기"
+            >
+              ×
+            </button>
+          </header>
+
+          <div className={styles.body}>
+            <ReceivedInvites />
+            {myIslands.isPending && (
+              <p className={styles.muted}>
+                <HaruLoader label="불러오는 중" />
+              </p>
+            )}
+            {myIslands.isError && <p className={styles.error}>{errorMessage(myIslands.error)}</p>}
+            {selected && (
+              <div className={styles.columns}>
+                <MembersSection key={selected.islandId} island={selected} onReport={setReporting} />
+                {selected.role === 'OWNER' && (
+                  <div className={styles.side}>
+                    {inOtherIsland ? (
+                      <p className={styles.note}>
+                        다른 섬에 들어가 있는 동안에는 내 섬으로 초대할 수 없어요.
+                      </p>
+                    ) : (
+                      <InviteSection islandId={selected.islandId} />
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+      {/* 바탕 안에 두면 신고 창을 누른 것이 바탕까지 올라가 섬 관리 창도 닫힌다. */}
+      {reporting && (
+        <ReportDialog
+          target={{ type: 'USER', id: reporting.userId, label: reporting.nickname }}
+          onClose={() => setReporting(null)}
+        />
+      )}
+    </>
   )
 }
 
 // ---------------------------------------------------------------- 섬 사람들
 
-function MembersSection({ island }: { island: MyIsland }) {
+function MembersSection({
+  island,
+  onReport,
+}: {
+  island: MyIsland
+  onReport: (member: IslandMember) => void
+}) {
   const titleId = useId()
+  const myUserId = useMe().data?.id
   const detail = useIsland(island.islandId)
   const leave = useLeaveIsland()
   const kick = useKickMember()
@@ -190,18 +220,32 @@ function MembersSection({ island }: { island: MyIsland }) {
               <span className={styles.seatName}>{member.nickname}</span>
               {member.role === 'OWNER' ? (
                 <span className={styles.ownerTag}>섬장</span>
-              ) : isOwner ? (
-                <button
-                  type="button"
-                  className={styles.seatAction}
-                  disabled={kick.isPending}
-                  onClick={() => setConfirming({ kind: 'kick', member })}
-                  aria-label={`${member.nickname}님 내보내기`}
-                >
-                  내보내기
-                </button>
               ) : (
-                <span className={styles.seatRole}>섬원</span>
+                !isOwner && <span className={styles.seatRole}>섬원</span>
+              )}
+              {/* 내 정보를 받기 전에는 누가 나인지 몰라 [신고]를 그리지 않는다. */}
+              {myUserId !== undefined && member.userId !== myUserId && (
+                <div className={styles.seatActions}>
+                  {isOwner && (
+                    <button
+                      type="button"
+                      className={styles.seatAction}
+                      disabled={kick.isPending}
+                      onClick={() => setConfirming({ kind: 'kick', member })}
+                      aria-label={`${member.nickname}님 내보내기`}
+                    >
+                      내보내기
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={styles.seatAction}
+                    onClick={() => onReport(member)}
+                    aria-label={`${member.nickname}님 신고`}
+                  >
+                    신고
+                  </button>
+                </div>
               )}
             </li>
           ))}

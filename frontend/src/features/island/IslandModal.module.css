@@ -311,9 +311,16 @@
   font-weight: 600;
 }
 
-/* 자리 안의 작은 내보내기 버튼 */
-.seatAction {
+/* 자리 안의 작은 버튼(내보내기, 신고). 자리가 좁으면 줄을 바꾼다. */
+.seatActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  justify-content: center;
   margin-top: 2px;
+}
+
+.seatAction {
   padding: 2px 8px;
   border: none;
   border-radius: 6px;

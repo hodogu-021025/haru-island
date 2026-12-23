@@ -48,6 +48,7 @@ function failMessage(error: unknown): string {
 export function ReportDialog({ target, onClose }: { target: ReportTarget; onClose: () => void }) {
   const panelRef = useRef<HTMLDivElement>(null)
   const headingId = useId()
+  const hintId = useId()
   const report = useCreateReport()
   const [reason, setReason] = useState<ReportReason | null>(null)
   const [description, setDescription] = useState('')
@@ -123,8 +124,15 @@ export function ReportDialog({ target, onClose }: { target: ReportTarget; onClos
                 maxLength={REPORT_DESCRIPTION_MAX_LENGTH}
                 rows={3}
                 placeholder="무슨 일이 있었는지 적어 주세요"
+                aria-describedby={target.type === 'USER' ? hintId : undefined}
               />
             </label>
+            {target.type === 'USER' && (
+              <p id={hintId} className={styles.hint}>
+                [근처] 채팅은 저장되지 않아요. 그 일로 신고한다면 언제 어떤 말을 들었는지 적어
+                주세요.
+              </p>
+            )}
             {report.isError && (
               <p className={styles.error} role="alert">
                 {failMessage(report.error)}
