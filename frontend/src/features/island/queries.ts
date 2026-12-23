@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type MutationKey } from '@tanstack/react-query'
 import {
   acceptInvite,
   acceptInviteLink,
@@ -29,6 +29,8 @@ export const islandKeys = {
   sent: (islandId: number) => ['islands', 'sent', islandId] as const,
   received: () => ['islands', 'received'] as const,
   link: (token: string) => ['islands', 'link', token] as const,
+  /** 나가기 요청의 키. 섬 화면이 스스로 나간 것과 내보내진 것을 구별한다. */
+  leave: ['islands', 'leave'] as const,
 }
 
 export function useMyIslands() {
@@ -68,15 +70,17 @@ export function useInviteLink(token: string) {
 /** 소속·초대를 바꾸는 요청. 성공하든 실패하든 섬 화면을 서버에 맞춘다 (그 사이 다른 사람이 바꿨을 수 있음). */
 function useIslandMutation<TVariables, TResult>(
   mutationFn: (variables: TVariables) => Promise<TResult>,
+  mutationKey?: MutationKey,
 ) {
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey,
     mutationFn,
     onSettled: () => queryClient.invalidateQueries({ queryKey: islandKeys.all }),
   })
 }
 
-export const useLeaveIsland = () => useIslandMutation(leaveIsland)
+export const useLeaveIsland = () => useIslandMutation(leaveIsland, islandKeys.leave)
 export const useKickMember = () =>
   useIslandMutation(({ islandId, userId }: { islandId: number; userId: number }) =>
     kickMember(islandId, userId),

@@ -6,6 +6,7 @@ import {
   logout as logoutApi,
   oauthSignup,
   refreshToken,
+  withdraw as withdrawApi,
   type TokenGrant,
 } from './api'
 
@@ -29,7 +30,7 @@ export type AuthStatus = 'unknown' | 'authenticated' | 'anonymous'
 
 /** 로그인 화면에 보여 줄 "왜 로그인 화면으로 왔는지". 처음 들어온 사람에게는 없다. */
 type AuthNotice = {
-  kind: 'expired' | 'suspended' | 'reused' | 'other-device'
+  kind: 'expired' | 'suspended' | 'reused' | 'other-device' | 'withdrawn'
   message: string
 }
 
@@ -49,6 +50,13 @@ export const useSession = /* @__PURE__ */ create<SessionState>()(() => ({
 const REFRESH_BEFORE_EXPIRY_MS = 90_000
 /** 미리 재발급을 이보다 빨리 하지 않는다. 시계나 응답 값이 이상해도 재발급을 쉬지 않고 반복하지 않게 한다. */
 const MIN_REFRESH_DELAY_MS = 10_000
+/** 탈퇴 요청을 보내기 전에 토큰이 이만큼도 남지 않았으면 먼저 재발급한다. API 시간 제한(10초)보다 길게 둔다. */
+const WITHDRAW_MIN_TOKEN_LIFE_MS = 30_000
+/**
+ * 답을 받지 못한 탈퇴 요청이 서버에서 끝날 때까지 넉넉히 잡은 시간. 답을 잃은 직후의 재발급은 탈퇴가 커밋되기 전에 성공할 수 있어서,
+ * 이만큼 지난 뒤에도 재발급이 되어야 탈퇴되지 않은 것으로 본다.
+ */
+const WITHDRAWAL_SETTLE_MS = 60_000
 /** 미리 재발급이 네트워크 오류로 끝나면 이만큼 뒤에 다시 해 본다. 그 사이 만료되면 다음 요청의 401이 재발급을 다시 부른다. */
 const REFRESH_FALLBACK_MS = 30_000
 /** 재발급 응답을 받지 못했을 때 다시 보내기 전에 쉬는 시간. 서버의 10초 유예 안에 끝나게 짧게 둔다 (api.ts REFRESH_TIMEOUT_MS). */
@@ -57,6 +65,10 @@ const REFRESH_RETRY_DELAYS_MS = [1_000, 1_000]
 let refreshTimer: ReturnType<typeof setTimeout> | undefined
 let refreshing: Promise<string | null> | null = null
 let loggingOut: Promise<void> | null = null
+/** 탈퇴 요청을 보내는 중인지 (withdrawNow). */
+let withdrawing = false
+/** 탈퇴 요청의 답을 받지 못한 시각. 탈퇴됐는지 모르는 동안에만 있다. 이때 로그인이 끝나면 탈퇴됐을 수도 있다고 안내한다 (signOut). */
+let withdrawalLostAt: number | null = null
 /** 지금 토큰의 만료를 이 브라우저 시계로 옮긴 시각. 로그아웃이 실패하면 미리 재발급을 다시 걸 때 쓴다. */
 let localExpiresAt = 0
 /**
@@ -94,6 +106,9 @@ function signIn(grant: TokenGrant): void {
     expiresAt: grant.accessTokenExpiresAt,
     localExpiresAt: grant.localExpiresAt,
   }
+  if (withdrawalLostAt !== null && Date.now() - withdrawalLostAt > WITHDRAWAL_SETTLE_MS) {
+    withdrawalLostAt = null
+  }
   useSession.setState({ status: 'authenticated', token, notice: null })
   scheduleRefresh(grant.localExpiresAt)
   // 다른 탭에서 다른 계정으로 로그인하면 쿠키가 바뀌어, 이 탭의 재발급이 그 계정의 토큰을 받는다. 앞 계정의 데이터를 버리고 새로 받는다.
@@ -120,7 +135,20 @@ function signOut(notice: AuthNotice | null): void {
   generation++
   clearTimeout(refreshTimer)
   stopStomp()
-  useSession.setState({ status: 'anonymous', token: null, notice })
+  // 탈퇴의 답을 모르는 동안 로그인이 끝났다. 탈퇴돼서인지 다른 까닭(다른 기기에서 로그인 등)인지 401로는 구별할 수 없어 둘 다 맞는 말로 안내한다.
+  const mayBeWithdrawn = withdrawing || withdrawalLostAt !== null
+  withdrawalLostAt = null
+  useSession.setState({
+    status: 'anonymous',
+    token: null,
+    notice:
+      mayBeWithdrawn && notice?.kind === 'expired'
+        ? {
+            kind: 'expired',
+            message: '로그인이 끝났어요. 탈퇴가 처리됐다면 이 계정으로 다시 로그인할 수 없어요.',
+          }
+        : notice,
+  })
   queryClient.clear()
 }
 
@@ -168,11 +196,12 @@ async function requestRefresh(stillWanted: () => boolean): Promise<TokenGrant> {
  *
  * @returns 새 Access Token. 재발급이 401(로그인 기록 없음·재사용 감지 등)이나 403(정지)이면 로그아웃시키고 null. 이때 다시 재발급하지
  *     않는다 (errors.md "무한 루프 방지"). 재발급하는 사이 로그인·로그아웃이 따로 일어났으면 결과를 버리고 지금 토큰(없으면 null).
- * @throws 네트워크 오류(다시 보내도 응답을 받지 못함), 또는 로그아웃 중. 로그인 상태는 그대로 둔다
+ * @throws 네트워크 오류(다시 보내도 응답을 받지 못함), 또는 로그아웃·탈퇴 중. 로그인 상태는 그대로 둔다
  */
 export function refresh(): Promise<string | null> {
   // 로그아웃 요청과 재발급이 엇갈리면 로그아웃이 옛 쿠키를 싣게 된다. 로그아웃이 끝날 때까지 새로 보내지 않는다.
   if (loggingOut) return Promise.reject(new Error('로그아웃하는 중이에요.'))
+  if (withdrawing) return Promise.reject(new Error('탈퇴하는 중이에요.'))
   refreshing ??= (async () => {
     const startedIn = generation
     const stillWanted = () => generation === startedIn
@@ -250,6 +279,44 @@ export function signOutNow(): Promise<void> {
     }
   })()
   return loggingOut
+}
+
+/** 탈퇴를 누른 계정과 지금 로그인된 계정이 다르다 (다른 탭에서 다른 계정으로 로그인함). */
+export class AccountChangedError extends Error {}
+
+/**
+ * 탈퇴 (specs/auth.md "회원 탈퇴"). 되돌릴 수 없다. 성공하면 "탈퇴했어요" 안내와 함께 로그인 화면으로 간다.
+ * 실패하면 예외를 그대로 던지고 로그인 상태는 둔다 (화면이 code로 안내).
+ *
+ * 서버는 탈퇴를 저장하자마자 실시간 연결을 끊는다(4005). 그 신호가 이 요청의 응답보다 먼저 오면 재발급이 401을 받아 "로그인이 끝났어요"로
+ * 안내하게 되므로, 요청을 보내는 동안에는 재발급을 막는다. 그래서 만료가 가까우면 막기 전에 미리 재발급해 둔다.
+ *
+ * @throws AccountChangedError 그 재발급이 다른 계정의 토큰을 받아 왔다. 사라지는 것을 보여 준 계정이 아니므로 보내지 않는다
+ */
+export async function withdrawNow(password: string): Promise<void> {
+  if (withdrawing) return
+  const subject = () => tokenSubject(useSession.getState().token?.token ?? '')
+  const asked = subject()
+  await refreshing?.catch(() => undefined)
+  if (localExpiresAt - Date.now() < WITHDRAW_MIN_TOKEN_LIFE_MS) await refresh()
+  // 그 재발급이 401이었으면 이미 로그아웃됐고, 로그인 화면이 까닭을 안내한다.
+  if (useSession.getState().status !== 'authenticated') return
+  if (subject() !== asked) throw new AccountChangedError()
+  withdrawing = true
+  try {
+    await withdrawApi(password)
+    signOut({ kind: 'withdrawn', message: '탈퇴했어요. 그동안 하루섬을 찾아 주셔서 고마워요.' })
+  } catch (error) {
+    const lost = isLostResponse(error)
+    withdrawalLostAt = lost && useSession.getState().status === 'authenticated' ? Date.now() : null
+    // 답만 잃었으면 이미 탈퇴됐을 수 있다. 재발급으로 확인한다: 탈퇴됐으면 401이라 로그인 화면으로 가고(signOut), 아니면 그대로 다시 누를 수
+    // 있다. 탈퇴 중에는 재발급을 막아 두었으므로 먼저 푼다. 그사이 다른 요청의 401로 이미 로그아웃됐으면 그때 한 안내를 그대로 둔다.
+    withdrawing = false
+    if (withdrawalLostAt !== null) await refresh().catch(() => undefined)
+    throw error
+  } finally {
+    withdrawing = false
+  }
 }
 
 let started = false

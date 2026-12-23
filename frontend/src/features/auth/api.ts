@@ -34,6 +34,25 @@ export async function updateMyAvatar(avatar: MyAvatar): Promise<MyAvatar> {
   return data
 }
 
+/** 탈퇴하면 사라지는 것 (specs/auth.md "회원 탈퇴"). */
+export type WithdrawalPreview = {
+  /** 함께 삭제되는 내 섬. 없으면 null */
+  islandName: string | null
+  /** 내 섬에서 나가게 되는 섬원 수 (나는 빼고 셈) */
+  islandMemberCount: number
+  balance: number
+}
+
+export async function fetchWithdrawalPreview(): Promise<WithdrawalPreview> {
+  const { data } = await apiClient.get<WithdrawalPreview>('/me/withdrawal-preview')
+  return data
+}
+
+/** 탈퇴한다. 되돌릴 수 없다. 비밀번호가 틀리면 400 REAUTH_FAILED. 성공하면 서버가 Refresh 쿠키를 지운다. */
+export async function withdraw(password: string): Promise<void> {
+  await apiClient.post('/me/withdrawal', { password })
+}
+
 /*
  * 가입·로그인·재발급·로그아웃 API (specs/auth.md). 로그인과 재발급은 Access Token을 본문으로, Refresh Token을 HttpOnly 쿠키로 준다.
  * 쿠키는 브라우저가 알아서 보관하고 보낸다 (apiClient의 withCredentials). 에러 처리는 화면과 session.ts가 한다.
