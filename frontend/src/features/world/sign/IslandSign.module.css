@@ -15,7 +15,8 @@
   max-width: min(440px, calc(100% - 500px));
   height: 5.5em;
   margin: 0;
-  padding: 2.2em 1.7em 0;
+  /* 위: 글자의 가운데가 판의 가운데(3.6em)에 오게 한다. 동글 글꼴에서 눈에 보이는 글자의 가운데는 줄 위에서 1.2em이다. */
+  padding: 2.4em 1.7em 0;
   color: #4a2c18;
   font-size: 16px;
   white-space: nowrap;

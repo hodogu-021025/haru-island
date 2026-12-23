@@ -12,7 +12,7 @@ import { useInputStore } from './input/inputStore'
 interface GuideState {
   /** 이번 접속에서 걸어 본 회원 */
   walkedBy: number | null
-  /** 이번 접속에서 채팅을 보내 본 회원 */
+  /** 이번 접속에서 Enter로 채팅창을 여닫거나 채팅을 보내 본 회원 */
   chattedBy: number | null
 }
 
@@ -52,7 +52,7 @@ export function useMoveGuide(userId: number | null): boolean {
   return shown
 }
 
-/** 채팅 안내를 띄울지. 첫 채팅을 보내면(markChatted) 끝난다. */
+/** 채팅 안내를 띄울지. Enter로 채팅창을 여닫거나 채팅을 보내면(markChatted) 끝난다. */
 export function useChatGuide(userId: number | null): boolean {
   const hasKeyboard = useHasKeyboard()
   const chatted = useGuideStore((state) => state.chattedBy === userId)
