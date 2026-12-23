@@ -220,6 +220,11 @@ export function WorldPage() {
     rememberOpener()
     setOpenWindow({ kind: 'warnings' })
   }
+  // 배너의 [?]는 까닭을 보면 배너와 함께 사라지므로, 닫을 때 초점을 [메뉴]로 돌려준다 (같은 창을 여는 [받은 경고]가 그 안에 있다).
+  const openWarningsFromBanner = () => {
+    openWarnings()
+    openerRef.current = document.querySelector<HTMLElement>('[data-island-menu] > button')
+  }
   const openMyInfo = () => {
     rememberOpener()
     setOpenWindow({ kind: 'my-info' })
@@ -494,7 +499,7 @@ export function WorldPage() {
           창이 떠 있는 동안에는 다른 뒤쪽 버튼처럼 inert로 막는다.
         */}
         <div className={styles.warning} inert={windowOpen}>
-          <WarningBanner onOpen={openWarnings} />
+          <WarningBanner onOpen={openWarningsFromBanner} />
         </div>
         {/* 계정이 바뀌면 앞사람에게 띄운 안내를 버린다. */}
         <LostIslandNotice key={me?.id} current={island.current} canAct={!windowOpen} />
@@ -649,7 +654,7 @@ export function WorldPage() {
   )
 }
 
-/** Enter로 채팅창을 열거나 채팅을 보낼 때까지 [섬 채팅] 버튼 왼쪽에 띄우는 안내 */
+/** Enter로 채팅창을 열거나 채팅을 보낼 때까지 [섬 채팅] 버튼 아래에 띄우는 안내 */
 const CHAT_GUIDE = 'Enter로 채팅할 수 있어요!'
 
 /** Enter를 이미 쓰는 곳. 여기서 누른 Enter는 채팅창을 여는 데 쓰지 않는다 (글쓰기, 버튼·링크 누르기, 떠 있는 창). */

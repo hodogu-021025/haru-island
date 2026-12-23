@@ -49,7 +49,7 @@ export type OutReason =
 
 type MediaState = {
   status: MediaStatus
-  /** 들어가지 못했거나(unavailable) 끊긴(disconnected) 까닭. 그 밖에는 null. 다른 탭에 밀려났을 때도 null이다: 섬 화면의 연결 안내가 알린다 */
+  /** 들어가지 못했거나(unavailable) 끊긴(disconnected) 까닭. 그 밖에는 null */
   outReason: OutReason | null
   /** 쓰는 동안의 권한·장치 안내. 없으면 null */
   notice: string | null
@@ -463,9 +463,9 @@ function joinFailedReason(error: unknown): OutReason {
   return getApiError(error)?.code === 'NOT_ISLAND_MEMBER' ? 'notMember' : 'unavailable'
 }
 
-function disconnectedReason(reason: DisconnectReason | undefined): OutReason | null {
+function disconnectedReason(reason: DisconnectReason | undefined): OutReason {
   if (reason === DisconnectReason.PARTICIPANT_REMOVED) return 'removed'
-  if (reason === DisconnectReason.DUPLICATE_IDENTITY) return null
+  // 다른 탭에 밀려난 것(DUPLICATE_IDENTITY)도 여기다. 보통은 섬 연결이 먼저 멈춰(REPLACED) 섬 화면의 안내만 보이고 이 까닭은 보이지 않는다.
   return 'disconnected'
 }
 

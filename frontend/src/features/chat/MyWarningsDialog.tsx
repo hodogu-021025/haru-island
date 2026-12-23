@@ -15,7 +15,7 @@ const DATE = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium' })
  * - 위쪽에 받은 횟수와 자동 정지 기준("3번이 되면 7일 정지")을 적는다. 기준은 서버가 목록과 함께 준다 (서버 설정값이라
  *   화면에 숫자를 적어 두면 설정을 바꿀 때 어긋난다).
  * - 아직 확인하지 않은 경고는 까닭을 이 창에 보여 준 때에 확인한 것으로 서버에 알린다 (배너가 사라진다). 경고가 없어지지는 않는다.
- *   알리지 못하면 배너가 남고, 창을 다시 열 때 또 알린다.
+ *   알리지 못하면 배너가 남으므로 까닭을 적고, 창을 다시 열 때 또 알린다.
  * - 누가 신고했는지는 보여 주지 않는다. 서버가 주지 않는다.
  * - 공지·문의 창과 같은 모양으로 만든다: open과 onClose를 받고, 브라우저의 <dialog>를 창으로 띄운다
  *   (Esc로 닫히고, 떠 있는 동안 뒤의 화면을 누를 수 없다). 닫혀 있을 때는 아무것도 그리지 않고 목록도 부르지 않는다.
@@ -41,7 +41,7 @@ function MyWarningsPanel({ onClose }: { onClose: () => void }) {
 
   const list = warnings.data
 
-  const { mutate: confirm } = useConfirmWarning()
+  const { mutate: confirm, isError: confirmFailed } = useConfirmWarning()
   const confirmedRef = useRef(new Set<number>())
   useEffect(() => {
     for (const { id, confirmedAt } of list?.items ?? []) {
@@ -75,6 +75,9 @@ function MyWarningsPanel({ onClose }: { onClose: () => void }) {
         )}
         {list !== undefined && (
           <>
+            {confirmFailed && (
+              <p role="alert">확인한 것을 저장하지 못했어요. 이 창을 다시 열면 다시 저장해요.</p>
+            )}
             <p className={styles.summary}>
               <strong>받은 경고 {list.items.length}번</strong> · {list.suspendAfter}번이 되면{' '}
               {list.suspendDays}일 정지

@@ -42,7 +42,6 @@ export function IslandSign({ name }: { name: string }) {
       ref={ref}
       className={walking ? `${styles.sign} ${styles.raised}` : styles.sign}
       aria-live="polite"
-      data-island-sign
     >
       {width > 0 && (
         <svg

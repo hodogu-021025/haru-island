@@ -46,7 +46,7 @@ export function MicButton() {
 }
 
 /**
- * 카메라를 켜고 끄는 아이콘 버튼. 화상을 못 쓰면 왼쪽의 패널이 알린다. 섬 화면은 회의 중에만 띄운다. 버튼이 사라지면 카메라도 끈다
+ * 카메라를 켜고 끄는 아이콘 버튼. 화상을 못 쓰면 버튼 곁의 안내(LinkPanel)가 알린다. 섬 화면은 회의 중에만 띄운다. 버튼이 사라지면 카메라도 끈다
  * (끌 버튼 없이 켜져 있지 않게).
  */
 export function CameraButton() {
@@ -93,8 +93,9 @@ function LinkPanel({ word, children }: { word: MediaWord; children: ReactNode })
           <button
             type="button"
             className={styles.retry}
-            aria-label="음성·화상 다시 연결"
-            title="다시 연결"
+            // 좁은 화면에서는 까닭 글자를 접으므로 버튼이 까닭도 함께 알린다.
+            aria-label={`${outText(out, word)}. 음성·화상 다시 연결`}
+            title={`${outText(out, word)}. 다시 연결`}
             onClick={retryIslandMedia}
           >
             <RetryIcon />

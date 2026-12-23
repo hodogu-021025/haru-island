@@ -122,8 +122,9 @@
   word-break: keep-all;
 }
 
+/* 비어 있어도 낭독기가 새 안내를 읽도록 숨기지 않고 자리만 없앤다. */
 .linkText:empty {
-  display: none;
+  margin: 0;
 }
 
 .retry {
