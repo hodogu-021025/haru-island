@@ -37,9 +37,22 @@ export type MediaStatus =
   /** 들어갔다가 끊겼다 (방에서 내보내짐, 네트워크). 같은 섬에 다시 들어가면 새로 잇는다 */
   | 'disconnected'
 
+/** 음성·화상을 쓰지 못하는 까닭. 문구는 마이크·카메라 버튼이 각자 정한다 (DeviceButtons의 outText) */
+export type OutReason =
+  | 'unavailable'
+  | 'notMember'
+  /** 섬 연결(STOMP)이 끊겨 스스로 나왔다 */
+  | 'islandLost'
+  /** 섬에서 나가 서버가 내보냈다 */
+  | 'removed'
+  | 'otherTab'
+  | 'disconnected'
+
 type MediaState = {
   status: MediaStatus
-  /** 사용자에게 보여 줄 안내. 없으면 null */
+  /** 들어가지 못했거나(unavailable) 끊긴(disconnected) 까닭. 그 밖에는 null */
+  outReason: OutReason | null
+  /** 쓰는 동안의 권한·장치 안내. 없으면 null */
   notice: string | null
   micOn: boolean
   cameraOn: boolean
@@ -62,6 +75,7 @@ const NOBODY: ReadonlySet<number | 'me'> = new Set()
 /** 방에 들어가고 나올 때 되돌리는 값. allowed는 방과 상관없어서 넣지 않는다 (그대로 남는다). */
 const INITIAL: Omit<MediaState, 'allowed'> = {
   status: 'idle',
+  outReason: null,
   notice: null,
   micOn: false,
   cameraOn: false,
@@ -95,9 +109,6 @@ export function useHasVideo(userId: number | 'me'): boolean {
 export function useIsSpeaking(userId: number | 'me'): boolean {
   return useMediaStore((s) => s.speaking.has(userId))
 }
-
-export const UNAVAILABLE_NOTICE = '음성·화상을 쓸 수 없어요'
-export const CONNECTION_LOST_NOTICE = '섬 연결이 끊겨 음성·화상을 껐어요'
 
 let room: Room | null = null
 /** 들어가기·나오기를 부를 때마다 1씩 는다. 토큰을 기다리는 사이 섬을 옮겼으면 앞의 들어가기를 버린다. */
@@ -136,7 +147,11 @@ export async function joinIslandMedia(islandId: number): Promise<void> {
   } catch (error) {
     if (mine !== generation) return
     // 상태를 먼저 바꾸고 방을 정리한다. 정리를 기다린 뒤에 바꾸면, 그사이 새로 들어간 방의 상태를 덮는다.
-    useMediaStore.setState({ ...INITIAL, status: 'unavailable', notice: joinFailedNotice(error) })
+    useMediaStore.setState({
+      ...INITIAL,
+      status: 'unavailable',
+      outReason: joinFailedReason(error),
+    })
     await leaveRoom()
     return
   }
@@ -171,7 +186,7 @@ export async function leaveIslandMediaOnLostConnection(): Promise<void> {
   if (joinedIsland === null || (status !== 'connecting' && status !== 'connected')) return
   // 토큰을 기다리던 들어가기는 버린다.
   generation++
-  useMediaStore.setState({ ...INITIAL, status: 'disconnected', notice: CONNECTION_LOST_NOTICE })
+  useMediaStore.setState({ ...INITIAL, status: 'disconnected', outReason: 'islandLost' })
   await leaveRoom()
 }
 
@@ -350,7 +365,7 @@ function createRoom(): Room {
       useMediaStore.setState({
         ...INITIAL,
         status: 'disconnected',
-        notice: disconnectedNotice(reason),
+        outReason: disconnectedReason(reason),
       })
     })
   return next
@@ -444,19 +459,15 @@ function clearAudio(): void {
   audioHolder?.replaceChildren()
 }
 
-function joinFailedNotice(error: unknown): string {
-  if (getApiError(error)?.code === 'NOT_ISLAND_MEMBER')
-    return '이 섬의 음성·화상에 들어갈 수 없어요'
-  // 서버에 설정이 없음(503 MEDIA_UNAVAILABLE), 서버가 응답하지 않음, 토큰은 받았는데 LiveKit이 받아 주지 않음(무료 한도 초과 등)
-  return UNAVAILABLE_NOTICE
+function joinFailedReason(error: unknown): OutReason {
+  // 나머지: 서버에 설정이 없음(503 MEDIA_UNAVAILABLE), 서버가 응답하지 않음, 토큰은 받았는데 LiveKit이 받아 주지 않음(무료 한도 초과 등)
+  return getApiError(error)?.code === 'NOT_ISLAND_MEMBER' ? 'notMember' : 'unavailable'
 }
 
-function disconnectedNotice(reason: DisconnectReason | undefined): string {
-  if (reason === DisconnectReason.PARTICIPANT_REMOVED) return '섬에서 나가 음성·화상이 끊겼어요'
-  if (reason === DisconnectReason.DUPLICATE_IDENTITY) {
-    return '다른 탭에서 음성·화상에 들어가 여기는 끊었어요'
-  }
-  return '음성·화상 연결이 끊겼어요'
+function disconnectedReason(reason: DisconnectReason | undefined): OutReason {
+  if (reason === DisconnectReason.PARTICIPANT_REMOVED) return 'removed'
+  if (reason === DisconnectReason.DUPLICATE_IDENTITY) return 'otherTab'
+  return 'disconnected'
 }
 
 function isPermissionError(error: unknown): boolean {
