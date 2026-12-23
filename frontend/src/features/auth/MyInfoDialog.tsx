@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { HaruLoader } from '@/shared/ui'
+import { HaruLoader, WindowHeader, windowStyles } from '@/shared/ui'
 import type { Me } from './api'
 import { useMe } from './queries'
 import { signOutNow } from './session'
@@ -74,7 +74,7 @@ export function MyInfoDialog({ faceUrl, onClose }: { faceUrl: string; onClose: (
   return (
     <dialog
       ref={dialogRef}
-      className={styles.dialog}
+      className={`${windowStyles.window} ${styles.dialog}`}
       aria-labelledby={headingId}
       aria-modal="true"
       onKeyDown={(event) => {
@@ -97,19 +97,13 @@ export function MyInfoDialog({ faceUrl, onClose }: { faceUrl: string; onClose: (
         else onClose()
       }}
     >
-      <header className={styles.header}>
-        <h2 ref={headingRef} id={headingId} tabIndex={-1}>
-          {withdrawing ? '회원 탈퇴' : '내 정보'}
-        </h2>
-        <button
-          type="button"
-          className={`${styles.button} ${styles.close}`}
-          onClick={onClose}
-          disabled={busy}
-        >
-          닫기
-        </button>
-      </header>
+      <WindowHeader
+        title={withdrawing ? '회원 탈퇴' : '내 정보'}
+        titleId={headingId}
+        titleRef={headingRef}
+        onClose={onClose}
+        closeDisabled={busy}
+      />
       {withdrawing ? (
         <WithdrawalForm
           nickname={me.nickname}

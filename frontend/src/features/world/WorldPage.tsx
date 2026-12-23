@@ -89,17 +89,17 @@ type OpenWindow =
  *
  * 캐릭터·펫은 서버에 저장한 값(GET /api/me)으로 그리고, [메뉴]의 [캐릭터]에서 고르면(AvatarPicker) 서버에 저장한다. 뽑지 않은 것은 잠겨 있고, 누르면 상점의 뽑기로 간다. 내 정보를 받는 동안이나 받지 못했을 때는
  * 이 브라우저(localStorage)에 기억한 값으로 그린다. 내 아바타 머리 위에는 내 닉네임을 띄운다(받기 전에는 띄우지 않음).
- * 화면 버튼은 오른쪽 세로 줄의 동그라미 아이콘이고(RailItem), 이름은 마우스를 올리거나 키보드 초점이 가면 버튼 왼쪽에 뜬다.
- * 자주 쓰지 않는 것은 줄 맨 위 [메뉴]를 누르면 왼쪽으로 펼쳐진다(IslandMenu).
+ * 화면 버튼은 오른쪽 위에 가로로 놓인 동그라미 아이콘이고(RailItem), 이름은 마우스를 올리거나 키보드 초점이 가면 버튼 아래에 뜬다.
+ * 자주 쓰지 않는 것은 줄 맨 오른쪽 [메뉴]를 누르면 아래로 펼쳐진다(IslandMenu).
  * 들어오면 실시간 연결(STOMP)을 시작하고, 끊기면 왼쪽 위에 안내한다 (RealtimeNotice).
  * 센서 앞에서는 `[F] …` 안내를 띄운다(InteractionPrompt). 캘린더는 게시판 앞 [F]로 열고(IslandCalendar),
- * AI 섬지기는 세로 줄 맨 아래 토끼 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 [메뉴]의 [섬 관리]로 연다(섬 기능의 IslandModal). 받은 초대가 있으면 그 버튼과 [메뉴]에 개수를 띄운다(InviteCountBadge).
+ * AI 섬지기는 오른쪽 아래 토끼 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 [메뉴]의 [섬 관리]로 연다(섬 기능의 IslandModal). 받은 초대가 있으면 그 버튼과 [메뉴]에 개수를 띄운다(InviteCountBadge).
  * 공지사항, 내 문의(관리자 기능의 MemberNoticeModal·MemberInquiryModal), 받은 경고(채팅 기능의 MyWarningsDialog), 상점도 [메뉴]에서 연다. 로그아웃과 회원 탈퇴는 [메뉴]의 [내 정보] 창(로그인 기능의 MyInfoDialog)에 있다.
  * 섬이 둘(내 섬, 초대받은 섬)이면 [메뉴]의 [섬 이동]으로 오가고, 화면 위 가운데에 지금 섬 이름을 적은 명패를 띄운다 (sign/IslandSign). 보던 섬에서 빠지면(내보내짐, 섬장
  * 탈퇴) 내 섬으로 옮기고 까닭을 알린다(LostIslandNotice).
- * 접속하면 첫 걸음을 뗄 때까지 아바타 둘레에 이동 안내를, Enter로 채팅창을 열거나 채팅을 보낼 때까지 [섬 채팅] 버튼 왼쪽에 채팅 안내를 띄운다 (guideStore).
+ * 접속하면 첫 걸음을 뗄 때까지 아바타 둘레에 이동 안내를, Enter로 채팅창을 열거나 채팅을 보낼 때까지 [섬 채팅] 버튼 아래에 채팅 안내를 띄운다 (guideStore).
  * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
- * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(오른쪽 세로 줄 등)은 inert로 막아
+ * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(오른쪽 위 버튼 줄 등)은 inert로 막아
  * Tab이 창 안으로 가게 한다. 닫으면 열 때 누른 버튼으로 초점을 돌려준다.
  * 같은 섬에 들어온 다른 사람들은 실시간 동기화(world/sync)로 받아 그린다. 들어가는 섬은 초대받은 섬이 있으면 그 섬, 없으면 내 섬이고
  * (useCurrentIsland, 섬 기능 창들도 같은 섬), 그 섬에서 빠지면(나감·내보내짐) 내가 속한 섬 목록을 다시 받아 내 섬으로 옮긴다.
@@ -220,6 +220,11 @@ export function WorldPage() {
     rememberOpener()
     setOpenWindow({ kind: 'warnings' })
   }
+  // 배너의 [?]는 까닭을 보면 배너와 함께 사라지므로, 닫을 때 초점을 [메뉴]로 돌려준다 (같은 창을 여는 [받은 경고]가 그 안에 있다).
+  const openWarningsFromBanner = () => {
+    openWarnings()
+    openerRef.current = document.querySelector<HTMLElement>('[data-island-menu] > button')
+  }
   const openMyInfo = () => {
     rememberOpener()
     setOpenWindow({ kind: 'my-info' })
@@ -268,7 +273,7 @@ export function WorldPage() {
     if (opener?.isConnected) opener.focus()
   }, [windowOpen])
 
-  // 섬지기에게 말을 걸면 세로 줄의 토끼 버튼과 같은 AI 창을 연다. 창이 떠 있는 동안 섬지기는 내 화면에서 멈춰 나를 바라본다.
+  // 섬지기에게 말을 걸면 오른쪽 아래의 토끼 버튼과 같은 AI 창을 연다. 창이 떠 있는 동안 섬지기는 내 화면에서 멈춰 나를 바라본다.
   const talkToKeeper = useCallback(() => {
     startKeeperTalk()
     openAi()
@@ -317,8 +322,9 @@ export function WorldPage() {
   // Enter로 펼칠 때마다 1씩 늘린다. 채팅창은 이 값이 바뀔 때 입력칸에 초점을 준다 (버튼으로 펼칠 때는 주지 않음).
   const [chatFocusRequest, setChatFocusRequest] = useState(0)
   const hasIsland = island.islandId !== null
-  // 회의 구도에서는 캘린더가 세로 줄 바로 왼쪽에 뜨므로 버튼을 늘리지 않는다.
-  const chatGuideShown = chatGuide && hasIsland && !chatOpen && !meeting.on
+  // 회의 구도의 캘린더와 캐릭터 창은 버튼 줄 바로 아래에 뜨므로 그동안 말풍선을 띄우지 않는다.
+  const chatGuideShown =
+    chatGuide && hasIsland && !chatOpen && !meeting.on && openWindow?.kind !== 'look'
   // 걷는 중에 Enter를 누르면 채팅창을 펼치고 입력칸에 초점을 준다 (specs/chat.md "섬 화면에서"). 창이 떠 있으면 듣지 않는다.
   // 빈 칸의 Enter로 접을 때 그 Enter가 여기까지 올라온다. 그때는 초점이 이미 빠져 있어서, 지금 초점이 있는 곳이 아니라
   // 키를 누른 곳(event.target)을 봐야 접자마자 다시 펼쳐지지 않는다.
@@ -367,7 +373,11 @@ export function WorldPage() {
   const retry = loadError ? server.retry : server.saveError ? null : island.retry
 
   return (
-    <main className={styles.page} data-chat-open={chatOpen && island.islandId !== null}>
+    <main
+      className={styles.page}
+      data-chat-open={chatOpen && island.islandId !== null}
+      data-meeting={meeting.on || undefined}
+    >
       <IslandScene
         look={look}
         nickname={nickname}
@@ -386,14 +396,42 @@ export function WorldPage() {
       */}
       {island.other && island.current && !meeting.on && <IslandSign name={island.current.name} />}
       {/*
-        창이 떠 있는 동안 뒤에서 아직 누를 수 있는 것(오른쪽 세로 줄, 채팅창 등)은 inert로 막는다. 창들은 초점을 창 안으로
+        창이 떠 있는 동안 뒤에서 아직 누를 수 있는 것(오른쪽 위의 버튼 줄, 채팅창 등)은 inert로 막는다. 창들은 초점을 창 안으로
         옮기지 않아서, 막지 않으면 Tab이 여기로 간다. 실시간 연결 안내와 오류는 막지 않는다: 창이 떠 있어도 읽어 줘야 한다.
       */}
       {/*
-        자주 쓰는 것만 세로 줄에 두고 나머지는 [메뉴] 안에 넣는다. 카메라는 회의에서만 쓰므로 회의 구도일 때만 마이크 아래에 띄우고, 회의가
-        끝나면 꺼진다. 마이크와 카메라는 권한이 없으면 왼쪽으로 늘어나 안내한다. 섬이 없으면 음성·화상도 없다.
+        자주 쓰는 것만 [메뉴] 왼쪽에 가로로 두고 나머지는 [메뉴] 안에 넣는다. 카메라는 회의에서만 쓰므로 회의 구도일 때만 마이크 옆에 띄우고, 회의가
+        끝나면 꺼진다. 권한이 없거나 음성·화상을 못 쓰는 까닭은 마이크는 왼쪽으로 늘어나, 카메라는 아래 말풍선으로 알린다. 섬이 없으면 음성·화상도 없다.
       */}
       <div className={styles.rail} inert={windowOpen}>
+        {island.islandId !== null && (
+          <RailItem label="마이크" className={styles.railMic}>
+            <MicButton />
+          </RailItem>
+        )}
+        {island.islandId !== null && meeting.on && (
+          <RailItem label="카메라" className={styles.railCamera}>
+            <CameraButton />
+          </RailItem>
+        )}
+        <RailItem label="섬 채팅" className={styles.railChat}>
+          <button
+            type="button"
+            className={styles.railButton}
+            onClick={() => setChatOpen((open) => !open)}
+            disabled={island.islandId === null}
+            aria-label={
+              (unreadWhisper ? '섬 채팅, 새 귓속말' : '섬 채팅') +
+              (chatGuideShown ? `. ${CHAT_GUIDE}` : '')
+            }
+            aria-expanded={chatOpen}
+            aria-controls="island-chat"
+          >
+            <ChatIcon />
+            {chatGuideShown && <span className={styles.railBubble}>{CHAT_GUIDE}</span>}
+            {unreadWhisper && <span className={styles.railDot} aria-hidden="true" />}
+          </button>
+        </RailItem>
         <IslandMenu blocked={windowOpen}>
           <IslandMenuItem
             label="캐릭터"
@@ -432,43 +470,13 @@ export function WorldPage() {
             </Link>
           )}
         </IslandMenu>
-        {island.islandId !== null && (
-          <RailItem label="마이크">
-            <MicButton />
-          </RailItem>
-        )}
-        {island.islandId !== null && meeting.on && (
-          <RailItem label="카메라">
-            <CameraButton />
-          </RailItem>
-        )}
-        <RailItem label="섬 채팅">
-          <button
-            type="button"
-            className={
-              chatGuideShown ? `${styles.railButton} ${styles.railGuide}` : styles.railButton
-            }
-            // 늘어난 버튼과 겹치는 왼쪽 위 안내를 아래로 내리는 데 쓴다 (WorldPage.module.css).
-            data-chat-guide={chatGuideShown || undefined}
-            onClick={() => setChatOpen((open) => !open)}
-            disabled={island.islandId === null}
-            aria-label={
-              (unreadWhisper ? '섬 채팅, 새 귓속말' : '섬 채팅') +
-              (chatGuideShown ? `. ${CHAT_GUIDE}` : '')
-            }
-            aria-expanded={chatOpen}
-            aria-controls="island-chat"
-          >
-            {chatGuideShown && <span className={styles.railGuideText}>{CHAT_GUIDE}</span>}
-            <span className={styles.railGuideIcon}>
-              <ChatIcon />
-            </span>
-            {unreadWhisper && <span className={styles.railDot} aria-hidden="true" />}
-          </button>
-        </RailItem>
+      </div>
+      {/* AI 섬지기: 오른쪽 아래 */}
+      <div className={styles.keeperCorner} inert={windowOpen}>
         <IslandAiButton disabled={island.islandId === null || windowOpen} onOpen={openAi} />
       </div>
       {/*
+        채팅창: [섬 채팅] 버튼 아래에서 펼쳐져, 뒤의 것을 밀어내지 않고 위에 겹친다.
         접어도 붙여 둔다(hidden): 보낸 직후 접어도 거부 안내와 10초 잠금을 놓치지 않고, 쓰던 글과 읽던 자리도 남는다.
         창이 떠 있는 동안에는 뒤의 다른 버튼처럼 inert로 막는다.
       */}
@@ -487,11 +495,11 @@ export function WorldPage() {
       )}
       <div className={styles.status}>
         {/*
-          받은 경고는 [확인]을 눌러야 사라지므로 맨 위에 둔다 (specs/admin.md "경고"). 확인하지 않은 경고가 없으면 아무것도 그리지 않는다.
+          받은 경고는 [?]로 까닭을 봐야 사라지므로 맨 위에 둔다 (specs/admin.md "경고"). 확인하지 않은 경고가 없으면 아무것도 그리지 않는다.
           창이 떠 있는 동안에는 다른 뒤쪽 버튼처럼 inert로 막는다.
         */}
         <div className={styles.warning} inert={windowOpen}>
-          <WarningBanner />
+          <WarningBanner onOpen={openWarningsFromBanner} />
         </div>
         {/* 계정이 바뀌면 앞사람에게 띄운 안내를 버린다. */}
         <LostIslandNotice key={me?.id} current={island.current} canAct={!windowOpen} />
@@ -509,7 +517,7 @@ export function WorldPage() {
           />
         )}
         {/*
-          근접 음성·화상 (features/media): 안내와 [다시 연결]·[소리 켜기], 그 아래 가까운 사람 영상(최대 5명, 받는 영상이 없으면 그리지 않음).
+          근접 음성·화상 (features/media): 권한·장치 안내와 [소리 켜기], 그 아래 가까운 사람 영상(최대 5명, 받는 영상이 없으면 그리지 않음).
           가운데나 아래에 두면 좁은 화면에서 캐릭터 고르기·AI 섬지기·채팅창과 겹쳐서 이 줄에 쌓는다. 창이 떠 있는 동안에는 inert로 막는다.
         */}
         {island.islandId !== null && (
@@ -560,8 +568,6 @@ export function WorldPage() {
             meeting.isPresenter ? '나' : (memberNames[meeting.presenterId] ?? UNKNOWN_MEMBER)
           }
           blocked={windowOpen}
-          chatOpen={chatOpen}
-          onCloseChat={() => setChatOpen(false)}
           isHost={meeting.isHost}
           onEnd={meeting.isHost ? meeting.end : meeting.leave}
           floor={{
@@ -648,7 +654,7 @@ export function WorldPage() {
   )
 }
 
-/** Enter로 채팅창을 열거나 채팅을 보낼 때까지 [섬 채팅] 버튼 왼쪽에 띄우는 안내 */
+/** Enter로 채팅창을 열거나 채팅을 보낼 때까지 [섬 채팅] 버튼 아래에 띄우는 안내 */
 const CHAT_GUIDE = 'Enter로 채팅할 수 있어요!'
 
 /** Enter를 이미 쓰는 곳. 여기서 누른 Enter는 채팅창을 여는 데 쓰지 않는다 (글쓰기, 버튼·링크 누르기, 떠 있는 창). */

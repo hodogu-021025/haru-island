@@ -4,8 +4,8 @@
   box-sizing: border-box;
   place-items: center;
   padding: 24px 16px;
-  color: #243b53;
-  background: radial-gradient(ellipse at 50% 30%, #e1edf9, #f3f6f9 68%);
+  color: var(--isle-ink);
+  background: var(--isle-surface-2);
 }
 
 .card {
@@ -16,10 +16,10 @@
   box-sizing: border-box;
   width: min(100%, 408px);
   padding: clamp(24px, 7vw, 36px);
-  border: 1px solid #d9e2ec;
+  border: 1px solid var(--isle-line);
   border-radius: 24px;
-  background: white;
-  box-shadow: 0 16px 48px #17375912;
+  background: var(--isle-surface);
+  box-shadow: 0 16px 48px rgb(24 32 28 / 8%);
   text-align: center;
   word-break: keep-all;
   overflow-wrap: anywhere;
@@ -36,7 +36,7 @@
 }
 
 .card p {
-  color: #52606d;
+  color: var(--isle-ink-2);
   line-height: 1.5;
 }
 
@@ -47,8 +47,8 @@
   place-items: center;
   margin-bottom: 4px;
   border-radius: 50%;
-  background: #edf2f6;
-  color: #52606d;
+  background: var(--isle-surface-2);
+  color: var(--isle-ink-2);
 }
 
 .icon::before {
@@ -58,8 +58,8 @@
 }
 
 .card[data-tone='success'] .icon {
-  background: #e3f4ec;
-  color: #17654d;
+  background: var(--isle-accent-soft);
+  color: var(--isle-accent-hover);
 }
 
 .card[data-tone='success'] .icon::before {
@@ -72,7 +72,7 @@
 }
 
 .card .quantity {
-  color: #264e86;
+  color: var(--isle-accent);
   font-size: clamp(1.35rem, 6vw, 1.75rem);
   font-weight: 700;
 }
@@ -100,21 +100,21 @@
 
 .returnLink {
   color: white;
-  background: #2f5d9e;
+  background: var(--isle-accent);
   text-decoration: none;
 }
 
 .returnLink:hover {
-  background: #264e86;
+  background: var(--isle-accent-hover);
 }
 
 .retry {
-  border-color: #c9dbef;
-  color: #264e86;
-  background: #edf3fb;
+  border-color: var(--isle-line-strong);
+  color: var(--isle-accent);
+  background: #fff;
 }
 
 .actions :focus-visible {
-  outline: 2px solid #2f5d9e;
+  outline: 2px solid var(--isle-accent);
   outline-offset: 3px;
 }

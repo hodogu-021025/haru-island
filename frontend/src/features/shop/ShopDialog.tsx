@@ -1,6 +1,7 @@
 import { useIsMutating } from '@tanstack/react-query'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { windowStyles } from '@/shared/ui'
 import { shopKeys } from './queries'
 import styles from './MemberShop.module.css'
 
@@ -21,7 +22,7 @@ export function ShopDialog({ onClose, children }: { onClose: () => void; childre
   return createPortal(
     <dialog
       ref={dialog}
-      className={styles.dialog}
+      className={`${windowStyles.window} ${styles.dialog}`}
       aria-label="상점"
       onKeyDown={(event) => {
         // 안쪽 화면이 이미 처리한 Esc(충전 화면에서 상점으로 돌아가기 등)는 창을 닫지 않는다.

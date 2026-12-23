@@ -19,7 +19,7 @@
   min-height: 150px;
   padding: 20px 16px;
   border-radius: 12px;
-  background: #edf3fb;
+  background: var(--isle-surface-2);
   text-align: center;
   /* 좁은 화면에서 낱말 중간에 줄이 바뀌지 않게 한다. */
   word-break: keep-all;
@@ -58,7 +58,7 @@
 }
 
 .count span {
-  color: #52606d;
+  color: var(--isle-ink-2);
   font-size: 0.875rem;
   font-weight: 400;
 }
@@ -77,23 +77,24 @@
   justify-items: center;
   gap: 2px;
   padding: 8px 4px;
-  border: 1px solid #d9e2ec;
+  border: 1px solid var(--isle-line);
   border-radius: 10px;
+  background: #fff;
   font-size: 0.875rem;
 }
 
 .grid li span {
-  color: #52606d;
+  color: var(--isle-ink-2);
   font-size: 0.8125rem;
 }
 
 .grid li[data-owned='true'] {
-  border-color: #8fc7ae;
-  background: #e3f4ec;
+  border-color: var(--isle-accent);
+  background: var(--isle-accent-soft);
 }
 
 .grid li[data-owned='true'] > span:last-child {
-  color: #17654d;
+  color: var(--isle-accent-hover);
   font-weight: 700;
 }
 

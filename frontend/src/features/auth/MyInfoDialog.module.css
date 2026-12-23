@@ -1,56 +1,16 @@
-/*
- * 내 정보 창. 뒤의 섬은 로그인 화면·회의 대기 화면과 같이 흐리게(8px) 비치고 그 위에 흰 막(30%)을 얹는다.
- * 카드는 80%만 불투명해서 뒤가 살짝 비친다. 입력칸과 버튼은 글자가 잘 보이게 불투명하다.
- */
+/* 내 정보 창의 안쪽. 틀과 머리는 @/shared/ui의 windowStyles·WindowHeader가 그린다. */
 .dialog {
-  box-sizing: border-box;
-  width: min(400px, calc(100% - 32px));
-  max-height: calc(100dvh - 32px);
-  padding: 0;
-  overflow: auto;
-  border: 1px solid rgb(255 255 255 / 60%);
-  border-radius: 16px;
-  background: rgb(255 255 255 / 80%);
-  box-shadow: 0 12px 32px rgb(31 41 51 / 18%);
-  color: #1f2933;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
+  --window-width: 480px;
 }
 
-.dialog::backdrop {
-  background: rgb(255 255 255 / 30%);
-  backdrop-filter: blur(8px);
-}
-
-.dialog :is(h2, p, ul, dl, dd) {
+.dialog :is(p, ul, dl, dd) {
   margin: 0;
-}
-
-.dialog h2:focus {
-  outline: none;
-}
-
-.dialog button:focus-visible {
-  outline: 2px solid #1f6fd6;
-  outline-offset: 2px;
-}
-
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 16px 20px 0;
-}
-
-.header h2 {
-  font-size: 1.125rem;
 }
 
 .body {
   display: grid;
   gap: 16px;
-  padding: 16px 20px 20px;
+  padding: 8px var(--window-pad) 24px;
 }
 
 .profile {
@@ -65,9 +25,9 @@
   width: 72px;
   height: 72px;
   overflow: hidden;
-  border: 3px solid #3d7a52;
+  border: 3px solid var(--isle-accent);
   border-radius: 14px;
-  background: #e6f0e4;
+  background: var(--isle-accent-soft);
 }
 
 .face img {
@@ -86,20 +46,21 @@
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 8px 16px;
   padding: 12px 14px;
-  border-radius: 10px;
+  border: 1px solid var(--isle-line);
+  border-radius: var(--isle-radius-small);
   background: #fff;
   font-size: 0.9375rem;
 }
 
 .details dt {
-  color: #52606d;
+  color: var(--isle-ink-2);
 }
 
 .button {
   min-height: 44px;
   padding: 10px 16px;
-  border: 1px solid #cbd2d9;
-  border-radius: 10px;
+  border: 1px solid var(--isle-line-strong);
+  border-radius: var(--isle-radius-small);
   background: #fff;
   color: inherit;
   font: inherit;
@@ -108,23 +69,17 @@
 }
 
 .button:hover:not(:disabled, [aria-disabled='true']) {
-  background: #f5f7fa;
-}
-
-.close {
-  min-height: 36px;
-  padding: 6px 12px;
-  font-weight: 400;
+  background: var(--isle-surface-2);
 }
 
 .danger {
-  border-color: #b3261e;
-  background: #b3261e;
+  border-color: var(--isle-danger);
+  background: var(--isle-danger);
   color: #fff;
 }
 
 .danger:hover:not(:disabled, [aria-disabled='true']) {
-  background: #96201a;
+  background: var(--isle-danger-hover);
 }
 
 .button:disabled,
@@ -139,7 +94,7 @@
   padding: 6px 10px;
   border: 0;
   background: none;
-  color: #52606d;
+  color: var(--isle-ink-2);
   font: inherit;
   font-size: 0.875rem;
   text-decoration: underline;
@@ -157,7 +112,7 @@
 }
 
 .muted {
-  color: #3e4c59;
+  color: var(--isle-ink-2);
   font-size: 0.875rem;
   line-height: 1.5;
 }
@@ -166,7 +121,8 @@
   display: grid;
   gap: 8px;
   padding: 12px 14px 12px 32px;
-  border-radius: 10px;
+  border: 1px solid var(--isle-line);
+  border-radius: var(--isle-radius-small);
   background: #fff;
   font-size: 0.9375rem;
   line-height: 1.5;
@@ -185,9 +141,9 @@
 
 .error {
   padding: 10px 12px;
-  border-radius: 10px;
-  background: #fdecea;
-  color: #b71c1c;
+  border-radius: var(--isle-radius-small);
+  background: var(--isle-danger-soft);
+  color: var(--isle-danger);
   font-size: 0.875rem;
 }
 

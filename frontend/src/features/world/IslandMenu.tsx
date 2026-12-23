@@ -16,7 +16,7 @@ import styles from './WorldPage.module.css'
 const CLOSING_ITEM = 'a, button:not(:disabled, [aria-disabled="true"])'
 
 /**
- * 세로 줄 맨 위의 [메뉴] (가로줄 셋). 누르면 왼쪽으로 펼쳐져 자주 쓰지 않는 버튼들(IslandMenuItem)을 보여 준다.
+ * 버튼 줄 맨 오른쪽의 [메뉴] (가로줄 셋). 누르면 아래로 펼쳐져 자주 쓰지 않는 버튼들(IslandMenuItem)을 보여 준다.
  *
  * - 항목을 누르거나, 바깥을 누르거나, Esc를 누르거나, 초점이 밖으로 옮겨 가면 닫힌다. 닫혀도 항목은 붙여 둔다(hidden): 섬 이동의 잠깐 잠금이 남게.
  * - 항목을 누르면 먼저 [메뉴]로 초점을 옮긴다. 누른 항목은 메뉴와 함께 숨으므로, 연 창을 닫을 때 초점이 [메뉴]로 돌아오게 하려는 것이다.

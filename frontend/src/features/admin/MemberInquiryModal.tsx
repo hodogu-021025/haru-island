@@ -7,7 +7,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { getApiError, getHttpStatus } from '@/shared/api'
-import { HaruLoader } from '@/shared/ui'
+import { HaruLoader, WindowHeader, windowStyles } from '@/shared/ui'
 import { CATEGORY_LABELS, STATUS_LABELS, type InquiryCategory } from './inquiryApi'
 import { reserveInquiryRequest } from './inquiryRequest'
 import { memberInquiryApi, type InquiryInput, type MemberInquiryApi } from './memberInquiryApi'
@@ -188,7 +188,7 @@ export function MemberInquiryPanel({
       role="dialog"
       aria-modal="true"
       aria-labelledby={headingId}
-      className={styles.dialog}
+      className={`${windowStyles.window} ${styles.dialog}`}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
         if (
@@ -209,16 +209,12 @@ export function MemberInquiryPanel({
         if (!event.currentTarget.open) onClose()
       }}
     >
-      <header className={styles.header}>
-        <h2 id={headingId}>내 문의</h2>
-        <button
-          type="button"
-          onClick={() => leave('close')}
-          disabled={create.isPending || !!leaving}
-        >
-          닫기
-        </button>
-      </header>
+      <WindowHeader
+        title="내 문의"
+        titleId={headingId}
+        onClose={() => leave('close')}
+        closeDisabled={create.isPending || !!leaving}
+      />
       {leaving && (
         <div ref={prompt} className={styles.confirm} role="alert" tabIndex={-1}>
           <p>저장하지 않은 문의가 있어요.</p>
