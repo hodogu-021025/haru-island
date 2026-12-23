@@ -371,7 +371,7 @@ export function WorldPage() {
       <TouchJoystick onStart={joystickUsed ? undefined : markJoystickUsed} />
       {/*
         섬이 둘일 때만 지금 섬을 알려 준다. [섬 이동]을 누르면 초점은 [메뉴]로 가므로, 바뀐 섬을 화면 낭독기가 읽게 한다.
-        회의 구도에서는 그 자리에 캘린더가 뜨므로 내린다.
+        회의 구도에서는 그 자리에 캘린더가 뜨므로 띄우지 않는다.
       */}
       {island.other && island.current && !meeting.on && <IslandSign name={island.current.name} />}
       {/*
