@@ -37,6 +37,7 @@ import {
 import { useServerLook } from './avatar/useServerLook'
 import { lookChangeFor, modelImageUrl, useLookStore, type LookChange } from './avatar/lookStore'
 import { useCurrentIsland } from './currentIsland'
+import { markChatted, resetGuides, useChatGuide, useMoveGuide } from './guideStore'
 import { setMovementBlocked } from './input/inputStore'
 import { TouchJoystick } from './input/TouchJoystick'
 import { useInteractionStore, type InteractionId } from './interaction/interactionStore'
@@ -85,6 +86,7 @@ type OpenWindow =
  * AI 섬지기는 세로 줄 맨 아래 토끼 버튼이나, 섬을 돌아다니는 섬지기(토끼)에게 [F]로 말을 걸어 연다(IslandAi, keeper/). 섬 관리(멤버, 초대, 받은 초대)는 [메뉴]의 [섬 관리]로 연다(섬 기능의 IslandModal). 받은 초대가 있으면 그 버튼과 [메뉴]에 개수를 띄운다(InviteCountBadge).
  * 공지사항, 내 문의(관리자 기능의 MemberNoticeModal·MemberInquiryModal), 받은 경고(채팅 기능의 MyWarningsDialog), 상점도 [메뉴]에서 연다.
  * 섬이 둘(내 섬, 초대받은 섬)이면 [메뉴]의 [섬 이동]으로 오가고, 왼쪽 위에 지금 섬 이름을 띄운다.
+ * 접속하면 첫 걸음을 뗄 때까지 아바타 둘레에 이동 안내를, 첫 채팅을 보낼 때까지 [섬 채팅] 버튼 왼쪽에 채팅 안내를 띄운다 (guideStore).
  * 휴대폰·태블릿은 장면을 끌어서 움직인다(TouchJoystick). 처음 한 번은 "화면을 끌어서 움직여요"를 띄운다.
  * 창은 한 번에 하나만 뜨고, 떠 있는 동안 아바타가 움직이지 않는다. 뒤의 버튼(오른쪽 세로 줄 등)은 inert로 막아
  * Tab이 창 안으로 가게 한다. 닫으면 열 때 누른 버튼으로 초점을 돌려준다.
@@ -276,6 +278,8 @@ export function WorldPage() {
     [island.islandId, showCalendar, talkToKeeper, meeting.canStart, meeting.start],
   )
   const nearSensor = useInteractionStore((state) => state.nearby !== null)
+  const moveGuide = useMoveGuide(me?.id ?? null)
+  const chatGuide = useChatGuide(me?.id ?? null)
   const [joystickUsed, setJoystickUsed] = useState(readJoystickUsed)
   // 채팅창: 섬을 가리지 않게 접은 채로 시작한다 (마우스가 있는 넓은 화면도 같다). [섬 채팅] 버튼이나 Enter로 펼친다.
   const [chatOpen, setChatOpen] = useState(false)
@@ -283,6 +287,8 @@ export function WorldPage() {
   // Enter로 펼칠 때마다 1씩 늘린다. 채팅창은 이 값이 바뀔 때 입력칸에 초점을 준다 (버튼으로 펼칠 때는 주지 않음).
   const [chatFocusRequest, setChatFocusRequest] = useState(0)
   const hasIsland = island.islandId !== null
+  // 회의 구도에서는 캘린더가 세로 줄 바로 왼쪽에 뜨므로 버튼을 늘리지 않는다.
+  const chatGuideShown = chatGuide && hasIsland && !chatOpen && !meeting.on
   // 걷는 중에 Enter를 누르면 채팅창을 펼치고 입력칸에 초점을 준다 (specs/chat.md "섬 화면에서"). 창이 떠 있으면 듣지 않는다.
   // 빈 칸의 Enter로 접을 때 그 Enter가 여기까지 올라온다. 그때는 초점이 이미 빠져 있어서, 지금 초점이 있는 곳이 아니라
   // 키를 누른 곳(event.target)을 봐야 접자마자 다시 펼쳐지지 않는다.
@@ -326,6 +332,7 @@ export function WorldPage() {
     try {
       // 끝나면 로그인 상태가 풀려 RequireAuth가 /login으로 보낸다.
       await signOutNow()
+      resetGuides()
     } catch {
       // 서버가 쿠키를 지우지 못했을 수 있어 로그인 상태를 그대로 둔다 (signOutNow). 다시 누르게 한다.
       setLeaving(false)
@@ -358,6 +365,8 @@ export function WorldPage() {
         islandName={island.current?.name ?? null}
         spawn={spawn}
         theme={theme}
+        // 창이 떠 있거나 회의에 참석해 있으면 걸을 수 없으므로 띄우지 않는다.
+        moveGuide={moveGuide && !windowOpen && !meeting.attending}
       />
       <TouchJoystick onStart={joystickUsed ? undefined : markJoystickUsed} />
       {/*
@@ -426,14 +435,21 @@ export function WorldPage() {
         <RailItem label="섬 채팅">
           <button
             type="button"
-            className={styles.railButton}
+            className={
+              chatGuideShown ? `${styles.railButton} ${styles.railGuide}` : styles.railButton
+            }
+            // 늘어난 버튼과 겹치는 왼쪽 위 안내를 아래로 내리는 데 쓴다 (WorldPage.module.css).
+            data-chat-guide={chatGuideShown || undefined}
             onClick={() => setChatOpen((open) => !open)}
             disabled={island.islandId === null}
-            aria-label="섬 채팅"
+            aria-label={chatGuideShown ? `섬 채팅. ${CHAT_GUIDE}` : '섬 채팅'}
             aria-expanded={chatOpen}
             aria-controls="island-chat"
           >
-            <ChatIcon />
+            {chatGuideShown && <span className={styles.railGuideText}>{CHAT_GUIDE}</span>}
+            <span className={styles.railGuideIcon}>
+              <ChatIcon />
+            </span>
           </button>
         </RailItem>
         <IslandAiButton disabled={island.islandId === null || windowOpen} onOpen={openAi} />
@@ -450,6 +466,7 @@ export function WorldPage() {
             visible={chatOpen}
             focusRequest={chatFocusRequest}
             onClose={closeChat}
+            onSend={() => markChatted(me?.id ?? null)}
           />
         </div>
       )}
@@ -461,7 +478,6 @@ export function WorldPage() {
         <div className={styles.warning} inert={windowOpen}>
           <WarningBanner />
         </div>
-        <p className={styles.hint}>WASD 또는 방향키로 이동{hasIsland && ' · Enter로 채팅'}</p>
         {/* 섬이 둘일 때만 지금 섬을 알려 준다. [섬 이동]을 누르면 초점은 [메뉴]로 가므로, 바뀐 섬을 화면 낭독기가 읽게 한다. */}
         {island.other && island.current && (
           <p className={styles.islandName} aria-live="polite">
@@ -622,6 +638,9 @@ export function WorldPage() {
     </main>
   )
 }
+
+/** 첫 채팅을 보낼 때까지 [섬 채팅] 버튼 왼쪽에 띄우는 안내 */
+const CHAT_GUIDE = 'Enter로 채팅할 수 있어요!'
 
 /** Enter를 이미 쓰는 곳. 여기서 누른 Enter는 채팅창을 여는 데 쓰지 않는다 (글쓰기, 버튼·링크 누르기, 떠 있는 창). */
 const ENTER_USED_HERE = 'input, textarea, select, button, a, [contenteditable], [aria-modal="true"]'
