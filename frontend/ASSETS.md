@@ -28,6 +28,11 @@
 - 20종 모두 같은 뼈대와 애니메이션(`idle`, `walk`, `sprint`, `sit`, `emote-yes` 등)을 가져서 같은 코드로 움직입니다.
 - 원래 키가 0.66~0.84(가운데 약 0.72)라서 2.5배(`CHARACTER_SCALE`)로 키워 약 1.8m로 씁니다.
 
+## npm 패키지로 넣은 글꼴
+
+- **[Dongle](https://fontsource.org/fonts/dongle)** (`@fontsource/dongle`, SIL OFL 1.1): 섬 이름 명패의 글자 (`src/features/world/sign`). 글자를 95조각으로 나눈 판이라 화면에 나온 글자가 든 조각만 받습니다 (조각 하나 약 4~14KB).
+- **[Fredoka](https://fontsource.org/fonts/fredoka)** (`@fontsource/fredoka`, SIL OFL 1.1): 로그인·가입 카드의 HARU 글자 (`src/features/auth/AuthHeader.tsx`).
+
 ## Pretendard에서 나눈 장면 글꼴 (이름표, 게시판)
 
 - 3D 섬 안의 글자(아바타 머리 위 이름표, 캘린더 게시판)에만 씁니다. 주소는 `src/features/world/assets.ts`의 `FONT_URL`입니다. 화면의 다른 글자는 시스템 글꼴입니다 (`src/index.css`).

@@ -10,8 +10,6 @@ import { useServerLook } from './avatar/useServerLook'
 import styles from './DevPage.module.css'
 import { IslandScene } from './IslandScene'
 import { IslandShopPreview } from './IslandShopPreview'
-import { IslandSign } from './sign/IslandSign'
-import type { SignDesign } from './sign/signArt'
 import { ISLAND_THEMES, type IslandThemeName } from './theme/islandThemes'
 import worldStyles from './WorldPage.module.css'
 
@@ -21,14 +19,6 @@ const THEME_CHOICES: { name: IslandThemeName | null; label: string }[] = [
   ...(Object.keys(ISLAND_THEMES) as IslandThemeName[]).map((name) => ({ name, label: name })),
 ]
 
-/** 고르는 중인 섬 이름 명패 시안. 하나로 정하면 나머지와 함께 지운다. */
-const SIGN_CHOICES: { design: SignDesign; label: string }[] = [
-  { design: 'log', label: '1 통나무 테두리' },
-  { design: 'plank', label: '2 널빤지' },
-  { design: 'flower', label: '3 꽃 덩굴' },
-  { design: 'lowpoly', label: '4 각진 나무' },
-]
-
 /**
  * 개발용 화면 (http://localhost:5173/dev/world). 3D에 붙기 전까지 이 기능의 화면을 여기서 띄워 보며 개발한다.
  * 개발 서버에서만 열리고 배포 빌드에는 주소가 없다.
@@ -36,7 +26,6 @@ const SIGN_CHOICES: { design: SignDesign; label: string }[] = [
  * 왼쪽 위에 Access Token을 넣으면 캐릭터·펫을 서버(내 정보)에서 읽고 고를 때마다 저장하며, 머리 위에 내 닉네임을 띄운다.
  * 비워 두면 이 브라우저에만 기억하고 이름표는 없다.
  *
- * 명패 시안은 오른쪽 아래에서 번갈아 보고, 주소의 `?sign=이름`으로 섬 이름의 길이를 바꿔 본다.
  * 오른쪽 아래에서 섬 테마(하늘·바다·조명 색 묶음)를 골라 미리 본다. 색을 고를 때와 상점 미리보기 그림을 만들 때 쓴다.
  */
 export function DevPage() {
@@ -45,7 +34,6 @@ export function DevPage() {
   // 로그인 기능이 apiClient에 토큰을 붙이기 전까지 쓰는 임시 칸. 저장하지 않는다.
   const [token, setToken] = useState('')
   const [theme, setTheme] = useState<IslandThemeName | null>(null)
-  const [sign, setSign] = useState<SignDesign>('log')
   const [picking, setPicking] = useState(false)
   const closePicker = useCallback(() => setPicking(false), [])
   const trimmed = token.trim()
@@ -113,7 +101,6 @@ export function DevPage() {
   return (
     <main className={styles.page}>
       <IslandScene look={look} nickname={nickname} theme={theme} />
-      <IslandSign name={params.get('sign') ?? '홍길동의 섬'} design={sign} />
       <label className={styles.token}>
         Access Token (넣으면 캐릭터·펫을 서버에 저장)
         <input
@@ -131,18 +118,6 @@ export function DevPage() {
         <AvatarPicker look={look} onChange={changeLook} onClose={closePicker} status={status} />
       )}
       <p className={styles.hint}>WASD 또는 방향키로 이동</p>
-      <div className={styles.signs} role="group" aria-label="섬 이름 명패 시안">
-        {SIGN_CHOICES.map((choice) => (
-          <button
-            key={choice.design}
-            type="button"
-            aria-pressed={sign === choice.design}
-            onClick={() => setSign(choice.design)}
-          >
-            {choice.label}
-          </button>
-        ))}
-      </div>
       <div className={styles.themes} role="group" aria-label="섬 테마 미리 보기">
         {THEME_CHOICES.map((choice) => (
           <button

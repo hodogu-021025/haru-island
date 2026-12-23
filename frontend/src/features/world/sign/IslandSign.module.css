@@ -1,5 +1,5 @@
 /*
- * 섬 이름 명패. 크기는 모두 글자 크기(em)를 따른다: 그림 좌표 20이 1em이다 (IslandSign.tsx의 FONT_UNITS).
+ * 섬 이름 명패. 크기는 모두 글자 크기(em)를 따른다: 그림 좌표 20이 1em이다 (IslandSign.tsx의 EM_UNITS).
  * 화면 맨 위(top 0)에서 덩굴이 내려오고 판의 아래 끝은 5.4em이다. WorldPage.module.css의 안내 자리가 이 높이를 쓴다.
  */
 .sign {
@@ -8,16 +8,16 @@
   left: 50%;
   display: flex;
   box-sizing: border-box;
+  justify-content: center;
   width: max-content;
+  min-width: 9em;
   /* 양옆: 세로 줄에서 마이크·채팅 버튼이 안내로 늘어난 자리(약 240px)까지 비켜 선다. */
   max-width: min(440px, calc(100% - 500px));
   height: 5.5em;
   margin: 0;
-  padding: 2.68em 1.9em 0;
+  padding: 2.2em 1.7em 0;
   color: #4a2c18;
   font-size: 16px;
-  font-weight: 700;
-  line-height: 2;
   white-space: nowrap;
   pointer-events: none;
   user-select: none;
@@ -34,25 +34,25 @@
   filter: drop-shadow(0 2px 2px rgb(23 64 42 / 32%));
 }
 
-.name,
-.rest {
-  position: relative;
-}
-
+/* 동글 글꼴은 같은 크기의 다른 글꼴보다 글자가 작아서 크게 잡는다. */
 .name {
+  position: relative;
   min-width: 0;
   overflow: hidden;
+  font-family: 'Dongle', system-ui, sans-serif;
+  font-size: 2.4em;
+  font-weight: 700;
+  line-height: 1;
   text-overflow: ellipsis;
 }
 
-.rest {
-  flex-shrink: 0;
-}
-
-/* 널빤지에 새긴 밝은 글자 */
-.carved {
-  color: #fff3d8;
-  text-shadow: 0 0.075em 0 #5c301a;
+/* 화면 낭독기만 읽는 글자 */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 /* 좁은 화면: 세로 줄(76px)을 뺀 자리의 가운데에 작게, 덩굴을 짧게 해서 [메뉴] 버튼 높이(60px) 안에 둔다. 그 아래로는 늘어난 마이크 버튼이 온다. */
