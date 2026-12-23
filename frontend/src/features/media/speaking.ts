@@ -5,10 +5,11 @@
  * 그래서 내 마이크와 받고 있는 소리를 여기서 직접 잰다. 모두 같은 기준으로 재므로 내 화면과 상대 화면이 어긋나지 않는다.
  */
 
-/** 이보다 크면 말하는 것으로 본다 (dB, 가장 큰 소리가 0) */
-const SPEAKING_ON_DB = -50
-/** 말하는 중에는 이보다 작아져야 멈춘 것으로 본다. 켜는 기준과 벌려 두어 경계에서 깜빡이지 않게 한다 */
-const SPEAKING_OFF_DB = -56
+/**
+ * 이보다 크면 말하는 것으로 본다 (dB, 가장 큰 소리가 0). 끄는 기준을 더 낮게 따로 두지 않는다: 그 사이 크기의 잡음(선풍기 등)이 깔린
+ * 마이크는 한 번 켜지면 꺼지지 않는다. 경계에서 깜빡이는 것은 HOLD_COUNT가 막는다.
+ */
+const SPEAKING_DB = -50
 /** 멈춘 뒤에도 이만큼 잴 때까지는 말하는 중으로 둔다 (0.8초). 문장 사이에 숨을 쉴 때마다 꺼지지 않게 한다 */
 const HOLD_COUNT = 8
 /** 소리를 재는 간격 */
@@ -25,8 +26,7 @@ const PARTS = 4
  * @param db 방금 잰 크기
  */
 export function nextHold(left: number, db: number): number {
-  if (db > (left > 0 ? SPEAKING_OFF_DB : SPEAKING_ON_DB)) return HOLD_COUNT
-  return Math.max(left - 1, 0)
+  return db > SPEAKING_DB ? HOLD_COUNT : Math.max(left - 1, 0)
 }
 
 /**
