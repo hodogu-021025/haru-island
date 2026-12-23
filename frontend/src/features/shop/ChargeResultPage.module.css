@@ -109,7 +109,7 @@
 }
 
 .retry {
-  border-color: var(--isle-line);
+  border-color: var(--isle-line-strong);
   color: var(--isle-accent);
   background: #fff;
 }

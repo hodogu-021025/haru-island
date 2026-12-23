@@ -113,6 +113,10 @@
   background: var(--isle-accent);
 }
 
+.shop .primary:hover:not(:disabled) {
+  background: var(--isle-accent-hover);
+}
+
 .cards,
 .rows {
   margin: 0;
@@ -422,10 +426,6 @@
   width: 100%;
   min-height: 46px;
   font-weight: 700;
-}
-
-.shop .checkoutPay:hover:not(:disabled) {
-  background: var(--isle-accent-hover);
 }
 
 .checkoutNote {
