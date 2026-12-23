@@ -27,8 +27,6 @@ function outText(reason: OutReason, word: MediaWord): string {
       return `섬 연결이 끊겨 ${word}을 껐어요`
     case 'removed':
       return `섬에서 나가 ${word}이 끊겼어요`
-    case 'otherTab':
-      return `다른 탭에서 ${word}에 들어가 여기는 끊었어요`
     case 'disconnected':
       return `${word} 연결이 끊겼어요`
   }
@@ -65,7 +63,7 @@ export function CameraButton() {
 }
 
 /**
- * 버튼을 감싸 왼쪽으로 늘어나는 패널. 음성·화상에 들어가지 못했거나 끊겼으면 노란 바탕에 까닭과 [다시 연결]을, 들어가는 중이면 연결 중 표시를
+ * 버튼 곁에 안내(.note)를 붙인다. 기본은 버튼 왼쪽으로 늘어난 알약이고, 섬 화면이 자리에 따라 버튼 아래 말풍선으로 바꾼다. 음성·화상에 들어가지 못했거나 끊겼으면 노란 바탕에 까닭과 [다시 연결]을, 들어가는 중이면 연결 중 표시를
  * 보여 준다. 음성과 화상은 한 방이라 어느 쪽의 [다시 연결]을 눌러도 둘 다 다시 잇는다.
  * 섬 연결(STOMP)이 끊겨 있으면 눌러도 들어갈 수 없으므로 감춘다: 그동안은 섬 화면의 연결 안내가 같은 일을 알리고, 연결이 돌아오면 보인다.
  */
@@ -74,33 +72,35 @@ function LinkPanel({ word, children }: { word: MediaWord; children: ReactNode })
   const outReason = useMediaStore((s) => s.outReason)
   const stompConnected = useStompStatus((s) => s.status === 'connected')
   const out = stompConnected ? outReason : null
-  const look = out ? styles.linkOut : connecting ? styles.linkConnecting : ''
+  const look = out ? `${styles.note} ${styles.noteOut}` : connecting ? styles.note : undefined
 
   return (
     <div
-      className={`${styles.link} ${look}`}
+      className={styles.link}
       // 섬 화면이 늘어난 패널과 겹치는 것을 비키는 데 쓴다 (WorldPage.module.css).
       data-media-panel={out || connecting ? word : undefined}
     >
-      {/* 낭독기는 이 줄(role="status")이 바뀔 때 읽으므로 비어 있어도 붙여 둔다. 연결 중 표시(inline)는 label이 이 줄로 읽힌다. */}
-      <p className={styles.linkText} role="status">
-        {connecting ? (
-          <HaruLoader size="inline" label={`${word} 연결 중`} />
-        ) : (
-          out && outText(out, word)
+      <div className={look}>
+        {/* 낭독기는 이 줄(role="status")이 바뀔 때 읽으므로 비어 있어도 붙여 둔다. 연결 중 표시(inline)는 label이 이 줄로 읽힌다. */}
+        <p className={styles.linkText} role="status">
+          {connecting ? (
+            <HaruLoader size="inline" label={`${word} 연결 중`} />
+          ) : (
+            out && outText(out, word)
+          )}
+        </p>
+        {out && (
+          <button
+            type="button"
+            className={styles.retry}
+            aria-label="음성·화상 다시 연결"
+            title="다시 연결"
+            onClick={retryIslandMedia}
+          >
+            <RetryIcon />
+          </button>
         )}
-      </p>
-      {out && (
-        <button
-          type="button"
-          className={styles.retry}
-          aria-label="음성·화상 다시 연결"
-          title="다시 연결"
-          onClick={retryIslandMedia}
-        >
-          <RetryIcon />
-        </button>
-      )}
+      </div>
       {children}
     </div>
   )
@@ -110,8 +110,8 @@ function LinkPanel({ word, children }: { word: MediaWord; children: ReactNode })
  * 마이크·카메라 버튼: 동그라미 아이콘 하나. 섬 화면이 원하는 자리에 둔다 (배치는 3D 쪽).
  *
  * - 켜져 있으면 초록색, 꺼져 있으면 빨간색에 빗금이 그어진 아이콘이다. 색만으로 구분하지 않게 모양도 바꾼다.
- * - 브라우저가 허용하지 않았으면(아직 묻지 않았거나 막음) 버튼이 왼쪽으로 늘어나 "권한 허용을 해주세요!"를 보여 준다. 늘어난
- *   곳을 눌러도 켠다: 아직 묻지 않았으면 이때 브라우저가 권한을 묻는다.
+ * - 브라우저가 허용하지 않았으면(아직 묻지 않았거나 막음) 버튼 곁의 안내(.note)로 "권한 허용을 해주세요!"를 보여 준다. 안내를
+ *   눌러도 켠다: 아직 묻지 않았으면 이때 브라우저가 권한을 묻는다.
  * - 음성·화상에 연결되지 않았으면 끄고, 권한 안내도 하지 않는다 (허용해도 켤 수 없다). 그 까닭은 LinkPanel이 알린다.
  *
  * @param children 아이콘의 선 (24 × 24)
@@ -140,14 +140,14 @@ function DeviceButton({
   return (
     <button
       type="button"
-      className={asking ? `${styles.device} ${styles.deviceAsking}` : styles.device}
+      className={styles.device}
       // 섬 화면이 늘어난 버튼과 겹치는 회의 캘린더와 참석자 칸을 비키는 데 쓴다 (WorldPage.module.css).
       data-asking={asking ? device : undefined}
       aria-label={asking ? `${label}. ${ASK_TEXT}` : label}
       disabled={!ready}
       onClick={() => void onToggle(!on)}
     >
-      {asking && <span className={styles.deviceAsk}>{ASK_TEXT}</span>}
+      {asking && <span className={`${styles.note} ${styles.noteAsk}`}>{ASK_TEXT}</span>}
       <span className={on ? `${styles.deviceCircle} ${styles.deviceOn}` : styles.deviceCircle}>
         <svg
           viewBox="0 0 24 24"

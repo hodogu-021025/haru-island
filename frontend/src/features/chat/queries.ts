@@ -41,7 +41,7 @@ export function useUnconfirmedWarnings() {
 
 /**
  * 내가 받은 경고 전부(최근 것부터, 확인한 것 포함)와 자동 정지 기준. "받은 경고" 창을 열었을 때만 부른다.
- * 키가 chatKeys.warnings로 시작해서, 접속 중에 경고를 받거나 배너에서 확인을 누르면(둘 다 그 키를 무효화한다) 이 목록도 다시 불러온다.
+ * 키가 chatKeys.warnings로 시작해서, 접속 중에 경고를 받거나 경고를 확인하면(둘 다 그 키를 무효화한다) 이 목록도 다시 불러온다.
  */
 export function useMyWarnings() {
   return useQuery({ queryKey: chatKeys.allWarnings, queryFn: fetchMyWarnings })

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 /**
- * 섬 화면 오른쪽 세로 줄(RailItem)과 [메뉴](IslandMenu)의 동그라미 버튼 안 아이콘. 아이콘 라이브러리가 없어 선 아이콘을 직접 그린다 (auth/icons.tsx와 같은 방식).
+ * 섬 화면 오른쪽 위 버튼 줄(RailItem)과 [메뉴](IslandMenu)의 동그라미 버튼 안 아이콘. 아이콘 라이브러리가 없어 선 아이콘을 직접 그린다 (auth/icons.tsx와 같은 방식).
  * 모두 꾸밈용이라 화면 낭독기는 읽지 않는다. 이름은 버튼의 aria-label이 알린다.
  */
 

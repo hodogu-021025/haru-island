@@ -30,11 +30,9 @@
   opacity: 0.5;
 }
 
-/*
- * 마이크·카메라 버튼 (DeviceButtons): 오른쪽 끝의 동그라미(섬 화면의 세로 줄 버튼과 같은 크기). 권한이 없으면 왼쪽으로 늘어난 반투명 흰 바탕에
- * 안내가 붙고, 그 전체를 누른다.
- */
+/* 마이크·카메라 버튼 (DeviceButtons): 동그라미 하나(섬 화면의 다른 버튼과 같은 크기). 권한이 없으면 안내(.note)가 붙고, 그 전체를 누른다. */
 .device {
+  position: relative;
   display: flex;
   align-items: center;
   height: 44px;
@@ -47,47 +45,77 @@
   cursor: pointer;
 }
 
-.deviceAsking {
-  background: rgb(255 255 255 / 70%);
-  box-shadow: 0 2px 6px rgb(15 23 42 / 14%);
-}
-
-.deviceAsk {
-  /* 좁은 섬 화면에서 왼쪽 위 안내와 겹치면 섬 화면이 none으로 접는다 (features/world의 WorldPage.module.css). */
-  display: var(--rail-guide-display, inline);
-  padding: 0 12px 0 18px;
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-/*
- * 마이크·카메라 버튼을 감싸 왼쪽으로 늘어나는 패널 (LinkPanel): 못 쓰는 까닭과 [다시 연결]은 노란 바탕, 들어가는 중은 권한 안내와 같은 흰 바탕.
- * 알릴 것이 없으면 버튼만 남는다. 높이를 버튼과 같게 두려고 긴 안내는 두 줄로 나눈다.
- */
+/* 버튼과 그 안내를 묶는 칸 (LinkPanel) */
 .link {
   display: flex;
   align-items: center;
+}
+
+/*
+ * 버튼 곁의 안내: 못 쓰는 까닭과 [다시 연결](노란 바탕), 들어가는 중과 권한 안내(흰 바탕).
+ * 기본은 버튼 왼쪽으로 늘어난 알약이다: 오른쪽 끝을 동그라미 밑으로 밀어 넣어 한 덩어리로 보인다. 섬 화면(features/world의
+ * WorldPage.module.css)이 --note-* 를 주면 버튼 아래의 말풍선이 되고, 꼬리가 버튼을 가리킨다.
+ * --rail-guide-display를 none으로 주면 글자를 접고 [다시 연결]만 남긴다.
+ */
+.note {
+  position: var(--note-position, relative);
+  top: var(--note-top, auto);
+  right: var(--note-right, auto);
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  min-width: var(--note-min-width, 0);
+  min-height: 44px;
+  margin-right: var(--note-tuck, -44px);
+  padding-right: var(--note-padding-end, 44px);
   border-radius: 22px;
+  background: rgb(255 255 255 / 88%);
+  box-shadow: 0 2px 6px rgb(15 23 42 / 14%);
   color: #1f2933;
 }
 
-.linkConnecting {
-  background: rgb(255 255 255 / 70%);
-  box-shadow: 0 2px 6px rgb(15 23 42 / 14%);
+/* 말풍선의 꼬리 */
+.note::before {
+  position: absolute;
+  top: -8px;
+  right: var(--note-tail-right, 0);
+  display: var(--note-tail-display, none);
+  width: 18px;
+  height: 9px;
+  background: inherit;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  content: '';
 }
 
-.linkOut {
+.noteOut {
   background: #ffdf70;
-  box-shadow: 0 2px 6px rgb(15 23 42 / 18%);
   color: #4a3500;
+}
+
+.noteAsk {
+  display: var(--rail-guide-display, flex);
+  max-width: var(--note-ask-width, none);
+  padding-left: 18px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+  word-break: keep-all;
+}
+
+.noteAsk::after {
+  flex: none;
+  width: 12px;
+  content: '';
 }
 
 .linkText {
   display: var(--rail-guide-display, block);
-  max-width: 156px;
-  margin: 0 8px 0 16px;
-  font-size: 13px;
+  max-width: var(--note-text-width, 156px);
+  margin: 0 8px 0 var(--note-text-start, 16px);
+  font-size: var(--note-text-size, 13px);
   font-weight: 600;
   line-height: 1.3;
   text-wrap: balance;
@@ -137,6 +165,7 @@
 .deviceCircle {
   --device-color: #c93f3f;
 
+  position: relative;
   display: grid;
   place-items: center;
   width: 44px;

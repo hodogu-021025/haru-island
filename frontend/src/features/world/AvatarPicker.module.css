@@ -1,16 +1,16 @@
-/* 캐릭터·펫 고르기 창. 모양은 다른 창과 같게 @/shared/ui의 windowStyles를 쓰고, 뒤를 가리지 않는다. 고르는 동안 가운데의 내 아바타가 보이게 세로 줄(16 + 44 + 16px) 왼쪽 위에 둔다. */
+/* 캐릭터·펫 고르기 창. 모양은 다른 창과 같게 @/shared/ui의 windowStyles를 쓰고, 뒤를 가리지 않는다. 고르는 동안 가운데의 내 아바타가 보이게 오른쪽 위의 버튼 줄(아래 끝 60px) 아래에 둔다. */
 .panel.panel {
   /* 화면 가운데에 선 내 아바타(이름표 포함 약 68px)를 덮지 않게, 좁아지면 창도 줄인다. */
   --window-width: min(360px, calc(50vw - 110px));
 
   position: absolute;
-  top: 16px;
-  right: 76px;
+  top: 72px;
+  right: 16px;
   z-index: 100;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: min(480px, calc(100dvh - 32px));
+  max-height: min(480px, calc(100dvh - 88px));
   padding: 14px;
   overflow: hidden;
 }

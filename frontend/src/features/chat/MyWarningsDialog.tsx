@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
 import { HaruLoader, WindowHeader, windowStyles } from '@/shared/ui'
-import { useMyWarnings } from './queries'
+import { useConfirmWarning, useMyWarnings } from './queries'
 import styles from './MyWarningsDialog.module.css'
 
 /** 받은 날. 예: 2026. 12. 16. (공지·문의 창과 같은 모양) */
@@ -10,11 +10,12 @@ const DATE = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium' })
  * 받은 경고 창 (specs/admin.md "경고"). 지금까지 받은 경고를 받은 날·사유와 함께 최근 것부터 보여 준다.
  * 섬 화면 [메뉴]의 [받은 경고]로 연다. 붙이는 법: <MyWarningsDialog open={열었는지} onClose={닫기} />
  *
- * - 배너(WarningBanner)는 [확인]을 누르면 사라져 다시 볼 수 없다. 경고가 쌓이면 정지되므로, 몇 번 받았고 왜 받았는지를
- *   여기서 다시 볼 수 있게 한다.
+ * - 배너(WarningBanner)는 받았다는 것만 알리고, 그 [?]도 이 창을 연다. 경고가 쌓이면 정지되므로, 몇 번 받았고 왜 받았는지를
+ *   여기서 본다.
  * - 위쪽에 받은 횟수와 자동 정지 기준("3번이 되면 7일 정지")을 적는다. 기준은 서버가 목록과 함께 준다 (서버 설정값이라
  *   화면에 숫자를 적어 두면 설정을 바꿀 때 어긋난다).
- * - 보기만 한다. 여기서 본다고 확인한 것이 되지 않는다. 확인은 배너에서 한다.
+ * - 아직 확인하지 않은 경고는 까닭을 이 창에 보여 준 때에 확인한 것으로 서버에 알린다 (배너가 사라진다). 경고가 없어지지는 않는다.
+ *   알리지 못하면 배너가 남고, 창을 다시 열 때 또 알린다.
  * - 누가 신고했는지는 보여 주지 않는다. 서버가 주지 않는다.
  * - 공지·문의 창과 같은 모양으로 만든다: open과 onClose를 받고, 브라우저의 <dialog>를 창으로 띄운다
  *   (Esc로 닫히고, 떠 있는 동안 뒤의 화면을 누를 수 없다). 닫혀 있을 때는 아무것도 그리지 않고 목록도 부르지 않는다.
@@ -39,6 +40,16 @@ function MyWarningsPanel({ onClose }: { onClose: () => void }) {
   }, [])
 
   const list = warnings.data
+
+  const { mutate: confirm } = useConfirmWarning()
+  const confirmedRef = useRef(new Set<number>())
+  useEffect(() => {
+    for (const { id, confirmedAt } of list?.items ?? []) {
+      if (confirmedAt !== null || confirmedRef.current.has(id)) continue
+      confirmedRef.current.add(id)
+      confirm(id)
+    }
+  }, [list, confirm])
 
   return (
     <dialog

@@ -44,12 +44,10 @@ export function RealtimeNotice() {
   return (
     <div className={styles.realtimeStopped} role="alert">
       <p className={styles.realtimeText}>
-        {replaced
-          ? '다른 탭에서 섬을 열었어요. 실시간 연결은 한 탭에서만 쓸 수 있어요.'
-          : '실시간 연결이 끊겼어요.'}
+        {replaced ? '다른 탭에서 섬을 열었어요' : '실시간 연결이 끊겼어요.'}
       </p>
       <button type="button" className={styles.realtimeButton} onClick={reconnectRealtime}>
-        {replaced ? '이 탭에서 계속하기' : '다시 연결'}
+        {replaced ? '여기로 할게요' : '다시 연결'}
       </button>
     </div>
   )

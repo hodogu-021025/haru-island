@@ -45,12 +45,11 @@ export type OutReason =
   | 'islandLost'
   /** 섬에서 나가 서버가 내보냈다 */
   | 'removed'
-  | 'otherTab'
   | 'disconnected'
 
 type MediaState = {
   status: MediaStatus
-  /** 들어가지 못했거나(unavailable) 끊긴(disconnected) 까닭. 그 밖에는 null */
+  /** 들어가지 못했거나(unavailable) 끊긴(disconnected) 까닭. 그 밖에는 null. 다른 탭에 밀려났을 때도 null이다: 섬 화면의 연결 안내가 알린다 */
   outReason: OutReason | null
   /** 쓰는 동안의 권한·장치 안내. 없으면 null */
   notice: string | null
@@ -464,9 +463,9 @@ function joinFailedReason(error: unknown): OutReason {
   return getApiError(error)?.code === 'NOT_ISLAND_MEMBER' ? 'notMember' : 'unavailable'
 }
 
-function disconnectedReason(reason: DisconnectReason | undefined): OutReason {
+function disconnectedReason(reason: DisconnectReason | undefined): OutReason | null {
   if (reason === DisconnectReason.PARTICIPANT_REMOVED) return 'removed'
-  if (reason === DisconnectReason.DUPLICATE_IDENTITY) return 'otherTab'
+  if (reason === DisconnectReason.DUPLICATE_IDENTITY) return null
   return 'disconnected'
 }
 

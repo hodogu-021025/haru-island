@@ -8,7 +8,7 @@ import { useFadeOut } from './useFadeOut'
 const ABOVE_HEAD = 0.75
 
 /**
- * 장면과 같은 층(z-index 0)에 둔다. drei Html의 기본 z-index는 아주 커서, 그대로 두면 채팅창·세로 줄 버튼은 물론 창(캘린더·AI
+ * 장면과 같은 층(z-index 0)에 둔다. drei Html의 기본 z-index는 아주 커서, 그대로 두면 채팅창·오른쪽 위 버튼은 물론 창(캘린더·AI
  * 섬지기는 z-index 100, 상점·공지·문의는 브라우저의 top layer) 위로도 올라온다. 0이면 겹치는 순서가 DOM 순서를 따라서, 장면 바로
  * 뒤에 오는 화면 버튼·안내·채팅창 아래에 그려진다 (WorldPage.module.css 자리표의 "겹치는 순서").
  */
