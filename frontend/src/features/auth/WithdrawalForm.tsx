@@ -1,28 +1,43 @@
 import { useId, useState, type FormEvent } from 'react'
-import { getApiError, getHttpStatus } from '@/shared/api'
+import { getApiError } from '@/shared/api'
 import { HaruLoader } from '@/shared/ui'
 import type { WithdrawalPreview } from './api'
 import { PasswordInput } from './PasswordInput'
 import { useWithdrawalPreview } from './queries'
-import { withdrawNow } from './session'
+import { AccountChangedError, withdrawNow } from './session'
 import styles from './MyInfoDialog.module.css'
 
 const COUNT = new Intl.NumberFormat('ko-KR')
 
+/** 탈퇴 실패 안내. invalid는 비밀번호 입력칸을 틀린 것으로 표시할지. */
+type Failure = { message: string; invalid: boolean }
+
+const EMPTY_PASSWORD: Failure = { message: '비밀번호를 입력해 주세요.', invalid: true }
+
 /** 탈퇴 실패 안내 (specs/auth.md "에러와 프론트 동작"). */
-function withdrawalErrorMessage(error: unknown): string {
-  const status = getHttpStatus(error)
-  // 답을 받지 못했다. 이미 탈퇴됐으면 withdrawNow가 확인해 로그인 화면으로 보내므로, 여기 남아 있으면 다시 누르면 된다.
-  if (status === undefined) {
-    return '서버의 답을 받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.'
+function withdrawalFailure(error: unknown): Failure {
+  if (error instanceof AccountChangedError) {
+    return {
+      message: '다른 탭에서 다른 계정으로 로그인했어요. 위의 내용을 다시 확인해 주세요.',
+      invalid: false,
+    }
   }
-  // 비밀번호 틀림과 호출 한도를 함께 세므로(로그인 실패와 합쳐 5번) 429는 까닭을 적어 준다.
-  if (status === 429) return '너무 여러 번 시도했어요. 15분 뒤에 다시 해 주세요.'
-  if (status === 400 || status === 409) {
-    const apiError = getApiError(error)
-    return apiError?.fieldErrors?.[0]?.message ?? apiError?.message ?? '비밀번호를 확인해 주세요.'
+  const apiError = getApiError(error)
+  switch (apiError?.code) {
+    case 'REAUTH_FAILED':
+      return { message: apiError.message, invalid: true }
+    case 'INVALID_INPUT':
+      return { message: apiError.fieldErrors?.[0]?.message ?? apiError.message, invalid: true }
+    case 'ADMIN_WITHDRAWAL_FORBIDDEN':
+      return { message: apiError.message, invalid: false }
+    case 'TOO_MANY_REQUESTS':
+      return { message: '너무 여러 번 시도했어요. 15분 뒤에 다시 해 주세요.', invalid: false }
   }
-  return '탈퇴하지 못했어요. 잠시 후 다시 시도해 주세요.'
+  // 답을 받지 못했거나 서버 오류다. 탈퇴된 것이 확인됐으면 withdrawNow가 로그인 화면으로 보내므로, 여기 남아 있으면 다시 누르면 된다.
+  return {
+    message: '탈퇴됐는지 확인하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.',
+    invalid: false,
+  }
 }
 
 /**
@@ -30,10 +45,15 @@ function withdrawalErrorMessage(error: unknown): string {
  * 끝나면 로그인 상태가 풀려 로그인 화면으로 간다 (withdrawNow).
  */
 export function WithdrawalForm({
+  nickname,
+  busy,
   onBusyChange,
   onCancel,
 }: {
-  /** 탈퇴 요청을 보내는 동안 true. 창을 닫지 못하게 한다 */
+  /** 탈퇴할 계정. 다른 탭에서 계정이 바뀌었을 때 엉뚱한 계정을 탈퇴시키지 않게 화면에 적는다 */
+  nickname: string
+  /** 탈퇴 요청을 보내는 중인지. 그동안 창도 닫지 못하게 부르는 쪽이 갖는다 */
+  busy: boolean
   onBusyChange: (busy: boolean) => void
   onCancel: () => void
 }) {
@@ -41,24 +61,22 @@ export function WithdrawalForm({
   const errorId = useId()
   const preview = useWithdrawalPreview()
   const [password, setPassword] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [failure, setFailure] = useState<Failure | null>(null)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (submitting) return
+    if (busy) return
     if (password === '') {
-      setError('비밀번호를 입력해 주세요.')
+      setFailure(EMPTY_PASSWORD)
       return
     }
-    setSubmitting(true)
     onBusyChange(true)
-    setError(null)
+    setFailure(null)
     try {
       await withdrawNow(password)
     } catch (e) {
-      setError(withdrawalErrorMessage(e))
-      setSubmitting(false)
+      setFailure(withdrawalFailure(e))
+      if (e instanceof AccountChangedError) setPassword('')
       onBusyChange(false)
     }
   }
@@ -87,7 +105,9 @@ export function WithdrawalForm({
 
   return (
     <div className={styles.body}>
-      <p>탈퇴하면 아래 내용이 모두 사라지고 되돌릴 수 없어요.</p>
+      <p>
+        <strong>{nickname}</strong> 계정을 탈퇴하면 아래 내용이 모두 사라지고 되돌릴 수 없어요.
+      </p>
       <Losses preview={preview.data} />
       <p className={styles.muted}>
         다른 사람의 섬에 남긴 일정과 채팅은 &ldquo;탈퇴한 사용자&rdquo;로 남아요. 다시 가입할 수
@@ -103,34 +123,30 @@ export function WithdrawalForm({
             value={password}
             onChange={(event) => {
               setPassword(event.target.value)
-              setError(null)
+              setFailure(null)
             }}
-            readOnly={submitting}
-            aria-invalid={error !== null}
-            aria-describedby={error === null ? undefined : errorId}
+            readOnly={busy}
+            aria-invalid={failure?.invalid ?? false}
+            aria-describedby={failure ? errorId : undefined}
           />
           <p className={styles.muted}>5번 틀리면 15분 동안 로그인도 할 수 없어요.</p>
         </div>
-        {error && (
+        {failure && (
           <p id={errorId} className={styles.error} role="alert">
-            {error}
+            {failure.message}
           </p>
         )}
         <div className={styles.actions}>
-          <button type="button" className={styles.button} onClick={onCancel} disabled={submitting}>
+          <button type="button" className={styles.button} onClick={onCancel} disabled={busy}>
             취소
           </button>
           <button
             type="submit"
             className={`${styles.button} ${styles.danger}`}
             // disabled로 끄면 초점을 잃어, 실패했을 때 처음부터 다시 옮겨 와야 한다. 두 번 보내는 것은 submit이 막는다.
-            aria-disabled={submitting || undefined}
+            aria-disabled={busy || undefined}
           >
-            {submitting ? (
-              <HaruLoader size="inline" tone="onColor" label="탈퇴하는 중" />
-            ) : (
-              '탈퇴하기'
-            )}
+            {busy ? <HaruLoader size="inline" tone="onColor" label="탈퇴하는 중" /> : '탈퇴하기'}
           </button>
         </div>
       </form>

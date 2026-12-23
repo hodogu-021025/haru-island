@@ -40,6 +40,8 @@ export function MyInfoDialog({ faceUrl, onClose }: { faceUrl: string; onClose: (
   const [busy, setBusy] = useState(false)
   const [logoutError, setLogoutError] = useState<string | null>(null)
   const blocked = me ? withdrawalBlocked(me) : null
+  // 탈퇴 화면을 보는 중에 다른 탭에서 계정이 바뀌면 me도 바뀐다. 탈퇴할 수 없는 계정이면 내 정보로 돌아가 까닭을 보여 준다.
+  const withdrawing = view === 'withdrawal' && me !== undefined && blocked === null
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -48,10 +50,11 @@ export function MyInfoDialog({ faceUrl, onClose }: { faceUrl: string; onClose: (
   }, [])
 
   // 화면을 바꾸면 누른 버튼이 사라져 초점을 잃는다. 바뀐 제목으로 옮겨 화면 낭독기도 읽게 한다.
+  useEffect(() => headingRef.current?.focus(), [withdrawing])
+
   const show = (next: typeof view) => {
     setView(next)
     setLogoutError(null)
-    headingRef.current?.focus()
   }
 
   const logout = async () => {
@@ -73,21 +76,29 @@ export function MyInfoDialog({ faceUrl, onClose }: { faceUrl: string; onClose: (
       className={styles.dialog}
       aria-labelledby={headingId}
       aria-modal="true"
-      onCancel={(event) => {
-        if (busy) event.preventDefault()
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+        // 요청 중에 Esc를 연달아 누르면 Chromium은 두 번째 닫기(cancel)를 막지 못한다. 키에서 막아 닫기 요청이 생기지 않게 한다.
+        event.preventDefault()
+        event.stopPropagation()
+        if (!busy && !event.repeat) onClose()
       }}
-      // Esc로 닫혔을 때도 부르는 쪽에 알린다. 다시 띄워져 있으면(개발 모드에서 Effect가 두 번 돌 때) 알리지 않는다.
+      onCancel={(event) => {
+        event.preventDefault()
+        if (!busy) onClose()
+      }}
+      // 그래도 브라우저가 창을 닫았으면(휴대폰의 뒤로 가기 두 번) 부르는 쪽에 알리고, 요청 중이면 실패 안내를 볼 수 있게 다시 띄운다.
+      // 이미 띄워져 있으면(개발 모드에서 Effect가 두 번 돌 때) 아무것도 하지 않는다.
       onClose={(event) => {
         const dialog = event.currentTarget
         if (dialog.open) return
-        // 브라우저는 Esc를 한 번만 막게 해 준다 (이어서 또 누르면 onCancel을 거치지 않고 닫는다). 요청 중에 닫혔으면 다시 띄운다.
         if (busy) dialog.showModal()
         else onClose()
       }}
     >
       <header className={styles.header}>
         <h2 ref={headingRef} id={headingId} tabIndex={-1}>
-          {view === 'info' ? '내 정보' : '회원 탈퇴'}
+          {withdrawing ? '회원 탈퇴' : '내 정보'}
         </h2>
         <button
           type="button"
@@ -98,8 +109,13 @@ export function MyInfoDialog({ faceUrl, onClose }: { faceUrl: string; onClose: (
           닫기
         </button>
       </header>
-      {view === 'withdrawal' ? (
-        <WithdrawalForm onBusyChange={setBusy} onCancel={() => show('info')} />
+      {withdrawing ? (
+        <WithdrawalForm
+          nickname={me.nickname}
+          busy={busy}
+          onBusyChange={setBusy}
+          onCancel={() => show('info')}
+        />
       ) : (
         <div className={styles.body}>
           {me ? (

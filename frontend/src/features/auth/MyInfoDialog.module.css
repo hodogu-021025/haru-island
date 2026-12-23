@@ -14,6 +14,7 @@
   box-shadow: 0 12px 32px rgb(31 41 51 / 18%);
   color: #1f2933;
   word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .dialog::backdrop {
@@ -29,7 +30,7 @@
   outline: none;
 }
 
-.dialog :is(button, a):focus-visible {
+.dialog button:focus-visible {
   outline: 2px solid #1f6fd6;
   outline-offset: 2px;
 }
@@ -78,7 +79,6 @@
 .nickname {
   font-size: 1.125rem;
   font-weight: 700;
-  overflow-wrap: anywhere;
 }
 
 .details {
@@ -93,10 +93,6 @@
 
 .details dt {
   color: #52606d;
-}
-
-.details dd {
-  overflow-wrap: anywhere;
 }
 
 .button {
