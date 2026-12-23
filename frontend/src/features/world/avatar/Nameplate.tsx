@@ -18,10 +18,10 @@ const PADDING_Y = 0.05
 /** 머리 꼭대기와 알약 아래쪽 사이 (m). */
 const GAP_ABOVE_HEAD = 0.15
 
-/** 아바타 고르기 창(AvatarPicker.module.css)과 같은 색: 흰색 92% 배경에 진한 글자. */
+/** 흰색 배경에 진한 글자. 이름표가 늘 떠 있어 뒤의 장면을 많이 가리지 않게 배경을 비치게 한다. */
 const TEXT_COLOR = '#1f2933'
 const PILL_COLOR = '#ffffff'
-const PILL_OPACITY = 0.92
+const PILL_OPACITY = 0.7
 /** 말하는 동안 알약을 두르는 테두리. 회의의 참석자 칸(WorldPage.module.css의 .tileSpeaking)과 같은 초록색이다. */
 const SPEAKING_COLOR = '#22c55e'
 /** 테두리 두께 (m) */
@@ -144,7 +144,7 @@ function Pill({ x, y, width, height }: { x: number; y: number; width: number; he
 }
 
 /**
- * 말하는 동안 알약 바깥을 두르는 초록 테두리 (specs/world.md "받는 쪽"의 이름표). 알약이 조금 비쳐서, 뒤에 큰 알약을 깔지 않고 가운데를 뚫는다.
+ * 말하는 동안 알약 바깥을 두르는 초록 테두리 (specs/world.md "받는 쪽"의 이름표). 알약이 비쳐서, 뒤에 큰 알약을 깔지 않고 가운데를 뚫는다.
  * 말하지 않는 동안에는 그리지 않는다.
  */
 function SpeakingBorder({
