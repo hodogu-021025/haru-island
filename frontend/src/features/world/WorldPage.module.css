@@ -165,6 +165,18 @@
   margin-left: 0;
 }
 
+/* 채팅창을 접어 둔 동안 귓속말을 받았다: [섬 채팅] 버튼 오른쪽 위의 점. 채팅창의 귓속말과 같은 보라색 */
+.railDot {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #6d28d9;
+}
+
 /* 화면에는 안 보이고 화면 낭독기만 읽는 글자 */
 .srOnly {
   position: absolute;

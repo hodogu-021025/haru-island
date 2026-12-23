@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { MemberInquiryModal, MemberNoticeModal } from '@/features/admin'
 import { signOutNow, useMe, useRealtimeConnection } from '@/features/auth'
-import { ChatPanel, useLocalChat, WarningBanner } from '@/features/chat'
+import { ChatPanel, useLocalChat, useUnreadWhisper, WarningBanner } from '@/features/chat'
 import {
   InviteCountBadge,
   IslandModal,
@@ -111,6 +111,16 @@ export function WorldPage() {
   const reconnecting = useReconnecting()
   useRefetchFailed(reconnecting)
   const memberNames = useMemberNames(island.islandId)
+  // 지금 섬에 있는 다른 사람들. 채팅창이 귓속말 받을 사람을 고르는 데 쓴다. 닉네임을 아직 모르는 사람(목록을 다시 받는 중)은 뺀다.
+  const presentIds = useRemoteStore((state) => state.userIds)
+  const presentPeople = useMemo(
+    () =>
+      presentIds.flatMap((userId) => {
+        const name = memberNames[userId]
+        return name === undefined ? [] : [{ userId, nickname: name }]
+      }),
+    [presentIds, memberNames],
+  )
   // 섬 테마: 입장 스냅샷을 받은 뒤에는 실시간 값(스냅샷·THEME), 그 전에는 섬 목록의 값. 섬 번호가 다르면 앞 섬의 값이라 쓰지 않는다.
   // 연결이 끊긴 동안에도 섬 목록의 값을 쓴다: 그동안은 THEME을 받지 못해, 내가 방금 적용한 테마가 화면에 반영되지 않는다.
   const liveTheme = useRemoteStore((state) => state.theme)
@@ -258,6 +268,7 @@ export function WorldPage() {
   const [joystickUsed, setJoystickUsed] = useState(readJoystickUsed)
   // 채팅창: 섬을 가리지 않게 접은 채로 시작한다 (마우스가 있는 넓은 화면도 같다). [섬 채팅] 버튼이나 Enter로 펼친다.
   const [chatOpen, setChatOpen] = useState(false)
+  const unreadWhisper = useUnreadWhisper()
   const closeChat = useCallback(() => setChatOpen(false), [])
   // Enter로 펼칠 때마다 1씩 늘린다. 채팅창은 이 값이 바뀔 때 입력칸에 초점을 준다 (버튼으로 펼칠 때는 주지 않음).
   const [chatFocusRequest, setChatFocusRequest] = useState(0)
@@ -406,11 +417,12 @@ export function WorldPage() {
             className={styles.railButton}
             onClick={() => setChatOpen((open) => !open)}
             disabled={island.islandId === null}
-            aria-label="섬 채팅"
+            aria-label={unreadWhisper ? '섬 채팅, 새 귓속말' : '섬 채팅'}
             aria-expanded={chatOpen}
             aria-controls="island-chat"
           >
             <ChatIcon />
+            {unreadWhisper && <span className={styles.railDot} aria-hidden="true" />}
           </button>
         </RailItem>
         <IslandAiButton disabled={island.islandId === null || windowOpen} onOpen={openAi} />
@@ -423,6 +435,7 @@ export function WorldPage() {
         <div id="island-chat" className={styles.chat} hidden={!chatOpen} inert={windowOpen}>
           <ChatPanel
             islandId={island.islandId}
+            people={presentPeople}
             className={styles.chatPanel}
             visible={chatOpen}
             focusRequest={chatFocusRequest}

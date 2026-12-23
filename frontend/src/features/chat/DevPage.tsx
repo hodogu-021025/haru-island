@@ -153,6 +153,8 @@ function SignedInChat() {
       <div id="dev-chat" hidden={!chatOpen}>
         <ChatPanel
           islandId={islandId}
+          // 개발 화면은 누가 접속했는지 모르므로 섬 멤버 모두를 넘긴다. 없는 사람에게 보내면 서버가 거부하는 것도 볼 수 있다.
+          people={members.filter((member) => member.userId !== myUserId)}
           visible={chatOpen}
           focusRequest={focusRequest}
           onClose={() => setChatOpen(false)}
